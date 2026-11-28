@@ -1478,13 +1478,37 @@ def restart_comfy():
 
 def check_nodes(workflow: dict):
     """Fail the job clean, naming the node, when this ComfyUI
-    build does not register a class the workflow needs."""
+    build does not register a class the workflow needs.
+
+    A slow answer is not a missing node (2026-11-28, the
+    Spec B proof): the first Animate jobs died on a bare
+    15s read timeout from this check and from the history
+    poll below. ComfyUI's server stalls well past 15s
+    while it is busy (a restart settling, a heavy graph
+    executing, an 18 GB model loading), and a stalled
+    request says nothing about the registry. Transport
+    failures retry with patience; only a completed
+    response that lacks the class names it missing."""
     wanted = {n.get("class_type") for n in workflow.values()}
     for ct in sorted(wanted):
-        r = requests.get(f"{COMFY_BASE}/object_info/{ct}", timeout=15)
-        got = r.json().get(ct) if r.status_code == 200 else None
-        if not got:
+        got = None
+        answered = False
+        for _attempt in range(5):
+            try:
+                r = requests.get(
+                    f"{COMFY_BASE}/object_info/{ct}", timeout=60)
+            except requests.exceptions.RequestException:
+                time.sleep(5)
+                continue
+            answered = True
+            got = r.json().get(ct) if r.status_code == 200 \
+                else None
+            break
+        if answered and not got:
             raise RuntimeError(f"ComfyUI node not registered: {ct}")
+        if not answered:
+            raise RuntimeError(
+                f"ComfyUI did not answer for node check: {ct}")
 
 
 def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
@@ -1517,9 +1541,22 @@ def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
     deadline = time.time() + RENDER_POLL_TIMEOUT
     entry = None
     while time.time() < deadline:
-        r = requests.get(f"{COMFY_BASE}/history/{prompt_id}", timeout=15)
-        r.raise_for_status()
-        history = r.json()
+        # A stalled poll is not a failed render: while a
+        # heavy graph executes, the local server can take
+        # far longer than one read timeout to answer, and
+        # the graph keeps running either way (2026-11-28,
+        # the Spec B proof jobs died on exactly this).
+        # Tolerate transport failures until the deadline;
+        # only ComfyUI's own error status fails the job.
+        try:
+            r = requests.get(
+                f"{COMFY_BASE}/history/{prompt_id}", timeout=60)
+            r.raise_for_status()
+            history = r.json()
+        except requests.exceptions.RequestException as exc:
+            log(f"history poll stalled ({exc}); still waiting")
+            time.sleep(3)
+            continue
         if prompt_id in history:
             candidate = history[prompt_id]
             status = candidate.get("status", {})
@@ -1565,9 +1602,17 @@ def run_image_workflow(workflow: dict):
     deadline = started + 1800
     entry = None
     while time.time() < deadline:
-        r = requests.get(f"{COMFY_BASE}/history/{prompt_id}", timeout=15)
-        r.raise_for_status()
-        history = r.json()
+        # Same stall tolerance as the video poll above: a
+        # slow local server must not fail a running render.
+        try:
+            r = requests.get(
+                f"{COMFY_BASE}/history/{prompt_id}", timeout=60)
+            r.raise_for_status()
+            history = r.json()
+        except requests.exceptions.RequestException as exc:
+            log(f"image history poll stalled ({exc}); waiting")
+            time.sleep(2)
+            continue
         if prompt_id in history:
             candidate = history[prompt_id]
             status = candidate.get("status", {})
