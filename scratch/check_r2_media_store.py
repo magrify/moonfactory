@@ -226,9 +226,24 @@ check("_r2_mirror" in serve and "_r2_presign_get" in serve
 
 for route in ("job_file_core", "job_gif", "job_poster", "job_thumb",
               "gallery_file", "gallery_poster", "gallery_thumb",
-              "hosted_file", "profile_photo"):
+              "profile_photo"):
     check("_serve_file(" in func_src(route),
           f"{route} serves through _serve_file")
+
+# The /hosted capability route is the one deliberate
+# exception (completion run, 2026-11-29): provider
+# downloaders probe with HEAD and refuse redirects, and
+# the R2 presigned URL is method-bound (a HEAD against it
+# is a 403), so a hosted clone source was undownloadable
+# to UnificAlly (job efd02a34afa42538). The route serves
+# the volume bytes itself and answers HEAD; the mint
+# still mirrors to R2 (pinned just below).
+hosted_src = func_src("hosted_file")
+check("_serve_file(" not in hosted_src
+      and "FileResponse" in hosted_src
+      and '"HEAD"' in hosted_src,
+      "hosted_file serves its bytes directly and answers "
+      "HEAD (the provider-fetcher exception)")
 
 check("_r2_mirror" in func_src("_hosted_url_for"),
       "hosted mints upload to R2")

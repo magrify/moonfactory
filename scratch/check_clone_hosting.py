@@ -246,17 +246,23 @@ check("_worker_host_image(data)" in ingest,
 
 # -- the hosted route --------------------------------------------------------
 
-check('@web.get("/hosted/{token}")' in SRC,
-      "the /hosted/{token} route is gone: minted URLs would 404")
+check('@web.api_route("/hosted/{token}", methods=["GET", "HEAD"])' in SRC,
+      "the /hosted/{token} route is gone (or lost its HEAD "
+      "method): minted URLs would 404, and provider "
+      "downloaders that probe with HEAD would fail again")
 route_src = func_src("hosted_file")
 check('meta.get(f"hosted:{token}")' in route_src,
       "the hosted route no longer resolves its token through "
       "the meta Dict the mint writes to")
-check("_serve_file(" in route_src,
-      "the hosted route no longer serves the file itself "
-      "(through _serve_file since the R2 media store, "
-      "2026-11-28: the R2 mirror by signed redirect, the "
-      "volume FileResponse as its fallback)")
+check("_serve_file(" not in route_src
+      and "FileResponse" in route_src
+      and 'request.method == "HEAD"' in route_src,
+      "the hosted route no longer serves the file straight "
+      "from the volume: it went back to the R2 signed "
+      "redirect (completion run, 2026-11-29 — the redirect "
+      "plus the method-bound signature made the file "
+      "undownloadable to UnificAlly's fetcher, job "
+      "efd02a34afa42538)")
 
 if failures:
     print("check_clone_hosting: FAIL")

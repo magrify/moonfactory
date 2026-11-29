@@ -25625,8 +25625,8 @@ document.getElementById('go').onclick = async () => {{
             return "image/gif"
         return "image/png"
 
-    @web.get("/hosted/{token}")
-    def hosted_file(token: str):
+    @web.api_route("/hosted/{token}", methods=["GET", "HEAD"])
+    def hosted_file(token: str, request: Request):
         # A capability URL (clone hosting fix, 2026-11-28):
         # the reference lanes take public URLs, never bytes,
         # and the platform hosts those files itself since fal
@@ -25638,6 +25638,21 @@ document.getElementById('go').onclick = async () => {{
         # a path a caller can steer. The suffix on the URL
         # (".mp4", ".jpg") is decoration for fetchers that
         # sniff extensions; the lookup strips and ignores it.
+        # The bytes are served straight from the volume, and
+        # HEAD is answered with the file's own headers
+        # (completion run, 2026-11-29): this route used to
+        # hand the fetch to the R2 mirror as a 302 to a
+        # GET-signed URL, and a provider's downloader that
+        # probes with HEAD (405 here, 403 on the signed URL,
+        # whose signature is method-bound) or refuses
+        # redirects reported the file undownloadable —
+        # UnificAlly's Kling motion submit failed exactly
+        # that way (job efd02a34afa42538, HTTP 422
+        # "video_url could not be downloaded"). A capability
+        # URL for provider fetches points straight at the
+        # file: 200, its own bytes, Range-capable. The R2
+        # mirror still happens at mint time; it is simply
+        # not in this route's serve path any more.
         for suffix in (".mp4", ".jpg", ".jpeg", ".png", ".webp"):
             if token.endswith(suffix):
                 token = token[: -len(suffix)]
@@ -25654,19 +25669,22 @@ document.getElementById('go').onclick = async () => {{
                 pass
         if not path.exists():
             raise HTTPException(status_code=404, detail="not found")
-        # Served from the R2 media store when the mirror is
-        # there (the mint uploads it; a miss here re-mirrors
-        # on this first fetch), the volume otherwise. The
-        # signed URL is minted per request after the token
-        # check above, so the token stays the whole
-        # credential exactly as it was when this route
-        # streamed the bytes itself; a day of validity
-        # covers a provider that fetches late.
-        return _serve_file(
-            path,
-            HOSTED_MEDIA_TYPES.get(
-                path.suffix.lower(), "application/octet-stream"),
-            filename=rel, inline=True, ttl=86400)
+        media_type = HOSTED_MEDIA_TYPES.get(
+            path.suffix.lower(), "application/octet-stream")
+        if request.method == "HEAD":
+            return Response(
+                status_code=200, media_type=media_type,
+                headers={
+                    "Content-Length": str(path.stat().st_size),
+                    "Content-Disposition": (
+                        f'inline; filename="{rel}"'),
+                    "Accept-Ranges": "bytes",
+                })
+        resp = FileResponse(path, media_type=media_type,
+                            filename=rel)
+        resp.headers["content-disposition"] = (
+            f'inline; filename="{rel}"')
+        return resp
 
     @web.get("/gallery/{job_id}/file")
     def gallery_file(job_id: str):
