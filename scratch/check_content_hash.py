@@ -297,7 +297,8 @@ class FakeVolume:
 # The vault export removes plaintext through the shared job
 # file manifest (security fix, 2026-11-27): build the real
 # helpers once, bound to this check's fixture files dir.
-_manifest_ns = {"FILES_DIR": FILES, "Path": Path}
+_manifest_ns = {"FILES_DIR": FILES, "Path": Path,
+                "_r2_forget": lambda path: None}
 exec(func_src("_JOB_FILE_SUFFIXES", TREE, SRC)
      if False else "pass", _manifest_ns)
 import re as _re

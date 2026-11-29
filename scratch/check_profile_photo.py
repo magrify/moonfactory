@@ -248,7 +248,7 @@ check("require_user" not in serve,
       "the public photo route must not require sign in")
 check("max-age=300" in serve,
       "the photo route does not carry its short public cache")
-check('media_type="image/jpeg"' in serve,
+check("_serve_file(" in serve and '"image/jpeg"' in serve,
       "the photo route does not serve the stored JPEG")
 
 me = func_src("public_user")

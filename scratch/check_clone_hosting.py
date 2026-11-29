@@ -102,7 +102,11 @@ ns = {
     "pysecrets": real_secrets,
     "meta": fake_meta,
     "Path": Path,
+    "FILES_DIR": Path("/nonexistent-r2-check"),
     "_public_base_url": lambda: "https://base.example",
+    # The R2 mirror the mint now also performs (2026-11-28):
+    # a no-op here, the bucket is check_r2_media_store's beat.
+    "_r2_mirror": lambda path: None,
 }
 exec(textwrap.dedent(func_src("_hosted_url_for")), ns)
 url = ns["_hosted_url_for"]("pinsrc.mp4")
@@ -248,8 +252,11 @@ route_src = func_src("hosted_file")
 check('meta.get(f"hosted:{token}")' in route_src,
       "the hosted route no longer resolves its token through "
       "the meta Dict the mint writes to")
-check("FileResponse" in route_src,
-      "the hosted route no longer serves the file itself")
+check("_serve_file(" in route_src,
+      "the hosted route no longer serves the file itself "
+      "(through _serve_file since the R2 media store, "
+      "2026-11-28: the R2 mirror by signed redirect, the "
+      "volume FileResponse as its fallback)")
 
 if failures:
     print("check_clone_hosting: FAIL")

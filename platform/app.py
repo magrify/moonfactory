@@ -1070,6 +1070,258 @@ def _worker_fal_upload(data: bytes, content_type: str, file_name: str):
 
 
 # ---------------------------------------------------------------------------
+# Cloudflare R2 media store (2026-11-28, Jack: "use it instead
+# for everything that makes sense", then "whatever u can move
+# to cloudflare remove from kaggle and modal"). The durable
+# files the platform serves — finished job outputs and their
+# posters/thumbs/GIFs, profile photos, and the self-hosted
+# clone sources below — live in the Cloudflare R2 bucket
+# "moonfactory-media" and are served from it, instead of
+# being stored and streamed off the Modal data volume. R2's
+# free tier (10 GB stored, 10M reads a month, no egress
+# charge) covers this store at the platform's current size.
+#
+# The shape mirrors the fal/self-hosted pattern the clone
+# hosting fix set: R2 is the primary store, the data volume
+# is the fallback. A file is mirrored into R2 the first time
+# it is served (or when its hosted URL is minted), stamped
+# in the meta Dict by size and mtime; serves then answer a
+# redirect to a short-lived signed R2 URL, so the access
+# checks every route already runs stay exactly where they
+# were and only the bytes move. Any R2 failure — not
+# configured, upload failed, signing failed — falls back to
+# the volume FileResponse the routes always returned, so R2
+# being down can never take a file down with it. Deletion
+# goes through _unlink_job_files and the avatar removal,
+# which forget the R2 copy with the volume copy: a removed
+# or legal-held job must not stay reachable from R2 (the
+# gallery removal rule). What does NOT move: the in-job work
+# dirs and model weights on the volumes (workers open them
+# as filesystem paths mid-render), the Dicts (the app's data
+# layer), and every GPU lane (Cloudflare has no self-hosted
+# GPU compute; Workers AI's fixed catalog carries none of
+# the house lanes).
+#
+# Access is the S3-compatible API with a bucket-scoped API
+# token (Object Read & Write on this one bucket), kept in
+# the dedicated moonfactory-r2 Modal secret: R2_ACCESS_KEY_ID
+# is the token id, R2_SECRET_ACCESS_KEY is the SHA-256 of
+# the token value, the derivation Cloudflare documents for
+# S3 access with API tokens. Signing is AWS SigV4 in stdlib
+# (hmac/hashlib), so the pinned image gains no dependency.
+# ---------------------------------------------------------------------------
+
+R2_DEFAULT_BUCKET = "moonfactory-media"
+R2_MEDIA_TYPES = {
+    ".mp4": "video/mp4",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".m4a": "audio/mp4",
+}
+
+
+def _r2_config():
+    """(access key id, secret, account id, bucket) for the
+    media store, or None when the moonfactory-r2 secret is
+    not mounted in this function — the one switch every R2
+    path checks before touching the network."""
+    akid = os.environ.get("R2_ACCESS_KEY_ID", "")
+    secret = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+    account = os.environ.get("R2_ACCOUNT_ID", "") \
+        or os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
+    if not (akid and secret and account):
+        return None
+    bucket = os.environ.get("R2_BUCKET", "") or R2_DEFAULT_BUCKET
+    return akid, secret, account, bucket
+
+
+def _r2_signing_key(secret: str, day: str) -> bytes:
+    def _h(key, msg):
+        return hmac.new(key, msg.encode(), hashlib.sha256).digest()
+
+    return _h(_h(_h(_h(("AWS4" + secret).encode(), day),
+                    "auto"), "s3"), "aws4_request")
+
+
+def _r2_request(method: str, key: str, data: bytes = None,
+                content_type: str = None):
+    """One signed S3 request against the media bucket.
+    Returns (status, headers, body). Raises on transport
+    errors; callers treat any failure as "R2 unavailable"
+    and fall back."""
+    import requests
+
+    cfg = _r2_config()
+    if cfg is None:
+        raise RuntimeError("r2 media store is not configured")
+    akid, secret, account, bucket = cfg
+    host = f"{account}.r2.cloudflarestorage.com"
+    path = f"/{bucket}/{urllib.parse.quote(key, safe='/')}"
+    payload = data or b""
+    payload_hash = hashlib.sha256(payload).hexdigest()
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amz = now.strftime("%Y%m%dT%H%M%SZ")
+    day = now.strftime("%Y%m%d")
+    headers = {"host": host, "x-amz-content-sha256": payload_hash,
+               "x-amz-date": amz}
+    if content_type:
+        headers["content-type"] = content_type
+    signed = sorted(headers)
+    canon = "".join(f"{k}:{headers[k]}\n" for k in signed)
+    scope = f"{day}/auto/s3/aws4_request"
+    to_sign = (
+        f"AWS4-HMAC-SHA256\n{amz}\n{scope}\n"
+        + hashlib.sha256(
+            f"{method}\n{path}\n\n{canon}\n"
+            f"{';'.join(signed)}\n{payload_hash}".encode()
+        ).hexdigest())
+    headers["Authorization"] = (
+        f"AWS4-HMAC-SHA256 Credential={akid}/{scope}, "
+        f"SignedHeaders={';'.join(signed)}, Signature="
+        + hmac.new(_r2_signing_key(secret, day), to_sign.encode(),
+                   hashlib.sha256).hexdigest())
+    resp = requests.request(method, f"https://{host}{path}",
+                            headers=headers, data=data, timeout=600)
+    return resp.status_code, resp.headers, resp.content
+
+
+def _r2_put_file(key: str, path) -> bool:
+    """Upload one volume file to R2 under key. True only on
+    a 200; anything else is False, never an exception."""
+    try:
+        data = Path(path).read_bytes()
+        ctype = R2_MEDIA_TYPES.get(Path(path).suffix.lower())
+        status, _, _ = _r2_request("PUT", key, data=data,
+                                   content_type=ctype)
+        return status == 200
+    except Exception:
+        return False
+
+
+def _r2_delete(key: str) -> bool:
+    try:
+        status, _, _ = _r2_request("DELETE", key)
+        return status in (200, 204, 404)
+    except Exception:
+        return False
+
+
+def _r2_presign_get(key: str, ttl_seconds: int,
+                    content_type: str = None,
+                    disposition: str = None,
+                    cache_control: str = None):
+    """A signed GET URL for one object, valid for
+    ttl_seconds. The response overrides ride as signed
+    query parameters, so the served file keeps the type,
+    disposition and cache lifetime the route would have set
+    on its FileResponse. None when R2 is not configured."""
+    cfg = _r2_config()
+    if cfg is None:
+        return None
+    akid, secret, account, bucket = cfg
+    host = f"{account}.r2.cloudflarestorage.com"
+    now = datetime.datetime.now(datetime.timezone.utc)
+    amz = now.strftime("%Y%m%dT%H%M%SZ")
+    day = now.strftime("%Y%m%d")
+    scope = f"{day}/auto/s3/aws4_request"
+    params = {
+        "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+        "X-Amz-Credential": f"{akid}/{scope}",
+        "X-Amz-Date": amz,
+        "X-Amz-Expires": str(max(1, int(ttl_seconds))),
+        "X-Amz-SignedHeaders": "host",
+    }
+    if content_type:
+        params["response-content-type"] = content_type
+    if disposition:
+        params["response-content-disposition"] = disposition
+    if cache_control:
+        params["response-cache-control"] = cache_control
+    path = f"/{bucket}/{urllib.parse.quote(key, safe='/')}"
+    query = urllib.parse.urlencode(
+        sorted(params.items()), quote_via=urllib.parse.quote)
+    canon = (f"GET\n{path}\n{query}\nhost:{host}\n\nhost\n"
+             "UNSIGNED-PAYLOAD")
+    to_sign = (
+        f"AWS4-HMAC-SHA256\n{amz}\n{scope}\n"
+        + hashlib.sha256(canon.encode()).hexdigest())
+    sig = hmac.new(_r2_signing_key(secret, day), to_sign.encode(),
+                   hashlib.sha256).hexdigest()
+    return f"https://{host}{path}?{query}&X-Amz-Signature={sig}"
+
+
+def _r2_key_for_path(path):
+    """The R2 key mirroring one file under the data volume's
+    files dir ("files/<name relative to FILES_DIR>"), or
+    None for anything outside it: only the files dir is
+    mirrored, never the work dirs or the model stores."""
+    try:
+        rel = Path(path).relative_to(FILES_DIR).as_posix()
+    except Exception:
+        return None
+    if not rel or rel.startswith(".") or ".." in rel.split("/"):
+        return None
+    return f"files/{rel}"
+
+
+def _r2_mirror(path):
+    """Ensure this volume file is stored in R2 and return
+    its key, or None when R2 is unavailable or the upload
+    failed. The meta Dict carries a size:mtime stamp per
+    key, so a file already mirrored at its current size and
+    mtime costs no network call; a changed file (a drama
+    retake re-rendered under the same job id) re-uploads.
+    Never raises."""
+    try:
+        if _r2_config() is None:
+            return None
+        key = _r2_key_for_path(path)
+        if key is None:
+            return None
+        st = Path(path).stat()
+        stamp = f"{st.st_size}:{int(st.st_mtime)}"
+        try:
+            if meta.get(f"r2:{key}") == stamp:
+                return key
+        except Exception:
+            pass
+        if not _r2_put_file(key, path):
+            return None
+        try:
+            meta[f"r2:{key}"] = stamp
+        except Exception:
+            pass
+        return key
+    except Exception:
+        return None
+
+
+def _r2_forget(path) -> None:
+    """Best-effort removal of one volume file's R2 copy and
+    its mirror stamp. Called wherever the volume copy is
+    deleted (job deletion through _unlink_job_files, the
+    legal-hold plaintext removal that shares it, avatar
+    removal), so no R2 copy outlives the file it mirrored.
+    Never raises."""
+    try:
+        key = _r2_key_for_path(path)
+        if key is None or _r2_config() is None:
+            return
+        _r2_delete(key)
+        try:
+            del meta[f"r2:{key}"]
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
 # Self-hosted provider URLs (2026-11-28, clone hosting fix).
 # The reference lanes (the Clone motion/both/frames classes,
 # the character trainer, lip sync) take public URLs, never
@@ -1116,6 +1368,11 @@ def _hosted_url_for(rel_name: str) -> str:
     fetchers that sniff extensions; the lookup ignores it."""
     token = pysecrets.token_hex(24)
     meta[f"hosted:{token}"] = rel_name
+    # The file also lands in the R2 media store now (see the
+    # R2 section above): the /hosted route serves the R2 copy
+    # when it is there and the volume copy when it is not, so
+    # a failed upload here costs nothing but the fallback.
+    _r2_mirror(FILES_DIR / rel_name)
     return f"{_public_base_url()}/hosted/{token}{Path(rel_name).suffix}"
 
 
@@ -1265,7 +1522,8 @@ def _editclone_fetch_any(url: str, job_id: str) -> str:
 
 @app.function(
     image=clip_image,
-    secrets=[modal.Secret.from_name("moonfactory-providers")],
+    secrets=[modal.Secret.from_name("moonfactory-providers"),
+             modal.Secret.from_name("moonfactory-r2")],
     volumes={"/data": data_volume, "/worker-models": worker_models},
     cpu=4.0,
     memory=8192,
@@ -2472,6 +2730,11 @@ def _unlink_job_files(job_id: str, job: dict = None) -> list:
             path.unlink(missing_ok=True)
         except Exception:
             pass
+        # The R2 mirror copy goes with the volume copy
+        # (R2 media store, 2026-11-28): a deleted or
+        # legal-held job's files must not stay reachable
+        # from the bucket this manifest no longer lists.
+        _r2_forget(path)
     return [str(p) for p in _job_file_manifest(job_id, job)
             if p.is_file()]
 
@@ -9651,6 +9914,7 @@ def nowpayments_signature_ok(body_obj, sig, ipn_secret) -> bool:
         modal.Secret.from_name("moonfactory-integrations"),
         modal.Secret.from_name("moonfactory-providers"),
         modal.Secret.from_name("moonfactory-kaggle"),
+        modal.Secret.from_name("moonfactory-r2"),
     ],
     volumes={"/worker-models": worker_models, "/data": data_volume},
     timeout=1200,
@@ -11771,6 +12035,12 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(status_code=422, detail=refusal)
         save_profile_photo_file(user["id"], jpeg)
         data_volume.commit()
+        # Mirror the new photo into the R2 media store now,
+        # so its first serve is the store's copy (the serve
+        # route would mirror it lazily otherwise). The
+        # size:mtime stamp makes the replaced photo a fresh
+        # upload, never the old photo's mirror.
+        _r2_mirror(profile_photo_path(user["id"]))
         user["avatar_version"] = \
             int(user.get("avatar_version") or 0) + 1
         if verdict and verdict.get("score") is not None:
@@ -11789,6 +12059,7 @@ document.getElementById('go').onclick = async () => {{
             profile_photo_path(user["id"]).unlink(missing_ok=True)
         except OSError:
             pass
+        _r2_forget(profile_photo_path(user["id"]))
         data_volume.commit()
         user.pop("avatar_version", None)
         save_user(user)
@@ -11815,9 +12086,9 @@ document.getElementById('go').onclick = async () => {{
         if not path.exists():
             raise HTTPException(status_code=404,
                                 detail="no profile photo")
-        return FileResponse(
-            path, media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=300"})
+        return _serve_file(
+            path, "image/jpeg",
+            cache_control="public, max-age=300", ttl=300)
 
     # -- characters ---------------------------------------------------------
     # Persistent character profiles (Jack's scope call,
@@ -20530,6 +20801,40 @@ document.getElementById('go').onclick = async () => {{
         _gallery_feed_finished(job)
         return out_path
 
+    def _serve_file(path, media_type, filename=None,
+                    cache_control=None, inline=False, ttl=3600):
+        """Serve one stored file: from the Cloudflare R2
+        media store when its mirror is available (a redirect
+        to a short-lived signed URL carrying the same type,
+        disposition and cache lifetime this route would have
+        set), else the volume FileResponse it always was.
+        Every caller has already run its own auth and
+        visibility checks; this only chooses where the bytes
+        come from, and any R2 failure lands back on the
+        volume copy, so the store can never take a file down
+        with it."""
+        path = Path(path)
+        key = _r2_mirror(path)
+        if key is not None:
+            disposition = None
+            if filename:
+                word = "inline" if inline else "attachment"
+                disposition = f'{word}; filename="{filename}"'
+            url = _r2_presign_get(
+                key, ttl, content_type=media_type,
+                disposition=disposition,
+                cache_control=cache_control)
+            if url:
+                return RedirectResponse(url, status_code=302)
+        resp = FileResponse(path, media_type=media_type,
+                            filename=filename)
+        if cache_control:
+            resp.headers["Cache-Control"] = cache_control
+        if inline and filename:
+            resp.headers["content-disposition"] = (
+                f'inline; filename="{filename}"')
+        return resp
+
     @web.get("/api/jobs/{job_id}/file")
     def job_file(job_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -20547,10 +20852,10 @@ document.getElementById('go').onclick = async () => {{
         if job["status"] != "done":
             raise HTTPException(status_code=409, detail=f"job status is {job['status']}")
         if job.get("kind") == "image":
-            return FileResponse(
-                ensure_image_file(job), media_type="image/png",
+            return _serve_file(
+                ensure_image_file(job), "image/png",
                 filename=f"moonfactory-{job_id}.png",
-                headers={"Cache-Control": _media_cache(job)})
+                cache_control=_media_cache(job))
         if job.get("kind") == "clip_job":
             raise HTTPException(status_code=409, detail="this clip job made several clips, open one of them")
         out_path = ensure_processed(job)
@@ -20564,13 +20869,10 @@ document.getElementById('go').onclick = async () => {{
         # as a download: an attachment header plus an index at
         # the end of the file leaves phone browsers on a black
         # player (Jack, 2026-11-21).
-        resp = FileResponse(ensure_web_file(job, out_path),
-                            media_type="video/mp4",
-                            filename=f"moonfactory-{job_id}.mp4",
-                            headers={"Cache-Control": _media_cache(job)})
-        resp.headers["content-disposition"] = (
-            f'inline; filename="moonfactory-{job_id}.mp4"')
-        return resp
+        return _serve_file(
+            ensure_web_file(job, out_path), "video/mp4",
+            filename=f"moonfactory-{job_id}.mp4",
+            cache_control=_media_cache(job), inline=True)
 
     @web.get("/api/jobs/{job_id}/gif")
     def job_gif(job_id: str, request: Request,
@@ -20594,11 +20896,9 @@ document.getElementById('go').onclick = async () => {{
                 pass
         if not gif_path.exists():
             raise HTTPException(status_code=404, detail="this job has no gif")
-        return FileResponse(
-            gif_path, media_type="image/gif",
-            filename=f"moonfactory-{job_id}.gif",
-            headers={"Content-Disposition":
-                     f'attachment; filename="moonfactory-{job_id}.gif"'})
+        return _serve_file(
+            gif_path, "image/gif",
+            filename=f"moonfactory-{job_id}.gif")
 
     @web.get("/api/jobs/{job_id}/poster")
     def job_poster(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -20609,9 +20909,10 @@ document.getElementById('go').onclick = async () => {{
         job = mirror_status(job)
         if job["status"] != "done" or job.get("kind") == "image":
             raise HTTPException(status_code=409, detail="no poster")
-        return FileResponse(ensure_poster(job), media_type="image/jpeg",
-                            filename=f"moonfactory-{job_id}.jpg",
-                            headers={"Cache-Control": _media_cache(job)})
+        return _serve_file(
+            ensure_poster(job), "image/jpeg",
+            filename=f"moonfactory-{job_id}.jpg",
+            cache_control=_media_cache(job))
 
     @web.delete("/api/jobs/{job_id}")
     def delete_job(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -24733,19 +25034,18 @@ document.getElementById('go').onclick = async () => {{
                 except Exception:  # noqa: BLE001
                     src = None
                 if src is not None and Path(src).exists():
-                    return FileResponse(
-                        src,
-                        media_type=_image_media_type(Path(src)),
-                        headers={"Cache-Control": _media_cache(job)})
+                    return _serve_file(
+                        src, _image_media_type(Path(src)),
+                        cache_control=_media_cache(job))
                 raise HTTPException(status_code=404,
                                     detail="no thumbnail")
             try:
                 data_volume.commit()
             except Exception:
                 pass
-            return FileResponse(
-                thumb, media_type="image/jpeg",
-                headers={"Cache-Control": _media_cache(job)})
+            return _serve_file(
+                thumb, "image/jpeg",
+                cache_control=_media_cache(job))
         # Video cards show the small derivative too
         # (thumbnails only in listings, Jack 2026-11-24):
         # the gthumb the gallery uses, with the full poster
@@ -24756,9 +25056,9 @@ document.getElementById('go').onclick = async () => {{
                 data_volume.commit()
             except Exception:
                 pass
-            return FileResponse(
-                thumb, media_type="image/jpeg",
-                headers={"Cache-Control": _media_cache(job)})
+            return _serve_file(
+                thumb, "image/jpeg",
+                cache_control=_media_cache(job))
         # Lazy backfill (poster guarantee, 2026-11-27): a
         # finished video with no poster gets its frame cut
         # here, on the serve, from the file it already has —
@@ -24770,9 +25070,9 @@ document.getElementById('go').onclick = async () => {{
                 data_volume.commit()
             except Exception:
                 pass
-            return FileResponse(
-                poster, media_type="image/jpeg",
-                headers={"Cache-Control": _media_cache(job)})
+            return _serve_file(
+                poster, "image/jpeg",
+                cache_control=_media_cache(job))
         raise HTTPException(status_code=404, detail="no thumbnail")
 
     # -- public gallery -----------------------------------------------------
@@ -25289,14 +25589,19 @@ document.getElementById('go').onclick = async () => {{
                 pass
         if not path.exists():
             raise HTTPException(status_code=404, detail="not found")
-        resp = FileResponse(
+        # Served from the R2 media store when the mirror is
+        # there (the mint uploads it; a miss here re-mirrors
+        # on this first fetch), the volume otherwise. The
+        # signed URL is minted per request after the token
+        # check above, so the token stays the whole
+        # credential exactly as it was when this route
+        # streamed the bytes itself; a day of validity
+        # covers a provider that fetches late.
+        return _serve_file(
             path,
-            media_type=HOSTED_MEDIA_TYPES.get(
+            HOSTED_MEDIA_TYPES.get(
                 path.suffix.lower(), "application/octet-stream"),
-            filename=rel)
-        resp.headers["content-disposition"] = (
-            f'inline; filename="{rel}"')
-        return resp
+            filename=rel, inline=True, ttl=86400)
 
     @web.get("/gallery/{job_id}/file")
     def gallery_file(job_id: str):
@@ -25315,22 +25620,20 @@ document.getElementById('go').onclick = async () => {{
             if not path.exists():
                 raise HTTPException(status_code=404,
                                     detail="file is not available")
-            return FileResponse(
-                path, media_type=_image_media_type(path),
+            return _serve_file(
+                path, _image_media_type(path),
                 filename=f"moonfactory-{job_id}.png",
-                headers={"Cache-Control": _media_cache(job, public=True)})
+                cache_control=_media_cache(job, public=True))
         out_path = ensure_processed(job)
         try:
             ensure_poster(job)
         except Exception:
             pass
-        resp = FileResponse(
-            ensure_web_file(job, out_path), media_type="video/mp4",
+        return _serve_file(
+            ensure_web_file(job, out_path), "video/mp4",
             filename=f"moonfactory-{job_id}.mp4",
-            headers={"Cache-Control": _media_cache(job, public=True)})
-        resp.headers["content-disposition"] = (
-            f'inline; filename="moonfactory-{job_id}.mp4"')
-        return resp
+            cache_control=_media_cache(job, public=True),
+            inline=True)
 
     @web.get("/gallery/{job_id}/poster")
     def gallery_poster(job_id: str):
@@ -25338,10 +25641,10 @@ document.getElementById('go').onclick = async () => {{
         if (not job or not gallery_visible(job)
                 or job.get("kind") == "image"):
             raise HTTPException(status_code=404, detail="not in the gallery")
-        return FileResponse(
-            ensure_poster(job), media_type="image/jpeg",
+        return _serve_file(
+            ensure_poster(job), "image/jpeg",
             filename=f"moonfactory-{job_id}.jpg",
-            headers={"Cache-Control": _media_cache(job, public=True)})
+            cache_control=_media_cache(job, public=True))
 
     @web.get("/gallery/{job_id}/thumb")
     def gallery_thumb(job_id: str):
@@ -25365,10 +25668,10 @@ document.getElementById('go').onclick = async () => {{
             data_volume.commit()
         except Exception:
             pass
-        return FileResponse(
-            thumb, media_type="image/jpeg",
+        return _serve_file(
+            thumb, "image/jpeg",
             filename=f"moonfactory-{job_id}-thumb.jpg",
-            headers={"Cache-Control": _media_cache(job, public=True)})
+            cache_control=_media_cache(job, public=True))
 
     @web.post("/api/gallery/{job_id}/report")
     async def report_gallery_item(job_id: str, request: Request):
