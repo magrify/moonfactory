@@ -1038,6 +1038,25 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
                 "individual_masks": False,
             },
         }
+        # Debug readback (2026-11-29, clone completion
+        # run): the mask also goes to pictures next to the
+        # render, so the kernel can measure how much of the
+        # frame it covers. The first mix proof came back as
+        # the source video re-encoded (mean frame diff
+        # under 4 against 60+ for a real render), which is
+        # what an empty mask produces: nothing marked for
+        # generation, the whole frame kept as background.
+        workflow["26"] = {
+            "class_type": "MaskToImage",
+            "inputs": {"mask": ["25", 0]},
+        }
+        workflow["27"] = {
+            "class_type": "SaveImage",
+            "inputs": {"images": ["26", 0],
+                       "filename_prefix":
+                           (prefix or "sinclip/api_animate")
+                           + "_mask"},
+        }
     return workflow
 
 
@@ -1735,6 +1754,34 @@ def download_job_source_video(job_id: str, claim_token=None):
     return resp.content
 
 
+def _mix_mask_coverage(job_id: str):
+    """The white fraction of a mix job's SAM3 debug mask
+    pictures, or None when they have not been written yet
+    (2026-11-29, clone completion run): the mix graph saves
+    its character mask as pictures next to the render, and
+    a coverage of zero means the detector found nothing,
+    which leaves the whole frame marked as known
+    background and the render comes back as the source
+    video re-encoded."""
+    import glob as _glob
+
+    files = sorted(_glob.glob(str(
+        COMFY_DIR / "output" / "sinclip"
+        / f"api_animate_{job_id}_mask*.png")))
+    if not files:
+        return None
+    from PIL import Image
+    import numpy as _np
+
+    picks = files[:: max(1, len(files) // 8)][:8]
+    fracs = []
+    for path in picks:
+        arr = _np.asarray(Image.open(path).convert("L"),
+                          dtype=_np.float32) / 255.0
+        fracs.append(float((arr > 0.5).mean()))
+    return sum(fracs) / len(fracs)
+
+
 def run_animate_job(job: dict) -> dict:
     """Wan 2.2 Animate clone (2026-11-28, Clone Spec B): one
     graph over the whole driving video, no segment chain.
@@ -1815,9 +1862,34 @@ def run_animate_job(job: dict) -> dict:
         elif node.get("class_type") == "LoadImage":
             node["inputs"]["image"] = image_name
     check_nodes(workflow)
+    mask_stop = None
+    if mode == "mix":
+        # Publish the mask coverage in the session note as
+        # soon as the mask pictures land, long before the
+        # render finishes (2026-11-29, clone completion
+        # run): an empty mask is the one mix failure that
+        # looks exactly like success from the outside.
+        mask_stop = threading.Event()
+
+        def _watch_mask():
+            while not mask_stop.wait(20):
+                try:
+                    frac = _mix_mask_coverage(job_id)
+                except Exception:
+                    frac = None
+                if frac is not None:
+                    set_note(f"mix mask coverage {frac:.3f}")
+                    log(f"job {job_id}: mix mask coverage "
+                        f"{frac:.3f}")
+                    return
+
+        threading.Thread(target=_watch_mask,
+                         daemon=True).start()
     video = run_workflow(workflow, images={
         video_name: conv_path.read_bytes(),
         image_name: start_bytes})
+    if mask_stop is not None:
+        mask_stop.set()
     return {
         "data": video,
         "render_seconds": round(time.time() - render_started, 1),
