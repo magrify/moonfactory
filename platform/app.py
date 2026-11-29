@@ -13473,6 +13473,36 @@ document.getElementById('go').onclick = async () => {{
             if not task_id:
                 raise RuntimeError("image submit returned no task id")
             job["provider_task_id"] = task_id
+        elif provider == "higgsfield":
+            # Soul 2.0 (2026-11-28): Higgsfield's direct API,
+            # the same envelope as the MAGI-2 video spare above
+            # (Authorization "Key KEY_ID:KEY_SECRET" through
+            # _api_headers, submit returns a request_id and a
+            # status_url, the poll reads the status_url). The
+            # documented Soul V2 body (Higgsfield's API
+            # reference, read 2026-11-28): prompt, batch_size 1,
+            # resolution "720p" or "1080p" (the size key's
+            # tier), aspect_ratio (the shaped size's ratio; the
+            # bare tier is the square), and enhance_prompt off,
+            # so the customer's prompt is what generates, never
+            # the provider's rewrite. PAYLOAD-UNVERIFIED until
+            # a funded key proves it, like the shelf branches
+            # before it.
+            tier, _, aspect = size.partition("-")
+            payload = {"prompt": prompt, "batch_size": 1,
+                       "resolution": tier,
+                       "aspect_ratio": aspect or "1:1",
+                       "enhance_prompt": False}
+            data = _submit_post(
+                job, f"{HIGGSFIELD_BASE}/{endpoint}",
+                _api_headers("higgsfield"), payload)
+            request_id = data.get("request_id")
+            status_url = data.get("status_url")
+            if not request_id or not status_url:
+                raise RuntimeError(
+                    "image submit returned no request id")
+            job["provider_task_id"] = request_id
+            job["provider_status_url"] = status_url
         elif provider == "cloudflare":
             # The free image lanes: a synchronous route that
             # settles the job inside its own submit.
@@ -13781,6 +13811,41 @@ document.getElementById('go').onclick = async () => {{
                             _fail_provider_image(
                                 job, "the image came back empty, nothing was charged")
                     elif status in ("FAILURE", "FAILED"):
+                        _fail_provider_image(
+                            job, "the image could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "higgsfield":
+                # Soul 2.0 (2026-11-28): poll the status_url
+                # the submit returned, the MAGI-2 video mirror's
+                # shape. A completed answer carries the result
+                # in its images list (each entry the image URL
+                # itself or an object carrying it); the
+                # whole-payload scan stays as a fallback only.
+                resp = requests.get(
+                    job.get("provider_status_url")
+                    or f"{HIGGSFIELD_BASE}/requests/"
+                       f"{job['provider_task_id']}/status",
+                    headers=_api_headers("higgsfield"), timeout=15)
+                if resp.status_code == 200:
+                    payload = resp.json() or {}
+                    status = str(payload.get("status") or "").lower()
+                    if status == "completed":
+                        url = None
+                        images = payload.get("images") or []
+                        if images:
+                            first = images[0]
+                            url = first.get("url") \
+                                if isinstance(first, dict) else first
+                        if not url:
+                            url = _first_image_url(payload)
+                        if url:
+                            _settle_provider_image(job, url)
+                        else:
+                            _fail_provider_image(
+                                job, "the image came back empty, nothing was charged")
+                    elif status in ("failed", "nsfw", "canceled"):
                         _fail_provider_image(
                             job, "the image could not be made, nothing was charged")
                     else:

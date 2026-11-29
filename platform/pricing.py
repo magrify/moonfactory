@@ -2251,6 +2251,34 @@ IMAGE_LANES = {
         "endpoint": "openai/gpt-image-2.6/sunburst/text-to-image",
         "raw_cents": {"1024x1024": 5.3},
     },
+    "soul2": {
+        # Soul 2.0 (wired 2026-11-28, Jack's order): Higgsfield's
+        # own photoreal-people image model, on Higgsfield's direct
+        # API -- the only route that carries it (fal, Kie,
+        # FrameHush, UnificAlly, BeatAPI and CometAPI were all
+        # checked in the 2026-11-28 route audit and none list it).
+        # Higgsfield's published API rates (its own model pages,
+        # read 2026-11-28): $0.0032 per image at 720p and $0.0057
+        # at 1080p, pay as you go from a prepaid USD balance, no
+        # subscription. Jack granted a one-off exception to the
+        # no-expiring-credits rule for this provider: its balance
+        # expires 12 months after each top-up. The lane rides the
+        # existing Higgsfield client shape (the magi2_higgsfield
+        # video spare): Authorization "Key KEY_ID:KEY_SECRET" from
+        # HIGGSFIELD_API_KEY, submit returns a request_id and a
+        # status_url, a completed poll carries the images list.
+        # At these rates the customer charge rounds to 1 cent at
+        # both tiers through the shared round-up path; that is
+        # the recorded reality of whole-cent pricing, not a
+        # pricing choice. Soul ID character training (upstream:
+        # POST /v1/custom-references, $2.50 per reference on the
+        # API list) is NOT wired in this pass; it is the recorded
+        # follow-up assessment. PAYLOAD-UNVERIFIED until a funded
+        # key proves the submit, like the lanes before it.
+        "label": "Soul 2.0 · $", "provider": "higgsfield",
+        "endpoint": "higgsfield-ai/soul/v2/standard",
+        "raw_cents": {"720p": 0.32, "1080p": 0.57},
+    },
     "seedream55_unc": {
         "label": "Seedream 5.5 · $$", "provider": "wiro",
         "uncensored": True,
@@ -3211,6 +3239,10 @@ IMAGE_ASPECTS = {
     "gpt_image25_flare": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "gpt_image25_sunburst": ("16:9", "9:16", "4:3", "3:4", "3:2",
                              "2:3"),
+    # Soul 2.0 (2026-11-28): Higgsfield documents seven aspect
+    # ratios for the model; the bare tier is the square, so the
+    # shaped set is the other six, the standard set.
+    "soul2": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux2_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux2_flex": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux2_max": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
