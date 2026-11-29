@@ -370,6 +370,21 @@ check('"clone_adaptation"' in SRC and '"clone_default_model"' in SRC,
       "the config payload does not serve the clone adaptation")
 check(html.count("model: $('ec-model').value") == 2,
       "the quote or the create does not send the picked model")
+# Clone mode (2026-11-29, clone completion run): the mode
+# row rides inside step 4, starts hidden, offers Move
+# (the default) and Mix, shows only for the animate lane,
+# and both the quote and the create send the pick.
+check('id="ec-mode-row" hidden' in html
+      and 'id="ec-mode"' in html
+      and 'value="move"' in html and 'value="mix"' in html,
+      "the Clone mode row is missing from step 4 or lost "
+      "its Move/Mix options")
+check(html.count("mode: ecCloneMode()") == 2,
+      "the quote or the create does not send the picked "
+      "clone mode")
+check("row.hidden = o.dataset.adaptation !== 'animate'" in html,
+      "the mode row no longer shows only for the animate "
+      "lane")
 for line in ("Sends your video and your character picture to ",
              "Sends frames from your video plus your character picture to ",
              "Starts from your character picture and follows your prompt on ",

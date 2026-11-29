@@ -44,6 +44,7 @@ Run:  modal-venv python scratch/check_unifically_catalog.py
 import ast
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "platform"))
@@ -396,6 +397,13 @@ def _boom(job, msg):
     raise RuntimeError(f"unexpected submit failure: {msg}")
 
 
+class _FakeMediaResp:
+    content = b"pin-media-bytes"
+
+    def raise_for_status(self):
+        pass
+
+
 submit_ns = {
     "UNIFICALLY_VIDEO_MODELS": UA_MAP,
     "UNIFICALLY_BASE": "https://api.unifically.com",
@@ -405,6 +413,20 @@ submit_ns = {
     "_api_headers": lambda provider: {"Authorization": "Bearer <redacted>"},
     "_beatapi_media_url": lambda ref, kind: (
         "https://media.example/" + kind + ".png"),
+    # The kling_motion video leg re-hosts its input through
+    # _beatapi_upload (2026-11-29 clone completion run: the
+    # provider's downloader refuses the app's own hosted
+    # URLs); the drive's "data:vid" is a foreign URL to the
+    # helper, so it rides the stubbed requests.get and lands
+    # on the stubbed upload, which answers in the same
+    # media.example shape the payload assertions expect.
+    "_beatapi_upload": lambda raw, filename, mime="application/octet-stream": (
+        "https://media.example/" + filename.rsplit(".", 1)[0] + ".png"),
+    "requests": SimpleNamespace(
+        get=lambda url, timeout=None: _FakeMediaResp()),
+    "meta": {},
+    "FILES_DIR": Path("/nonexistent-pin-dir"),
+    "data_volume": SimpleNamespace(reload=lambda: None),
 }
 exec(fn_source("submit_unifically_job"), submit_ns)
 submit = submit_ns["submit_unifically_job"]

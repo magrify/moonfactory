@@ -260,7 +260,28 @@ g7 = kernel.build_longcat_image_workflow("p", 1, 1024, 1024,
                                          prefix="x")
 g8 = kernel.build_animate_workflow("p", "n", 1, "16:9",
                                    length=65, prefix="x")
-for g in (g, g2, g3, g4, g5, g6, g7, g8):
+g9 = kernel.build_animate_workflow("p", "n", 1, "16:9",
+                                   length=65, prefix="x",
+                                   mode="mix")
+# Mix mode (2026-11-29, clone completion run): the default
+# graph stays the proven Move shape (no background, no
+# mask); the mix graph adds the source frames as the
+# background and a SAM3_Detect mask over them, whose
+# checkpoint the manifest coverage below must pin.
+def _wat_inputs(g):
+    for n in g.values():
+        if n.get("class_type") == "WanAnimateToVideo":
+            return n.get("inputs", {})
+    return {}
+check("background_video" not in _wat_inputs(g8)
+      and "character_mask" not in _wat_inputs(g8),
+      "the default animate graph changed shape: Move must "
+      "stay exactly the proven graph")
+check(_wat_inputs(g9).get("background_video") == ["4", 0]
+      and _wat_inputs(g9).get("character_mask") == ["25", 0],
+      "the mix animate graph does not wire the source "
+      "frames as background with the SAM3 mask")
+for g in (g, g2, g3, g4, g5, g6, g7, g8, g9):
     for n in g.values():
         for v in n.get("inputs", {}).values():
             if isinstance(v, str) and v.endswith(".safetensors"):
@@ -275,7 +296,7 @@ for name in sorted(named):
 families = {e["family"] for e in MANIFEST}
 check(families == {"shared", "draft", "a14b", "camera", "effects",
                    "image", "klein", "krea2", "hunyuan15", "longcat",
-                   "animate"},
+                   "animate", "sam3"},
       "the manifest stages by family")
 total = sum(e["size"] for e in MANIFEST)
 check(total > 100 * 1024**3,

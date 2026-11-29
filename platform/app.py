@@ -16206,14 +16206,44 @@ document.getElementById('go').onclick = async () => {{
             37f3c58f535099ac, while the same URL served a
             clean 200 with the exact bytes to every client
             shape tried from two networks). The bytes are
-            fetched here and uploaded through the same file
-            endpoint the frame inputs already use, so the
-            supplier downloads from a host it accepts."""
+            uploaded through the same file endpoint the
+            frame inputs already use, so the supplier
+            downloads from a host it accepts. A self-hosted
+            URL's bytes are read off the data volume through
+            the mint's own token mapping, never fetched over
+            HTTP: the first version fetched this app's own
+            public address from inside the create request
+            and deadlocked against the container's own
+            concurrency (job 29854d3970b190d2, read timeout
+            at 120s). Only a foreign URL (the fal fallback's)
+            is fetched over the wire."""
             try:
-                resp = requests.get(url, timeout=120)
-                resp.raise_for_status()
+                raw = None
+                if "/hosted/" in url:
+                    token = url.rsplit("/hosted/", 1)[1]
+                    for suffix in (".mp4", ".jpg", ".jpeg",
+                                   ".png", ".webp"):
+                        if token.endswith(suffix):
+                            token = token[: -len(suffix)]
+                            break
+                    rel = meta.get(f"hosted:{token}")
+                    if rel and "/" not in rel \
+                            and "\\" not in rel \
+                            and not rel.startswith("."):
+                        path = FILES_DIR / rel
+                        if not path.exists():
+                            try:
+                                data_volume.reload()
+                            except Exception:
+                                pass
+                        if path.exists():
+                            raw = path.read_bytes()
+                if raw is None:
+                    resp = requests.get(url, timeout=120)
+                    resp.raise_for_status()
+                    raw = resp.content
                 return _beatapi_upload(
-                    resp.content, f"{kind}.mp4", "video/mp4")
+                    raw, f"{kind}.mp4", "video/mp4")
             except Exception as exc:
                 _submit_failed(job, f"media upload failed: {exc}")
 
@@ -20626,6 +20656,23 @@ document.getElementById('go').onclick = async () => {{
                                   job.get("plan_at_job") == "free")),
                               bed_path=_bed_for_job(job),
                               voice_path=voice)
+                if job.get("editclone_source_id") \
+                        and job.get("model") == "wan2.2":
+                    # A house clone takes its source's own
+                    # soundtrack (2026-11-29, clone completion
+                    # run): the Animate render is silent and
+                    # the mux above laid the house bed under
+                    # it, but a clone's delivered audio is the
+                    # source video's own sound, in Move and
+                    # Mix alike. The stage flags the record
+                    # and never blocks the delivery.
+                    status = _mux_clone_source_audio(
+                        out_path,
+                        FILES_DIR
+                        / f"{job['editclone_source_id']}.mp4")
+                    if job.get("clone_audio_status") != status:
+                        job["clone_audio_status"] = status
+                        jobs[job["id"]] = job
             # Word check (2026-11-18): the delivered file's final
             # audio is checked against the spoken line, and a
             # same-voice repair is spliced in when one is possible.
@@ -21902,6 +21949,23 @@ document.getElementById('go').onclick = async () => {{
                 # house models select their lane by the model
                 # alone, so no lane field rides along.
                 house_body["lane"] = "production"
+                # Clone mode (2026-11-29, clone completion
+                # run): "move" is the proven Spec B shape —
+                # the character performs the source's motion
+                # in a scene from their own picture — and
+                # stays the default. "mix" places the
+                # character into the source's own scene
+                # (Wan Animate Mix: background video plus an
+                # automatic SAM3 person mask, no hand-placed
+                # points). Create stamps the mode on the job
+                # record, the worker claim carries it, and
+                # the kernel branches on it.
+                mode = body.get("mode") or "move"
+                if mode not in ("move", "mix"):
+                    raise HTTPException(
+                        status_code=422,
+                        detail="unknown clone mode")
+                house_body["clone_mode"] = mode
             return house_body
         adaptation = editclone_clone_adaptation(model)
         natives = native_lengths(model)
@@ -22057,6 +22121,9 @@ document.getElementById('go').onclick = async () => {{
                 if created_job:
                     created_job["editclone_source_id"] = \
                         body.get("source_job_id")
+                    if new_body.get("clone_mode"):
+                        created_job["clone_mode"] = \
+                            new_body["clone_mode"]
                     jobs[created_id] = created_job
         except Exception:
             pass
@@ -23350,6 +23417,13 @@ document.getElementById('go').onclick = async () => {{
             # the stamp, so it never reads as a clone.
             "has_source_video": bool(job.get("editclone_source_id"))
             and job.get("model") == "wan2.2",
+            # Clone mode for the animate lane (2026-11-29,
+            # clone completion run): create_editclone_clone
+            # stamps the picker's mode on the job record;
+            # "move" is the proven default, "mix" asks the
+            # kernel for the in-place graph. Meaningless on
+            # any job without a source video.
+            "clone_mode": job.get("clone_mode") or "move",
             "image_model": job.get("image_model"),
             "image_size": job.get("image_size"),
         }
@@ -28061,6 +28135,46 @@ def _has_audio_stream(path: Path) -> bool:
         return False
 
 
+def _mux_clone_source_audio(out_path: Path, source_path: Path) -> str:
+    """Carry a clone source's own soundtrack onto the
+    delivered clone (2026-11-29, clone completion run): a
+    house Animate render is silent and the finishing chain
+    lays the house bed under it, so a clone of a video with
+    sound used to deliver with the wrong audio entirely.
+    The delivered file keeps its picture exactly and takes
+    the source file's audio stream, re-encoded to AAC; the
+    source's own length governs (no -shortest: the render
+    runs a few frames past the source's last frame by
+    construction, and trimming picture to audio would cut
+    the performer's final beat). Returns the outcome as a
+    word for the job record: "muxed", "no_source_audio"
+    (the source is silent or gone — the standard delivery
+    stands), or "failed" (the standard delivery stands;
+    this stage never breaks a delivery)."""
+    try:
+        if not source_path.exists() \
+                or not _has_audio_stream(source_path):
+            return "no_source_audio"
+        tmp_path = out_path.with_suffix(".audio.mp4")
+        cmd = ["ffmpeg", "-y", "-i", str(out_path),
+               "-i", str(source_path),
+               "-map", "0:v:0", "-map", "1:a:0",
+               "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+               "-movflags", "+faststart", str(tmp_path)]
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=900)
+        if proc.returncode != 0 or not tmp_path.exists():
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception:
+                pass
+            return "failed"
+        tmp_path.replace(out_path)
+        return "muxed"
+    except Exception:
+        return "failed"
+
+
 def _process_api_file(raw_path: Path, out_path: Path, bed_path=None,
                       voice_path=None):
     """Finishing for per-second-lane outputs (CPU). The model's own
@@ -31083,6 +31197,14 @@ APP_HTML = (
       <label for="ec-model">Model</label>
       <select id="ec-model"></select>
       <p class="muted" id="ec-feed"></p>
+      <div id="ec-mode-row" hidden>
+        <label for="ec-mode">Clone mode</label>
+        <select id="ec-mode">
+          <option value="move">Move: my character performs the motion in a scene from their picture</option>
+          <option value="mix">Mix: my character performs the motion inside my video's own scene</option>
+        </select>
+        <p class="muted">Mix keeps your video's own room and replaces the person in it. Move builds a new scene around your character. Both use your video's motion the same way.</p>
+      </div>
       <details class="more">
         <summary>Clone prompt</summary>
         <label for="ec-prompt">Clone prompt</label>
@@ -35106,6 +35228,19 @@ function ecUpdateFeed() {
   if (o.dataset.adaptation === 'text')
     text += ' Neither your video nor your character picture is sent.';
   line.textContent = text;
+  // The mode pick (2026-11-29): only the house Animate
+  // lane has modes — Move, the proven default, and Mix,
+  // which keeps the source's own scene. Every other lane
+  // hides the row and the server reads its own default.
+  const row = $('ec-mode-row');
+  if (row) row.hidden = o.dataset.adaptation !== 'animate';
+}
+function ecCloneMode() {
+  const sel = $('ec-model');
+  const o = sel && sel.options[sel.selectedIndex];
+  if (!o || o.dataset.adaptation !== 'animate') return 'move';
+  const mode = $('ec-mode');
+  return (mode && mode.value === 'mix') ? 'mix' : 'move';
 }
 function buildEditCloneModels() {
   const sel = $('ec-model');
@@ -35551,7 +35686,7 @@ async function ecQuoteClone() {
   }
   try {
     const r = await api('/api/editclone/clone/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ source_job_id: ecSource.id, character_id: $('ec-character').value, model: $('ec-model').value }) });
+      body: JSON.stringify({ source_job_id: ecSource.id, character_id: $('ec-character').value, model: $('ec-model').value, mode: ecCloneMode() }) });
     if (r.lane_paused) { line.textContent = 'This model is temporarily unavailable.'; ecCloneLabel(null); return; }
     const secs = ecSource.duration_seconds
       ? Math.round(ecSource.duration_seconds * 10) / 10 : null;
@@ -35582,6 +35717,7 @@ async function ecQuoteClone() {
 }
 $('ec-character').addEventListener('change', () => { ecUpdateSteps(); ecQuoteClone(); });
 $('ec-model').addEventListener('change', () => { ecUpdateFeed(); ecQuoteClone(); });
+$('ec-mode').addEventListener('change', () => { ecQuoteClone(); });
 $('ec-clone').onclick = async () => {
   if (!ecSource) { msg('ec-clone-msg', 'Add a video in step 1 first.', 'err'); return; }
   const characterId = $('ec-character').value;
@@ -35592,7 +35728,7 @@ $('ec-clone').onclick = async () => {
     msg('ec-clone-msg', 'Working on the bot check...');
     const bot = await botFields('botcheck4');
     await api('/api/editclone/clone', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ source_job_id: ecSource.id, character_id: characterId, prompt: $('ec-prompt').value, model: $('ec-model').value, ...bot }) });
+      body: JSON.stringify({ source_job_id: ecSource.id, character_id: characterId, prompt: $('ec-prompt').value, model: $('ec-model').value, mode: ecCloneMode(), ...bot }) });
     msg('ec-clone-msg', 'Your clone is being made. It shows in Your videos below when it is ready.', 'ok');
     loadJobs();
   } catch (e) { msg('ec-clone-msg', errText(e), 'err'); }

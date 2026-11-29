@@ -565,6 +565,14 @@ MODEL_MANIFEST = json.loads(r'''[
   "size": 1436672440,
   "sha256": "fc646c74c73f4b251f5fd9bc440ef21b03b27305f499966c68b2b3aa31498561",
   "family": "animate"
+ },
+ {
+  "repo": "Comfy-Org/sam3.1",
+  "file": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+  "dest": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+  "size": 1745546848,
+  "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
+  "family": "sam3"
  }
 ]''')
 EFFECTS = {k: tuple(v) for k, v in
@@ -618,6 +626,7 @@ JOB_FAMILIES = {
     "hunyuan15": ("hunyuan15",),
     "longcat": ("longcat",),
     "animate": ("shared", "animate"),
+    "animate_mix": ("shared", "animate", "sam3"),
 }
 # Keep at least this much disk free after staging a family.
 DISK_RESERVE_BYTES = 6 * 1024 ** 3
@@ -953,26 +962,35 @@ def build_hunyuan_workflow(prompt: str, negative: str, seed: int,
 
 def build_animate_workflow(prompt: str, negative: str, seed: int,
                            aspect: str = "9:16", length: int = 81,
-                           prefix: str = ""):
+                           prefix: str = "", mode: str = "move"):
     # Wan 2.2 Animate (2026-11-28, Clone Spec B): the house
     # clone lane. The graph is ComfyUI's official Animate
     # template flattened out of its subgraphs, in Move mode:
     # the character picture is the reference image, and the
     # source video drives it through two DWPose passes over
     # its frames (one face only, one body and hands), both
-    # feeding WanAnimateToVideo. The template's Mix mode
-    # (background_video plus character_mask) is NOT wired:
-    # its mask comes from a SAM2 segmentation seeded by
-    # hand-placed points in an editor node, which a headless
-    # kernel cannot place. The model stack is the template's
-    # own: the KJ fp8 Animate build, the LightX2V rank64
-    # step-distill LoRA and the Animate relight LoRA stacked
-    # at strength 1, ModelSamplingSD3 shift 8, and the
-    # distilled sampler recipe (6 steps, cfg 1, euler,
+    # feeding WanAnimateToVideo. The model stack is the
+    # template's own: the KJ fp8 Animate build, the LightX2V
+    # rank64 step-distill LoRA and the Animate relight LoRA
+    # stacked at strength 1, ModelSamplingSD3 shift 8, and
+    # the distilled sampler recipe (6 steps, cfg 1, euler,
     # simple). One graph renders the whole driving video:
     # length is the source's frame count at 16 fps snapped
     # to 4n+1, computed by the caller. Dimensions come from
     # the production lane's table, the lane this job rides.
+    # Mix mode (2026-11-29, clone completion run): the same
+    # graph plus the template's own in-place wiring —
+    # WanAnimateToVideo also takes the scaled source frames
+    # as background_video and a character_mask (white =
+    # regenerate) over them, so the character performs
+    # inside the source's own scene. The mask is automatic:
+    # the pinned ComfyUI's core SAM3 nodes segment the
+    # scaled frames from the text prompt "person"
+    # (SAM3_Detect over the frame batch, the checkpoint and
+    # its CLIP both from sam3.1_multiplex_fp16, the shape
+    # ComfyUI's own SAM3 blueprint ships). No points, no
+    # editor, no per-job input — the hand-seeded SAM2 mask
+    # that kept Mix out of v1 is not in this path.
     workflow = json.loads(
         json.dumps(WORKFLOW_TEMPLATES["wan_animate.json"]))
     width, height = LANE_DIMS["production"][aspect]
@@ -995,6 +1013,31 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
             inputs["height"] = height
         elif ct == "VHS_VideoCombine":
             inputs["filename_prefix"] = prefix or "sinclip/api_animate"
+    if mode == "mix":
+        for node in workflow.values():
+            if node.get("class_type") == "WanAnimateToVideo":
+                node["inputs"]["background_video"] = ["4", 0]
+                node["inputs"]["character_mask"] = ["25", 0]
+        workflow["23"] = {
+            "class_type": "CheckpointLoaderSimple",
+            "inputs": {"ckpt_name":
+                       "sam3.1_multiplex_fp16.safetensors"},
+        }
+        workflow["24"] = {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"clip": ["23", 1], "text": "person"},
+        }
+        workflow["25"] = {
+            "class_type": "SAM3_Detect",
+            "inputs": {
+                "model": ["23", 0],
+                "image": ["4", 0],
+                "conditioning": ["24", 0],
+                "threshold": 0.5,
+                "refine_iterations": 2,
+                "individual_masks": False,
+            },
+        }
     return workflow
 
 
@@ -1710,7 +1753,18 @@ def run_animate_job(job: dict) -> dict:
     seed = int(job.get("seed") or 12345)
     aspect = job.get("aspect_ratio") or "9:16"
     segments = int(job.get("segments") or 1)
-    if ensure_families(JOB_FAMILIES["animate"]):
+    # Clone mode (2026-11-29, clone completion run): "move"
+    # is the proven Spec B shape and stays the default;
+    # "mix" adds the SAM3 family to the staging set and the
+    # in-place wiring to the graph (see
+    # build_animate_workflow). The platform stamps the mode
+    # on the claim payload; anything else reads as move.
+    mode = job.get("clone_mode") or "move"
+    if mode not in ("move", "mix"):
+        mode = "move"
+    families = JOB_FAMILIES["animate_mix" if mode == "mix"
+                            else "animate"]
+    if ensure_families(families):
         restart_comfy()
     if not job.get("has_start_image"):
         raise RuntimeError(
@@ -1752,7 +1806,7 @@ def run_animate_job(job: dict) -> dict:
             f"source convert failed: {proc.stderr[-200:]}")
     workflow = build_animate_workflow(
         prompt, negative, seed, aspect, length,
-        prefix=f"sinclip/api_animate_{job_id}")
+        prefix=f"sinclip/api_animate_{job_id}", mode=mode)
     video_name = f"job_{job_id}_source.mp4"
     image_name = f"job_{job_id}_animate.png"
     for node in workflow.values():

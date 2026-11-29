@@ -260,6 +260,28 @@ check(body.get("start_image_png_b64") == "QUJD"
       "the character as the start image on the production "
       "lane and no hosted source references")
 
+# Clone mode (2026-11-29, clone completion run): the
+# composed wan2.2 body carries the mode — "move" by
+# default (the proven Spec B shape), "mix" when the
+# picker asks for the in-place variant — and create
+# stamps it on the job record for the worker claim.
+check(body.get("clone_mode") == "move",
+      "wan2.2 (animate): the composed clone body should "
+      "default to clone_mode 'move'")
+body_mix = clone_body(USER, {"source_job_id": "pinsrc",
+                             "character_id": "pinchar",
+                             "model": "wan2.2", "mode": "mix"})
+check(body_mix.get("clone_mode") == "mix",
+      "wan2.2 (animate): a mix pick should compose "
+      "clone_mode 'mix'")
+check('created_job["clone_mode"] = \\' in SRC
+      and 'new_body["clone_mode"]' in SRC,
+      "create no longer stamps the composed clone_mode on "
+      "the created job record")
+check('"clone_mode": job.get("clone_mode") or "move"' in SRC,
+      "the worker claim payload no longer carries the "
+      "job's clone_mode")
+
 # -- the motion submits carry subject image + driving video ----------------
 
 def dict_keys_under(test_needle, fn_name):
@@ -296,6 +318,13 @@ check("_m_fetch_upload(" in uni_src
       "run, 2026-11-29: its fetcher refuses this app's own "
       "hosted URLs, HTTP 422 on jobs efd02a34afa42538 and "
       "37f3c58f535099ac)")
+check('meta.get(f"hosted:{token}")' in uni_src
+      and "path.read_bytes()" in uni_src,
+      "the kling_motion re-host no longer reads a "
+      "self-hosted source's bytes off the volume through "
+      "the token mapping (an HTTP fetch of this app's own "
+      "address from inside the create deadlocks, job "
+      "29854d3970b190d2)")
 
 # -- the animate lane's worker channel (Spec B) -------------------
 # The source reaches the house worker with no file host in
@@ -337,6 +366,33 @@ check('f"{PLATFORM}/api/worker/comfy/jobs/{job_id}/source-video"'
       in KERNEL,
       "the kernel's source download no longer reads the "
       "platform's source-video endpoint")
+
+# Mix mode (2026-11-29, clone completion run): the kernel
+# reads the claimed mode, stages the SAM3 family only for
+# mix, and the mix graph wires the source frames as the
+# background with an automatic SAM3 person mask — no
+# hand-placed points anywhere in the path.
+check('"animate_mix": ("shared", "animate", "sam3")' in KERNEL,
+      "the kernel lost the animate_mix family (shared + "
+      "animate + sam3)")
+check(run_animate is not None
+      and 'job.get("clone_mode")' in run_animate
+      and "mode=mode" in run_animate,
+      "the kernel's animate path no longer reads the "
+      "claimed clone_mode or pass it to the graph builder")
+build_animate = None
+for node in ast.walk(ast.parse(KERNEL)):
+    if isinstance(node, ast.FunctionDef) \
+            and node.name == "build_animate_workflow":
+        build_animate = ast.get_source_segment(KERNEL, node)
+check(build_animate is not None
+      and '"background_video"' in build_animate
+      and '"character_mask"' in build_animate
+      and "SAM3_Detect" in build_animate
+      and "sam3.1_multiplex_fp16.safetensors" in build_animate
+      and '"person"' in build_animate,
+      "the mix graph wiring is gone: background_video, the "
+      "SAM3_Detect character mask, or its checkpoint")
 
 # The animate graph itself: the character picture and the
 # source video both enter it, the source through the two
