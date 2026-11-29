@@ -278,9 +278,12 @@ check("background_video" not in _wat_inputs(g8)
       "the default animate graph changed shape: Move must "
       "stay exactly the proven graph")
 check(_wat_inputs(g9).get("background_video") == ["4", 0]
-      and _wat_inputs(g9).get("character_mask") == ["25", 0],
+      and _wat_inputs(g9).get("character_mask") == ["28", 0],
       "the mix animate graph does not wire the source "
-      "frames as background with the SAM3 mask")
+      "frames as background with the inverted SAM3 mask "
+      "(node 28 InvertMask over node 25 SAM3_Detect: fed "
+      "straight in, the mask preserved the source person "
+      "and two proofs came back as the source re-encoded)")
 for g in (g, g2, g3, g4, g5, g6, g7, g8, g9):
     for n in g.values():
         for v in n.get("inputs", {}).values():

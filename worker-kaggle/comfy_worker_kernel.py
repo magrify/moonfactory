@@ -981,10 +981,13 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
     # Mix mode (2026-11-29, clone completion run): the same
     # graph plus the template's own in-place wiring —
     # WanAnimateToVideo also takes the scaled source frames
-    # as background_video and a character_mask (white =
-    # regenerate) over them, so the character performs
-    # inside the source's own scene. The mask is automatic:
-    # the pinned ComfyUI's core SAM3 nodes segment the
+    # as background_video and a character_mask over them
+    # (the segmentation inverted: the node reads the mask
+    # as the region the background supplies, so the
+    # character's own region must read 0), so the character
+    # performs inside the source's own scene. The mask is
+    # automatic: the pinned ComfyUI's core SAM3 nodes
+    # segment the
     # scaled frames from the text prompt "person"
     # (SAM3_Detect over the frame batch, the checkpoint and
     # its CLIP both from sam3.1_multiplex_fp16, the shape
@@ -1017,7 +1020,7 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
         for node in workflow.values():
             if node.get("class_type") == "WanAnimateToVideo":
                 node["inputs"]["background_video"] = ["4", 0]
-                node["inputs"]["character_mask"] = ["25", 0]
+                node["inputs"]["character_mask"] = ["28", 0]
         workflow["23"] = {
             "class_type": "CheckpointLoaderSimple",
             "inputs": {"ckpt_name":
@@ -1056,6 +1059,22 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
                        "filename_prefix":
                            (prefix or "sinclip/api_animate")
                            + "_mask"},
+        }
+        # The mask WanAnimateToVideo consumes is the
+        # INVERSE of the segmentation (2026-11-29, clone
+        # completion run): with the SAM3 mask fed straight
+        # in (white on the person), two rendered proofs
+        # came back as the source video re-encoded — the
+        # person preserved, the room kept — while the
+        # debug readback showed the segmentation itself
+        # healthy (coverage 0.076, the dancer's share of
+        # the frame). The node's mask marks the region the
+        # background stream supplies; the character region
+        # must read 0 there for the reference character to
+        # be generated in its place.
+        workflow["28"] = {
+            "class_type": "InvertMask",
+            "inputs": {"mask": ["25", 0]},
         }
     return workflow
 
