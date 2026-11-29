@@ -298,6 +298,36 @@ check(families == {"shared", "draft", "a14b", "camera", "effects",
                    "image", "klein", "krea2", "hunyuan15", "longcat",
                    "animate", "sam3"},
       "the manifest stages by family")
+
+# Every staged file must land in a model category ComfyUI
+# is pointed at: setup_comfy symlinks a fixed category list
+# from the staging root into ComfyUI's models dir, and a
+# dest outside that list stages fine but is invisible to
+# the nodes (2026-11-29: the SAM3 checkpoint staged into
+# checkpoints/, which was not symlinked, and the mix proof
+# died at validation with an empty ckpt list).
+import ast as _ast
+setup_src = None
+for _node in _ast.walk(_ast.parse(KERNEL)):
+    if isinstance(_node, _ast.FunctionDef) \
+            and _node.name == "setup_comfy":
+        setup_src = _ast.get_source_segment(KERNEL, _node)
+linked = set()
+if setup_src:
+    for _node in _ast.walk(_ast.parse(setup_src)):
+        if isinstance(_node, _ast.Tuple):
+            vals = [e.value for e in _node.elts
+                    if isinstance(e, _ast.Constant)
+                    and isinstance(e.value, str)]
+            if "diffusion_models" in vals:
+                linked = set(vals)
+check(bool(linked), "setup_comfy's symlink category list "
+      "could not be read from the kernel")
+unlinked = sorted({e["dest"].split("/")[0] for e in MANIFEST}
+                  - linked)
+check(not unlinked,
+      f"manifest dests stage into categories ComfyUI is "
+      f"never pointed at: {unlinked}")
 total = sum(e["size"] for e in MANIFEST)
 check(total > 100 * 1024**3,
       "the manifest carries the full model set (over 100 GB staged by family)")

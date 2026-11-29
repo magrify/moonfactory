@@ -1422,7 +1422,7 @@ def setup_comfy() -> dict:
     models_dir = COMFY_DIR / "models"
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     for category in ("diffusion_models", "text_encoders", "vae",
-                     "clip_vision", "loras"):
+                     "clip_vision", "loras", "checkpoints"):
         target = MODELS_DIR / category
         target.mkdir(parents=True, exist_ok=True)
         link = models_dir / category
