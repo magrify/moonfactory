@@ -16195,6 +16195,28 @@ document.getElementById('go').onclick = async () => {{
             except Exception as exc:
                 _submit_failed(job, f"media upload failed: {exc}")
 
+        def _m_fetch_upload(url, kind):
+            """A media input the task supplier must download
+            itself, re-hosted on the file host its own inputs
+            already ride (completion run, 2026-11-29):
+            UnificAlly's downloader refuses this app's own
+            hosted URLs (the Kling motion submit answered
+            HTTP 422 "video_url could not be downloaded"
+            twice, jobs efd02a34afa42538 and
+            37f3c58f535099ac, while the same URL served a
+            clean 200 with the exact bytes to every client
+            shape tried from two networks). The bytes are
+            fetched here and uploaded through the same file
+            endpoint the frame inputs already use, so the
+            supplier downloads from a host it accepts."""
+            try:
+                resp = requests.get(url, timeout=120)
+                resp.raise_for_status()
+                return _beatapi_upload(
+                    resp.content, f"{kind}.mp4", "video/mp4")
+            except Exception as exc:
+                _submit_failed(job, f"media upload failed: {exc}")
+
         def _frames(names=("start_image_url", "end_image_url")):
             out = {}
             if params.get("start_image"):
@@ -16327,7 +16349,7 @@ document.getElementById('go').onclick = async () => {{
                    "mode": kling_mode,
                    "image_url": _m(params["start_image"],
                                    "first-frame"),
-                   "video_url": _m(
+                   "video_url": _m_fetch_upload(
                        params["reference_video_urls"][0],
                        "reference-video"),
                    "nsfw_check": False}

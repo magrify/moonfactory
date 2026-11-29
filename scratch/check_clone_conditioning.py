@@ -288,6 +288,14 @@ uni_keys = dict_keys_under("kling_motion", "submit_unifically_job")
 check({"image_url", "video_url"} <= uni_keys,
       "UnificAlly's kling_motion input no longer carries the "
       f"subject image and the driving video together (keys: {sorted(uni_keys)})")
+uni_src = func_src("submit_unifically_job")
+check("_m_fetch_upload(" in uni_src
+      and '"video_url": _m_fetch_upload(' in uni_src,
+      "the kling_motion video leg no longer re-hosts the "
+      "driving video for UnificAlly's downloader (completion "
+      "run, 2026-11-29: its fetcher refuses this app's own "
+      "hosted URLs, HTTP 422 on jobs efd02a34afa42538 and "
+      "37f3c58f535099ac)")
 
 # -- the animate lane's worker channel (Spec B) -------------------
 # The source reaches the house worker with no file host in
