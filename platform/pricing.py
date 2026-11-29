@@ -2724,12 +2724,42 @@ IMAGE_LANES = {
         # carried as its own lane on the same relay: the
         # NIJI_JOURNEY bot with its --niji 7 flag, at the
         # same per mode figures as the Midjourney lanes
-        # above. Niji V8 (launched 2026-11-24) has no API
-        # announced anywhere and is not wired.
+        # above. Niji 8 is carried as its own lane below.
         "label": "Niji 7 · $$$$", "provider": "cometapi",
         "endpoint": "mj/submit/imagine",
         "mj_bot": "NIJI_JOURNEY", "mj_version": "--niji 7",
         "raw_cents": {"fast": 8.4, "turbo": 25.2},
+    },
+    "midjourney_niji8": {
+        # Niji 8 via CometAPI (frontier sweep, 2026-11-29):
+        # Midjourney and Spellbrush launched Niji V8 on
+        # 2026-11-24; the 2026-11-27 pass left it unwired
+        # because no API route existed then. Midjourney
+        # still sells no API of its own. The one provider
+        # that has documented Niji 8 support end to end,
+        # Legnext (its Niji 8 page, probed against the live
+        # upstream 2026-11-25), is out under the money
+        # rules: its Terms of Service (section 5, read
+        # 2026-11-29) expire purchased credits 12 months
+        # after issue. The wired route is the same CometAPI
+        # imagine relay as the Niji 7 lane above: the
+        # NIJI_JOURNEY bot with the model's native --niji 8
+        # flag riding the prompt, at CometAPI's rendered
+        # fast figure ($0.084 per task, the catalog read of
+        # 2026-11-27; the relay prices by speed mode, not
+        # by version). FAST ONLY: Niji 8 has no turbo mode
+        # yet (Legnext's probed parameter reference rejects
+        # --turbo, --draft and --hd on Niji 8 before
+        # submission), so no turbo size sells here, unlike
+        # the other CometAPI lanes. One imagine task
+        # returns one 2x2 grid image, the same deliverable
+        # as the other Midjourney lanes. PAYLOAD-UNVERIFIED
+        # until a funded job proves the submit; no proof
+        # job ran under the Modal spend gate.
+        "label": "Niji 8 · $$$$", "provider": "cometapi",
+        "endpoint": "mj/submit/imagine",
+        "mj_bot": "NIJI_JOURNEY", "mj_version": "--niji 8",
+        "raw_cents": {"fast": 8.4},
     },
     "qwen_image20": {
         "label": "Qwen Image 2.0 · $$", "provider": "vidlab",
@@ -3164,6 +3194,7 @@ IMAGE_SIZE_LABELS = {
     "midjourney_v61": {"fast": "Fast speed", "turbo": "Turbo speed"},
     "midjourney_niji7": {"fast": "Fast speed",
                          "turbo": "Turbo speed"},
+    "midjourney_niji8": {"fast": "Fast speed"},
     "qwen_image20": {"square": "Square"},
     "qwen_image20_pro": {"square": "Square"},
     "qwen_image30": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
@@ -3277,6 +3308,12 @@ IMAGE_ASPECTS = {
     "midjourney_v81": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "midjourney_v61": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "midjourney_niji7": ("16:9", "9:16", "4:3", "3:4", "3:2",
+                         "2:3"),
+    # Niji 8 (2026-11-29): the same six ratios ride its
+    # native --ar flag (its probed parameter reference
+    # documents --ar as supported); the price rides the
+    # fast mode alone, as on the lane above.
+    "midjourney_niji8": ("16:9", "9:16", "4:3", "3:4", "3:2",
                          "2:3"),
     "qwen_image20": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "qwen_image20_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),

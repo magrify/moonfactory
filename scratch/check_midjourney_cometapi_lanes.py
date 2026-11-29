@@ -4,8 +4,13 @@
 Moonfactory carried exactly one Midjourney lane, V7 on
 VidLab. Midjourney's current lineup is V8.2 (the default
 since 2026-07-24), V8.1, V7 and V6.1, plus the Niji line
-(Niji 7, January 2026; Niji V8 launched 2026-11-24 with no
-API announced anywhere, so it is not wired). Midjourney
+(Niji 7, January 2026; Niji 8, launched 2026-11-24, wired
+2026-11-29 in the frontier sweep: the Legnext route that
+documents Niji 8 end to end is out under the money rules
+because its purchased credits expire 12 months after
+issue, so the lane rides this same CometAPI relay, fast
+mode only, because Niji 8 has no turbo mode yet).
+Midjourney
 sells no API of its own, Kie removed Midjourney in 2025
 and fal never carried it; CometAPI relays it and the
 platform already holds a CometAPI key for the Wan 3.0
@@ -168,6 +173,68 @@ for lane_id, tier_name, bot, version in (
             lane_id, "turbo", owner=True) == 25,
         f"{lane_id} owner charges are not the rounded raw "
         "figures (8 / 25 cents)")
+
+# --- Niji 8 (frontier sweep, 2026-11-29) --------------------------------
+# Its own lane on the same relay, fast mode only: Niji 8
+# has no turbo mode yet, so the size shelf is the fast
+# mode at the same six shapes, never a turbo size.
+lane = pricing.IMAGE_LANES["midjourney_niji8"]
+check(names["midjourney_niji8"] == "Niji 8",
+      "midjourney_niji8 serves its own name Niji 8")
+check(lane.get("provider") == "cometapi",
+      "midjourney_niji8 rides CometAPI, the verified route")
+check(lane.get("endpoint") == "mj/submit/imagine",
+      "midjourney_niji8 endpoint drifted from the imagine relay")
+check(lane.get("mj_bot") == "NIJI_JOURNEY",
+      "midjourney_niji8 bot type drifted from NIJI_JOURNEY")
+check(lane.get("mj_version") == "--niji 8",
+      "midjourney_niji8 version flag drifted from --niji 8")
+check(not lane.get("uncensored") and not lane.get("free")
+      and not lane.get("edit"),
+      "midjourney_niji8 is a clean paid text to image lane")
+check(app.image_picker_class("midjourney_niji8") == "paid",
+      "midjourney_niji8 groups as paid in the image picker")
+check(app.image_lane_name("midjourney_niji8") == "Niji 8",
+      "the picker serves the plain name Niji 8")
+check(app.image_lane_tier("midjourney_niji8") == 4,
+      "midjourney_niji8 bands at tier 4")
+check(lane["label"].split(" · ")[1] == "$$$$",
+      "midjourney_niji8 label marks match its computed tier")
+expected = {"fast"}
+for aspect in ASPECTS:
+    expected.add(f"fast-{aspect}")
+check(set(lane["raw_cents"]) == expected,
+      "midjourney_niji8 sells exactly its fast mode at the "
+      "six V7 shapes, no turbo (Niji 8 has no turbo mode "
+      "yet) and no relax")
+check(lane["raw_cents"]["fast"] == 8.4,
+      "midjourney_niji8 raw cost drifted from CometAPI's "
+      "rendered fast figure ($0.084)")
+got_raw, debit = pricing.image_lane_price(
+    "midjourney_niji8", "fast")
+check(got_raw == 8.4
+      and abs(debit - 8.4 * pricing.FRONTIER_MIN_MARKUP) < 1e-9,
+      "midjourney_niji8 fast customer debit is not raw x "
+      "the standard frontier markup")
+raw_o, debit_o = pricing.image_lane_price(
+    "midjourney_niji8", "fast", owner=True)
+check(raw_o == 8.4 and debit_o == 8.4,
+      "midjourney_niji8 fast owner price is not the raw "
+      "provider cost")
+check(pricing.image_lane_charge_cents("midjourney_niji8",
+                                      "fast") == 11,
+      "midjourney_niji8 fast customer charge is not the "
+      "x1.25 round-up (11 cents)")
+check(pricing.image_lane_charge_cents(
+    "midjourney_niji8", "fast", owner=True) == 8,
+    "midjourney_niji8 owner charge is not the rounded raw "
+    "figure (8 cents)")
+check(pricing.image_size_label("midjourney_niji8", "fast")
+      == "Fast speed"
+      and pricing.image_size_label("midjourney_niji8",
+                                   "fast-16:9")
+      == "16:9 · fast",
+      "midjourney_niji8 sizes label by mode and ratio")
 
 # --- the dispatch route --------------------------------------------------
 # The image submit and mirror live inside the api() function
