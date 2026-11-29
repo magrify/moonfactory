@@ -111,6 +111,15 @@ check("worker_session" in PLATFORM
       "a heartbeat from a different session requeues orphaned jobs")
 check("X-Comfy-Session" in KERNEL and "SESSION_ID" in KERNEL,
       "the kernel identifies its session on heartbeat and claim")
+check(KERNEL.count('if item.get("type") != "output":') == 2,
+      "both kernel result scans (video and image) accept only "
+      "history items filed under the output folder: a loader's "
+      "UI preview of its input file (core LoadVideo's "
+      "PreviewVideo, typed \"input\") sits in the same history "
+      "outputs ahead of the saver's file, and the unguarded "
+      "scan shipped the Animate clone lane's first proof "
+      "(2026-11-28, job 7a0b2457886a9b4e) as the converted "
+      "driving video instead of the render")
 check("COMFY_DEAD_HEARTBEAT_SECONDS" in PLATFORM
       and "COMFY_QUEUED_LIMIT_SECONDS" in PLATFORM
       and "COMFY_RUNNING_LIMIT_SECONDS" in PLATFORM,

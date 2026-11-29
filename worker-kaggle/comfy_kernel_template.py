@@ -1078,9 +1078,28 @@ def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
     if entry is None:
         raise TimeoutError(f"prompt {prompt_id} did not finish in time")
 
+    # Only an item ComfyUI filed under the output folder is
+    # the render. Loader nodes publish UI previews of their
+    # input files in the same history outputs (core
+    # LoadVideo returns a PreviewVideo of the input file, a
+    # "videos" item typed "input"), and the scan below walks
+    # nodes in execution order, so a loader's preview wins
+    # over the saver's file whenever a graph loads a video.
+    # That is exactly how the Animate clone lane shipped its
+    # first completed proof (2026-11-28, job
+    # 7a0b2457886a9b4e): the graph ran 87 minutes and the
+    # kernel uploaded the converted driving video it had
+    # written into the input folder itself, unread render
+    # and all. The type check is the whole fix: every saver
+    # the house graphs end in (VHS_VideoCombine with
+    # save_output on, core SaveVideo, SaveImage) files its
+    # result as "output"; previews file as "input" or
+    # "temp" and can no longer pose as results.
     for node_output in entry.get("outputs", {}).values():
         for key in ("gifs", "videos", "images"):
             for item in node_output.get(key, []):
+                if item.get("type") != "output":
+                    continue
                 filename = item.get("filename", "")
                 if filename.endswith((".mp4", ".webm")):
                     path = (COMFY_DIR / item.get("type", "output")
@@ -1135,8 +1154,16 @@ def run_image_workflow(workflow: dict):
         raise TimeoutError(f"image prompt {prompt_id} did not finish in time")
     exec_seconds = time.time() - started
 
+    # Same guard as run_workflow's scan, for the same
+    # reason: a LoadImage preview is a .png typed "input"
+    # sitting in these same outputs ahead of the saver's
+    # file, and an image graph that loads its subject
+    # would hand back the unedited input as its result.
+    # Only the output folder's files are results.
     for node_output in entry.get("outputs", {}).values():
         for item in node_output.get("images", []):
+            if item.get("type") != "output":
+                continue
             filename = item.get("filename", "")
             if filename.endswith(".png"):
                 path = (COMFY_DIR / item.get("type", "output")
