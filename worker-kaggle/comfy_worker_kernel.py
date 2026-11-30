@@ -978,22 +978,37 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
     # length is the source's frame count at 16 fps snapped
     # to 4n+1, computed by the caller. Dimensions come from
     # the production lane's table, the lane this job rides.
-    # Mix mode (2026-11-29, clone completion run): the same
-    # graph plus the template's own in-place wiring —
-    # WanAnimateToVideo also takes the scaled source frames
-    # as background_video and a character_mask over them
-    # (the segmentation inverted: the node reads the mask
-    # as the region the background supplies, so the
-    # character's own region must read 0), so the character
-    # performs inside the source's own scene. The mask is
+    # Mix mode (2026-11-29, clone completion run; recipe
+    # completed 2026-11-30): the same graph plus the
+    # template's own in-place wiring — WanAnimateToVideo
+    # also takes source frames as background_video and a
+    # character_mask over them, so the character performs
+    # inside the source's own scene. The mask is
     # automatic: the pinned ComfyUI's core SAM3 nodes
-    # segment the
-    # scaled frames from the text prompt "person"
-    # (SAM3_Detect over the frame batch, the checkpoint and
-    # its CLIP both from sam3.1_multiplex_fp16, the shape
-    # ComfyUI's own SAM3 blueprint ships). No points, no
-    # editor, no per-job input — the hand-seeded SAM2 mask
-    # that kept Mix out of v1 is not in this path.
+    # segment the scaled frames from the text prompt
+    # "person" (SAM3_Detect over the frame batch, the
+    # checkpoint and its CLIP both from
+    # sam3.1_multiplex_fp16, the shape ComfyUI's own SAM3
+    # blueprint ships). No points, no editor, no per-job
+    # input — the hand-seeded SAM2 mask that kept Mix out
+    # of v1 is not in this path. Three further pieces the
+    # mix proofs proved necessary (2026-11-30, six
+    # standalone Kaggle iterations at $0): the background
+    # frames are ERASED to black under the grown mask
+    # before the node encodes them, so the source dancer
+    # is in no conditioning stream; the mix graph runs
+    # the full sampler recipe (no step-distill LoRA, 20
+    # steps, cfg 6) instead of the distilled Move
+    # recipe; and the caller letterboxes the reference
+    # picture to the frame aspect before the job runs
+    # (see run_animate_job), because the node center-
+    # crops the reference to the frame and a portrait
+    # character photo loses its face to that crop — with
+    # the crop, every generated face was invented from
+    # the source dancer's face stream; padded, the
+    # reference character herself generates. The mask
+    # polarity and all three fixes are pinned in the
+    # mix block below and in the job runner.
     workflow = json.loads(
         json.dumps(WORKFLOW_TEMPLATES["wan_animate.json"]))
     width, height = LANE_DIMS["production"][aspect]
@@ -1018,9 +1033,28 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
             inputs["filename_prefix"] = prefix or "sinclip/api_animate"
     if mode == "mix":
         for node in workflow.values():
-            if node.get("class_type") == "WanAnimateToVideo":
-                node["inputs"]["background_video"] = ["4", 0]
-                node["inputs"]["character_mask"] = ["28", 0]
+            ct = node.get("class_type")
+            if ct == "WanAnimateToVideo":
+                node["inputs"]["background_video"] = ["31", 0]
+                node["inputs"]["character_mask"] = ["30", 0]
+            elif ct == "LoraLoaderModelOnly" and str(
+                    node["inputs"].get("lora_name", "")).startswith(
+                        "WanAnimate_relight"):
+                # Mix runs the full sampler recipe, not the
+                # distilled one (2026-11-30, mix completion
+                # run): the LightX2V step-distill LoRA (node
+                # 8, deleted below) comes out of the chain and
+                # the relight LoRA stacks straight onto the
+                # fp8 UNET. Six steps at cfg 1 left the
+                # distilled model passing the conditioning
+                # latent through, the source dancer included;
+                # twenty steps at cfg 6 gives the reference
+                # image and the mask their trained force.
+                node["inputs"]["model"] = ["7", 0]
+            elif ct == "KSampler":
+                node["inputs"]["steps"] = 20
+                node["inputs"]["cfg"] = 6.0
+        workflow.pop("8", None)
         workflow["23"] = {
             "class_type": "CheckpointLoaderSimple",
             "inputs": {"ckpt_name":
@@ -1060,21 +1094,75 @@ def build_animate_workflow(prompt: str, negative: str, seed: int,
                            (prefix or "sinclip/api_animate")
                            + "_mask"},
         }
-        # The mask WanAnimateToVideo consumes is the
-        # INVERSE of the segmentation (2026-11-29, clone
-        # completion run): with the SAM3 mask fed straight
-        # in (white on the person), two rendered proofs
-        # came back as the source video re-encoded — the
-        # person preserved, the room kept — while the
-        # debug readback showed the segmentation itself
-        # healthy (coverage 0.076, the dancer's share of
-        # the frame). The node's mask marks the region the
-        # background stream supplies; the character region
-        # must read 0 there for the reference character to
-        # be generated in its place.
-        workflow["28"] = {
-            "class_type": "InvertMask",
-            "inputs": {"mask": ["25", 0]},
+        # The mask chain (2026-11-30, mix completion run).
+        # The polarity question is settled by the pinned
+        # node's own source (comfy_extras/nodes_wan.py at
+        # 7c78b56): WanAnimateToVideo starts the motion
+        # span's concat mask at ones and copies the
+        # character_mask into it, and WanImageToVideo in
+        # the same file sets the KNOWN start frames to 0.0
+        # in that mask — 0 anchors a region to the concat
+        # latent, 1 marks it to generate. So the mask the
+        # node consumes must read 0 on the background and
+        # 1 on the person: the SAM3 segmentation's own
+        # polarity, grown so the generated region fully
+        # covers the figure. (The 2026-11-29 inversion is
+        # reversed: its key observation, the background
+        # regenerating hardest where the fed mask read 1,
+        # is what 1 = generate predicts, and the straight
+        # proofs' copy of the dancer is explained by the
+        # two defects fixed alongside — his pixels still
+        # sat in the background latent, and the distilled
+        # sampler passed that latent through.)
+        workflow["30"] = {
+            "class_type": "GrowMask",
+            "inputs": {"mask": ["25", 0],
+                       "expand": max(8, round(width / 80)),
+                       "tapered_corners": True},
+        }
+        # Erasure: the person region of the background
+        # frames is filled BLACK, so no stream reaching
+        # the graph carries the source dancer — the
+        # background latent is erased where he stood, and
+        # the pose and face streams are DWPose drawings on
+        # black. The fill color is load-bearing and is the
+        # official Wan2.2 replacement pipeline's own
+        # choice (its background plate is frame*(1-mask),
+        # which is black in the hole): the 2026-11-30
+        # iteration run proved it both ways at $0 — with
+        # a 0.5 gray fill the sampler passes the erased
+        # frames through untouched and delivers a gray
+        # mannequin (out-vs-erased inside the mask 2.50 on
+        # the distilled recipe, 7.49 on the full one),
+        # because a gray region reads as a gray person
+        # standing there; with black the region generates
+        # the reference character. The composite's source
+        # is a single black frame; ImageCompositeMasked
+        # repeats it across the batch.
+        workflow["29"] = {
+            "class_type": "EmptyImage",
+            "inputs": {"width": width, "height": height,
+                       "batch_size": 1, "color": 0},
+        }
+        workflow["31"] = {
+            "class_type": "ImageCompositeMasked",
+            "inputs": {"destination": ["4", 0],
+                       "source": ["29", 0],
+                       "x": 0, "y": 0,
+                       "resize_source": False,
+                       "mask": ["30", 0]},
+        }
+        # The erased frames are also saved next to the
+        # render, the same observability the mask readback
+        # gave the last run: a proof can be checked for
+        # whether the dancer was actually erased before
+        # the sampler ever ran.
+        workflow["32"] = {
+            "class_type": "SaveImage",
+            "inputs": {"images": ["31", 0],
+                       "filename_prefix":
+                           (prefix or "sinclip/api_animate")
+                           + "_erased"},
         }
     return workflow
 
@@ -1801,6 +1889,42 @@ def _mix_mask_coverage(job_id: str):
     return sum(fracs) / len(fracs)
 
 
+def _pad_reference_to_frame(data: bytes, width: int,
+                            height: int) -> bytes:
+    """Letterbox the character picture to the job's
+    frame size (2026-11-30, Mix completion run):
+    WanAnimateToVideo scales the reference image to the
+    frame with a center crop, so a portrait character
+    photo loses everything outside the middle band —
+    for the owner character that band is chest to
+    thighs, and every Mix iteration with the cropped
+    reference generated a face invented from the source
+    dancer's face stream (his dark hair, his features)
+    while her top, inside the crop, came out right.
+    The official Wan2.2 pipeline pads the reference to
+    the frame size instead (padding_resize); fitting
+    the whole picture inside the frame on a black
+    canvas makes the node's crop a no-op and the whole
+    character, face included, reaches the reference
+    latent. Mix only: Move's input handling is the
+    proven shape and does not change."""
+    import io
+
+    from PIL import Image
+
+    img = Image.open(io.BytesIO(data)).convert("RGB")
+    scale = min(width / img.width, height / img.height)
+    fitted = img.resize(
+        (max(1, round(img.width * scale)),
+         max(1, round(img.height * scale))))
+    canvas = Image.new("RGB", (width, height), (0, 0, 0))
+    canvas.paste(fitted, ((width - fitted.width) // 2,
+                          (height - fitted.height) // 2))
+    out = io.BytesIO()
+    canvas.save(out, "PNG")
+    return out.getvalue()
+
+
 def run_animate_job(job: dict) -> dict:
     """Wan 2.2 Animate clone (2026-11-28, Clone Spec B): one
     graph over the whole driving video, no segment chain.
@@ -1870,6 +1994,9 @@ def run_animate_job(job: dict) -> dict:
     if proc.returncode != 0 or not conv_path.exists():
         raise RuntimeError(
             f"source convert failed: {proc.stderr[-200:]}")
+    if mode == "mix":
+        start_bytes = _pad_reference_to_frame(
+            start_bytes, width, height)
     workflow = build_animate_workflow(
         prompt, negative, seed, aspect, length,
         prefix=f"sinclip/api_animate_{job_id}", mode=mode)

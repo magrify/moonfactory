@@ -277,13 +277,97 @@ check("background_video" not in _wat_inputs(g8)
       and "character_mask" not in _wat_inputs(g8),
       "the default animate graph changed shape: Move must "
       "stay exactly the proven graph")
-check(_wat_inputs(g9).get("background_video") == ["4", 0]
-      and _wat_inputs(g9).get("character_mask") == ["28", 0],
-      "the mix animate graph does not wire the source "
-      "frames as background with the inverted SAM3 mask "
-      "(node 28 InvertMask over node 25 SAM3_Detect: fed "
-      "straight in, the mask preserved the source person "
-      "and two proofs came back as the source re-encoded)")
+check(_wat_inputs(g9).get("background_video") == ["31", 0]
+      and _wat_inputs(g9).get("character_mask") == ["30", 0],
+      "the mix animate graph does not wire the erased "
+      "frames as background with the grown SAM3 mask "
+      "(2026-11-30, mix completion run: node 31 "
+      "ImageCompositeMasked fills the person region of "
+      "the node 4 frames with black under node 30 "
+      "GrowMask over node 25 SAM3_Detect, and that grown "
+      "mask is also the character_mask — the pinned "
+      "node's source sets known frames to 0 in the "
+      "concat mask, so the background must read 0 and "
+      "the person 1, the segmentation's own polarity; "
+      "the 2026-11-29 inversion is reversed, and the "
+      "dancer's copy in the straight proofs is pinned "
+      "on the defects fixed with it, his pixels in "
+      "the background latent and the fill color)")
+def _node(g, nid):
+    return g.get(nid, {})
+def _sampler(g):
+    for n in g.values():
+        if n.get("class_type") == "KSampler":
+            return n.get("inputs", {})
+    return {}
+check(_node(g9, "31").get("class_type")
+      == "ImageCompositeMasked"
+      and _node(g9, "31").get("inputs", {}).get(
+          "destination") == ["4", 0]
+      and _node(g9, "31").get("inputs", {}).get(
+          "mask") == ["30", 0]
+      and _node(g9, "30").get("class_type") == "GrowMask"
+      and _node(g9, "30").get("inputs", {}).get(
+          "mask") == ["25", 0],
+      "the mix erasure composite is not wired: node 30 "
+      "GrowMask over the SAM3 mask must drive node 31's "
+      "fill of the source frames")
+check(_node(g9, "29").get("class_type") == "EmptyImage"
+      and _node(g9, "29").get("inputs", {}).get(
+          "color") == 0,
+      "the mix erasure fill must be black (color 0): "
+      "the official Wan2.2 replacement plate is "
+      "frame*(1-mask), black in the hole, and the "
+      "2026-11-30 iterations proved the 0.5 gray fill "
+      "ships a gray mannequin — the sampler passes "
+      "the erased frames through untouched (out-vs-"
+      "erased inside the mask 2.50 distilled, 7.49 "
+      "full recipe) because gray reads as a person "
+      "already standing there; black generates")
+def _padded_reference_probe():
+    import io
+
+    from PIL import Image
+
+    src = Image.new("RGB", (100, 200), (10, 10, 10))
+    for y in range(30):
+        for x in range(100):
+            src.putpixel((x, y), (255, 0, 0))
+    buf = io.BytesIO()
+    src.save(buf, "PNG")
+    out = kernel._pad_reference_to_frame(
+        buf.getvalue(), 320, 180)
+    img = Image.open(io.BytesIO(out))
+    if img.size != (320, 180):
+        return False
+    # Fitted by height: 90x180 centered, so the red
+    # head band of the portrait survives at the top
+    # center; a center crop to 16:9 would have cut
+    # it away entirely.
+    return img.getpixel((160, 5)) == (255, 0, 0)
+check(_padded_reference_probe(),
+      "run_animate_job must letterbox the mix "
+      "reference to the frame (kernel."
+      "_pad_reference_to_frame): WanAnimateToVideo "
+      "center-crops the reference to the frame, a "
+      "portrait character photo loses its face to "
+      "that crop, and the 2026-11-30 iterations "
+      "generated the source dancer's face from his "
+      "face stream until the reference was padded")
+check("8" not in g9
+      and _sampler(g9).get("steps") == 20
+      and _sampler(g9).get("cfg") == 6.0,
+      "the mix graph must run the full sampler recipe: "
+      "the LightX2V step-distill LoRA node is out and "
+      "the sampler runs 20 steps at cfg 6 (the "
+      "distilled 6 steps at cfg 1 passed the source "
+      "dancer's latent straight through)")
+check("8" in g8
+      and _sampler(g8).get("steps") == 6
+      and _sampler(g8).get("cfg") == 1.0,
+      "the Move graph changed: it must stay the proven "
+      "distilled graph, LightX2V node and 6 steps at "
+      "cfg 1 included")
 for g in (g, g2, g3, g4, g5, g6, g7, g8, g9):
     for n in g.values():
         for v in n.get("inputs", {}).values():
