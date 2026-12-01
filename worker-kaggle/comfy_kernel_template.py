@@ -141,8 +141,17 @@ HEARTBEAT_SECONDS = 60
 # minutes (measured on the first proof jobs), so the poll
 # timeout sits well past that, bounded by the session cap
 # on one side and the platform's six hour running bound on
-# the other.
-RENDER_POLL_TIMEOUT = 10800
+# the other. Raised 2026-11-30 (Mix completion run): the
+# mix graph's full sampler recipe (20 steps, no distill
+# LoRA) at the production shape measures about 4.5 hours
+# (8,281s for 33 frames at 720p in the standalone
+# iterations, so 65 frames runs near 16,300s), and the
+# first platform mix proof died at the old 3 hour cap
+# with the render still healthy — the job was refunded
+# in full. 19,800s (5.5 hours) covers the mix render
+# with headroom and stays inside the platform's six
+# hour bound.
+RENDER_POLL_TIMEOUT = 19800
 
 STARTED = time.time()
 
