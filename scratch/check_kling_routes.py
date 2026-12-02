@@ -62,10 +62,11 @@ check(pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling3"] == {
     "720p": 11.35, "1080p": 15.1, "4K": 37.75},
     "kling3 lane basis must stay the Kie with-audio row")
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling4"] == {
-    "720p": 12.6, "1080p": 18.9},
+    "720p": 12.6, "1080p": 18.9, "4K": 44.1},
     "kling4 lane basis must stay the UnificAlly row "
     "(2026-11-27 catalog audit; the VidLab row is the "
-    "displaced kling4_vidlab record)")
+    "displaced kling4_vidlab record; the 4K cell is "
+    "UnificAlly's $0.441/s 4K mode, added 2026-12-02)")
 check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling3_spicyapi"] == {
     "720p": 10.08, "1080p": 13.44, "4K": 33.6},
     "SpicyAPI kling3 rates must be recorded as kling3_spicyapi")

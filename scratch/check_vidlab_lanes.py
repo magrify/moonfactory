@@ -155,8 +155,13 @@ check("kling4" not in app.SIZE_PICKER_SINGLE,
 check("seedance2_fast" not in app.SIZE_PICKER_SINGLE,
       "seedance2_fast still picker-restricted to one tier")
 rates = {"kling4": pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling4"]}
-check(app.offered_resolutions("kling4", rates) == ["720p", "1080p"],
-      "kling4 does not offer both tiers")
+check(app.offered_resolutions("kling4", rates)
+      == ["720p", "1080p", "4K"],
+      "kling4 does not offer every priced tier (the 4K tier "
+      "rides the UnificAlly route's mode=\"4k\", added "
+      "2026-12-02; the lower tiers' VidLab record above is "
+      "history, the lane's provider is pinned in "
+      "check_unifically_catalog)")
 
 # -- image lanes --------------------------------------------------------
 

@@ -354,7 +354,23 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # plain generation rates; the with-source-video
     # transform rates are a different product and are not
     # the basis. Displaced VidLab rates in DISPLACED below.
-    "kling4": {"720p": 12.6, "1080p": 18.9},
+    # 4K tier (2026-12-02, frontier sweep tier diff): Kling
+    # turned on native 4K for Kling 4.0 on 2026-11-19 and
+    # UnificAlly's own Kling 4.0 page (read 2026-12-02)
+    # prices the 4K mode at $0.441/s, under Kie's $0.495/s
+    # and fal's $0.549/s for the same tier; the lane's
+    # UnificAlly submit already sends mode="4k" at this
+    # tier (the shared kling_mode map). HDR is NOT sold:
+    # it is a separate per-second add-on ($0.504/s at 4K
+    # on UnificAlly), not a resolution tier, and the submit
+    # sends no HDR flag. The with-video-element 4K rate
+    # ($0.529/s) is not the basis: the lane sells no video
+    # references (caps (10, 0, 0)), so the plain rate is
+    # the honest basis for every mode sold. No Higgsfield
+    # per-resolution figure for Kling 4.0 at 4K exists in
+    # the primary-read records, so the tier sells at the
+    # standard x1.25 minimum with can_undercut unanswered.
+    "kling4": {"720p": 12.6, "1080p": 18.9, "4K": 44.1},
     # Kling 4.0 Flash via Kie (wired 2026-11-27, Kling route
     # hunt): Kie's catalog prices both Flash endpoints at a
     # flat $0.085/s at 720p, the lane's only tier (Kie's
@@ -1128,7 +1144,7 @@ MODEL_RESOLUTIONS = {
     "veo3": ("720p", "1080p", "4K"),
     "veo3_fast": ("720p", "1080p", "4K"),
     "kling3": ("720p", "1080p", "4K"),
-    "kling4": ("720p", "1080p"),
+    "kling4": ("720p", "1080p", "4K"),
     "kling4_flash": ("720p",),
     "kling3_omni": ("720p", "1080p", "4K"),
     "seedance2_fast": ("480p", "720p"),

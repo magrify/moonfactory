@@ -32736,7 +32736,7 @@ const MODEL_OPTS = {
   veo3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   veo3_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   kling3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  kling4: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
+  kling4: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   kling4_flash: { durations: LENGTHS, resolutions: ['720p'] },
   kling3_omni: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   seedance2: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '4K'] },
