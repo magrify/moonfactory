@@ -240,7 +240,13 @@ check('return "unpaid", None, None' in body,
 # (debit_safe_undercut; at_cost_undercut through 2026-11-26)
 # sells at the highest rate whose whole-cent debit stays under
 # Higgsfield's figure at every duration, capped by the
-# standard minimum and floored at shelf cost.
+# standard minimum and floored at shelf cost. The standard
+# minimum in this rule is the internal shelf-derived figure
+# the sell computation uses; since Jack's 2026-12-03 ruling
+# the minimum PUBLISHED on the debit-safe basis is the
+# true-cost floor instead, so the replica below reads the
+# internal figure (shelf cost x FRONTIER_MIN_MARKUP)
+# directly rather than the published field.
 for _model, _tiers in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items():
     for _res in _tiers:
         _f = pricing.frontier_lane(_model, _res)
@@ -275,9 +281,12 @@ for _model, _tiers in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items():
             import math as _math
 
             _cap = float(_math.ceil(_hf) - 1)
+            _internal_minimum = (
+                pricing.per_second_shelf_cost_cents(_model, _res)
+                * pricing.FRONTIER_MIN_MARKUP)
             _want = pricing._ceil3(max(
                 pricing.per_second_shelf_cost_cents(_model, _res),
-                min(_f["minimum_cents_per_second"], _cap)))
+                min(_internal_minimum, _cap)))
             check(abs(_f["sell_cents_per_second"] - _want) < 0.0011,
                   f"debit-safe undercut sell off its rule on "
                   f"{_model} {_res}: {_f['sell_cents_per_second']} "

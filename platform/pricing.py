@@ -1842,11 +1842,27 @@ def frontier_lane(model: str, resolution: str, rates=None,
         can_undercut = sell < effective
     elif effective is not None and can_undercut is None:
         can_undercut = sell < effective
+    # Published minimum (Jack, 2026-12-03): on the debit-safe
+    # undercut basis the sell is set by the Higgsfield cap, not
+    # by the shelf minimum, and for Wan 3.0 the shelf basis is
+    # a displaced pre-reroute route (BeatAPI, displaced by the
+    # 2026-11-26 FrameHush reroute), so the shelf-derived
+    # minimum published a floor the lane does not use, sitting
+    # above its own sell (the stale figure against a 4.0 sell
+    # at 480p). Jack ruled that figure should not appear
+    # anywhere: on
+    # this basis the published minimum is the true-cost floor,
+    # true cost x FRONTIER_MIN_MARKUP (3.763 at 480p). The
+    # internal minimum above still drives the sell computation
+    # exactly as before, so no sell or debit moves.
+    published_minimum = minimum
+    if basis == "debit_safe_undercut":
+        published_minimum = cost * FRONTIER_MIN_MARKUP
     picture = {
         "cost_cents_per_second": round(cost, 3),
         "higgsfield_effective_cents_per_second": (
             round(effective, 3) if effective is not None else None),
-        "minimum_cents_per_second": _ceil3(minimum),
+        "minimum_cents_per_second": _ceil3(published_minimum),
         "sell_cents_per_second": _ceil3(sell),
         "can_undercut": can_undercut,
         "pricing_basis": basis,
