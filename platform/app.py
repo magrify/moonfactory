@@ -10442,6 +10442,21 @@ def api():
             "np_subscription": bool(
                 user.get("np_subscription_id")),
             "np_funded_usd": user.get("np_sub_usd"),
+            # Self-serve cancellation (2026-12-02): the
+            # Billing plan block reads the paid-through
+            # stamp (stamp-paid months carry one; card
+            # months are stamped by Stripe instead), whether
+            # the plan renews on its own, and whether a
+            # cancellation already stands with the date the
+            # plan ends.
+            "plan_paid_through": user.get("plan_paid_through"),
+            "plan_renewing": bool(
+                user.get("stripe_subscription_id")
+                or user.get("np_subscription_id")
+                or (user.get("plan") == "creator"
+                    and user.get("plan_paid_through"))),
+            "plan_cancelling": bool(user.get("plan_cancelling")),
+            "plan_ends_at": user.get("plan_ends_at"),
             "balance_cents": user.get("balance_cents", 0),
             "has_password": bool(user.get("pw")),
             "has_saved_card": bool(user.get("stripe_customer_id")
@@ -26365,6 +26380,30 @@ document.getElementById('go').onclick = async () => {{
             claim = claims.get(claim_key) or {}
             if claim.get("result") in ("charged", "lapsed"):
                 return
+            if user.get("plan_cancelling"):
+                # The customer cancelled (self-serve cancel,
+                # 2026-12-02): the plan ends at the
+                # paid-through date with no renewal attempted
+                # and no grace, the same lapse every unpaid
+                # period gets, arrived at by the customer's
+                # own choice instead of a failed money order.
+                # No source is ever charged for a cancelled
+                # period. The crypto subscription rail lands
+                # here too: its delete at NOWPayments means
+                # no debit is coming, so the month simply
+                # ends at its stamp.
+                user["plan"] = "free"
+                user["past_due"] = False
+                user["plan_paid_through"] = None
+                user["plan_paid_via"] = None
+                user["plan_cancelling"] = False
+                user["plan_ends_at"] = None
+                user["plan_cancel_rail"] = None
+                claims[claim_key] = {"result": "lapsed",
+                                     "at": _now()}
+                meta["plan_renewal_claims"] = claims
+                save_user(user)
+                return
             if user.get("plan_paid_via") == "crypto_sub":
                 # A month the NOWPayments custody
                 # subscription paid is renewed by NOWPayments
@@ -26646,6 +26685,164 @@ document.getElementById('go').onclick = async () => {{
                 "card_brand": user.get("card_brand"),
                 "card_last4": user.get("card_last4")}
 
+    def _cancel_state(user: dict) -> dict:
+        """The plan block's read after a cancel or an undo:
+        what the plan is, whether a cancellation stands,
+        and the date the plan ends."""
+        return {
+            "plan": user.get("plan"),
+            "plan_cancelling": bool(user.get("plan_cancelling")),
+            "plan_ends_at": user.get("plan_ends_at"),
+            "plan_paid_through": user.get("plan_paid_through"),
+        }
+
+    def _subscription_period_end(sub):
+        """The current period end of a Stripe subscription,
+        read defensively: older API versions carry it on
+        the subscription itself, newer ones on its first
+        item."""
+        end = getattr(sub, "current_period_end", None)
+        if not end:
+            try:
+                items = getattr(sub, "items", None)
+                data = getattr(items, "data", None) or []
+                if data:
+                    end = getattr(data[0],
+                                  "current_period_end", None)
+            except Exception:
+                end = None
+        try:
+            return float(end) if end else None
+        except (TypeError, ValueError):
+            return None
+
+    def _np_cancel_subscription(user: dict) -> None:
+        """Delete the customer's subscription at
+        NOWPayments (DELETE /subscriptions/{id}, the
+        Billing Service's documented cancel) and clear the
+        local record of it, so no later debit can land or
+        be attributed to this account. The plan itself ends
+        at its paid-through stamp: the renewal settler
+        lapses a crypto subscription month whose stamp
+        passes with no debit, with no grace. A refused
+        delete raises the custody helper's fail-closed
+        answer and changes nothing."""
+        sub_id = user.get("np_subscription_id")
+        if not sub_id:
+            return
+        _np_custody_call("DELETE", f"/subscriptions/{sub_id}")
+        user["np_subscription_id"] = None
+        subs = meta.get("np_subscriptions") or {}
+        if subs.pop(str(sub_id), None) is not None:
+            meta["np_subscriptions"] = subs
+        save_user(user)
+
+    @web.post("/api/billing/cancel-subscription")
+    async def billing_cancel_subscription(request: Request, mf_session: str = Cookie(default="")):
+        """Self-serve plan cancellation (2026-12-02, the
+        legal audit's fix: the Terms promise Creator
+        "renews monthly until cancelled" and the product
+        offered no way to cancel). Cancel at period end on
+        every rail, matching Jack's billing rules exactly:
+        no grace period, the plan stays active to its
+        paid-through date and ends there, the current
+        period is never refunded, and auto reload is a
+        separate feature this never touches.
+        - A Stripe subscription is told to cancel at
+          period end; the period end Stripe reports is the
+          plan end date.
+        - A NOWPayments custody subscription is deleted
+          at NOWPayments, which stops its monthly debit;
+          the plan ends at the paid-through stamp the last
+          debit granted, through the settler's existing
+          no-debit lapse.
+        - A stamp-paid month with no subscription behind
+          it (a crypto invoice month, which the settler
+          renews from the balance or a saved card) is
+          cancelled by the flag the settler reads: it ends
+          at the stamp with no charge attempted.
+        An account with no plan, or a plan nothing renews,
+        gets one plain answer."""
+        user = require_user(request, mf_session)
+        if user.get("plan") != "creator":
+            raise HTTPException(
+                status_code=422,
+                detail="there is no active plan to cancel")
+        ends_at = None
+        rail = None
+        if user.get("stripe_subscription_id"):
+            stripe, err = stripe_client()
+            if err:
+                raise HTTPException(status_code=503, detail=err)
+            try:
+                sub = stripe.Subscription.modify(
+                    user["stripe_subscription_id"],
+                    cancel_at_period_end=True)
+            except Exception:
+                raise HTTPException(
+                    status_code=502,
+                    detail="the cancellation could not be "
+                           "completed. Try again, or email "
+                           "support@magrify.com.")
+            ends_at = _subscription_period_end(sub)
+            rail = "card"
+        if user.get("np_subscription_id"):
+            _np_cancel_subscription(user)
+            rail = "crypto"
+        if rail is None and not user.get("plan_paid_through"):
+            raise HTTPException(
+                status_code=422,
+                detail="there is no active subscription "
+                       "to cancel")
+        if rail is None:
+            rail = "stamp"
+        user["plan_cancelling"] = True
+        user["plan_cancel_rail"] = rail
+        user["plan_ends_at"] = ends_at \
+            or user.get("plan_paid_through")
+        save_user(user)
+        return _cancel_state(user)
+
+    @web.post("/api/billing/keep-subscription")
+    async def billing_keep_subscription(request: Request, mf_session: str = Cookie(default="")):
+        """Undo a cancellation before the period ends (the
+        fix spec's companion): one click, the same rails
+        in reverse. A Stripe subscription is told to renew
+        again. A crypto subscription is created again on
+        the customer's standing sub-account (a delete at
+        NOWPayments cannot be un-done, so keeping the plan
+        is a fresh subscription on the same plan). A
+        stamp-paid month simply drops the flag. With no
+        cancellation standing, this answers the current
+        state and changes nothing."""
+        user = require_user(request, mf_session)
+        if not user.get("plan_cancelling"):
+            return _cancel_state(user)
+        rail = user.get("plan_cancel_rail")
+        if rail == "card" \
+                and user.get("stripe_subscription_id"):
+            stripe, err = stripe_client()
+            if err:
+                raise HTTPException(status_code=503, detail=err)
+            try:
+                stripe.Subscription.modify(
+                    user["stripe_subscription_id"],
+                    cancel_at_period_end=False)
+            except Exception:
+                raise HTTPException(
+                    status_code=502,
+                    detail="the plan could not be kept. "
+                           "Try again, or email "
+                           "support@magrify.com.")
+        elif rail == "crypto" \
+                and not user.get("np_subscription_id"):
+            _np_ensure_subscription(user, base_url(request))
+        user["plan_cancelling"] = False
+        user["plan_cancel_rail"] = None
+        user["plan_ends_at"] = None
+        save_user(user)
+        return _cancel_state(user)
+
     @web.post("/api/stripe/webhook")
     async def stripe_webhook(request: Request):
         stripe, err = stripe_client()
@@ -26703,6 +26900,11 @@ document.getElementById('go').onclick = async () => {{
                     # subscription itself, so they carry the
                     # method and no paid-through stamp.
                     user["plan_paid_via"] = "card"
+                    # A fresh subscription supersedes any
+                    # cancellation that stood on the old one.
+                    user["plan_cancelling"] = False
+                    user["plan_ends_at"] = None
+                    user["plan_cancel_rail"] = None
                     user["stripe_customer_id"] = obj.get("customer")
                     user["stripe_subscription_id"] = obj.get("subscription")
                     try:
@@ -26846,6 +27048,9 @@ document.getElementById('go').onclick = async () => {{
                     user["plan"] = "free"
                     user["stripe_subscription_id"] = None
                     user["plan_paid_via"] = None
+                    user["plan_cancelling"] = False
+                    user["plan_ends_at"] = None
+                    user["plan_cancel_rail"] = None
                     save_user(user)
         elif etype == "setup_intent.succeeded":
             uid = (obj.get("metadata") or {}).get("user_id")
@@ -27354,6 +27559,13 @@ document.getElementById('go').onclick = async () => {{
         user["plan_paid_through"] = max(
             _now(), float(user.get("plan_paid_through") or 0)
         ) + pricing.CREATOR_MONTH_SECONDS
+        if user.get("plan_cancelling"):
+            # A paid month that lands after a cancellation
+            # (a NOWPayments debit already on its way when
+            # the subscription was deleted) is the
+            # customer's month all the same; the plan still
+            # ends, now at the new stamp.
+            user["plan_ends_at"] = user["plan_paid_through"]
         u = user.get("usage") or {}
         u["included_seconds"] = 0.0
         u["included_cost_cents"] = 0.0
@@ -31384,6 +31596,14 @@ APP_HTML = (
         <button class="amount-card" type="button" id="amount-creator" aria-pressed="false"><span class="amount-big">$20</span><span class="amount-sub">Creator, monthly</span></button>
       </div>
       <p class="muted" id="plan-note" style="display:none"></p>
+      <div id="plan-cancel-box" style="display:none">
+        <p class="muted" id="plan-cancel-line"></p>
+        <p>
+          <button class="btn secondary" id="plan-cancel-btn" type="button">Cancel plan</button>
+          <button class="btn secondary" id="plan-cancel-confirm" type="button" style="display:none">Yes, cancel my plan</button>
+          <button class="btn secondary" id="plan-keep-btn" type="button" style="display:none">Keep my plan</button>
+        </p>
+      </div>
       <p class="group-label">Payment method</p>
       <div class="method-grid">
         <button class="method-card on" type="button" id="method-card" aria-pressed="true"><svg class="method-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><line x1="2.5" y1="9.5" x2="21.5" y2="9.5"/></svg>Card</button>
@@ -32624,6 +32844,7 @@ function showStudio(u) {
   renderAvatar(u);
   renderAutoReload(u);
   renderPlanNote(u);
+  renderPlanCancel(u);
   renderCryptoBilling();
   refreshCryptoSub(u);
   const paidSurface = isPaidSurface();
@@ -33656,6 +33877,85 @@ function renderPlanNote(s) {
   el.textContent = text;
   el.style.display = text ? '' : 'none';
 }
+// Self-serve cancellation (2026-12-02): the Terms
+// promise Creator renews monthly until cancelled, and
+// this block is the cancelling. It lives under the plan
+// note and carries three states. An active plan that
+// renews shows Cancel plan; one tap arms it, and the
+// armed tap confirms, in the plain words beside it. A
+// plan set to end shows its end date and Keep my plan,
+// which undoes the cancel. Anything else stays hidden.
+// Auto reload is a separate feature and is never
+// touched here.
+let planState = null;
+let planCancelArmed = false;
+function planDateText(ts) {
+  const n = Number(ts);
+  if (!n) return '';
+  return new Date(n * 1000).toLocaleDateString(undefined,
+    { year: 'numeric', month: 'long', day: 'numeric' });
+}
+function renderPlanCancel(s) {
+  const box = $('plan-cancel-box');
+  if (!box) return;
+  if (s) planState = s;
+  const st = planState;
+  planCancelArmed = false;
+  $('plan-cancel-confirm').style.display = 'none';
+  if (!st || st.plan !== 'creator') {
+    box.style.display = 'none';
+    return;
+  }
+  if (st.plan_cancelling) {
+    box.style.display = '';
+    $('plan-cancel-btn').style.display = 'none';
+    $('plan-keep-btn').style.display = '';
+    const d = planDateText(st.plan_ends_at
+      || st.plan_paid_through);
+    $('plan-cancel-line').textContent = d
+      ? 'Your plan ends on ' + d + '. It does not renew.'
+      : 'Your plan ends at the end of the current paid period. It does not renew.';
+    return;
+  }
+  $('plan-keep-btn').style.display = 'none';
+  if (!st.plan_renewing) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  $('plan-cancel-btn').style.display = '';
+  $('plan-cancel-line').textContent = '';
+}
+$('plan-cancel-btn').onclick = () => {
+  const st = planState;
+  if (!st) return;
+  planCancelArmed = true;
+  $('plan-cancel-btn').style.display = 'none';
+  $('plan-cancel-confirm').style.display = '';
+  const d = planDateText(st.plan_paid_through);
+  $('plan-cancel-line').textContent = d
+    ? 'Your plan stays active until ' + d + ', then it ends. The current period is not refunded.'
+    : 'Your plan stays active until the end of the current paid period, then it ends. The current period is not refunded.';
+};
+$('plan-cancel-confirm').onclick = async () => {
+  if (!planCancelArmed) return;
+  try {
+    const r = await api('/api/billing/cancel-subscription', { method: 'POST' });
+    if (currentUser) Object.assign(currentUser, r);
+    renderPlanCancel(currentUser);
+    renderPlanNote(currentUser);
+    const d = planDateText(r.plan_ends_at);
+    msg('pay-msg', d
+      ? 'Your plan will end on ' + d + '. It stays active until then.'
+      : 'Your plan will end at the end of the current paid period.', 'ok');
+  } catch (e) { msg('pay-msg', errText(e), 'err'); }
+};
+$('plan-keep-btn').onclick = async () => {
+  try {
+    const r = await api('/api/billing/keep-subscription', { method: 'POST' });
+    if (currentUser) Object.assign(currentUser, r);
+    renderPlanCancel(currentUser);
+    renderPlanNote(currentUser);
+    msg('pay-msg', 'Your plan stays. It renews as before.', 'ok');
+  } catch (e) { msg('pay-msg', errText(e), 'err'); }
+};
 function renderAutoReload(s) {
   if (!$('save-card')) return;
   const has = !!s.has_saved_card;
