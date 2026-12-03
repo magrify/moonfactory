@@ -30413,7 +30413,7 @@ APP_HTML = (
       <h2 id="composer-heading">Create</h2>
     </div>
     <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in or make a free account, and your video starts right away, exactly as you built it.</p>
-    <p class="muted" id="value-strip">Five free clips to start, and no watermark. Your balance never expires, and your finished videos stay in your library.</p>
+    <p class="muted" id="value-strip">Five free clips to start. Paid clips carry no watermark. Your balance never expires, and your finished videos stay in your library.</p>
 
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
