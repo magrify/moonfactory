@@ -96,8 +96,8 @@ check('provider == "unifically"' in fn_source("submit_api_job"),
       "submit dispatch lost unifically")
 
 UA_MAP = literal_assign("UNIFICALLY_VIDEO_MODELS")
-check(isinstance(UA_MAP, dict) and len(UA_MAP) == 30,
-      f"UNIFICALLY_VIDEO_MODELS should hold 30 models, "
+check(isinstance(UA_MAP, dict) and len(UA_MAP) == 31,
+      f"UNIFICALLY_VIDEO_MODELS should hold 31 models, "
       f"found {len(UA_MAP or {})}")
 
 EXPECTED_MAP = {
@@ -116,6 +116,7 @@ EXPECTED_MAP = {
                        "kling_mode"),
     "kling25_turbo": ("kuaishou/kling-2.5-turbo-video", "kling_mode"),
     "kling26_std": ("kuaishou/kling-2.6-video", "kling_mode"),
+    "kling26_pro": ("kuaishou/kling-2.6-video", "kling_mode"),
     "kling26_motion": ("kuaishou/kling-2.6-motion-control",
                        "kling_motion"),
     "kling3_motion": ("kuaishou/kling-3.0-motion-control",
@@ -193,6 +194,7 @@ BASIS = {
     "kling4_flash": {"720p": 7.56},
     "kling_o1": {"720p": 7.56, "1080p": 10.08},
     "kling26_std": {"720p": 3.78},
+    "kling26_pro": {"1080p": 12.6},
     "wan27": {"720p": 9.0, "1080p": 13.5},
     "kling21": {"720p": 5.04, "1080p": 8.82},
     "kling26_motion": {"720p": 6.3, "1080p": 10.08},
@@ -288,6 +290,7 @@ FROZEN_SELLS = {
     ("kling_o1", "720p"): 11.375,
     ("kling_o1", "1080p"): 15.125,
     ("kling26_std", "720p"): 6.375,
+    ("kling26_pro", "1080p"): 15.875,
     ("wan27", "720p"): 11.375,
     ("wan27", "1080p"): 17.625,
 }
@@ -512,6 +515,20 @@ check(p["input"]["mode"] == "std"
       and p["input"]["start_image_url"]
       == "https://media.example/first-frame.png",
       "kling21 payload")
+
+# Kling 2.6 Pro (2026-12-02): the same model id in pro
+# mode with native_audio sent on every job — the only
+# 2.6 shape that speaks. The end frame is dropped here
+# (the supplier documents it as unavailable with
+# native_audio; validation refuses one on this lane).
+p = drive("kling26_pro", mode="text", resolution="1080p",
+          end_image="data:e")
+check(p["model"] == "kuaishou/kling-2.6-video"
+      and p["input"]["mode"] == "pro"
+      and p["input"]["native_audio"] is True
+      and p["input"]["aspect_ratio"] == "16:9"
+      and "end_image_url" not in p["input"],
+      "kling26_pro payload")
 
 # Kling motion control: the subject image and the motion
 # video, mode from the tier, no duration (the output

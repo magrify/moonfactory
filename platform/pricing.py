@@ -874,6 +874,22 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # pro-tier feature there, so the lane stays silent
     # like the VidLab route. Displaced rates below.
     "kling26_std": {"720p": 3.78},
+    # Kling 2.6 Pro via UnificAlly (2026-12-02, the Pro
+    # lane Jack approved after the capability pass): the
+    # same model id as the std lane, in pro mode WITH
+    # native_audio sent — the only 2.6 shape that speaks.
+    # UnificAlly's own Kling 2.6 page (read 2026-12-02)
+    # prices pro mode at $0.063/s silent and $0.126/s
+    # with native audio; the lane always sends
+    # native_audio, so the with-audio rate is the basis.
+    # Cheapest wired route for 2.6 Pro with audio: fal
+    # publishes $0.14/s with audio, CometAPI $0.133/s
+    # (no voice control), Kling's own API $0.14/s. Pro
+    # renders 1080p only on this route. No Higgsfield
+    # figure for Kling 2.6 exists in the recorded
+    # tables, so the lane sells at the x1.25 minimum
+    # with can_undercut unanswered.
+    "kling26_pro": {"1080p": 12.6},
     # Kling O1 via VidLab: $0.09/s at 720p, $0.12/s at 1080p.
     # Kling O1 via UnificAlly (2026-11-27 route audit).
     # Displaced VidLab rates in DISPLACED below.
@@ -1206,6 +1222,7 @@ MODEL_RESOLUTIONS = {
     "wan26_flash": ("720p", "1080p"),
     "wan27": ("720p", "1080p"),
     "kling26_std": ("720p",),
+    "kling26_pro": ("1080p",),
     "kling_o1": ("720p", "1080p"),
     "hailuo23_fast": ("720p", "1080p"),
     "minimax_h3_max": ("480p", "720p", "1080p"),

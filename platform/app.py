@@ -4491,6 +4491,7 @@ MODELS = [
     {"id": "wan26_flash", "label": "Wan 2.6 Flash", "paid_only": True},
     {"id": "wan27", "label": "Wan 2.7", "paid_only": True},
     {"id": "kling26_std", "label": "Kling 2.6 Standard", "paid_only": True},
+    {"id": "kling26_pro", "label": "Kling 2.6 Pro", "paid_only": True},
     {"id": "kling_o1", "label": "Kling O1", "paid_only": True},
     {"id": "hailuo23_fast", "label": "Hailuo 2.3 Fast", "paid_only": True},
     {"id": "minimax_h3_max", "label": "MiniMax H3 Max", "paid_only": True},
@@ -5363,7 +5364,8 @@ PER_SECOND_MODELS = (
     "wan_motion", "kling26_motion", "kling3_motion",
     # VidLab lanes (2026-11-23).
     "vidlab15", "vidlab2", "vidra3", "seedance25_boost", "wan25",
-    "wan26", "wan26_flash", "wan27", "kling26_std", "kling_o1",
+    "wan26", "wan26_flash", "wan27", "kling26_std", "kling26_pro",
+    "kling_o1",
     "hailuo23_fast", "minimax_h3_max", "vidu_q3_pro",
     "vidu_q3_turbo", "vidu_q3_mix", "skyreels_v4_fast",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
@@ -5487,6 +5489,7 @@ MODEL_PROVIDER = {
     "wan26_flash": "vidlab",
     "wan27": "unifically",
     "kling26_std": "unifically",
+    "kling26_pro": "unifically",
     "kling_o1": "unifically",
     "hailuo23_fast": "unifically",
     "minimax_h3_max": "vidlab",
@@ -5767,6 +5770,8 @@ LANE_AUDIO = {
               "note": "Wan 2.7 generates native dialogue, music and sound effects in the same pass when no driving audio is supplied (Alibaba's documentation read 2026-12-02)"},
     "kling26_std": {"native_speech": False, "native_audio": False,
                     "note": "Kling 2.6 speaks only in its pro mode with native_audio sent; this lane sells the 720p standard mode and the wired submit sends no native_audio field, so the lane is silent as wired; music and voice run in post"},
+    "kling26_pro": {"native_speech": True, "native_audio": True,
+                    "note": "Kling 2.6 Pro generates native dialogue and audio in the same pass (UnificAlly's Kling 2.6 page, read 2026-12-02: native_audio is pro-mode only and is required for voices); this lane sells the 1080p pro mode and the wired submit sends native_audio on every job; speech is documented for the route but unproven until a proof job runs"},
     "kling_o1": {"native_speech": False, "native_audio": False,
                  "note": "silent on the wired route; music and voice run in post"},
     "hailuo23_fast": {"native_speech": False, "native_audio": False,
@@ -8510,6 +8515,7 @@ MODEL_DURATION_STEPS = {
     "wan26": (5, 10, 15),
     "wan26_flash": (5, 10, 15),
     "kling26_std": (5, 10),
+    "kling26_pro": (5, 10),
     "hailuo23_fast": (6, 10),
     # UnificAlly catalog wiring (2026-11-27): the Kling
     # mode family and Hailuo 2.0 publish fixed steps; the
@@ -8624,6 +8630,10 @@ MODEL_REF_CAPS = {
     "kling21": (0, 0, 0),
     "kling21_master": (0, 0, 0),
     "kling25_turbo": (0, 0, 0),
+    # Kling 2.6 Pro (2026-12-02): the UnificAlly schema
+    # takes a prompt and frames only, like its kling_mode
+    # siblings; its voice references are not sold here.
+    "kling26_pro": (0, 0, 0),
     "kling3_turbo": (0, 0, 0),
     "seedance10": (0, 0, 0),
     "seedance10_pro": (0, 0, 0),
@@ -8961,7 +8971,7 @@ TEXT_IMAGE_ONLY_MODELS = (
     # VidLab lanes (2026-11-23) whose published parameter sets
     # have no reference inputs: a prompt or a start image only.
     "vidlab15", "vidlab2", "wan25", "wan26", "kling26_std",
-    "vidu_q3_pro", "vidu_q3_turbo", "skyreels_v4_fast",
+    "kling26_pro", "vidu_q3_pro", "vidu_q3_turbo", "skyreels_v4_fast",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
     "pixverse_v6_max",
     # UnificAlly catalog wiring (2026-11-27): lanes whose
@@ -14420,6 +14430,15 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model == "kling26_pro" and end_image:
+            # The Pro lane sends native_audio on every job,
+            # and UnificAlly documents the end frame as not
+            # available with native_audio; refused rather
+            # than silently dropped, like the lanes above.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no end frame",
+            )
         if model in IMAGE_REFS_ONLY_MODELS and (ref_videos or ref_audios):
             raise HTTPException(
                 status_code=422,
@@ -16196,6 +16215,7 @@ document.getElementById('go').onclick = async () => {{
         "kling25_turbo": ("kuaishou/kling-2.5-turbo-video",
                           "kling_mode"),
         "kling26_std": ("kuaishou/kling-2.6-video", "kling_mode"),
+        "kling26_pro": ("kuaishou/kling-2.6-video", "kling_mode"),
         "kling26_motion": ("kuaishou/kling-2.6-motion-control",
                            "kling_motion"),
         "kling3_motion": ("kuaishou/kling-3.0-motion-control",
@@ -16374,6 +16394,20 @@ document.getElementById('go').onclick = async () => {{
                    "nsfw_check": False}
             inp.update(_frames())
             if model == "kling21_master":
+                inp.pop("end_image_url", None)
+            if model == "kling26_pro":
+                # The Pro lane sells speech: native_audio
+                # rides every job (UnificAlly documents it
+                # as pro-mode only and required for voices),
+                # the aspect ratio rides along (the supplier
+                # documents it for the text path and ignores
+                # it on a start-frame job), and the end
+                # frame goes away — the supplier documents
+                # end frames as unavailable with
+                # native_audio, and validation refuses one
+                # on this lane rather than dropping it.
+                inp["native_audio"] = True
+                inp["aspect_ratio"] = params["aspect_ratio"]
                 inp.pop("end_image_url", None)
         elif style == "kling_turbo":
             inp = {"prompt": prompt,
