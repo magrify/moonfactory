@@ -50,10 +50,16 @@ check(abs((with_ref["raw_cost_cents"] - plain_ref["raw_cost_cents"]) - 50.0) < 1
       "lip sync prices output seconds only, not reference seconds")
 
 # --- lip sync trigger ---------------------------------------------------
-check(app.lip_sync_applies("wan3", "hello there") is True,
+check(app.lip_sync_applies("hailuo23", "hello there") is True,
       "spoken line on a non-speech lane plans lip sync")
 check(app.lip_sync_applies("seedance", "hello there") is False,
       "speech-native lane needs no lip sync stage")
+check(app.lip_sync_applies("wan3", "hello there") is False,
+      "Wan 3.0 speaks natively since the 2026-12-02 capability "
+      "pass (maker documentation, see its LANE_AUDIO note): no "
+      "lip sync stage. This check used wan3 as the non-speech "
+      "example from 2026-11-17 until that pass moved the lane; "
+      "the rule itself never changed (pin updated 2026-12-03)")
 check(app.lip_sync_applies("wan3", "") is False,
       "no spoken line, no lip sync")
 check(app.lip_sync_applies("wan2.2", "hello") is True,
