@@ -4133,6 +4133,48 @@ IMAGE_PROMPT_MAX_CHARS = 1000
 # counter can never disagree.
 PROMPT_MAX_CHARS = 2000
 MAGI2_PROMPT_MAX_CHARS = 15000
+# Talking-influencer pass (2026-12-02): per-lane prompt caps
+# raised to each wired route's own published limit, checked
+# against the maker and provider documentation lane by lane
+# (coverage report: sinclip/talking-influencer-coverage-
+# 2026-12-02.md). Kling 4.0 family 8,000 (Kling's own docs);
+# Kling 3.0 5,000 (Kie's published maximum); Wan 3.0 family
+# 20,000 (Alibaba's own limit for the model); Wan 2.5/2.6 and
+# the VidLab 20,000-character lanes at their route's published
+# 20,000; Wan 2.7, the Seedance lanes and HappyHorse 1.0 at
+# their routes' published 5,000; MiniMax H3 Max at VidLab's
+# published 7,000. Lanes whose route publishes no limit keep
+# the 2,000 house cap and are named in the coverage report.
+PROMPT_MAX_CHARS_BY_MODEL = {
+    "kling4": 8000,
+    "kling4_flash": 8000,
+    "kling3": 5000,
+    "wan3": 20000,
+    "wan3_prime": 20000,
+    "wan3_unc": 20000,
+    "wan3prime_unc": 20000,
+    "wan3pro_unc": 20000,
+    "wan25": 20000,
+    "wan26": 20000,
+    "wan26_flash": 20000,
+    "seedance15pro": 20000,
+    "seedance25_boost": 20000,
+    "vidra3": 20000,
+    "vidlab2": 20000,
+    "skyreels_v4_fast": 20000,
+    "skyreels_v4_std": 20000,
+    "wan27": 5000,
+    "seedance2": 5000,
+    "seedance2_fast": 5000,
+    "seedance2_mini": 5000,
+    "seedance25_flash": 5000,
+    "seedance10": 5000,
+    "seedance10_pro": 5000,
+    "seedance10pro_fast": 5000,
+    "happyhorse10": 5000,
+    "vidu_q3_mix": 5000,
+    "minimax_h3_max": 7000,
+}
 # One reference instruction on the MAGI-2 flow: a short line
 # saying what that reference is for, sized like the other
 # per-reference text fields.
@@ -4141,9 +4183,11 @@ MAGI2_REF_NOTE_MAX_CHARS = 300
 
 def prompt_max_chars(model: str) -> int:
     """The prompt length cap for one video model: MAGI-2's
-    own 15,000, every other model's 2000."""
-    return MAGI2_PROMPT_MAX_CHARS if model == "magi2" \
-        else PROMPT_MAX_CHARS
+    own 15,000, a lane's published limit where the talking-
+    influencer pass recorded one, every other model's 2000."""
+    if model == "magi2":
+        return MAGI2_PROMPT_MAX_CHARS
+    return PROMPT_MAX_CHARS_BY_MODEL.get(model, PROMPT_MAX_CHARS)
 
 
 def _validate_image_b64(value, field: str):
@@ -5633,10 +5677,10 @@ LANE_AUDIO = {
                "note": "LTX-2.5 generates synchronized audio with speech in the render itself; no post stage runs"},
     "hunyuan15": {"native_speech": False, "native_audio": False,
                "note": "house model is silent; music bed and the voiceover path run in post"},
-    "wan3": {"native_speech": False, "native_audio": True,
-             "note": "native audio is music/SFX-led; speech is not reliable"},
-    "wan3_prime": {"native_speech": False, "native_audio": True,
-                   "note": "native audio is music/SFX-led; speech is not reliable"},
+    "wan3": {"native_speech": True, "native_audio": True,
+             "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired FrameHush route publishes no audio switch, so the model's own audio applies"},
+    "wan3_prime": {"native_speech": True, "native_audio": True,
+                   "note": "Wan 3.0 Prime generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired CometAPI route publishes no audio switch, so the model's own audio applies"},
     "wan_motion": {"native_speech": False, "native_audio": False,
                    "note": "motion transfer: your subject image performs the motion from your reference video; silent, music and voice run in post"},
     "kling26_motion": {"native_speech": False, "native_audio": True,
@@ -5661,8 +5705,8 @@ LANE_AUDIO = {
                   "note": "Seedance native audio incl. dialogue; generate_audio on"},
     "seedance2_fast": {"native_speech": True, "native_audio": True,
                        "note": "Seedance native audio incl. dialogue; generate_audio on"},
-    "seedance2_mini": {"native_speech": False, "native_audio": False,
-                       "note": "silent model on every route"},
+    "seedance2_mini": {"native_speech": True, "native_audio": True,
+                       "note": "Seedance 2.0 Mini generates native audio incl. dialogue on the wired UnificAlly route; generate_audio on"},
     "veo3_lite": {"native_speech": True, "native_audio": True,
                   "note": "Veo 3.1 Lite native audio incl. dialogue on the wired Kie route; the displaced Eachlabs route was the no-audio tier"},
     "omni12": {"native_speech": True, "native_audio": True,
@@ -5685,12 +5729,12 @@ LANE_AUDIO = {
                    "note": "Grok Imagine Video 1.5 native audio incl. lip-synced dialogue in the spicy preset on the wired UnificAlly route; generated in the same pass, on by default"},
     "luma_ray32": {"native_speech": False, "native_audio": False,
                    "note": "no published native-audio mode on the wired route"},
-    "ltx25": {"native_speech": False, "native_audio": True,
-              "note": "LTX native audio is music/SFX-led; speech is not reliable"},
-    "ltx25_fast": {"native_speech": False, "native_audio": True,
-                   "note": "LTX native audio is music/SFX-led; speech is not reliable"},
-    "happyhorse": {"native_speech": False, "native_audio": False,
-                   "note": "no published native-audio mode on the wired route"},
+    "ltx25": {"native_speech": True, "native_audio": True,
+              "note": "LTX-2.5 generates dialogue from quoted lines as its own synchronized audio layer with the picture (Lightricks' documentation read 2026-12-02)"},
+    "ltx25_fast": {"native_speech": True, "native_audio": True,
+                   "note": "LTX-2.5 generates dialogue from quoted lines as its own synchronized audio layer with the picture (Lightricks' documentation read 2026-12-02)"},
+    "happyhorse": {"native_speech": True, "native_audio": True,
+                   "note": "HappyHorse 1.1 generates dialogue, ambient sound and effects with the picture, with lip sync (Alibaba's documentation read 2026-12-02); the wired OpenRouter page does not state audio, so the model's own audio applies"},
     "pika22": {"native_speech": False, "native_audio": False,
                "note": "silent"},
     "vidu_q2": {"native_speech": False, "native_audio": True,
@@ -5701,28 +5745,28 @@ LANE_AUDIO = {
                 "note": "Vidu Q4 native audio incl. speech; the VidLab route publishes no audio switch, so the model's own audio mode applies"},
     "seedance25_flash": {"native_speech": True, "native_audio": True,
                          "note": "Seedance native audio incl. dialogue; generate_audio on"},
-    "pixverse_v6": {"native_speech": False, "native_audio": True,
-                    "note": "PixVerse native audio is music/SFX-led; generate_audio on; priced at the with-audio rate"},
+    "pixverse_v6": {"native_speech": True, "native_audio": True,
+                    "note": "PixVerse V6 generates dialogue, sound effects and ambient sound natively (PixVerse's own V6 page, read 2026-12-02); generate_audio on by default on the wired VidLab route, whose image route tops out at 10 seconds"},
     # VidLab lanes (2026-11-23): audio capability follows each
     # model's published inputs on the VidLab route.
     "vidlab15": {"native_speech": True, "native_audio": True,
                  "note": "Talking Video mode speaks the job's spoken line natively (the submit sends it as the model's script input); a plain prompt makes a silent-led clip with music in post"},
-    "vidlab2": {"native_speech": False, "native_audio": False,
-                "note": "no audio mode selected on the wired route; music and voice run in post"},
+    "vidlab2": {"native_speech": False, "native_audio": True,
+                "note": "native audio on the wired VidLab route (generate_audio published); generated dialogue is not documented for this model, so talking content rides the voiceover path"},
     "vidra3": {"native_speech": False, "native_audio": True,
                "note": "generate_audio on; native audio is music/SFX-led; speech unconfirmed"},
     "seedance25_boost": {"native_speech": True, "native_audio": True,
                          "note": "Seedance native audio incl. dialogue; generate_audio on"},
-    "wan25": {"native_speech": False, "native_audio": False,
-              "note": "silent on the wired route; music and voice run in post"},
-    "wan26": {"native_speech": False, "native_audio": False,
-              "note": "silent on the wired route; music and voice run in post"},
-    "wan26_flash": {"native_speech": False, "native_audio": True,
-                    "note": "generate_audio on; native audio is music/SFX-led; speech unconfirmed"},
-    "wan27": {"native_speech": False, "native_audio": False,
-              "note": "silent on the wired route; music and voice run in post"},
+    "wan25": {"native_speech": True, "native_audio": True,
+              "note": "Wan 2.5 generates native dialogue with automatic dubbing and lip sync (Alibaba's documentation read 2026-12-02); the wired VidLab route publishes no audio switch, so the model's own audio applies; the lane tops out at 10 seconds"},
+    "wan26": {"native_speech": True, "native_audio": True,
+              "note": "Wan 2.6 generates native dialogue with lip sync in the same pass (Alibaba's documentation read 2026-12-02); the wired VidLab route publishes no audio switch, so the model's own audio applies"},
+    "wan26_flash": {"native_speech": True, "native_audio": True,
+                    "note": "Wan 2.6 Flash generates native dialogue with lip sync in the same pass (Alibaba's documentation read 2026-12-02); generate_audio on by default on the wired VidLab route"},
+    "wan27": {"native_speech": True, "native_audio": True,
+              "note": "Wan 2.7 generates native dialogue, music and sound effects in the same pass when no driving audio is supplied (Alibaba's documentation read 2026-12-02)"},
     "kling26_std": {"native_speech": False, "native_audio": False,
-                    "note": "silent on the wired route; music and voice run in post"},
+                    "note": "Kling 2.6 speaks only in its pro mode with native_audio sent; this lane sells the 720p standard mode and the wired submit sends no native_audio field, so the lane is silent as wired; music and voice run in post"},
     "kling_o1": {"native_speech": False, "native_audio": False,
                  "note": "silent on the wired route; music and voice run in post"},
     "hailuo23_fast": {"native_speech": False, "native_audio": False,
@@ -5739,12 +5783,12 @@ LANE_AUDIO = {
                          "note": "silent on the wired route; music and voice run in post"},
     "skyreels_v4_std": {"native_speech": False, "native_audio": False,
                         "note": "silent on the wired route; music and voice run in post"},
-    "seedance15pro": {"native_speech": False, "native_audio": False,
-                      "note": "the wired route publishes no audio switch; music and voice run in post"},
+    "seedance15pro": {"native_speech": True, "native_audio": True,
+                      "note": "Seedance 1.5 Pro generates native dialogue with precise lip sync (ByteDance Seed's release, read 2026-12-02); the wired VidLab route publishes dialogue and sound; the lane tops out at 12 seconds"},
     "seedance10pro_fast": {"native_speech": False, "native_audio": False,
                            "note": "silent on the wired route; music and voice run in post"},
-    "pixverse_v6_max": {"native_speech": False, "native_audio": True,
-                        "note": "PixVerse native audio is music/SFX-led; generate_audio on; priced at the with-audio rate"},
+    "pixverse_v6_max": {"native_speech": True, "native_audio": True,
+                        "note": "PixVerse V6 Max generates dialogue, sound effects and music natively (PixVerse's capability map, read 2026-12-02); native audio is optional on the model and selected on the wired route"},
     # MAGI-2 (2026-11-25): the model generates its audio in
     # the same pass, lip-synced dialogue, sound effects and
     # music (Higgsfield's MAGI-2 page, read 2026-11-25); the
@@ -5771,8 +5815,8 @@ LANE_AUDIO = {
                 "note": "MiniMax H3 family native audio incl. dialogue"},
     "h3_max_turbo": {"native_speech": True, "native_audio": True,
                      "note": "MiniMax H3 family native audio incl. dialogue"},
-    "happyhorse10": {"native_speech": False, "native_audio": True,
-                     "note": "joint native audio on the UnificAlly route; speech unconfirmed"},
+    "happyhorse10": {"native_speech": True, "native_audio": True,
+                     "note": "HappyHorse 1.0 generates dialogue, ambient sound and effects in a single pass with phoneme-level lip sync (the wired UnificAlly route's own documentation, read 2026-12-02)"},
     "veo3_lite_relaxed": {"native_speech": True, "native_audio": True,
                           "note": "Veo 3.1 Lite native audio incl. dialogue, as the standard Lite lane"},
     "magi2": {"native_speech": True, "native_audio": True,
@@ -5785,38 +5829,38 @@ LANE_AUDIO = {
     # by default in the submit wiring.
     "wan22_unc": {"native_speech": False, "native_audio": False,
                   "note": "silent on the wired route, like the base model; music bed and the voiceover path run in post"},
-    "wan3_unc": {"native_speech": False, "native_audio": True,
-                 "note": "native audio is music/SFX-led; speech is not reliable; generate_audio on"},
+    "wan3_unc": {"native_speech": True, "native_audio": True,
+                 "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route"},
     "seedance25_unc": {"native_speech": True, "native_audio": True,
                        "note": "Seedance native audio incl. dialogue; generate_audio on"},
     "vidu_q3_unc": {"native_speech": True, "native_audio": True,
                     "note": "Vidu Q3 native audio incl. speech; generate_audio on in the wired payload"},
     "minimax_h3_unc": {"native_speech": True, "native_audio": True,
                        "note": "H3 native audio incl. speech; audio is always on for this build, no silent mode exists"},
-    "wan26_unc": {"native_speech": False, "native_audio": False,
-                  "note": "the wired route generates no audio: this build can pace a clip to a supplied audio track, which the platform does not send; music bed and the voiceover path run in post"},
-    "wan27_unc": {"native_speech": False, "native_audio": True,
-                  "note": "generate_audio on by default on the wired route; speech unconfirmed"},
-    "wan3pro_unc": {"native_speech": False, "native_audio": True,
-                    "note": "generated audio is a mode on the wired route and is selected by default; speech unconfirmed"},
+    "wan26_unc": {"native_speech": True, "native_audio": True,
+                  "note": "Wan 2.6 generates native dialogue with lip sync in the same pass (Alibaba's documentation read 2026-12-02); the wired SpicyAPI route markets this endpoint for lip-sync video"},
+    "wan27_unc": {"native_speech": True, "native_audio": True,
+                  "note": "Wan 2.7 generates native dialogue, music and sound effects in the same pass (Alibaba's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route"},
+    "wan3pro_unc": {"native_speech": True, "native_audio": True,
+                    "note": "Wan 3.0 Pro generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired Wiro route's audio toggle is selected by default"},
     # SpicyAPI catalog completion (2026-11-17): audio follows
     # each build's own model page, same rule as above.
-    "wan3prime_unc": {"native_speech": False, "native_audio": True,
-                      "note": "native audio is music/SFX-led; speech is not reliable; generate_audio on"},
+    "wan3prime_unc": {"native_speech": True, "native_audio": True,
+                      "note": "Wan 3.0 Prime generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route"},
     "wan22_lora_unc": {"native_speech": False, "native_audio": False,
                        "note": "silent on the wired route, like the base model; music bed and the voiceover path run in post"},
-    "seedance2_unc": {"native_speech": False, "native_audio": True,
-                      "note": "Seedance native audio; generate_audio on; its page publishes sound, not speech"},
-    "seedance2fast_unc": {"native_speech": False, "native_audio": True,
-                          "note": "Seedance native audio; generate_audio on; its page publishes sound, not speech"},
-    "seedance2mini_unc": {"native_speech": False, "native_audio": True,
-                          "note": "this build generates sound (unlike the moderated Mini lane); generate_audio on; speech not published"},
-    "seedance15pro_unc": {"native_speech": False, "native_audio": True,
-                          "note": "native sound; generate_audio on; priced at the audio-on rates its page publishes"},
-    "ltx23_unc": {"native_speech": False, "native_audio": False,
-                  "note": "silent on the wired route: the endpoint publishes no audio field; music bed and the voiceover path run in post"},
-    "ltx23_lora_unc": {"native_speech": False, "native_audio": False,
-                       "note": "silent on the wired route: the endpoint publishes no audio field; music bed and the voiceover path run in post"},
+    "seedance2_unc": {"native_speech": True, "native_audio": True,
+                      "note": "Seedance 2.0 generates native dialogue with lip sync (ByteDance's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose prompt guide places dialogue in the prompt"},
+    "seedance2fast_unc": {"native_speech": True, "native_audio": True,
+                          "note": "Seedance 2.0 Fast generates native dialogue with lip sync (ByteDance's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose own page words it as sound"},
+    "seedance2mini_unc": {"native_speech": True, "native_audio": True,
+                          "note": "Seedance 2.0 Mini generates native dialogue with lip sync (ByteDance's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose own page words it as sound"},
+    "seedance15pro_unc": {"native_speech": True, "native_audio": True,
+                          "note": "Seedance 1.5 Pro generates native dialogue with precise lip sync (ByteDance Seed's release, read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose own page words it as sound"},
+    "ltx23_unc": {"native_speech": True, "native_audio": True,
+                  "note": "LTX 2.3 is a joint audio-video model and this build returns a synchronized native audio track with dialogue from quoted lines (documentation read 2026-12-02)"},
+    "ltx23_lora_unc": {"native_speech": True, "native_audio": True,
+                       "note": "LTX 2.3 generates a native audio track with the picture, dialogue included (documentation read 2026-12-02); every clip carries its generated audio, no off switch on the wired route"},
 }
 
 
@@ -8592,11 +8636,12 @@ MODEL_REF_CAPS = {
     # Grok Imagine spicy (2026-11-27): the text-only lane
     # takes no references at all (TEXT_ONLY_MODELS above).
     "grok_unc": (0, 0, 0),
-    # Grok Imagine 1.5 spicy (2026-11-27): the UnificAlly
-    # schema takes up to 7 reference images and no reference
-    # video or audio, the same caps as the moderated 1.5
-    # lane; the lane is also in IMAGE_REFS_ONLY_MODELS.
-    "grok15_unc": (7, 0, 0),
+    # Grok Imagine 1.5 spicy (2026-11-27): the lane is also
+    # in IMAGE_REFS_ONLY_MODELS. Cap corrected 2026-12-02:
+    # the wired UnificAlly route takes 1 to 14 reference
+    # images for reference-to-video (its own model page,
+    # matching xAI's published maximum for 1.5), not 7.
+    "grok15_unc": (14, 0, 0),
 }
 MODEL_REF_VIDEO_SECONDS_CAP = {
     "seedance": 30.0,
