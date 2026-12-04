@@ -259,9 +259,9 @@ check("_settle_provider_image(job, url)" in stock_src
       "shared settle path")
 
 check("lane.id === 'stock'" in SRC
-      and "picked from the stock library" in SRC,
-      "the studio shows the stock lane with no price and its "
-      "own note")
+      and "picked from the stock library" not in SRC,
+      "the studio shows the stock lane with no price, and its "
+      "old description note is cut (Jack, 2026-12-04 trim)")
 
 if failures:
     print("FAIL")

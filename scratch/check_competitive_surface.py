@@ -25,10 +25,15 @@ are watermarked, and the paywall pane on the same page says
 the same. Paid lanes are never watermarked. The strip now
 attaches the claim to the paid clips, where it is true.
 
-- the studio HTML carries the value strip under the
-  composer note, worded without any claim the pricing
-  table cannot back (no "every price" wording: the Kling
-  lanes above Higgsfield are a known, flagged exception);
+Superseded in part (2026-12-04): Jack ruled the studio
+carries too much unnecessary text, and the value strip was
+removed from the Create tab outright, with the composer
+note and the per model description paragraphs. The strip
+pins below now pin its absence; the Higgsfield comparison
+pins stand.
+
+- the studio HTML no longer carries the value strip
+  (removed 2026-12-04, see above);
 - the quote path appends the Higgsfield comparison only
   from the published per lane figures, only when the
   Higgsfield figure for the picked model and resolution
@@ -58,12 +63,12 @@ def pin(cond, label):
         print("FAIL -", label)
 
 
-STRIP = ('<p class="muted" id="value-strip">Five free clips to start. '
-         'Paid clips carry no watermark. Your balance never expires, '
-         'and your finished videos stay in your library.</p>')
-pin(STRIP in SRC, "value strip sits in the studio HTML, exact wording")
-pin('id="value-strip"' in SRC and "every price" not in STRIP.lower(),
-    "value strip makes no every-price claim the Kling lanes falsify")
+pin('id="value-strip"' not in SRC
+    and "Five free clips to start" not in SRC
+    and 'id="composer-note"' not in SRC
+    and 'id="model-note"' not in SRC,
+    "value strip, composer note and model note are gone "
+    "(Jack, 2026-12-04: too much unnecessary text)")
 
 pin("Higgsfield would charge about $" in SRC,
     "quote path carries the Higgsfield comparison line")

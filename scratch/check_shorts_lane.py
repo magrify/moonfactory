@@ -642,18 +642,23 @@ check("sh.textContent = 'Faceless shorts'" in catalog,
       "the entry is labeled with its plain name, the group marks it free")
 check("freeGroup.appendChild(sh)" in catalog,
       "the entry lands in the picker Free group")
-check("const keep = sel.value || SHORTS_ID;" in catalog,
-      "a first catalog build lands on the faceless shorts entry")
-check('<option value="faceless_shorts">Faceless shorts</option>'
-      in SRC,
-      "the served picker opens on the faceless shorts entry")
+check("const keep = sel.value || catalogCfg.create_default_model"
+      " || SHORTS_ID;" in catalog,
+      "a first catalog build lands on the Create default model "
+      "(Jack, 2026-12-04: the famous paid flagship, superseding "
+      "the 2026-11-19 faceless shorts landing)")
+check('<option value="veo3">Veo 3.1</option>' in SRC,
+      "the served picker opens on the Create default model, "
+      "Veo 3.1 (Jack, 2026-12-04)")
 check(catalog.index("freeGroup.appendChild(sh)")
       < catalog.index("freeGroup.appendChild(o)"),
       "faceless shorts sit in the Free group ahead of the motion templates")
-check("o.value !== SHORTS_ID" in SRC,
-      "the paid gate never disables the free entry")
-check("sel.value !== SHORTS_ID" in SRC,
-      "the paid gate never resets a free account off the entry")
+gates = SRC.split("function applyModelGates()", 1)[1].split(
+    "function updateHousePrice()", 1)[0]
+check("disabled" not in gates and "sel.value = 'wan2.2'" not in gates,
+      "the paid gate never disables the free entry and never "
+      "resets a free account off it: the gate no longer narrows "
+      "the picker at all (Jack, 2026-12-04)")
 check('id="shorts-fields"' in SRC, "the create card carries the shorts form")
 check("if (m === SHORTS_ID) { showShortsForm(); return; }" in SRC,
       "picking the entry swaps the form in updateModelUI")
@@ -672,11 +677,12 @@ check('id="short-topic-wrap"' not in SRC
       "the script wrap is the one wrap the form carries")
 check('id="short-draft-model"' in SRC
       and 'id="short-help-btn"' in SRC
-      and ">Improve my script</button>" in SRC,
+      and ">Improve my script (Optional)</button>" in SRC,
       "the form carries the draft picker and its Improve my "
       "script button under the script box")
-check("<label>Improve my script</label>" in SRC,
-      "the shorts picker is labeled Improve my script")
+check("<label>Improve my script (Optional)</label>" in SRC,
+      "the shorts picker is labeled Improve my script, with "
+      "(Optional) beside it (Jack, 2026-12-04)")
 check('id="short-voice"' in SRC, "the form carries the voice picker")
 check("payload.visuals" in SRC and "payload.style" in SRC,
       "the submit sends the pictures choice and the style")

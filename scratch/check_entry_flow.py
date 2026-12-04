@@ -107,6 +107,40 @@ gates = SRC.split("function applyModelGates()", 1)[1].split(
     "function updateHousePrice()", 1)[0]
 check("if (!currentUser) return;" in gates,
       "the model gates do not narrow a signed out visitor's picker")
+check("o.disabled = !paid" not in gates
+      and "sel.value = 'wan2.2'" not in gates,
+      "the model gates never disable a paid pick or swap a free "
+      "account's pick back to the Draft lane (Jack, 2026-12-04)")
+
+# --- the pay panel: a paid pick from an account that cannot
+# cover it is a choice, never a refusal (Jack, 2026-12-04) ---
+check('id="pay"' in HTML and 'id="pay-billing"' in HTML
+      and 'id="pay-free"' in HTML and 'id="pay-back"' in HTML,
+      "the pay panel ships with the pay path and the free model "
+      "path both on it")
+check("function isPayWallError(" in SRC
+      and SRC.count("if (isPayWallError(errText(e))) { openPayPanel(d); return; }") == 2,
+      "the video and image generate paths both turn a pay wall "
+      "answer into the pay panel, build parked whole")
+check("function maybeResumePayCreate(" in SRC
+      and "maybeResumePayCreate();" in SRC,
+      "closing the billing panel resumes a parked build once "
+      "the account can cover it")
+check("btn.textContent = isPaidSurface()" in SRC,
+      "the image button carries a price only for paying "
+      "accounts; free accounts see no price (Jack, 2026-12-04)")
+check("image models need a paid plan or credits" in SRC
+      and "stays free to try" not in SRC,
+      "the image gate answer no longer steers anyone to a free "
+      "model instead of the one they chose")
+check(HTML.count("Improve my prompt (Optional)") == 7
+      and ">Improve my prompt<" not in HTML,
+      "every Improve my prompt label and button carries "
+      "(Optional) (Jack, 2026-12-04)")
+check("Improve my script (Optional)" in HTML
+      and ">Improve my script<" not in HTML,
+      "the shorts Improve my script label and button carry "
+      "(Optional) too")
 
 # --- first paint is the studio itself (Jack, 2026-11-19) -----------------
 # The old free surface used to be the page's shipped default:
@@ -122,8 +156,8 @@ check('<button class="btn" id="tab-create">Create</button>' in HTML,
 check('<h2 id="composer-heading">Create</h2>' in HTML,
       "the composer heading paints as Create")
 check("Build your video first. When you hit Create, you sign in"
-      in HTML,
-      "the guest composer note is part of the first paint")
+      not in HTML and 'id="composer-note"' not in HTML,
+      "no composer intro note ships (Jack, 2026-12-04 trim)")
 check("showTab('tryit')" not in SRC and '"tryit"' not in SRC
       and "tab-tryit" not in SRC,
       "nothing routes to, reports, or styles a Try It surface")
@@ -450,8 +484,9 @@ check("o.textContent = m.label + (m.available ? '' : ' (unavailable)');"
 check("sep.dataset.tierSep = '1'" in SRC
       and "sep.textContent = '$'.repeat(t)" in SRC,
       "both pickers build disabled tier separator options")
-check("!o.dataset.tierSep" in SRC,
-      "the model gates never enable a tier separator")
+check("disabled" not in gates,
+      "the model gates never disable any option, tier separators "
+      "included: the picker is never narrowed (Jack, 2026-12-04)")
 check('"tier": image_lane_tier(mid)' in SRC
       and '"tier": image_lane_tier("house")' in SRC,
       "the config serves every image lane's tier as data")

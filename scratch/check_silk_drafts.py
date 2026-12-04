@@ -337,8 +337,9 @@ check('id="image-edit-help-btn"' in SRC,
       "the image edit help button exists")
 check('id="short-help-btn"' in SRC,
       "the shorts script help button exists")
-check(">Improve my script</button>" in SRC,
-      "the shorts help button carries its own name")
+check(">Improve my script (Optional)</button>" in SRC,
+      "the shorts help button carries its own name, with "
+      "(Optional) beside it (Jack, 2026-12-04)")
 
 if failures:
     print("FAIL")

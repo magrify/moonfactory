@@ -3255,3 +3255,65 @@ https://moonfactory.app/privacy; both callbacks, Read
 permissions, and Request email left unchanged, verified
 on a fresh page load after saving. MODAL SPEND: NONE
 AUTHORIZED (deploy and console edits only).
+
+## 2026-12-04: studio text trim, flagship Create defaults, the pay panel, (Optional) labels
+
+Jack, on a phone screenshot of the Create tab: "too much
+unnecessary text." Deployed the same day. MODAL SPEND:
+NONE AUTHORIZED (deploy only, no generation jobs).
+
+The trim (deletion only, no new copy): the Create intro
+paragraphs and value strip, the shared per-model
+description rendering under the pickers (every video and
+image model), the title-cards, shorts, and drama intro
+paragraphs and notes, the motion template descriptions,
+the Clip and Clone tab intros, both movie-flow step
+intros, the effect description block, the character
+no-pick explainer, the shorts style note, and the image
+shelf notes. Field labels, format instructions, prices,
+status and validation lines, and legal lines stay.
+
+Create defaults (Jack, superseding the cheapest-first
+rule): the video picker opens on Veo 3.1 (id veo3) and
+the image picker on Nano Banana Pro (id
+nano_banana_pro), the most famous paid flagship in each
+catalog. The server DEFAULT_MODEL stays wan2.2 (the
+house lane fallback); the new picks ride /api/config as
+create_default_model and create_default_image_model and
+drive the pickers' first-build landing and the served
+static option. Clone's default is unchanged.
+
+The pay panel (Jack): the picker is never narrowed by
+account state anymore; the old gate that disabled paid
+picks and reset a free account to the Draft lane is gone.
+A generate click on a paid model from an account that
+cannot cover it opens an in-page panel with the build
+parked whole: pay through the existing plans and top up
+packs (the build parks on the account for a checkout
+round trip and fires on the return, or fires when the
+billing panel closes over a balance that now covers it),
+or switch to a free model with the form intact. A paying
+account short on balance gets the same panel as its top
+up path. Paid models still never run free; the server
+refusals stand and the panel turns them into the choice.
+Free accounts never see a price on the generate button,
+video or image; paying accounts keep the exact price.
+
+Every Improve my prompt label and button now reads
+Improve my prompt (Optional), and the shorts flow's
+Improve my script carries (Optional) the same way.
+Behavior and pricing unchanged.
+
+Suite 117 pass / 0 fail. Live-verified through
+moonfactory.app after the deploy rolled: guest and
+owner-session fetches of / return 200 with every trimmed
+string absent and the pay panel, the Veo 3.1 static
+option, and the (Optional) labels served; /api/config
+200 reads create_default_model veo3 and
+create_default_image_model nano_banana_pro with
+default_model wan2.2 and clone_default_model
+kling26_motion untouched; /api/me reads plan creator.
+The free-account panel path is verified by code path and
+suite pins, not a live click-through: signup requires a
+bot check token, so no throwaway free account could be
+created in this run.

@@ -363,8 +363,8 @@ check('id="mf-story-lines"' in SRC and 'id="mf-story-title"' in SRC
       and 'id="mf-sting-headline"' in SRC and 'id="mf-color"' in SRC,
       "the Create form takes the story lines, the titles and the accent color")
 check("function applyMotionUI()" in SRC
-      and "isMotionTemplate(sel.value)" in SRC,
-      "picking a motion template swaps the composer fields and stays open to free accounts")
+      and "Model choice is never narrowed by account state" in SRC,
+      "picking a motion template swaps the composer fields and stays open to free accounts: the picker is never narrowed (Jack, 2026-12-04)")
 for tid, tname in (("explainer", "Explainer"),
                    ("explainer_pop", "Explainer pop"),
                    ("explainer_energy", "Explainer energy"),

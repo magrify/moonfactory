@@ -136,10 +136,15 @@ for frag in ("{ id: 'diagram', name: 'Diagram explainer' }",
              'id="mf-vectorscene-headline"', 'id="mf-vectorscene-subline"',
              "model === 'diagram'", "'particles', 'vectorscene'",
              'id="mf-gif"', "payload.gif = true",
-             "diagram: 'Your points become steps in a diagram",
-             "particles: 'A burst of sparks",
-             "vectorscene: 'A flat illustrated landscape",
              "j.has_gif", "/gif\" download>Download GIF</a>"):
     assert frag in APP, frag
+
+# The per-template description notes are gone (Jack,
+# 2026-12-04 trim: every model's description paragraphs are
+# cut, the motion templates included).
+for frag in ("diagram: 'Your points become steps in a diagram",
+             "particles: 'A burst of sparks",
+             "vectorscene: 'A flat illustrated landscape"):
+    assert frag not in APP, frag
 
 print("animation studio pass pins OK")

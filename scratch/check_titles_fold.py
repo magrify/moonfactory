@@ -60,10 +60,12 @@ check(catalog.index("sel.appendChild(freeGroup)")
 check(catalog.index("freeGroup.appendChild(tc)")
       < catalog.index("freeGroup.appendChild(sh)"),
       "title cards lead the Free group")
-check("o.value !== TITLE_CARDS_ID" in SRC,
-      "the paid gate never disables the free entry")
-check("sel.value !== TITLE_CARDS_ID" in SRC,
-      "the paid gate never resets a free account off the entry")
+gates = SRC.split("function applyModelGates()", 1)[1].split(
+    "function updateHousePrice()", 1)[0]
+check("disabled" not in gates and "sel.value = 'wan2.2'" not in gates,
+      "the paid gate never disables the free entry and never "
+      "resets a free account off it: the gate no longer narrows "
+      "the picker at all (Jack, 2026-12-04)")
 
 # --- the form swap ---------------------------------------------------------
 check('id="titlecard-fields"' in HTML, "the create card carries the title form")
