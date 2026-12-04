@@ -2686,6 +2686,51 @@ IMAGE_LANES = {
         "raw_cents": {"1K": 4.08, "1.5K": 5.95, "2K": 8.5,
                       "4K": 51.6},
     },
+    "flux31_image": {
+        # FLUX 3.1 Image (frontier sweep, 2026-12-04):
+        # Black Forest Labs released FLUX 3.1 Image on
+        # 2026-12-03, the successor to the Flux 3 lane above,
+        # in two modes with the same features: quality and
+        # fast. fal is the cheapest verified route: fal's own
+        # model pages (read 2026-12-04) price both modes at
+        # exactly BFL's list figures, $0.03 / $0.06 / $0.28
+        # per image at 1K / 2K / 4K for quality and $0.015 /
+        # $0.04 / $0.11 for fast, and Moonfactory already
+        # holds the fal key. Prices are the LIST figures:
+        # BFL's launch promotion (50% off to 2026-12-17,
+        # 25% off to 2026-12-31) is temporary, so the lane
+        # prices on list and the promotion only widens the
+        # margin while it lasts. fal splits the modes into
+        # separate endpoints with no mode field; size rides
+        # its resolution enum ("1k" / "2k" / "4k") and the
+        # shaped sizes ride aspect_ratio, both sent by the
+        # fal branch under the fal_resolution flag (fal's
+        # schema for this model has no image_size and no
+        # num_images field). Text to image only: the edit
+        # endpoints exist on fal but this platform's fal
+        # branch carries no image inputs, the same posture
+        # as the other fal image lanes. PAYLOAD-UNVERIFIED
+        # like every fal image lane until a real job proves
+        # it; no proof job ran (MODAL SPEND: NONE
+        # AUTHORIZED).
+        "label": "Flux 3.1 · $$", "provider": "fal",
+        "endpoint": "blackforestlabs/flux-3.1/text-to-image",
+        "fal_resolution": True,
+        "raw_cents": {"1K": 3.0, "2K": 6.0, "4K": 28.0},
+    },
+    "flux31_image_fast": {
+        # FLUX 3.1 Image Fast (frontier sweep, 2026-12-04):
+        # the fast mode of the same 2026-12-03 Black Forest
+        # Labs release, carried as its own lane beside the
+        # quality lane above, the MAI Image 2.7 / Flash
+        # pattern. Same fal route and the same reasoning:
+        # fal's own pages price it at BFL's list figures,
+        # $0.015 / $0.04 / $0.11 per image at 1K / 2K / 4K.
+        "label": "Flux 3.1 Fast · $", "provider": "fal",
+        "endpoint": "blackforestlabs/flux-3.1/fast/text-to-image",
+        "fal_resolution": True,
+        "raw_cents": {"1K": 1.5, "2K": 4.0, "4K": 11.0},
+    },
     "flux3_klein": {
         # Rerouted to UnificAlly (2026-11-27 catalog audit):
         # priced on its published WITH-REFERENCE cells (the
@@ -3209,6 +3254,14 @@ IMAGE_SIZE_LABELS = {
                   "3MP": "3 megapixels", "4MP": "4 megapixels"},
     "flux3_image": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                     "2K": "2048 x 2048", "4K": "4096 x 4096"},
+    # BFL's own tier mapping for FLUX 3.1 (its pricing FAQ:
+    # 1K is about 1 MP, 2K about 4 MP, 4K about 16 MP), so
+    # the square dimensions are the same figures as above.
+    "flux31_image": {"1K": "1024 x 1024", "2K": "2048 x 2048",
+                     "4K": "4096 x 4096"},
+    "flux31_image_fast": {"1K": "1024 x 1024",
+                          "2K": "2048 x 2048",
+                          "4K": "4096 x 4096"},
     "flux3_klein": {"0.6MP": "0.6 megapixels",
                     "1MP": "1 megapixel", "2MP": "2 megapixels",
                     "4MP": "4 megapixels"},
@@ -3327,6 +3380,11 @@ IMAGE_ASPECTS = {
     "flux2_flex": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux2_max": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux3_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    # FLUX 3.1 on fal takes these ratios in its aspect_ratio
+    # enum (fal's schema, read 2026-12-04); the standard set.
+    "flux31_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "flux31_image_fast": ("16:9", "9:16", "4:3", "3:4", "3:2",
+                          "2:3"),
     "flux3_klein": ("21:9", "16:9", "4:3", "1:1", "3:4",
                     "9:16", "9:21"),
     "flux3_klein_base": ("21:9", "16:9", "4:3", "1:1", "3:4",

@@ -149,8 +149,8 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 67,
-      "image shelf has 67 lanes (33 VidLab lanes added 2026-11-23, "
+check(len(pricing.IMAGE_LANES) == 69,
+      "image shelf has 69 lanes (33 VidLab lanes added 2026-11-23, "
       "GPT Image 2.6 Sunburst added 2026-11-25, LongCat-Image "
       "added 2026-11-26, MAI Image 2.7 and 2.7 Flash added "
       "2026-11-27, Midjourney V8.2, V8.1, V6.1 and Niji 7 "
@@ -163,7 +163,8 @@ check(len(pricing.IMAGE_LANES) == 67,
       "Image, Z-Image Turbo), Kling 2.1 Image added "
       "2026-11-27 in the Kling follow-up build, Soul 2.0 "
       "added 2026-11-28 on Higgsfield's direct API, Niji 8 "
-      "added 2026-11-29 on CometAPI; superseded "
+      "added 2026-11-29 on CometAPI, Flux 3.1 and Flux 3.1 "
+      "Fast added 2026-12-04 on fal; superseded "
       "2026-11-25: "
       "was 48 until "
       "GPT Image 1 was removed the same day, its upstream shut "

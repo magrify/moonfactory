@@ -13260,11 +13260,26 @@ document.getElementById('go').onclick = async () => {{
                 "this image route takes no reference pictures")
         if provider == "fal":
             payload = {"prompt": prompt, "num_images": 1}
+            if lane.get("fal_resolution"):
+                # Resolution-enum lanes (FLUX 3.1, 2026-12-04):
+                # fal's schema for these models takes the tier
+                # as a lowercase resolution value and the shape
+                # as aspect_ratio, and it has no num_images or
+                # image_size field at all, so the payload is
+                # rebuilt to exactly the documented shape. A
+                # shaped size key ("1K-16:9") splits into its
+                # tier and ratio the same way the other
+                # branches split theirs.
+                tier, _, aspect = size.partition("-")
+                payload = {"prompt": prompt,
+                           "resolution": tier.lower()}
+                if aspect:
+                    payload["aspect_ratio"] = aspect
             # Pixel-keyed sizes (GPT Image) go out as the explicit
             # dimensions fal's schema accepts; without this the
             # request silently took fal's landscape default instead
             # of the size the picker sold.
-            if "x" in size:
+            elif "x" in size:
                 w, h = size.split("x", 1)
                 payload["image_size"] = {"width": int(w),
                                          "height": int(h)}
