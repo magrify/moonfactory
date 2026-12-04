@@ -98,16 +98,28 @@ check('id="auth" class="card" style="display:none' in HTML,
       "the sign-in form starts hidden, as an in-page panel")
 check('id="auth-intro"' in HTML, "the panel carries the pending line")
 check('id="auth-back"' in HTML, "the panel can be dismissed back to the form")
-check('id="auth-dismiss"' in HTML and '>Back to the studio</button>' in HTML,
-      "the overlay carries its own back control at the top, "
+check('id="auth-dismiss"' in HTML
+      and 'aria-label="Back to the studio"' in HTML
+      and '<path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/>' in HTML,
+      "the overlay carries a round X button at the top corner, "
       "reachable in every state, not only inside the email form "
       "(a plain-state guest had no way back but the browser's)")
+check('>Back to the studio</button>' not in HTML,
+      "the old text back control is gone; the X button carries "
+      "the same job under an accessible label")
+check('#auth>.auth-dismiss{position:sticky' in SRC
+      and 'border-radius:50%;background:var(--accent);color:#fff' in SRC,
+      "the X button is a purple filled circle with a white glyph, "
+      "sticky at the top of the overlay's form column")
 check("$('auth-dismiss').onclick = () => closeAuthPanel();" in SRC,
-      "the overlay's back control dismisses through closeAuthPanel, "
+      "the overlay's X button dismisses through closeAuthPanel, "
       "releasing the scroll lock and returning to the studio as built")
 check("if ($('auth').style.display !== 'none') closeAuthPanel();" in SRC,
       "Escape dismisses the overlay whenever it is open")
 check('id="nav-signin"' in HTML, "the header offers sign in to a visitor")
+check('header nav a#nav-signin{background:var(--accent);color:#fff' in SRC,
+      "the header sign in control wears the purple pill, white "
+      "text on the accent background, not a plain text link")
 check("function showGuestStudio()" in SRC,
       "a signed out visit opens the studio in guest shape")
 check("catch (e) { showGuestStudio(); }" in SRC,

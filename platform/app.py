@@ -28892,6 +28892,8 @@ _CSS = """
   header nav{display:flex;gap:6px;align-items:center}
   header nav a{text-decoration:none;color:var(--gray);font-size:14.5px;padding:7px 13px;border-radius:999px;transition:background .15s,color .15s}
   header nav a:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+  header nav a#nav-signin{background:var(--accent);color:#fff;font-weight:600;padding:8px 18px;box-shadow:var(--glow)}
+  header nav a#nav-signin:hover{background:#7167ff;color:#fff}
   .profile{position:relative}
   .avatar{width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;border:0;padding:0;font:inherit;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:background .15s}
   .avatar:hover{background:var(--accent-bright)}
@@ -28974,7 +28976,9 @@ _CSS = """
      studio exactly as it was. */
   #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:var(--bg);overflow-y:auto;padding:40px 20px 56px}
   #auth>*{max-width:460px;margin-left:auto;margin-right:auto}
-  .auth-dismiss{position:sticky;top:0;z-index:2;display:block;background:var(--bg);border:none;color:var(--accent-bright);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:10px 2px;text-align:left}
+  #auth>.auth-dismiss{position:sticky;top:12px;z-index:2;width:40px;height:40px;margin-left:auto;margin-right:0;padding:0;border:none;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--glow);transition:background .18s,transform .18s}
+  #auth>.auth-dismiss:hover{background:#7167ff;transform:translateY(-1px)}
+  .auth-dismiss svg{display:block}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
   .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
   #auth h2{text-align:center;font-size:29px;letter-spacing:-.025em;margin:0 0 8px}
@@ -30523,7 +30527,7 @@ APP_HTML = (
 <div id="live-alert" class="sr-only" role="alert" aria-live="assertive"></div>
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
-  <button class="auth-dismiss" id="auth-dismiss" type="button">Back to the studio</button>
+  <button class="auth-dismiss" id="auth-dismiss" type="button" aria-label="Back to the studio"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l13 13M18.5 5.5l-13 13"/></svg></button>
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Create your account</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
