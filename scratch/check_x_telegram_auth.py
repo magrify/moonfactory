@@ -211,10 +211,9 @@ check("$('auth-x').onclick = e => followProviderStart(e, "
 check("const anyProvider = google || x || telegram;" in modes
       and "$('auth-or').style.display = anyProvider ? '' : 'none'"
       in modes
-      and "$('auth-secure').style.display = anyProvider ? '' : "
-      "'none'" in modes,
-      "the divider and shield line follow any configured "
-      "provider")
+      and "auth-secure" not in modes,
+      "the divider follows any configured provider (the "
+      "shield line was deleted in the 2026-12-04 text trim)")
 
 login = func_src("telegram_login")
 check("if not _telegram_configured():" in login

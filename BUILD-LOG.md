@@ -3390,3 +3390,67 @@ the scope pin moved to 79 shelf image lanes; the entry
 flow prompt pin and the owner bypass paywall pin moved
 to the new text). Catalog after this ship: 92 video
 and 80 image lanes.
+
+## 2026-12-04 — Sign-in overlay + studio text sweep (Jack)
+
+Jack's phone flag, corrected in his own words: the
+complaint was never the sign-in card's text, it was the
+studio showing together with the sign-in, the card inline
+on top of the page with the tab bar and panels below it.
+The panel now presents as a full screen overlay: #auth is
+position:fixed inset:0 on the page's own background with
+its content column held to the card's 460px measure,
+centered, scrolling itself. openAuthPanel locks the body
+scroll and resets the overlay scroll; closeAuthPanel and
+showStudio release it. The studio is not visible behind
+or below the sign-in while it is open, and closing or
+completing returns to the studio exactly as built: parked
+builds, the gated-action opens, and the pay panel are all
+untouched. Resting state unchanged: the studio loads for
+everyone and the panel starts display:none, opening only
+on the Sign in control, a gated action, the 401 backstop,
+or the verified / oauth-error landings (verified in code:
+showGuestStudio never touches the panel).
+
+Same run, the card's own trim: the decorative "Secure
+passwordless authentication" shield line is deleted (with
+its CSS rule and the applyOAuthProviders line that showed
+it; check_oauth_dialog now pins its absence and
+check_x_telegram_auth no longer pins its display line),
+and the verification paragraph is now one line, "New
+accounts must verify their email before creating." The
+Need help? link, the by-continuing agreement line, every
+button, field, and behavior are unchanged. The panel intro
+is one sentence in both the static HTML and openAuthPanel:
+"Sign in or create an account and your video starts right
+away, exactly as you built it."
+
+And the sweep Jack's three one-at-a-time flags called
+for: every multi-sentence paragraph left on the served
+studio, gallery, and library pages was read and judged
+against the ship 3 keep rules. Trimmed: the Clone mode
+note (dropped "Both use your video's motion the same
+way."), the Clone step 2 helper (dropped the pick-or-make
+sentence), the API panel intro (dropped the definitional
+first sentence; the pinned balance sentence stands), the
+four movie-flow step notes (each dropped its framing or
+closing sentence), and the gallery page intro (dropped
+the "Made with Moonfactory" framing sentence; the public
+by default policy and the Report path stand). Kept, each
+as functional text under the ship 3 rules: the pay panel
+intros (the ship 3 panel's own explanation, one sentence
+per button), the adult gate line, the MAGI-2 help block
+and its reference order note, the five title-card and
+shorts format notes, the presenter photo, speech, mouth
+position, and product photo guidance, the GIF checkbox
+paragraph, the Clip rights and pricing paragraph, the
+Clone step 3 and 4 helpers, the Clone pricing line
+(pinned), the billing plan-optional line (pinned word for
+word by check_owner_bypass), and the short JS-written
+notes tied to their controls (speech, music, segments,
+gallery hiding, shorts voice, presenter checks).
+
+Suite: 118 pass / 0 fail (check_oauth_dialog and
+check_x_telegram_auth pins moved to the deleted shield
+line; no other pins touched the trimmed text).
+Catalog unchanged: 92 video and 80 image lanes.

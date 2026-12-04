@@ -8,11 +8,12 @@ Rules pinned here:
   that swaps the dialog between create and sign in modes, a
   Continue with Google pill, an OR hairline divider, a
   Continue with email pill that opens the email form, a Need
-  help? mailto, a shield line, and a by-continuing line
-  naming the Terms, Privacy Policy, and Acceptable Use
-  Policy with links.
-- A provider button never ships dead: every provider row,
-  the divider, and the passwordless line all start hidden,
+  help? mailto, and a by-continuing line naming the Terms,
+  Privacy Policy, and Acceptable Use Policy with links.
+  (The decorative shield line was deleted in the text trim,
+  Jack, 2026-12-04; this file pins its absence.)
+- A provider button never ships dead: every provider row
+  and the divider start hidden,
   and the studio shows a row only when /api/config reports
   the deployment carries that provider's credentials. (The
   X and Telegram rows were added later the same day on
@@ -99,8 +100,9 @@ check('id="auth-telegram" style="display:none"' in auth
       "hidden (the widget renders into its slot)")
 check('<a href="mailto:support@magrify.com">Need help?</a>' in auth,
       "Need help? mails the support address")
-check("Secure passwordless authentication" in auth,
-      "the shield line is present")
+check("Secure passwordless authentication" not in auth
+      and 'id="auth-secure"' not in auth,
+      "the shield line is deleted (text trim, 2026-12-04)")
 check("By continuing, you agree to our" in auth,
       "the by-continuing line is present")
 for href in ("/terms", "/privacy", "/acceptable-use"):
@@ -108,7 +110,7 @@ for href in ("/terms", "/privacy", "/acceptable-use"):
           f"the dialog links {href} in a new tab")
 
 # -- nothing renders that cannot answer --------------------------
-for el in ("auth-oauth", "auth-or", "auth-secure"):
+for el in ("auth-oauth", "auth-or"):
     check(f'id="{el}" style="display:none"' in auth,
           f"{el} starts hidden until config proves the provider")
 check('id="auth-email-form" style="display:none"' in auth,
