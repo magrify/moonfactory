@@ -647,9 +647,12 @@ check("const keep = sel.value || catalogCfg.create_default_model"
       "a first catalog build lands on the Create default model "
       "(Jack, 2026-12-04: the famous paid flagship, superseding "
       "the 2026-11-19 faceless shorts landing)")
-check('<option value="veo3">Veo 3.1</option>' in SRC,
+check('<option value="seedance">Seedance 2.5</option>' in SRC,
       "the served picker opens on the Create default model, "
-      "Veo 3.1 (Jack, 2026-12-04)")
+      "Seedance 2.5 (Jack, 2026-12-04, changed from Veo 3.1)")
+check('CREATE_DEFAULT_MODEL = "seedance"' in SRC,
+      "the Create default video model is the base Seedance 2.5 "
+      "lane, id seedance (not the Boost, Flash or unc variants)")
 check(catalog.index("freeGroup.appendChild(sh)")
       < catalog.index("freeGroup.appendChild(o)"),
       "faceless shorts sit in the Free group ahead of the motion templates")

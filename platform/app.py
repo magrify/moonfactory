@@ -4539,12 +4539,14 @@ MODELS = [
 MODEL_LABELS = {m["id"]: m["label"] for m in MODELS}
 DEFAULT_MODEL = "wan2.2"
 # The Create defaults (Jack, 2026-12-04, superseding the old
-# cheapest-first default): each Create picker opens on the
-# most famous paid flagship in its catalog, Veo 3.1 for video
-# and Nano Banana Pro for image. These name the pickers'
-# initial selection only; DEFAULT_MODEL above stays the house
-# lane fallback (Rule 3, Amendment 2).
-CREATE_DEFAULT_MODEL = "veo3"
+# cheapest-first default): each Create picker opens on a
+# flagship paid lane, Nano Banana Pro for image, and for video
+# Seedance 2.5 (the base "seedance" lane; Jack changed the
+# video default from Veo 3.1 to Seedance 2.5 on 2026-12-04).
+# These name the pickers' initial selection only;
+# DEFAULT_MODEL above stays the house lane fallback
+# (Rule 3, Amendment 2).
+CREATE_DEFAULT_MODEL = "seedance"
 CREATE_DEFAULT_IMAGE_MODEL = "nano_banana_pro"
 # The Uncensored label (Jack, 2026-11-16): the self-hosted house
 # lane runs open weights on our own worker, so no provider
@@ -30899,7 +30901,7 @@ APP_HTML = (
       <div class="grow">
         <label class="flabel" for="model">Model</label>
         <select id="model">
-          <option value="veo3">Veo 3.1</option>
+          <option value="seedance">Seedance 2.5</option>
         </select>
       </div>
       <div id="length-house">
