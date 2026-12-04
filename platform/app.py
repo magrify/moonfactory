@@ -602,6 +602,9 @@ image = (
         str(Path(__file__).parent / "icons" / "icon-maskable-512.png"),
         "/platform/icons/icon-maskable-512.png")
     .add_local_file(
+        str(Path(__file__).parent / "og-card.png"),
+        "/platform/og-card.png")
+    .add_local_file(
         str(Path(__file__).parent / "lottie" / "lottie.min.js"),
         "/platform/lottie/lottie.min.js")
     .add_local_file(
@@ -10502,25 +10505,29 @@ def api():
 
     @web.get("/", response_class=HTMLResponse)
     def landing(request: Request, mf_session: str = Cookie(default="")):
-        # Entry flow (Jack, 2026-11-19; sign-in page split,
-        # 2026-11-27): a signed in visitor opens straight onto
-        # the Create studio, exactly as before. A request with
-        # no valid session gets the sign-in page only
-        # (AUTH_HTML): the studio is not on it, not even hidden
-        # in the markup. Jack: "why is create/clip/clone on the
-        # sign in/create account page? remove it." Signing in
-        # lands back here or on /app with the session cookie
-        # set, and the full studio page is served then. Root
-        # and /app serve the same pair of pages.
-        if current_user(request, mf_session):
-            return _shell_page(request, APP_HTML, APP_ETAG)
-        return _shell_page(request, AUTH_HTML, AUTH_ETAG)
+        # Entry flow (Jack, 2026-12-04, superseding the
+        # 2026-11-27 sign-in page split): the site opens
+        # straight onto the Create studio for every visitor,
+        # signed out included, exactly the 2026-11-19 rule.
+        # The studio page carries the sign-in form as a
+        # hidden in-page panel, and the prompt belongs at
+        # the action, never at the door: a signed out
+        # visitor sees and uses the whole studio, builds the
+        # whole creation, and only a generate (or another
+        # step that needs an account, like saving a
+        # character) opens the panel. The server still
+        # refuses every account action without a session
+        # (401), and the page opens the panel on that answer
+        # too. The standalone sign-in page (AUTH_HTML) is no
+        # longer served at the door; it stays built because
+        # its card and script are sliced from this same
+        # page, and the social sign-in returns still land on
+        # /app, where the studio now answers for everyone.
+        return _shell_page(request, APP_HTML, APP_ETAG)
 
     @web.get("/app", response_class=HTMLResponse)
     def studio(request: Request, mf_session: str = Cookie(default="")):
-        if current_user(request, mf_session):
-            return _shell_page(request, APP_HTML, APP_ETAG)
-        return _shell_page(request, AUTH_HTML, AUTH_ETAG)
+        return _shell_page(request, APP_HTML, APP_ETAG)
 
     @web.get("/terms", response_class=HTMLResponse)
     def terms_page():
@@ -10631,6 +10638,23 @@ def api():
             raise HTTPException(status_code=404, detail="icon missing")
         return FileResponse(path, media_type="image/png",
                             headers={"Cache-Control": "public, max-age=86400"})
+
+    @web.get("/og-card.png")
+    def og_card():
+        # The share card every page's og:image points at
+        # (Jack, 2026-12-04): his picked card, normalized
+        # to 1200x630, served from the app itself so the
+        # preview image lives on the same origin as the
+        # pages.
+        path = Path("/platform/og-card.png")
+        if not path.exists():
+            path = Path(__file__).parent / "og-card.png"
+        if not path.exists():
+            raise HTTPException(status_code=404,
+                                detail="share card missing")
+        return FileResponse(path, media_type="image/png",
+                            headers={"Cache-Control":
+                                     "public, max-age=86400"})
 
     @web.get("/lottie/{name}")
     def lottie_file(name: str):
@@ -30345,9 +30369,14 @@ APP_HTML = (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moonfactory studio</title>
 <meta name="description" content="The Moonfactory studio. Create short AI videos with sound from a single image, or cut long videos into captioned clips.">
-<meta property="og:title" content="Moonfactory studio">
-<meta property="og:description" content="Create short AI videos with sound from a single image.">
-<meta property="og:type" content="website">"""
+<meta property="og:title" content="Moonfactory">
+<meta property="og:description" content="Create AI videos and images in one studio. Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://moonfactory.app/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Moonfactory">
+<meta name="twitter:description" content="Create AI videos and images in one studio. Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips">
+<meta name="twitter:image" content="https://moonfactory.app/og-card.png">"""
     + _CSS
     + """<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23818cf8' d='M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z'/%3E%3Cpath fill='%23f5d67a' stroke='%23f5d67a' stroke-width='1.6' stroke-linejoin='round' d='M24 18.5L24 27.5L31.5 23Z'/%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -31860,7 +31889,28 @@ async function api(path, opts) {
   try { r = await fetch(path, opts); }
   catch (e) { throw new Error(ERR_OFFLINE); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(httpErrText(r.status, body));
+  if (!r.ok) {
+    // The sign-in prompt belongs at the action, never at
+    // the door (Jack, 2026-12-04): when the server refuses
+    // a signed out visitor's action for want of an account
+    // (a 401 on a state-changing call), the studio opens
+    // its sign-in panel in place, and the caller's own
+    // error line still shows. Reads, quotes, and the auth
+    // calls themselves never prompt: they fire on their
+    // own while a visitor builds, and a refused sign in
+    // carries its own message. Pages sliced from this
+    // script that carry no panel and no session state
+    // (the library) skip the prompt by the same test.
+    const method = ((opts && opts.method) || 'GET').toUpperCase();
+    if (r.status === 401 && method !== 'GET'
+        && !path.includes('/quote')
+        && !path.startsWith('/api/auth/')
+        && path !== '/api/login' && path !== '/api/signup'
+        && path !== '/api/logout'
+        && typeof currentUser !== 'undefined' && !currentUser
+        && typeof openAuthPanel === 'function') openAuthPanel();
+    throw new Error(httpErrText(r.status, body));
+  }
   return body;
 }
 // One error voice for the whole studio (2026-11-28, Jack's
@@ -34571,6 +34621,7 @@ async function mfGeneratePerson(p) {
   finally { btnDone(btn); }
 }
 async function mfSavePerson(p) {
+  if (!currentUser) { openAuthPanel(); return; }
   const name = $(p + '-char-name').value.trim();
   if (!name) { mfMsg(p, 'Name the model first.', 'err'); return; }
   if (!mfState[p].personJobId) {
@@ -35550,6 +35601,7 @@ $('clip-file').addEventListener('change', async () => {
   finally { $('clip-file').disabled = false; }
 });
 $('make-clips').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   const btn = $('make-clips');
   btnBusy(btn, 'Starting...');
   try {
@@ -35946,6 +35998,7 @@ async function ecPollJob(id, onDone, msgId) {
   }
 }
 $('ec-add').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   const btn = $('ec-add');
   btnBusy(btn, 'Adding...');
   try {
@@ -36113,6 +36166,7 @@ $('ec-character').addEventListener('change', () => { ecUpdateSteps(); ecQuoteClo
 $('ec-model').addEventListener('change', () => { ecUpdateFeed(); ecQuoteClone(); });
 $('ec-mode').addEventListener('change', () => { ecQuoteClone(); });
 $('ec-clone').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   if (!ecSource) { msg('ec-clone-msg', 'Add a video in step 1 first.', 'err'); return; }
   const characterId = $('ec-character').value;
   if (!characterId) { msg('ec-clone-msg', 'Pick a character in step 2 first.', 'err'); return; }

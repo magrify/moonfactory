@@ -20,6 +20,20 @@ studio page keeps every behavior pinned below for the
 signed in visits that receive it and for the returns that
 land on it; the two route checks now pin the split itself.
 
+Split reversed (Jack, 2026-12-04, from a phone screenshot
+of the wall on moonfactory.app): "this isn't supposed to
+show until they try generating something." Both routes
+serve the studio page to every visitor again, signed out
+included, and the flow this file was written for in
+2026-11-19 is the live flow once more: the prompt sits on
+the generate actions (Create, Make clips, Clone, Add a
+video, save a character) and on any 401 the server answers
+to a signed out action. The route checks below pin the
+reversal, and a new section pins the action gates, the 401
+prompt, and the share metadata (the wall was also why
+shared links previewed as "Moonfactory sign in" with no
+image).
+
 Run:  modal-venv python scratch/check_entry_flow.py
 """
 import sys
@@ -51,15 +65,15 @@ check("hero-go" not in SRC, "the Try It hero button is gone")
 check("Open Create" not in HTML, "no Open Create interstitial remains")
 landing = SRC.split('def landing(', 1)[1].split('@web.get("/app"', 1)[0]
 check("return _shell_page(request, APP_HTML, APP_ETAG)" in landing
-      and "return _shell_page(request, AUTH_HTML, AUTH_ETAG)" in landing,
-      "the root route serves the studio page to a session and the "
-      "sign-in page to everyone else")
+      and "return _shell_page(request, AUTH_HTML, AUTH_ETAG)"
+      not in landing,
+      "the root route serves the studio page to every visitor and "
+      "never gates it behind the sign-in page")
 studio_route = SRC.split('def studio(', 1)[1].split("def terms_page", 1)[0]
 check("return _shell_page(request, APP_HTML, APP_ETAG)" in studio_route
       and "return _shell_page(request, AUTH_HTML, AUTH_ETAG)"
-      in studio_route,
-      "/app serves the same split: studio with a session, sign-in "
-      "page without one")
+      not in studio_route,
+      "/app serves the same studio page to every visitor, no split")
 
 # --- the studio page's own shape; the auth form is a panel ---------------
 check('<div id="studio">' in HTML,
@@ -647,6 +661,57 @@ check("picker_class" in image_builder and "price_cents" in image_builder,
       "the image picker groups and sorts from the config class and price")
 check("if (!members.length) continue;" in image_builder,
       "an empty image group is left out of the picker")
+
+# --- every generate action prompts a guest, none submits -------------------
+# (Jack, 2026-12-04): the Create button's capture is pinned
+# above; every other job-starting action carries the same
+# first line, and the api() helper is the backstop: a 401
+# the server answers to a signed out state-changing call
+# opens the panel too, while reads, quotes, and the auth
+# calls themselves never prompt.
+for handler in ("$('make-clips').onclick", "$('ec-clone').onclick",
+                "$('ec-add').onclick", "async function mfSavePerson(p)",
+                "async function mfGeneratePerson(p)",
+                "async function mfMakeFrame(p)",
+                "async function mfGenerateClip(p)",
+                "async function mfAssemble(p)"):
+    body = SRC.split(handler, 1)[1][:400]
+    check("if (!currentUser) { openAuthPanel(); return; }" in body,
+          f"{handler} opens sign in for a guest before anything else")
+api_fn = SRC.split("async function api(path, opts) {", 1)[1].split(
+    "\n// One error voice", 1)[0]
+check("r.status === 401" in api_fn and "openAuthPanel();" in api_fn,
+      "a 401 on a signed out action opens the sign-in panel")
+check("method !== 'GET'" in api_fn and "!path.includes('/quote')" in api_fn
+      and "path !== '/api/login'" in api_fn,
+      "reads, quotes, and the auth calls never trigger the prompt")
+
+# --- share metadata: a shared link previews the studio ---------------------
+# The wall was also the link preview: a shared moonfactory
+# link showed "Moonfactory sign in" and no image, because
+# the sign-in page was what the routes served. The studio
+# page now carries the share card on the app's own origin.
+check("<title>Moonfactory studio</title>" in HTML,
+      "the studio page title is not the sign-in title")
+check('<meta property="og:title" content="Moonfactory">' in HTML,
+      "the share title is Moonfactory")
+check('<meta property="og:description" content="Create AI videos and '
+      'images in one studio. Choose from 160+ models, pay less than '
+      'Higgsfield, and start with 5 free clips">' in HTML,
+      "the share description carries the studio offer, in Jack's words")
+check('<meta property="og:image" '
+      'content="https://moonfactory.app/og-card.png">' in HTML
+      and '<meta name="twitter:card" content="summary_large_image">'
+      in HTML
+      and '<meta name="twitter:image" '
+      'content="https://moonfactory.app/og-card.png">' in HTML,
+      "the share card rides both preview systems on the app origin")
+check('@web.get("/og-card.png")' in SRC
+      and (ROOT / "platform" / "og-card.png").exists(),
+      "the app serves the share card itself")
+from PIL import Image as _Image
+with _Image.open(ROOT / "platform" / "og-card.png") as _im:
+    check(_im.size == (1200, 630), "the share card is exactly 1200x630")
 
 if failures:
     print("FAIL")
