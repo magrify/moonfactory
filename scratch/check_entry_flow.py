@@ -671,8 +671,12 @@ check("$('aspect-wrap').style.display = '';" in SRC,
 # Prompt audit (2026-11-19): Wan Motion is the one pick whose
 # provider call treats the prompt as optional, so it is the
 # one pick the create path does not demand a prompt for.
-check('(not prompt and model != "wan_motion")' in SRC,
-      "only Wan Motion may create with an empty prompt")
+# The Wan 2.2 Animate lanes joined it 2026-12-04: same fal
+# motion contract, prompt is optional steering there too.
+check('(not prompt and model not in (' in SRC
+      and '"wan_motion", "wan22_animate", "wan22_animate_replace"' in SRC,
+      "only the fal motion-transfer picks may create with an "
+      "empty prompt")
 check(app.image_smallest_size(pricing.IMAGE_LANES["seedream55_unc"]) == "1K",
       "a tiered lane's smallest size is its lowest tier")
 check(app.image_smallest_size(pricing.IMAGE_LANES["zimage_pro_unc"])

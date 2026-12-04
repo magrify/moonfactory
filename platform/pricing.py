@@ -230,6 +230,20 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # read 2026-11-17). The output follows the driving video's
     # length; the rate is per output second.
     "wan_motion": {"720p": 6.0},
+    # Wan 2.2 Animate (HF scan wiring, 2026-12-04): Alibaba's
+    # Apache-2.0 character animation model on fal, in its two
+    # modes as two lanes on the shared motion contract. fal's
+    # own pages price both endpoints at $0.04 per video-second
+    # at 480p and $0.08 at 720p (fal model pages and fal's
+    # pricing API, read 2026-12-04); the output follows the
+    # driving video's length, so the rate is per output
+    # second. fal's page for the move endpoint says the model
+    # will be removed on 2027-01-04; the lanes are wired
+    # while the endpoint lives and come off the shelf when
+    # it goes. PAYLOAD-UNVERIFIED: no proof job ran in the
+    # wiring run (MODAL SPEND: NONE AUTHORIZED).
+    "wan22_animate": {"480p": 4.0, "720p": 8.0},
+    "wan22_animate_replace": {"480p": 4.0, "720p": 8.0},
     # Kling motion control via UnificAlly (2026-11-27): the
     # maker's motion transfer models on the shared motion
     # input contract (subject image plus one driving video),
@@ -1204,6 +1218,8 @@ MODEL_RESOLUTIONS = {
     "ltx23_unc": ("480p", "720p", "1080p"),
     "ltx23_lora_unc": ("480p", "720p", "1080p"),
     "wan_motion": ("720p",),
+    "wan22_animate": ("480p", "720p"),
+    "wan22_animate_replace": ("480p", "720p"),
     "kling26_motion": ("720p", "1080p"),
     "kling3_motion": ("720p", "1080p"),
     # VidLab lanes (2026-11-23): the tiers each lane sells.
@@ -2731,6 +2747,173 @@ IMAGE_LANES = {
         "fal_resolution": True,
         "raw_cents": {"1K": 1.5, "2K": 4.0, "4K": 11.0},
     },
+    "hidream_i1": {
+        # HiDream I1 Full (HF scan wiring, 2026-12-04):
+        # HiDream's 17B MIT-licensed text to image flagship
+        # on fal, which launched it day one. fal's pricing
+        # API (read 2026-12-04) bills the endpoint per
+        # megapixel at $0.05, so each size's raw is its exact
+        # megapixel count times 5 cents (1024x1024 is
+        # 1.048576 MP, 1536x1024 is 1.572864 MP, 2048x2048
+        # is 4.194304 MP), and the pixel keys ride the fal
+        # branch's image_size dimensions like the GPT Image
+        # lanes. PAYLOAD-UNVERIFIED: no proof job ran in the
+        # wiring run (MODAL SPEND: NONE AUTHORIZED).
+        "label": "HiDream I1 Full · $$$", "provider": "fal",
+        "endpoint": "fal-ai/hidream-i1-full",
+        "raw_cents": {"1024x1024": 5.24, "1536x1024": 7.86,
+                      "1024x1536": 7.86, "2048x2048": 20.97},
+    },
+    "sana": {
+        # Sana (HF scan wiring, 2026-12-04): NVIDIA's 1.6B
+        # Apache-2.0 text to image model on fal. fal's
+        # pricing API (read 2026-12-04) bills fal-ai/sana at
+        # $0.001 per megapixel, so the raws are each size's
+        # megapixel count times 0.1 cents, 4K included (Sana
+        # is the 4K-in-a-second model). The customer charge
+        # still rounds up to whole cents through the shared
+        # path, so the lane sells at 1 to 3 cents an image.
+        # PAYLOAD-UNVERIFIED: no proof job ran in the wiring
+        # run (MODAL SPEND: NONE AUTHORIZED).
+        "label": "Sana · $", "provider": "fal",
+        "endpoint": "fal-ai/sana",
+        "raw_cents": {"1024x1024": 0.105, "1536x1024": 0.157,
+                      "1024x1536": 0.157, "2048x2048": 0.419,
+                      "4096x4096": 1.678},
+    },
+    "sana15": {
+        # Sana 1.5 (HF scan wiring, 2026-12-04): the 1.5
+        # revision of NVIDIA's Sana, the 1.6B build, on fal
+        # at $0.0075 per megapixel (fal pricing API, read
+        # 2026-12-04); raws are megapixels times 0.75 cents.
+        # PAYLOAD-UNVERIFIED: no proof job ran in the wiring
+        # run (MODAL SPEND: NONE AUTHORIZED).
+        "label": "Sana 1.5 · $", "provider": "fal",
+        "endpoint": "fal-ai/sana/v1.5/1.6b",
+        "raw_cents": {"1024x1024": 0.786, "1536x1024": 1.18,
+                      "1024x1536": 1.18, "2048x2048": 3.146},
+    },
+    "qwen_angles": {
+        # Qwen Image Edit Multiple Angles (HF scan wiring,
+        # 2026-12-04): fal's Apache-2.0 LoRA for Qwen Image
+        # Edit 2511 that re-renders a subject from new camera
+        # angles, carried on fal's dedicated endpoint for it
+        # at $0.035 per megapixel (fal pricing API, read
+        # 2026-12-04). An edit lane: one source image plus
+        # the angle instruction. The output keeps the source
+        # image's size, so the only size sold is "match",
+        # priced flat at the 1 megapixel rate like the other
+        # match edit lanes. The fal branch sends the source
+        # as image_urls for edit lanes (added with this
+        # lane). PAYLOAD-UNVERIFIED: no proof job ran in the
+        # wiring run (MODAL SPEND: NONE AUTHORIZED).
+        "label": "Qwen Image Edit Multiple Angles · $$",
+        "provider": "fal",
+        "endpoint": "fal-ai/qwen-image-edit-2511-multiple-angles",
+        "edit": True,
+        "raw_cents": {"match": 3.5},
+    },
+    "pony_v6": {
+        # Pony Diffusion V6 XL (HF scan wiring, 2026-12-04):
+        # the most-downloaded community image model in the
+        # world, a 6.5 GB SDXL checkpoint under
+        # CDLA-Permissive-2.0, running on the house Kaggle
+        # ComfyUI worker like the Krea and LongCat lanes,
+        # not on a provider API. The raw figure is a price
+        # basis, not a provider bill: it matches the Krea
+        # lane's raw, and the route's true raw cost is $0 on
+        # Kaggle's free compute, which is what the owner
+        # pays (image_lane_price returns $0 for the owner on
+        # a kaggle-comfy lane). An uncensored lane: Pony is
+        # the anime and character community's adult-capable
+        # anchor, so the 18+ rules apply. Text to image
+        # only. The kernel-side SDXL checkpoint graph and
+        # the checkpoint file ride the worker-kaggle build;
+        # until that lands the lane queues and fails clean
+        # at the queue bound. PAYLOAD-UNVERIFIED: no proof
+        # job ran in the wiring run (MODAL SPEND: NONE
+        # AUTHORIZED).
+        "label": "Pony Diffusion V6 XL · $",
+        "provider": "kaggle-comfy",
+        "uncensored": True,
+        "endpoint": "pony-diffusion-v6-xl",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
+    "animagine4": {
+        # Animagine XL 4.0 (HF scan wiring, 2026-12-04):
+        # Cagliostro Labs' standard open anime model, a
+        # 6.5 GB SDXL checkpoint under OpenRAIL++, on the
+        # house Kaggle ComfyUI worker on the same terms as
+        # the Pony lane above (basis raw 1.9, owner pays the
+        # $0 route cost). A clean lane: no uncensored flag.
+        # Text to image only. The kernel-side SDXL graph
+        # rides the worker-kaggle build. PAYLOAD-UNVERIFIED:
+        # no proof job ran in the wiring run.
+        "label": "Animagine XL 4.0 · $",
+        "provider": "kaggle-comfy",
+        "endpoint": "animagine-xl-4",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
+    "realvisxl": {
+        # RealVisXL V5.0 (HF scan wiring, 2026-12-04): the
+        # go-to open photorealism fine-tune of SDXL, 6.5 GB
+        # under OpenRAIL++, on the house Kaggle ComfyUI
+        # worker on the same terms as the Pony lane above.
+        # Text to image only. The kernel-side SDXL graph
+        # rides the worker-kaggle build. PAYLOAD-UNVERIFIED:
+        # no proof job ran in the wiring run.
+        "label": "RealVisXL V5.0 · $",
+        "provider": "kaggle-comfy",
+        "endpoint": "realvisxl-v5",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
+    "juggernaut_xl": {
+        # Juggernaut XL v9 (HF scan wiring, 2026-12-04):
+        # RunDiffusion's cinematic photoreal SDXL fine-tune,
+        # 6.5 GB under CreativeML OpenRAIL-M, on the house
+        # Kaggle ComfyUI worker on the same terms as the
+        # Pony lane above. Text to image only. The
+        # kernel-side SDXL graph rides the worker-kaggle
+        # build. PAYLOAD-UNVERIFIED: no proof job ran in the
+        # wiring run.
+        "label": "Juggernaut XL v9 · $",
+        "provider": "kaggle-comfy",
+        "endpoint": "juggernaut-xl-v9",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
+    "lumina2": {
+        # Lumina Image 2.0 (HF scan wiring, 2026-12-04):
+        # Alpha-VLLM's 2.6B unified text to image model,
+        # Apache-2.0, about 5 GB of weights, on the house
+        # Kaggle ComfyUI worker on the same terms as the
+        # Pony lane above. Text to image only. The
+        # kernel-side Lumina graph rides the worker-kaggle
+        # build. PAYLOAD-UNVERIFIED: no proof job ran in the
+        # wiring run.
+        "label": "Lumina Image 2.0 · $",
+        "provider": "kaggle-comfy",
+        "endpoint": "lumina-image-2",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
+    "auraflow": {
+        # AuraFlow v0.3 (HF scan wiring, 2026-12-04): fal's
+        # own fully open flow-matching text to image model,
+        # 6.8B under Apache-2.0, on the house Kaggle ComfyUI
+        # worker on the same terms as the Pony lane above.
+        # Text to image only. The kernel-side AuraFlow graph
+        # rides the worker-kaggle build. PAYLOAD-UNVERIFIED:
+        # no proof job ran in the wiring run.
+        "label": "AuraFlow · $",
+        "provider": "kaggle-comfy",
+        "endpoint": "auraflow",
+        "raw_cents": {"1024x1024": 1.9, "832x1216": 1.9,
+                      "1216x832": 1.9},
+    },
     "flux3_klein": {
         # Rerouted to UnificAlly (2026-11-27 catalog audit):
         # priced on its published WITH-REFERENCE cells (the
@@ -3216,6 +3399,7 @@ IMAGE_SIZE_LABELS = {
     # source image's dimensions, and the picker says exactly
     # that instead of inventing pixel sizes.
     "qwen_edit_unc": {"match": "Same size as your image"},
+    "qwen_angles": {"match": "Same size as your image"},
     # The stock lane's one size is the rendition Pexels
     # serves for a found photo; the picker says Large rather
     # than inventing pixel dimensions for someone else's

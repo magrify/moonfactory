@@ -3317,3 +3317,76 @@ The free-account panel path is verified by code path and
 suite pins, not a live click-through: signup requires a
 bot check token, so no throwaway free account could be
 created in this run.
+
+## 2026-12-04: HF scan wiring (12 lanes) and the paywall line trim
+
+Jack's order from the 2026-12-04 Hugging Face scan: wire
+every commercial-license-clean gap that has a
+pay-as-you-go endpoint with non-expiring credits, plus
+the tiny self-host models as house lanes. Twelve lanes
+landed, each its own named lane under the standing
+pricing rules. Every new lane is PAYLOAD-UNVERIFIED: no
+proof job ran in this run (MODAL SPEND: NONE
+AUTHORIZED). Routes and prices were verified against
+fal's own pricing API and model pages on 2026-12-04
+through a read-only probe; fal is pay-as-you-go with a
+balance that does not expire, and the fal key was
+already held.
+
+Video, on fal under the shared motion contract (subject
+image plus one driving video, output follows the
+driving video's length): Wan 2.2 Animate (the move
+endpoint) and Wan 2.2 Animate Replace, at fal's
+$0.04/second at 480p and $0.08/second at 720p (customer
+5.125 and 10.125 cents/second through the shared 1.25x
+path). fal's page for the move endpoint says the model
+will be removed on 2027-01-04; the lanes come off the
+shelf when the endpoint goes.
+
+Image, on fal: HiDream I1 Full at $0.05 per megapixel
+(size raws are exact megapixel counts), Sana at $0.001
+per megapixel and Sana 1.5 (the 1.6B build) at $0.0075
+per megapixel, and Qwen Image Edit Multiple Angles, an
+edit lane on fal's dedicated endpoint at $0.035 per
+megapixel sold flat on the match size; the fal image
+branch now sends the source picture as image_urls for
+edit lanes, which it never carried before.
+
+Image, on the house Kaggle ComfyUI worker
+(kaggle-comfy, the Krea and LongCat pattern, basis raw
+1.9 cents, customer 3 cents, owner pays the route's
+$0): Pony Diffusion V6 XL (uncensored), Animagine XL
+4.0, RealVisXL V5.0, Juggernaut XL v9, Lumina Image
+2.0, and AuraFlow, through one shared queue conversion.
+The kernel-side graphs and model files ride the
+worker-kaggle build; until they land, these lanes
+queue and fail clean at the queue bound.
+
+Not wired, with the reason recorded in the run report:
+Wan VACE Fun A14B and Wan VACE 2.1 (fal endpoints and
+prices verified, but inpainting needs a mask input and
+the control modes need control videos, and no studio
+flow takes either), LatentSync (an engine for the
+built-in lip-sync stage, not a lane surface), the Qwen
+Edit NSFW LoRA (no verified endpoint carries it), the
+six voice models (no TTS lane surface exists in the
+catalog), BFS Face Swap (a feature for the character
+tooling, no lane surface), and the heavy self-host-only
+models (Mochi 1, LongCat-Video, LongCat-Video-Avatar,
+Wan 2.2 S2V, Open-Sora 2.0, Bernini, MOVA, BAGEL,
+Kolors, Chroma), each with its size basis in the
+report.
+
+Same ship, Jack's phone flag: the upgrade pane's two
+paywall paragraphs are now one line, "The free plan is
+5 clips total on the free lane. Everything else is in
+the paid studio." Both buttons and every behavior are
+unchanged, and the free allowance itself is untouched
+(FREE_CLIPS_TOTAL = 5, lifetime, enforced before
+dispatch).
+
+Suite 118 pass / 0 fail (new check_hf_scan_lanes.py;
+the scope pin moved to 79 shelf image lanes; the entry
+flow prompt pin and the owner bypass paywall pin moved
+to the new text). Catalog after this ship: 92 video
+and 80 image lanes.

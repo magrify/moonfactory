@@ -4361,6 +4361,8 @@ MODELS = [
     {"id": "wan3", "label": "Wan 3.0", "paid_only": True},
     {"id": "wan3_prime", "label": "Wan 3.0 Prime", "paid_only": True},
     {"id": "wan_motion", "label": "Wan Motion", "paid_only": True},
+    {"id": "wan22_animate", "label": "Wan 2.2 Animate", "paid_only": True},
+    {"id": "wan22_animate_replace", "label": "Wan 2.2 Animate Replace", "paid_only": True},
     {"id": "kling26_motion", "label": "Kling 2.6 Motion Control", "paid_only": True},
     {"id": "kling3_motion", "label": "Kling 3.0 Motion Control", "paid_only": True},
     {"id": "seedance", "label": "Seedance 2.5", "paid_only": True},
@@ -5373,6 +5375,7 @@ PER_SECOND_MODELS = (
     "seedance2fast_unc", "seedance2mini_unc", "seedance15pro_unc",
     "ltx23_unc", "ltx23_lora_unc", "grok_unc", "grok15_unc",
     "wan_motion", "kling26_motion", "kling3_motion",
+    "wan22_animate", "wan22_animate_replace",
     # VidLab lanes (2026-11-23).
     "vidlab15", "vidlab2", "vidra3", "seedance25_boost", "wan25",
     "wan26", "wan26_flash", "wan27", "kling26_std", "kling26_pro",
@@ -5402,7 +5405,8 @@ PER_SECOND_MODELS = (
 # and 3.0 motion control on UnificAlly (2026-11-27) share
 # the input contract. The Kling lanes' documented schema
 # requires the prompt; Wan's treats it as optional steering.
-MOTION_MODELS = ("wan_motion", "kling26_motion", "kling3_motion")
+MOTION_MODELS = ("wan_motion", "kling26_motion", "kling3_motion",
+                 "wan22_animate", "wan22_animate_replace")
 # Which supplier serves each per-second model. Internal only: the
 # picker, the pricing page, and every error show model names, never
 # suppliers (Amendment 1). Route rule (Jack, 2026-11-16): where a
@@ -5552,6 +5556,10 @@ MODEL_PROVIDER = {
     "ltx23_lora_unc": "spicyapi",
     # Motion transfer (2026-11-17): fal's Wan Motion endpoint.
     "wan_motion": "fal",
+    # Wan 2.2 Animate (2026-12-04): fal's animate endpoints,
+    # on the shared motion contract like Wan Motion.
+    "wan22_animate": "fal",
+    "wan22_animate_replace": "fal",
     # Kling motion control (2026-11-27): UnificAlly's motion
     # transfer models, on the shared motion input contract
     # (see MOTION_MODELS above).
@@ -5697,6 +5705,10 @@ LANE_AUDIO = {
                    "note": "Wan 3.0 Prime generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired CometAPI route publishes no audio switch, so the model's own audio applies"},
     "wan_motion": {"native_speech": False, "native_audio": False,
                    "note": "motion transfer: your subject image performs the motion from your reference video; silent, music and voice run in post"},
+    "wan22_animate": {"native_speech": False, "native_audio": False,
+                   "note": "motion transfer: your character image performs the motion from your reference video; silent, music and voice run in post"},
+    "wan22_animate_replace": {"native_speech": False, "native_audio": False,
+                   "note": "character replacement: your character takes the performer's place in your reference video; silent, music and voice run in post"},
     "kling26_motion": {"native_speech": False, "native_audio": True,
                    "note": "motion transfer: your subject image performs the motion from your reference video; the reference video's own sound carries over"},
     "kling3_motion": {"native_speech": False, "native_audio": True,
@@ -8364,6 +8376,8 @@ def kaggle_own_session_status(token: str, family: str):
 # 3-30; these narrow it to what each model actually accepts).
 MODEL_DURATION_BOUNDS = {
     "wan_motion": (2, 30),
+    "wan22_animate": (2, 30),
+    "wan22_animate_replace": (2, 30),
     "kling26_motion": (2, 30),
     "kling3_motion": (2, 30),
     "seedance": (4, 30),
@@ -8672,6 +8686,8 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # Motion transfer's reference video is the product: up to
     # the model's own 30 second driving limit.
     "wan_motion": 30.0,
+    "wan22_animate": 30.0,
+    "wan22_animate_replace": 30.0,
     "kling26_motion": 30.0,
     "kling3_motion": 30.0,
     # MAGI-2 (2026-11-25): Higgsfield's docs cap the total
@@ -9224,6 +9240,12 @@ FAL_ENDPOINTS = {
     # subject image plus the driving video.
     ("wan_motion", "reference"): "fal-ai/wan-motion",
     ("wan_motion", "image"): "fal-ai/wan-motion",
+    # Wan 2.2 Animate (2026-12-04): the move and replace
+    # modes are separate endpoints; each lane names its own.
+    ("wan22_animate", "reference"): "fal-ai/wan/v2.2-14b/animate/move",
+    ("wan22_animate", "image"): "fal-ai/wan/v2.2-14b/animate/move",
+    ("wan22_animate_replace", "reference"): "fal-ai/wan/v2.2-14b/animate/replace",
+    ("wan22_animate_replace", "image"): "fal-ai/wan/v2.2-14b/animate/replace",
     ("wan3_prime", "text"): "alibaba/wan-3.0-prime/text-to-video",
     ("wan3_prime", "image"): "alibaba/wan-3.0-prime/image-to-video",
     ("wan3_prime", "reference"): "alibaba/wan-3.0-prime/reference-to-video",
@@ -13191,6 +13213,41 @@ document.getElementById('go').onclick = async () => {{
         jobs[job["id"]] = job
         _comfy_maybe_trigger()
 
+    def _queue_house_comfy_on_kaggle(job: dict):
+        """Queue one of the HF scan house image lanes
+        (2026-12-04: Pony Diffusion V6 XL, Animagine XL 4.0,
+        RealVisXL V5.0, Juggernaut XL v9, Lumina Image 2.0,
+        AuraFlow) on the Kaggle ComfyUI worker: the LongCat
+        conversion's shape, shared by every lane whose only
+        route is the house worker and whose prompt needs no
+        lane-specific stamps. The job takes the house image
+        shape (provider kaggle-comfy, route kaggle, queued)
+        with the image_model stamp kept on the record for
+        the kernel to pick its graph by; the shelf charge
+        stays on the record as charged_cents, so a failure
+        restores it in full through _restore_house_image,
+        and the route's raw cost is $0 on Kaggle, so
+        cost_cents is 0. The kernel-side graphs and model
+        files ride the worker-kaggle build; a lane whose
+        graph is not in the kernel yet fails clean at the
+        comfy queued bound, never spilling to a paid
+        route."""
+        job["provider"] = "kaggle-comfy"
+        job["route"] = "kaggle"
+        job["status"] = "queued"
+        job["worker_job_id"] = None
+        if not isinstance(job.get("seed"), int):
+            job["seed"] = pysecrets.randbelow(1_000_000_000)
+        job["charged_cents"] = int(job.get("image_charge_cents")
+                                   or 0)
+        job["cost_cents"] = 0.0
+        job["included_cost_cents"] = 0
+        job["free_tier"] = False
+        job["bytes"] = None
+        job["last_poll"] = 0
+        jobs[job["id"]] = job
+        _comfy_maybe_trigger()
+
     # ------------------------------------------------------
     # OVHcloud AI Endpoints free image route (2026-11-20).
     # SDXL is priced at 0 EUR in OVHcloud's own catalog and
@@ -13327,6 +13384,18 @@ document.getElementById('go').onclick = async () => {{
                 w, h = size.split("x", 1)
                 payload["image_size"] = {"width": int(w),
                                          "height": int(h)}
+            if lane.get("edit"):
+                # Edit lanes on fal (Qwen Image Edit Multiple
+                # Angles, 2026-12-04): the endpoint takes the
+                # source picture as image_urls, and the create
+                # flow hands it over as a data URI, which fal
+                # accepts. Without this the lane would generate
+                # instead of editing. PAYLOAD-UNVERIFIED until
+                # a real job proves it.
+                if not source_image:
+                    raise RuntimeError(
+                        "this edit lane needs a source image")
+                payload["image_urls"] = [source_image]
             resp = requests.post(
                 f"https://queue.fal.run/{endpoint}",
                 headers=_fal_headers(),
@@ -14805,6 +14874,21 @@ document.getElementById('go').onclick = async () => {{
                 "prompt": prompt,
                 "image_url": f"data:image/png;base64,{params['start_image']}",
                 "video_url": params["reference_video_urls"][0],
+            }
+        elif model in ("wan22_animate", "wan22_animate_replace"):
+            # Wan 2.2 Animate (2026-12-04): the same motion
+            # contract as Wan Motion above, on fal's animate
+            # endpoints (move performs the motion, replace
+            # swaps the character into the video). fal's
+            # published input shape is image_url + video_url
+            # with an optional prompt and the resolution tier
+            # (fal model pages, read 2026-12-04).
+            # PAYLOAD-UNVERIFIED until the funded pass.
+            payload = {
+                "prompt": prompt,
+                "image_url": f"data:image/png;base64,{params['start_image']}",
+                "video_url": params["reference_video_urls"][0],
+                "resolution": params["resolution"],
             }
         elif model in ("veo3", "veo3_fast", "veo3_lite"):
             # Veo's fal schema: clip length as a string, audio as
@@ -18135,15 +18219,17 @@ document.getElementById('go').onclick = async () => {{
             if pricing.lane_paused(lane):
                 raise HTTPException(status_code=503, detail="this lane is paused while its costs are reviewed")
         prompt = (body.get("prompt") or "").strip()
-        # Wan Motion is the one pick whose provider call treats
-        # the prompt as optional steering (its real inputs are
-        # the subject image and the driving video; fal's
-        # wan-motion input shape, read 2026-11-17). Every other
-        # pick's provider or worker call consumes the prompt as
-        # a primary input, so it stays required there (audit,
-        # 2026-11-19).
+        # The fal motion-transfer picks (Wan Motion and the
+        # Wan 2.2 Animate lanes) are the picks whose provider
+        # call treats the prompt as optional steering (their
+        # real inputs are the subject image and the driving
+        # video; fal's input shapes, read 2026-11-17 and
+        # 2026-12-04). Every other pick's provider or worker
+        # call consumes the prompt as a primary input, so it
+        # stays required there (audit, 2026-11-19).
         prompt_cap = prompt_max_chars(model)
-        if len(prompt) > prompt_cap or (not prompt and model != "wan_motion"):
+        if len(prompt) > prompt_cap or (not prompt and model not in (
+                "wan_motion", "wan22_animate", "wan22_animate_replace")):
             raise HTTPException(status_code=422, detail=f"a prompt of up to {prompt_cap} characters is required")
         # Custom audio is a paid feature (Jack, 2026-11-16;
         # Amendment 3: any paying customer, subscription or
@@ -19629,6 +19715,15 @@ document.getElementById('go').onclick = async () => {{
                     # so the job queues there at submit, the
                     # Krea conversion's shape on a clean lane.
                     _queue_longcat_on_kaggle(job)
+                elif lane_id in ("pony_v6", "animagine4",
+                                 "realvisxl", "juggernaut_xl",
+                                 "lumina2", "auraflow"):
+                    # The HF scan house image lanes
+                    # (2026-12-04): each lane's only route is
+                    # the house Kaggle worker, so the job
+                    # queues there at submit, the LongCat
+                    # conversion's shape shared by all six.
+                    _queue_house_comfy_on_kaggle(job)
                 else:
                     _submit_provider_image(
                         job, prompt, source_image=source_image,
@@ -19664,6 +19759,9 @@ document.getElementById('go').onclick = async () => {{
                     "status": "queued" if klein_on_kaggle
                     or lane_id == "krea2_verite"
                     or lane_id == "longcat"
+                    or lane_id in ("pony_v6", "animagine4",
+                                   "realvisxl", "juggernaut_xl",
+                                   "lumina2", "auraflow")
                     else "running",
                     "charged_cents": charge}
         # Same in-flight limits as video jobs, counted together:
@@ -31389,14 +31487,7 @@ APP_HTML = (
       <h2>Create</h2>
     </div>
     <div class="paywall">
-      <p class="muted">The free plan is Wan 2.2 Draft clips, 5 per account total,
-      watermarked. Every model beyond Wan 2.2, the Production lane,
-      custom music and voiceover, effects, longer videos in segments,
-      clipping, and hiding your clips from the gallery live in the
-      paid studio, locked until an account has paid.</p>
-      <p class="muted">Any payment opens the paid studio, in one of two ways. Creator, a monthly
-      plan with an included generation budget. Or a single top up and
-      pay per video, no subscription.</p>
+      <p class="muted">The free plan is 5 clips total on the free lane. Everything else is in the paid studio.</p>
     </div>
     <p>
       <button class="btn" id="upgrade-creator">Get Creator, $20/month</button>
@@ -33229,6 +33320,8 @@ const MODEL_OPTS = {
   grok_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   grok15_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   wan_motion: { durations: LENGTHS, resolutions: ['720p'] },
+  wan22_animate: { durations: LENGTHS, resolutions: ['480p', '720p'] },
+  wan22_animate_replace: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   kling26_motion: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   kling3_motion: { durations: LENGTHS, resolutions: ['720p', '1080p'] }
 };
@@ -33236,7 +33329,7 @@ const MODEL_OPTS = {
 // subject image performs the motion from one reference
 // video, and the result follows that video's length. They
 // share the motion inputs in More options.
-const MOTION_MODELS = ['wan_motion', 'kling26_motion', 'kling3_motion'];
+const MOTION_MODELS = ['wan_motion', 'kling26_motion', 'kling3_motion', 'wan22_animate', 'wan22_animate_replace'];
 // Resolution picker labels (Jack, 2026-11-17): real pixel
 // dimensions, never bare 720p / 1080p / 4K labels ("nobody knows
 // what K means"). Each pair is [long side, short side] at the
