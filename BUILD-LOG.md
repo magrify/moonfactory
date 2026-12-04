@@ -3230,3 +3230,28 @@ and config read-backs only. No subscriptions anywhere.
   pricing above first-segment pricing; all pass). All chain
   payload shapes are payload-unverified like every API lane
   and join the funded verification packet.
+
+## 2026-12-04: the /app path retired
+
+Jack, on the screenshot of moonfactory.app/app: "i dont
+like and never approved this .app/app shit." Commit
+2f335bb on authgate-2026-12-04, deployed the same day.
+The /app route 301s to / with the query string preserved;
+every emitted /app link (Stripe and NOWPayments checkout
+returns, verify and OAuth returns, page chrome, manifest
+start_url, service worker shell, the unserved sign-in
+page's afterSignIn) now points at /. The sitemap drops
+/app. No /api route moved. Suite 117 pass / 0 fail.
+Live-verified through moonfactory.app: /app 301 to /
+(guest, owner, and with a query string), / serves the
+studio to guest and owner, /api/me plan creator, both
+social starts 303 with the moonfactory.app callbacks,
+og tags on /, /og-card.png 200 at exactly 1200x630.
+Same day, in the X developer console (GlitchCartel
+account, Moonfactory app, Production): Website URL set
+to https://moonfactory.app, Terms to
+https://moonfactory.app/terms, Privacy Policy to
+https://moonfactory.app/privacy; both callbacks, Read
+permissions, and Request email left unchanged, verified
+on a fresh page load after saving. MODAL SPEND: NONE
+AUTHORIZED (deploy and console edits only).
