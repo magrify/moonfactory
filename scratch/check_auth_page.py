@@ -15,7 +15,10 @@ card in AUTH_HTML is the studio's card stood up visible,
 the script is the studio's auth code, and the only
 page-specific pieces are its afterSignIn (reload into
 /app, where the server serves the studio to the now
-signed in browser) and its boot.
+signed in browser) and its boot. The /app path itself
+was retired later the same day (Jack never approved
+moonfactory.app/app): the route 301s to /, and this
+page's afterSignIn lands on /.
 
 The same run raised the service age floor from 13 to 18
 on Jack's order ("change this 13 to 18"), so the card's
@@ -97,9 +100,9 @@ for marker in ("async function botFieldsOnSubmit",
                "window.onTelegramAuth"):
     check(marker in AUTH,
           f"the sign-in page's script lost the studio auth code: {marker}")
-check("async function afterSignIn(u) { window.location.assign('/app'); }"
+check("async function afterSignIn(u) { window.location.assign('/'); }"
       in AUTH,
-      "a finished sign in reloads into /app for the full studio")
+      "a finished sign in reloads into / for the full studio")
 check("if ($('nav-signin')) $('nav-signin').onclick" in AUTH,
       "the studio's Sign in link wiring is guarded on this page")
 check("$('auth-back').style.display = 'none';" in AUTH,
@@ -114,13 +117,17 @@ check("$('auth-back').style.display = 'none';" in AUTH,
 # above because its card and script are sliced from the
 # studio page; it is simply no longer the door.
 landing = SRC.split("def landing(", 1)[1].split('@web.get("/app"', 1)[0]
+check("return _shell_page(request, APP_HTML, APP_ETAG)" in landing,
+      "the root route serves the studio page to every visitor")
+check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" not in landing,
+      "the root route never serves the sign-in page as a gate")
+# The /app path retired (Jack, 2026-12-04): it serves no
+# page at all, it 301s to the root studio.
 studio_route = SRC.split("def studio(", 1)[1].split(
     '@web.get("/terms"', 1)[0]
-for name, route in (("root", landing), ("/app", studio_route)):
-    check("return _shell_page(request, APP_HTML, APP_ETAG)" in route,
-          f"the {name} route serves the studio page to every visitor")
-    check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" not in route,
-          f"the {name} route never serves the sign-in page as a gate")
+check("status_code=301" in studio_route
+      and "APP_HTML" not in studio_route,
+      "the /app route serves no page: it 301s to the root studio")
 
 # --- the age floor is 18 everywhere it surfaces ----------------------------
 check("at least 13 years old" not in SRC,

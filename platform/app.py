@@ -10521,13 +10521,23 @@ def api():
         # too. The standalone sign-in page (AUTH_HTML) is no
         # longer served at the door; it stays built because
         # its card and script are sliced from this same
-        # page, and the social sign-in returns still land on
-        # /app, where the studio now answers for everyone.
+        # page, and every return (social sign in, email
+        # verify, checkout) lands on / itself.
         return _shell_page(request, APP_HTML, APP_ETAG)
 
-    @web.get("/app", response_class=HTMLResponse)
-    def studio(request: Request, mf_session: str = Cookie(default="")):
-        return _shell_page(request, APP_HTML, APP_ETAG)
+    @web.get("/app")
+    def studio(request: Request):
+        # The /app path is retired (Jack, 2026-12-04): he
+        # never approved moonfactory.app/app, and the
+        # studio's only home is the root. Bookmarks, old
+        # links, and the checkout return URLs baked in
+        # before this change land here and are sent on to
+        # / with the query string intact, so the checkout
+        # and verified flags ride along.
+        url = "/"
+        if request.url.query:
+            url = "/?" + request.url.query
+        return RedirectResponse(url=url, status_code=301)
 
     @web.get("/terms", response_class=HTMLResponse)
     def terms_page():
@@ -10596,7 +10606,7 @@ def api():
     @web.get("/sitemap.xml")
     def sitemap_xml(request: Request):
         base = base_url(request)
-        paths = ["/", "/app", "/gallery", "/terms", "/privacy",
+        paths = ["/", "/gallery", "/terms", "/privacy",
                  "/acceptable-use", "/support",
                  "/help"] + [f"/help/{slug}" for slug in HELP_PAGES]
         body = "".join(f"<url><loc>{base}{x}</loc></url>" for x in paths)
@@ -11214,7 +11224,7 @@ def api():
         user["verified"] = True
         save_user(user)
         meta[f"verify:{token_hash}"] = {"user_id": record["user_id"], "expires": 0}
-        return RedirectResponse(url="/app?verified=1", status_code=303)
+        return RedirectResponse(url="/?verified=1", status_code=303)
 
     @web.post("/api/login")
     async def login(request: Request):
@@ -11412,7 +11422,7 @@ def api():
     def google_oauth_callback(request: Request, code: str = "",
                               state: str = "", error: str = ""):
         def fail():
-            return RedirectResponse(url="/app?oauth=error",
+            return RedirectResponse(url="/?oauth=error",
                                     status_code=303)
 
         if not _google_oauth_configured() or error or not code \
@@ -11504,7 +11514,7 @@ def api():
                 user["pw_cleared_by_social_merge"] = True
             save_user(user)
         _land_parked_create(user, record, request)
-        resp = RedirectResponse(url="/app", status_code=303)
+        resp = RedirectResponse(url="/", status_code=303)
         resp.set_cookie(
             "mf_session", _make_session(user["id"],
                                         user.get("session_epoch", "")),
@@ -11614,7 +11624,7 @@ def api():
         session cookie, the same landing the Google callback
         performs."""
         _land_parked_create(user, record, request)
-        resp = RedirectResponse(url="/app", status_code=303)
+        resp = RedirectResponse(url="/", status_code=303)
         resp.set_cookie(
             "mf_session", _make_session(user["id"],
                                         user.get("session_epoch", "")),
@@ -11667,7 +11677,7 @@ def api():
     def x_oauth_callback(request: Request, code: str = "",
                          state: str = "", error: str = ""):
         def fail():
-            return RedirectResponse(url="/app?oauth=error",
+            return RedirectResponse(url="/?oauth=error",
                                     status_code=303)
 
         if not _x_oauth_configured() or error or not code \
@@ -26620,8 +26630,8 @@ document.getElementById('go').onclick = async () => {{
             customer=ensure_stripe_customer(user, stripe),
             client_reference_id=user["id"],
             metadata={"user_id": user["id"]},
-            success_url=f"{base}/app?checkout=success",
-            cancel_url=f"{base}/app?checkout=cancel",
+            success_url=f"{base}/?checkout=success",
+            cancel_url=f"{base}/?checkout=cancel",
         )
         return {"url": session.url}
 
@@ -26664,8 +26674,8 @@ document.getElementById('go').onclick = async () => {{
             customer=ensure_stripe_customer(user, stripe),
             client_reference_id=user["id"],
             metadata={"user_id": user["id"], "credit_cents": str(pack)},
-            success_url=f"{base}/app?checkout=success",
-            cancel_url=f"{base}/app?checkout=cancel",
+            success_url=f"{base}/?checkout=success",
+            cancel_url=f"{base}/?checkout=cancel",
         )
         return {"url": session.url}
 
@@ -26683,8 +26693,8 @@ document.getElementById('go').onclick = async () => {{
             customer=user["stripe_customer_id"],
             setup_intent_data={"metadata": {"user_id": user["id"]}},
             metadata={"user_id": user["id"]},
-            success_url=f"{base}/app?checkout=success",
-            cancel_url=f"{base}/app?checkout=cancel",
+            success_url=f"{base}/?checkout=success",
+            cancel_url=f"{base}/?checkout=cancel",
         )
         return {"url": session.url}
 
@@ -27384,8 +27394,8 @@ document.getElementById('go').onclick = async () => {{
                 "currency": "usd",
                 "ipn_callback_url":
                     f"{base}/api/nowpayments/subscription-ipn",
-                "success_url": f"{base}/app?checkout=success",
-                "cancel_url": f"{base}/app?checkout=cancel",
+                "success_url": f"{base}/?checkout=success",
+                "cancel_url": f"{base}/?checkout=cancel",
             })
         plan_id = _np_pick_id(data)
         if not plan_id:
@@ -27656,8 +27666,8 @@ document.getElementById('go').onclick = async () => {{
                     "order_id": order_id,
                     "order_description": description,
                     "ipn_callback_url": f"{base}/api/nowpayments/ipn",
-                    "success_url": f"{base}/app?checkout=success",
-                    "cancel_url": f"{base}/app?checkout=cancel",
+                    "success_url": f"{base}/?checkout=success",
+                    "cancel_url": f"{base}/?checkout=cancel",
                 },
                 timeout=30)
             data = resp.json()
@@ -29117,7 +29127,7 @@ NOT_FOUND_HTML = """<!DOCTYPE html>
   <svg width="54" height="54" viewBox="0 0 48 48"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>
   <h1>That page is not here</h1>
   <p>The link may be old, or the page may have moved. The studio and the gallery are right where they should be.</p>
-  <a href="/app">Open the studio</a><a class="ghost" href="/gallery">Gallery</a>
+  <a href="/">Open the studio</a><a class="ghost" href="/gallery">Gallery</a>
 </div>
 <script>
 if ('serviceWorker' in navigator) {
@@ -29167,7 +29177,7 @@ MANIFEST_JSON = """{
   "name": "Moonfactory",
   "short_name": "Moonfactory",
   "description": "Make short AI videos with sound, and images, from a prompt.",
-  "start_url": "/app",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -29183,8 +29193,8 @@ MANIFEST_JSON = """{
 SERVICE_WORKER_JS = """// Moonfactory service worker: a basic offline shell for the
 // static pages. The API and job files are never cached: account
 // data and media always come from the network.
-const CACHE = 'moonfactory-shell-v1';
-const SHELL = ['/', '/app', '/help', '/gallery', '/favicon.ico',
+const CACHE = 'moonfactory-shell-v2';
+const SHELL = ['/', '/help', '/gallery', '/favicon.ico',
   '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -29211,7 +29221,7 @@ self.addEventListener('fetch', (event) => {
           return resp;
         })
         .catch(() => caches.match(event.request)
-          .then((hit) => hit || caches.match('/app'))));
+          .then((hit) => hit || caches.match('/'))));
     return;
   }
   event.respondWith(
@@ -29231,7 +29241,7 @@ _INFO_CSS = """
 
 _INFO_HEADER = """<header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav><a href="/gallery">Gallery</a><a href="/app">Studio</a></nav>
+  <nav><a href="/gallery">Gallery</a><a href="/">Studio</a></nav>
 </header>"""
 
 _INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>"""
@@ -37415,7 +37425,7 @@ GALLERY_HTML = (
 </head><body><main>
 <header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav><a href="/app">Studio</a></nav>
+  <nav><a href="/">Studio</a></nav>
 </header>
 <div style="max-width:880px;margin:56px auto 22px">
   <h2>Community gallery</h2>
@@ -37426,7 +37436,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/app">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
+<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -37722,7 +37732,7 @@ def _library_html() -> str:
         "<header>\n"
         '  <a class="logo" href="/">' + logo +
         "<span>Moon<em>factory</em></span></a>\n"
-        '  <nav><a href="/app">Studio</a>'
+        '  <nav><a href="/">Studio</a>'
         '<a href="/gallery">Gallery</a></nav>\n'
         "</header>\n"
         '<div id="live-status" class="sr-only" role="status" '
@@ -37749,7 +37759,7 @@ def _library_html() -> str:
         + logo.replace('width="27" height="27"',
                        'width="20" height="20"')
         + 'Moonfactory</span><nav class="foot-links">'
-        '<a href="/app">Studio</a><a href="/help">Help</a>'
+        '<a href="/">Studio</a><a href="/help">Help</a>'
         '<a href="/terms">Terms</a><a href="/privacy">Privacy</a>'
         '<a href="/acceptable-use">Acceptable use</a>'
         '<a href="/support">Support</a></nav></footer>\n'
@@ -37761,7 +37771,8 @@ LIBRARY_HTML = _library_html()
 
 
 # The sign-in page (Jack, 2026-11-27): the page a request with
-# no valid session is served, on / and /app alike. It carries
+# no valid session was served under that day's split (reversed
+# 2026-12-04; the page stays built and is served nowhere). It carries
 # the header and logo, the sign-in card, and the footer, and
 # nothing else: no #studio, no tab bar, no panes, no #jobs, no
 # account or billing panels, not even hidden copies in the
@@ -37774,7 +37785,7 @@ LIBRARY_HTML = _library_html()
 # shared helpers, the button working states, and the sign-in
 # cluster itself: providers, the email form, the dialog
 # modes). Two pieces are this page's own, at the end of the
-# script: afterSignIn reloads into /app, because there is no
+# script: afterSignIn reloads into /, because there is no
 # studio here to hand over to and the server serves the full
 # studio once the session cookie lands; and the boot, which
 # opens the card, applies the provider rows from /api/config,
@@ -37831,9 +37842,9 @@ def _auth_html() -> str:
         """// This page's own landing for a finished sign in: the
 // studio is a separate page, and the server serves it in
 // full once the session cookie lands, so sign in reloads
-// into /app. Anything a social sign in parked is claimed
+// into /. Anything a social sign in parked is claimed
 // by the studio page there, exactly as before.
-async function afterSignIn(u) { window.location.assign('/app'); }
+async function afterSignIn(u) { window.location.assign('/'); }
 fetch('/api/config').then(r => r.json()).then(c => { cfg = c; renderBotChecks(); applyOAuthProviders(); });
 openAuthPanel();
 $('auth-back').style.display = 'none';

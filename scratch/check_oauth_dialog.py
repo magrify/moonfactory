@@ -180,7 +180,7 @@ check("/api/auth/google/callback" in start
 
 # -- the callback --------------------------------------------------
 cb = func_src("google_oauth_callback")
-check('url="/app?oauth=error"' in cb,
+check('url="/?oauth=error"' in cb,
       "every failure lands back on the studio with the reason")
 spend = cb.find('{"park": "", "expires": 0}')
 exchange = cb.find("https://oauth2.googleapis.com/token")

@@ -34,6 +34,15 @@ prompt, and the share metadata (the wall was also why
 shared links previewed as "Moonfactory sign in" with no
 image).
 
+The /app path retired (Jack, 2026-12-04, later the same
+day): "i dont like and never approved this .app/app
+shit." The studio's only home is the root. The /app route
+301s to / with the query string preserved, and the route
+checks below pin that; every emitted link (checkout
+returns, verify and social returns, page chrome, the
+manifest start_url, the service worker shell) points at
+/ instead.
+
 Run:  modal-venv python scratch/check_entry_flow.py
 """
 import sys
@@ -70,10 +79,15 @@ check("return _shell_page(request, APP_HTML, APP_ETAG)" in landing
       "the root route serves the studio page to every visitor and "
       "never gates it behind the sign-in page")
 studio_route = SRC.split('def studio(', 1)[1].split("def terms_page", 1)[0]
-check("return _shell_page(request, APP_HTML, APP_ETAG)" in studio_route
-      and "return _shell_page(request, AUTH_HTML, AUTH_ETAG)"
-      not in studio_route,
-      "/app serves the same studio page to every visitor, no split")
+check("status_code=301" in studio_route
+      and 'url = "/?" + request.url.query' in studio_route
+      and "APP_HTML" not in studio_route,
+      "/app serves no page: it 301s to the root, query string preserved")
+check('href="/app"' not in SRC and "{base}/app?" not in SRC
+      and '"start_url": "/app"' not in SRC
+      and "location.assign('/app')" not in SRC,
+      "no link, checkout return, manifest entry, or script "
+      "navigation points at /app anymore")
 
 # --- the studio page's own shape; the auth form is a panel ---------------
 check('<div id="studio">' in HTML,
