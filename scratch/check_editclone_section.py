@@ -163,7 +163,7 @@ check("$('tab-clone').onclick = () => showTab('clone');" in html,
 check("$('clone-pane').style.display" in html,
       "showTab does not toggle the clone pane")
 create_block = html[html.index('id="create-pane"'):
-                    html.index('id="upgrade-pane"')]
+                    html.index('id="clip-pane"')]
 check("<h2>Clone</h2>" not in create_block
       and 'id="ec-' not in create_block,
       "Clone markup still sits inside Create")

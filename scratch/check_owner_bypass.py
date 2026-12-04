@@ -103,16 +103,18 @@ if OPTIONAL_LINE in SRC:
           < SRC.index('<p class="group-label">Payment method</p>'),
           "plan is optional line is not under the amount grid")
 # Info text is one muted gray everywhere (Jack, 2026-11-19):
-# the optional line and the paywall paragraphs take the same
-# muted styling as the panel's other info lines.
+# the optional line takes the same muted styling as the
+# panel's other info lines.
 check('<p class="muted">The plan is optional.' in SRC,
       "the plan is optional line lost the muted note styling")
-check('<p class="muted">The free plan is 5 clips total on the '
-      'free lane. Everything else is in the paid studio.</p>' in SRC
-      and 'The free plan is Wan 2.2 Draft clips' not in SRC
-      and 'Any payment opens the paid studio' not in SRC,
-      "the paywall info line lost the muted note styling or the "
-      "old wall of text came back")
+# The paywall that stood over the Clip tab is gone entirely
+# (Jack, 2026-12-04: free accounts clip against the same 5):
+# neither its trimmed one-line form nor the old wall of text
+# may come back.
+check('The free plan is Wan 2.2 Draft clips' not in SRC
+      and 'Any payment opens the paid studio' not in SRC
+      and 'id="upgrade-pane"' not in SRC,
+      "the paywall wall over Clip came back")
 check('<option value="100">$1</option>' not in SRC,
       "auto reload amount picker still offers a $1 option")
 check(pricing.RELOAD_AMOUNTS_CENTS == [500, 1000, 2000],

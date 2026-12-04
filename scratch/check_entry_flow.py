@@ -562,7 +562,7 @@ check("$('image-edit-prompt').value : $('prompt').value;" not in SRC,
 # data is not ready, and the account aware pricing payload
 # is re-fetched when a studio session starts so a signed in
 # owner is quoted his raw costs, not the anonymous copy.
-_create_card = SRC.split('id="create-pane"', 1)[1].split('id="upgrade-pane"', 1)[0]
+_create_card = SRC.split('id="create-pane"', 1)[1].split('id="clip-pane"', 1)[0]
 check(_create_card.index('id="house-price"') < _create_card.index('id="create"')
       and _create_card.index('id="quote"') < _create_card.index('id="create"'),
       "the price lines render above the Create button")

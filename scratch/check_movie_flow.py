@@ -102,7 +102,7 @@ check('id="mf1-root"' in html and 'id="mf2-root"' in html,
 check('id="botcheck-mf1"' in html and 'id="botcheck-mf2"' in html,
       "a flow bot check container is missing")
 create_block = html[html.index('id="create-pane"'):
-                    html.index('id="upgrade-pane"')]
+                    html.index('id="clip-pane"')]
 clone_block = html[html.index('id="clone-pane"'):]
 check('id="mf1-root"' in create_block,
       "the flow does not live in the Create pane")

@@ -2138,8 +2138,9 @@ def public_pricing(owner: bool = False) -> dict:
 # exactly the rate the Creator plan's shared included budget is debited
 # at (marketed as up to 300 clipping minutes a month). Balance users pay
 # 5 cents per source minute, about half of the main competitor's
-# effective 9.7 cents and about 16x worst-case cost. Free accounts get
-# no clipping at launch. Source minutes are the probed duration rounded
+# effective 9.7 cents and about 16x worst-case cost. Free accounts clip
+# against the shared lifetime free allowance instead of paying (Jack,
+# 2026-12-04). Source minutes are the probed duration rounded
 # up to whole minutes. Amendment 2's hard ceiling applies with the
 # worst-case cost figure below.
 # ---------------------------------------------------------------------------

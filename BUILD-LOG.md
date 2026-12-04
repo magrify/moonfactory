@@ -3454,3 +3454,61 @@ Suite: 118 pass / 0 fail (check_oauth_dialog and
 check_x_telegram_auth pins moved to the deleted shield
 line; no other pins touched the trimmed text).
 Catalog unchanged: 92 video and 80 image lanes.
+
+## 2026-12-04 — Free clipping: Clip opens to free accounts, upgrade wall removed (Jack)
+
+Jack's order, after finding the Clip tab walled from his
+phone: free people get 5 clips, let them clip, and take
+the plan and top-up buttons off Clip. What gated Clip
+before: showTab routed every unpaid account (and guest)
+to a separate upgrade pane carrying "Get Creator,
+$20/month" and "Top up $10" buttons in place of the clip
+tool, and all three clip endpoints (quote, upload, create)
+refused unpaid accounts with 403 "clipping is a paid
+feature".
+
+Now: showTab shows the clip pane to everyone; the upgrade
+pane, its two buttons, and their wiring are deleted (the
+billing panel keeps its own top-up amounts and plan card,
+and Create's pay panel keeps "See plans and top up"). The
+three endpoints no longer refuse unpaid accounts (upload
+keeps its verified check, its pace limit, and the free
+retained-upload quota that already existed). In
+create_clip_core a free account (plan free, never paid)
+takes the first hold branch: reserve_free_slot claims one
+of the shared lifetime 5 atomically before dispatch, the
+same reserve and the same counter the free generation
+lanes use, so a clip job and a free generation draw on one
+count of 5. At the cap the refusal is the shared used-up
+message; at the platform free ceiling it is the shared
+paused message. A free job holds nothing (hold_kind
+"free", amount 0), is stamped free_tier, settles and
+releases through the existing clip rails at zero, and a
+spawn failure hands the claim back through
+release_free_slot. The quote names the new rail (method
+"free" under the cap), the charge line reads "It uses one
+of your free clips.", and the Clip pane's rights paragraph
+now opens "Free accounts clip with one of their 5 free
+clips." Paid accounts are untouched: same ceiling, same
+included and balance holds, and a paid clip job still
+counts nothing toward the 5.
+
+Proof is code path and pins, no live free-account
+click-through (a throwaway signup needs a bot-check
+token): the new check_clip_free execs the real counter
+machinery and create_clip_core against dicts and shows a
+free job accepted, dispatched, stamped, and counted (the
+counter and the platform ceiling count both move), a
+capped account refused with nothing created or counted, a
+ceiling-paused refusal, and a paid job holding its quoted
+balance charge uncounted; it also pins the Clip view free
+of plan and top-up buttons and the billing and pay panel
+controls intact. check_free_counter's clip pin moved to
+the new rule, check_owner_bypass's paywall pin now guards
+the wall's absence, and three pane-boundary pins
+(check_entry_flow, check_editclone_section,
+check_movie_flow) re-pointed from the deleted pane to the
+clip pane.
+
+Suite: 119 pass / 0 fail. Catalog unchanged: 92 video and
+80 image lanes.

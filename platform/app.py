@@ -21367,17 +21367,23 @@ document.getElementById('go').onclick = async () => {{
 
     # -- clipping (CLIPPING-DESIGN.md sections 4, 6, 8) --------------------
     # Clip jobs are platform jobs: same accounts, holds, ceilings,
-    # library and gallery rules as generation jobs. Free accounts are
-    # refused (no free clipping at launch). Creator subscribers debit
-    # the shared included budget at the 0.9c per source minute floor
-    # rate; everyone else pays 5c per source minute from balance. The
-    # exact charge is quoted before the job runs, from the probed
-    # duration rounded up to whole minutes.
+    # library and gallery rules as generation jobs. Free accounts
+    # clip against the shared lifetime free allowance (Jack,
+    # 2026-12-04): one clip job takes one of the 5 free, claimed
+    # through the same atomic reserve every free lane uses.
+    # Creator subscribers debit the shared included budget at the
+    # 0.9c per source minute floor rate; everyone else pays 5c per
+    # source minute from balance. The exact charge is quoted
+    # before the job runs, from the probed duration rounded up to
+    # whole minutes.
 
     def _clip_quote_for(user: dict, duration_seconds: float) -> dict:
         q = pricing.clip_quote(duration_seconds, owner=is_owner(user))
         remaining = included_budget_remaining(user)
-        if user["plan"] == "creator" and remaining >= q["included_debit_cents"]:
+        if user["plan"] == "free" and not is_paid(user) \
+                and free_jobs_total(user) < FREE_CLIPS_TOTAL:
+            method = "free"
+        elif user["plan"] == "creator" and remaining >= q["included_debit_cents"]:
             method = "included"
         elif int(user.get("balance_cents", 0)) >= q["balance_charge_cents"] \
                 or is_owner(user):
@@ -21398,8 +21404,6 @@ document.getElementById('go').onclick = async () => {{
     @web.post("/api/clips/quote")
     async def quote_clip(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
         body = await request.json()
         if body.get("url"):
             try:
@@ -21466,8 +21470,6 @@ document.getElementById('go').onclick = async () => {{
         user = require_user(request, mf_session)
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
         if _rate_limited("clipupload", user["id"], 6):
             raise HTTPException(status_code=429, detail="too many uploads, slow down")
         upload_id = pysecrets.token_hex(8)
@@ -21534,8 +21536,13 @@ document.getElementById('go').onclick = async () => {{
         below the website wrapper runs here. The website
         wrapper adds only its session auth, its pace limit,
         and the browser bot check."""
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
+        # Free accounts clip against the shared lifetime free
+        # allowance (Jack, 2026-12-04): the claim itself is made
+        # at the charge step below, after every validation has
+        # passed, through the same atomic reserve the free
+        # generation lanes use. Paid accounts take the rails
+        # they always took.
+        free_clip = user["plan"] == "free" and not is_paid(user)
         # "auto" is a real clip count (2026-11-27, Jack's
         # order): the job stores it as-is and the pipeline
         # resolves it from the source itself, the duration
@@ -21612,17 +21619,32 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
         q = pricing.clip_quote(duration, owner=is_owner(user))
         reload_state = {}
-        if not ceiling_allows(user, q["worst_case_cost_cents"]):
+        if not free_clip and not ceiling_allows(user, q["worst_case_cost_cents"]):
             attempt_auto_reload(user, reload_state,
                                 needed_cents=int(q["balance_charge_cents"]))
-        if not ceiling_allows(user, q["worst_case_cost_cents"]):
+        if not free_clip and not ceiling_allows(user, q["worst_case_cost_cents"]):
             raise HTTPException(
                 status_code=402,
                 detail=reload_fail_detail(reload_state, "this job would exceed the total generation your payments cover"))
-        # Hold the exact charge before dispatch (Rule 1). Included
-        # budget pays first for subscribers; balance is the other rail.
+        # Hold the exact charge before dispatch (Rule 1). A free
+        # account holds nothing: its claim is one of the 5 free,
+        # taken atomically in the first branch (the check and
+        # the count are one locked step, so the enforcement
+        # lands before dispatch and the count is shared with
+        # free generations). Included budget pays first for
+        # subscribers; balance is the other rail.
         u = usage(user)
-        if user["plan"] == "creator" and included_budget_remaining(user) >= q["included_debit_cents"]:
+        if free_clip:
+            slot_status, user = reserve_free_slot(user)
+            if slot_status == "cap":
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"your free clips are used up. The free plan is {FREE_CLIPS_TOTAL} clips in total")
+            if slot_status == "ceiling":
+                raise HTTPException(status_code=503, detail="the free tier is paused")
+            hold_kind = "free"
+            hold_amount = 0
+        elif user["plan"] == "creator" and included_budget_remaining(user) >= q["included_debit_cents"]:
             hold_kind = "included"
             hold_amount = q["included_debit_cents"]
             u["included_cost_cents"] = included_cost_used(user) + hold_amount
@@ -21679,13 +21701,21 @@ document.getElementById('go').onclick = async () => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "plan_at_job": user["plan"],
-            "free_tier": False,
+            "free_tier": free_clip,
             "music_prompt": None,
             "clip_ids": [],
         }
         jobs[job["id"]] = job
         _index_job(job)
-        process_clip_job.spawn(job["id"])
+        try:
+            process_clip_job.spawn(job["id"])
+        except Exception:
+            # A free claim whose job never got dispatched is
+            # handed back, the free generation lanes' rule; a
+            # paid hold stays with its job record as before.
+            if free_clip:
+                release_free_slot(user)
+            raise
         return JSONResponse({**public_job(job), "quote": q}, status_code=202)
 
     # -- Clone (2026-11-26) ------------------------------------------------
@@ -31491,21 +31521,6 @@ APP_HTML = (
 
   </div>
 
-  <div id="upgrade-pane" style="display:none">
-  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
-    <div class="create-head">
-      <h2>Create</h2>
-    </div>
-    <div class="paywall">
-      <p class="muted">The free plan is 5 clips total on the free lane. Everything else is in the paid studio.</p>
-    </div>
-    <p>
-      <button class="btn" id="upgrade-creator">Get Creator, $20/month</button>
-      <button class="btn secondary" id="upgrade-topup">Top up $10</button>
-    </p>
-  </div>
-  </div>
-
   <div id="clip-pane" style="display:none">
   <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
     <div class="create-head">
@@ -31562,7 +31577,7 @@ APP_HTML = (
     <div id="botcheck3"></div>
     <button class="btn gen" id="make-clips">Make clips</button>
     <p id="clip-msg"></p>
-    <p class="muted">Clip only content you own or have permission to use. Clipping is a paid feature. Creator plans use included clipping minutes, or you pay 5 cents per source minute from your balance.</p>
+    <p class="muted">Clip only content you own or have permission to use. Free accounts clip with one of their 5 free clips. Creator plans use included clipping minutes, or you pay 5 cents per source minute from your balance.</p>
   </div>
 
   <h2 style="max-width:640px;margin:26px auto 6px">Your clips</h2>
@@ -35682,15 +35697,14 @@ function showTab(which) {
   // One composer surface (Jack, 2026-11-19): Create is the
   // composer for every visitor, signed out, free, or paid, and
   // it is the page's first paint; the free gates live inside
-  // it. Clip is a paid feature, so a free account or a guest
-  // gets the upgrade prompt in its place.
-  const paidSurface = isPaidSurface();
-  const pane = which === 'clip' ? (paidSurface ? 'clip' : 'upgrade')
-    : which;
+  // it. Clip stands open to every account too (Jack,
+  // 2026-12-04): a free account clips against the same 5 free
+  // allowance as the free lanes, and the gate lives in the
+  // create call, not in a wall over the tab.
+  const pane = which;
   $('create-pane').style.display = pane === 'create' ? 'block' : 'none';
   $('clip-pane').style.display = pane === 'clip' ? 'block' : 'none';
   $('clone-pane').style.display = pane === 'clone' ? 'block' : 'none';
-  $('upgrade-pane').style.display = pane === 'upgrade' ? 'block' : 'none';
   $('tab-create').className = which === 'create' ? 'btn' : 'btn secondary';
   $('tab-clip').className = which === 'clip' ? 'btn' : 'btn secondary';
   $('tab-clone').className = which === 'clone' ? 'btn' : 'btn secondary';
@@ -35702,23 +35716,13 @@ function showTab(which) {
 $('tab-create').onclick = () => showTab('create');
 $('tab-clip').onclick = () => showTab('clip');
 $('tab-clone').onclick = () => showTab('clone');
-// The upgrade pane's two buttons start the same card
-// checkouts they always started; they used to click the
-// Billing panel's own buttons, which the rebuilt panel no
-// longer carries, so they call the starters directly.
-$('upgrade-creator').onclick = async () => {
-  try { await startCreatorCard(); }
-  catch (e) { msg('pay-msg', errText(e), 'err'); }
-};
-$('upgrade-topup').onclick = async () => {
-  try { await startTopup(1000); }
-  catch (e) { msg('pay-msg', errText(e), 'err'); }
-};
 function clipChargeLine(q) {
   if (!q) { $('clip-charge').textContent = ''; return; }
   clipQuote = q;
   const m = q.source_minutes;
-  if (q.method === 'included') {
+  if (q.method === 'free') {
+    $('clip-charge').textContent = 'This video is ' + m + ' minutes. It uses one of your free clips.';
+  } else if (q.method === 'included') {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. It uses ' + m + ' of your included clipping minutes.';
   } else {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. Clipping costs $' + (q.balance_charge_cents / 100).toFixed(2) + ' from your balance.';
