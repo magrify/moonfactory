@@ -98,6 +98,15 @@ check('id="auth" class="card" style="display:none' in HTML,
       "the sign-in form starts hidden, as an in-page panel")
 check('id="auth-intro"' in HTML, "the panel carries the pending line")
 check('id="auth-back"' in HTML, "the panel can be dismissed back to the form")
+check('id="auth-dismiss"' in HTML and '>Back to the studio</button>' in HTML,
+      "the overlay carries its own back control at the top, "
+      "reachable in every state, not only inside the email form "
+      "(a plain-state guest had no way back but the browser's)")
+check("$('auth-dismiss').onclick = () => closeAuthPanel();" in SRC,
+      "the overlay's back control dismisses through closeAuthPanel, "
+      "releasing the scroll lock and returning to the studio as built")
+check("if ($('auth').style.display !== 'none') closeAuthPanel();" in SRC,
+      "Escape dismisses the overlay whenever it is open")
 check('id="nav-signin"' in HTML, "the header offers sign in to a visitor")
 check("function showGuestStudio()" in SRC,
       "a signed out visit opens the studio in guest shape")

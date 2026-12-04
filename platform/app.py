@@ -28974,6 +28974,7 @@ _CSS = """
      studio exactly as it was. */
   #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:var(--bg);overflow-y:auto;padding:40px 20px 56px}
   #auth>*{max-width:460px;margin-left:auto;margin-right:auto}
+  .auth-dismiss{position:sticky;top:0;z-index:2;display:block;background:var(--bg);border:none;color:var(--accent-bright);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:10px 2px;text-align:left}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
   .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
   #auth h2{text-align:center;font-size:29px;letter-spacing:-.025em;margin:0 0 8px}
@@ -30522,6 +30523,7 @@ APP_HTML = (
 <div id="live-alert" class="sr-only" role="alert" aria-live="assertive"></div>
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
+  <button class="auth-dismiss" id="auth-dismiss" type="button">Back to the studio</button>
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Create your account</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
@@ -32419,6 +32421,7 @@ function closeAuthPanel() {
   document.body.style.overflow = '';
 }
 $('auth-back').onclick = () => closeAuthPanel();
+$('auth-dismiss').onclick = () => closeAuthPanel();
 
 // ---- The pay panel (Jack, 2026-12-04): the generate click
 // on a paid model from an account that cannot cover it is a
@@ -33026,7 +33029,7 @@ $('avatar').onclick = e => {
 document.addEventListener('click', e => {
   if ($('profile-menu').style.display !== 'none' && !$('profile').contains(e.target)) closeProfileMenu();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeProfileMenu(); closePanels(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeProfileMenu(); closePanels(); if ($('auth').style.display !== 'none') closeAuthPanel(); } });
 function openPanel(id) {
   closePanels();
   $(id).style.display = 'flex';
