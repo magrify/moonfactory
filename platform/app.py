@@ -10986,6 +10986,7 @@ def api():
                  "picker_order": lane.get("picker_order"),
                  "edit": bool(lane.get("edit")),
                  "references": bool(lane.get("references")),
+                 "references_max": lane.get("references_max"),
                  "references_required": bool(
                      lane.get("references_required")),
                  "picker_class": image_picker_class(mid),
@@ -20096,10 +20097,18 @@ document.getElementById('go').onclick = async () => {{
                             status_code=400,
                             detail="a reference picture must be an uploaded image")
                     extra_refs.append(ref)
-                if len(reference_b64) + len(extra_refs) > 4:
+                # The cap is the lane's own maximum
+                # (references_max on the lane, taken from the
+                # provider's documented limit for its endpoint,
+                # 2026-12-05): the character's stored pictures
+                # and the user's added pictures count together
+                # toward it. A reference lane with no recorded
+                # maximum keeps the old blanket 4.
+                ref_max = int(lane.get("references_max") or 4)
+                if len(reference_b64) + len(extra_refs) > ref_max:
                     raise HTTPException(
                         status_code=400,
-                        detail="up to 4 reference pictures at a time")
+                        detail=f"up to {ref_max} reference pictures at a time")
                 for raw in reference_b64:
                     data = base64.b64decode(raw)
                     mime = "image/png" if data.startswith(
@@ -31371,8 +31380,9 @@ APP_HTML = (
         <p id="image-help-msg"></p>
       </div>
       <div id="image-ref-wrap" style="display:none">
-        <label class="flabel" for="image-ref-file">Reference picture (PNG or JPEG)</label>
-        <input id="image-ref-file" type="file" accept="image/png,image/jpeg">
+        <label class="flabel" for="image-ref-file">Reference photos (PNG or JPEG)</label>
+        <input id="image-ref-file" type="file" accept="image/png,image/jpeg" multiple>
+        <p class="muted" id="image-ref-hint" style="font-size:13px;margin:6px 0 0"></p>
         <div id="image-ref-preview"></div>
       </div>
       <div id="image-edit-wrap" style="display:none">
@@ -38021,7 +38031,61 @@ $('character-train').onclick = async () => {
 // same simplicity: a prompt, a model, a size, one button.
 let imageMode = false;
 let editSourceDataUrl = null;
-let imageRefDataUrl = null;
+// Reference photos for the picked image model (2026-12-05):
+// a list, not a single slot, capped at the model's own
+// maximum (references_max in the config, the provider's
+// documented limit for that model). The thumbnails render
+// with an x each, so a photo can come off the list on its
+// own.
+let imageRefDataUrls = [];
+function imageRefMax() {
+  const lane = imageLane();
+  return (lane && lane.references_max) || 4;
+}
+function renderImageRefPreview() {
+  const box = $('image-ref-preview');
+  box.innerHTML = '';
+  imageRefDataUrls.forEach((url, i) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'mfpreview';
+    wrap.style.marginRight = '8px';
+    const img = document.createElement('img');
+    img.className = 'thumb';
+    img.src = url;
+    img.alt = 'Reference photo ' + (i + 1);
+    img.style.maxWidth = '110px';
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'mfx';
+    x.textContent = '×';
+    x.setAttribute('aria-label', 'Remove this reference photo');
+    x.onclick = () => {
+      imageRefDataUrls.splice(i, 1);
+      renderImageRefPreview();
+    };
+    wrap.appendChild(img);
+    wrap.appendChild(x);
+    box.appendChild(wrap);
+  });
+}
+function syncImageRefUI() {
+  // The reference control shows on every lane that takes
+  // reference photos, not only the reference-mode lanes;
+  // the hint names that model's own maximum, and a list
+  // carried over from a model with a higher maximum is
+  // trimmed to the new one.
+  const lane = imageLane();
+  const show = !!(lane && lane.references);
+  $('image-ref-wrap').style.display = show ? '' : 'none';
+  if (!show) return;
+  const max = imageRefMax();
+  if (imageRefDataUrls.length > max)
+    imageRefDataUrls = imageRefDataUrls.slice(0, max);
+  $('image-ref-hint').textContent =
+    'Add up to ' + max + (max === 1
+      ? ' reference photo' : ' reference photos');
+  renderImageRefPreview();
+}
 function imageLane() {
   return (cfg.image_models || []).find(m => m.id === $('image-model').value);
 }
@@ -38118,11 +38182,10 @@ function buildImageSizes() {
   }
   const isEdit = !!(lane && lane.edit);
   $('image-edit-wrap').style.display = isEdit ? '' : 'none';
-  // A reference-mode lane (Kling 2.1 Image) has no
-  // text-to-image surface: its reference picture input
-  // shows only for it.
-  $('image-ref-wrap').style.display =
-    (lane && lane.references_required) ? '' : 'none';
+  // The reference photo control follows the picked model:
+  // shown on the lanes that take reference photos, with
+  // that model's maximum in the hint.
+  syncImageRefUI();
   // The generation lanes carry their own prompt box in the
   // image form; an edit lane shows its instruction box in
   // the edit wrap instead, never both.
@@ -38207,31 +38270,37 @@ $('image-edit-file').addEventListener('change', async () => {
   } catch (e) { msg('job-msg', 'That image could not be read.', 'err'); }
 });
 $('image-ref-file').addEventListener('change', async () => {
-  const f = $('image-ref-file').files[0];
-  imageRefDataUrl = null;
-  $('image-ref-preview').innerHTML = '';
-  if (!f) return;
-  try {
-    imageRefDataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-    const img = document.createElement('img');
-    img.src = imageRefDataUrl;
-    img.style.maxWidth = '100%'; img.style.borderRadius = '12px';
-    img.alt = 'The reference picture';
-    $('image-ref-preview').appendChild(img);
-  } catch (e) { msg('job-msg', 'That image could not be read.', 'err'); }
+  const files = [...$('image-ref-file').files];
+  $('image-ref-file').value = '';
+  if (!files.length) return;
+  const max = imageRefMax();
+  for (const f of files) {
+    if (imageRefDataUrls.length >= max) {
+      msg('job-msg', 'This model takes up to ' + max
+        + (max === 1 ? ' reference photo' : ' reference photos')
+        + ' at a time.', 'err');
+      break;
+    }
+    try {
+      const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      imageRefDataUrls.push(String(url));
+    } catch (e) { msg('job-msg', 'That image could not be read.', 'err'); }
+  }
+  renderImageRefPreview();
 });
 function buildImage() {
   const lane = imageLane();
   if (!lane) { msg('job-msg', 'Pick an image model first.', 'err'); return null; }
   if (lane.edit && !editSourceDataUrl) { msg('job-msg', 'Add the image you want edited first.', 'err'); return null; }
-  if (lane.references_required && !imageRefDataUrl) { msg('job-msg', 'Add the reference picture this model works from first.', 'err'); return null; }
+  if (lane.references_required && !imageRefDataUrls.length) { msg('job-msg', 'Add the reference picture this model works from first.', 'err'); return null; }
   const promptText = lane.edit
     ? $('image-edit-prompt').value : $('image-gen-prompt').value;
   const body = lane.id === 'house'
     ? { prompt: promptText, aspect_ratio: $('image-size').value }
     : { prompt: promptText, image_model: lane.id, image_size: $('image-size').value };
   if (lane.edit) body.source_image = editSourceDataUrl;
-  if (lane.references_required) body.reference_images = [imageRefDataUrl];
+  if (lane.references && imageRefDataUrls.length)
+    body.reference_images = [...imageRefDataUrls];
   return { kind: 'image', msgId: 'job-msg', body };
 }
 async function fireImage(d) {

@@ -2278,7 +2278,10 @@ IMAGE_LANES = {
         # product in hand comes out. The pictures are judged
         # by the input classifier at creation like any edit
         # lane's source, and the price stays per image.
+        # references_max (2026-12-05): VidLab's own docs for
+        # this endpoint cap the images input at 14 files.
         "references": True,
+        "references_max": 14,
         # Rerouted to VidLab 2026-11-23 (cheapest route):
         # VidLab's catalog prices it at $0.04 per image at 1K
         # and 2K and $0.08 at 4K, under BeatAPI's $0.05 / $0.05
@@ -2923,7 +2926,10 @@ IMAGE_LANES = {
         "label": "Flux 3 Klein · $", "provider": "unifically",
         "endpoint": "black-forest-labs/flux-3-image-klein",
         "ua_style": "mp",
+        # UnificAlly's page for this model caps image_urls
+        # at 4 reference pictures (2026-12-05).
         "references": True,
+        "references_max": 4,
         "raw_cents": {"0.6MP": 0.8, "1MP": 1.07, "2MP": 1.07,
                       "4MP": 1.61},
     },
@@ -3234,7 +3240,10 @@ IMAGE_LANES = {
         "provider": "unifically",
         "endpoint": "black-forest-labs/flux-3-image-klein-base",
         "ua_style": "mp",
+        # UnificAlly's page for this model caps image_urls
+        # at 4 reference pictures (2026-12-05).
         "references": True,
+        "references_max": 4,
         "raw_cents": {"0.6MP": 2.95, "1MP": 3.75,
                       "2MP": 5.63, "4MP": 7.78},
     },
@@ -3275,7 +3284,11 @@ IMAGE_LANES = {
         "endpoint": "kuaishou/kling-2.1-image",
         "ua_style": "kling_refimg",
         "ua_reference_mode": "character",
+        # The sold modes take ONE picture (the singular
+        # image_url the submit sends), so the cap is 1
+        # (2026-12-05).
         "references": True,
+        "references_max": 1,
         "references_required": True,
         "raw_cents": {"square": 2.52},
     },
@@ -3284,7 +3297,12 @@ IMAGE_LANES = {
         "provider": "unifically",
         "endpoint": "kuaishou/kling-3.0-image",
         "ua_style": "kling_image",
+        # Kling's own API for this model takes a single
+        # reference picture (its image field is singular;
+        # multi-image reference is the Omni and O1 models),
+        # so the cap is 1 (2026-12-05).
         "references": True,
+        "references_max": 1,
         "raw_cents": {"1K": 2.52, "2K": 2.52},
     },
     "kling3_omni_image": {
@@ -3292,7 +3310,10 @@ IMAGE_LANES = {
         "provider": "unifically",
         "endpoint": "kuaishou/kling-3.0-omni-image",
         "ua_style": "kling_image",
+        # UnificAlly's page for this model caps image_urls
+        # at 10 reference pictures (2026-12-05).
         "references": True,
+        "references_max": 10,
         "raw_cents": {"1K": 2.52, "2K": 2.52, "4K": 5.04},
     },
     "kling4_image": {
@@ -3312,7 +3333,10 @@ IMAGE_LANES = {
         "label": "Kling O1 Image · $$", "provider": "unifically",
         "endpoint": "kuaishou/kling-o1-image",
         "ua_style": "kling_image",
+        # UnificAlly's page for this model caps image_urls
+        # at 10 reference pictures (2026-12-05).
         "references": True,
+        "references_max": 10,
         "raw_cents": {"1K": 2.52, "2K": 2.52},
     },
     "wan26_image": {
@@ -3323,6 +3347,7 @@ IMAGE_LANES = {
         "endpoint": "alibaba/wan-2.6-image",
         "ua_style": "flat",
         "references": True,
+        "references_max": 4,
         "raw_cents": {"square": 2.7},
     },
     "zimage_turbo": {
