@@ -76,7 +76,7 @@ STAGE_DIR = SCRATCH / "stage"
 # Baked in by worker-kaggle/build_comfy_kernel.py from the
 # repo's workflow files, the Modal worker's own literals, and
 # comfy_model_manifest.json. Never edit the generated file.
-WORKFLOW_TEMPLATES = json.loads(r'''{"draft_i2v_5b.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_ti2v_5B_fp16.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}}, "11": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_draft", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["10", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}}, "4": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "6": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 8.0}}, "8": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "height": 832, "length": 81, "negative": ["6", 0], "positive": ["5", 0], "start_image": ["4", 0], "vae": ["3", 0], "width": 480}}, "9": {"class_type": "KSampler", "inputs": {"cfg": 5.0, "denoise": 1.0, "latent_image": ["8", 2], "model": ["7", 0], "negative": ["8", 1], "positive": ["8", 0], "sampler_name": "uni_pc", "scheduler": "simple", "seed": 0, "steps": 20}}}, "prod_i2v_a14b.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 5.0}}, "11": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["2", 0], "shift": 5.0}}, "12": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["7", 0], "height": 1280, "length": 81, "negative": ["9", 0], "positive": ["8", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "13": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 3.5, "end_at_step": 10, "latent_image": ["12", 2], "model": ["10", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 20}}, "14": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 3.5, "end_at_step": 20, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "steps": 20}}, "15": {"class_type": "VAEDecode", "inputs": {"samples": ["14", 0], "vae": ["5", 0]}}, "16": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_prod", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["15", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "8": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "9": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}}, "prod_i2v_a14b_distilled.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["17", 0], "shift": 5.0}}, "11": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["18", 0], "shift": 5.0}}, "12": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["7", 0], "height": 1280, "length": 81, "negative": ["9", 0], "positive": ["8", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "13": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 1.0, "end_at_step": 2, "latent_image": ["12", 2], "model": ["10", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 4}}, "14": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 1.0, "end_at_step": 4, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 2, "steps": 4}}, "15": {"class_type": "VAEDecode", "inputs": {"samples": ["14", 0], "vae": ["5", 0]}}, "16": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/prod_distilled", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["15", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "17": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "model": ["1", 0], "strength_model": 1.0}}, "18": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "model": ["2", 0], "strength_model": 1.0}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "8": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "9": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}}, "firstlast_chain.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "11": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "12": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 5.0}}, "13": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["2", 0], "shift": 5.0}}, "14": {"class_type": "WanFirstLastFrameToVideo", "inputs": {"batch_size": 1, "clip_vision_end_image": ["9", 0], "clip_vision_start_image": ["8", 0], "end_image": ["7", 0], "height": 1280, "length": 81, "negative": ["11", 0], "positive": ["10", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "15": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 3.5, "end_at_step": 10, "latent_image": ["14", 2], "model": ["12", 0], "negative": ["14", 1], "noise_seed": 0, "positive": ["14", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 20}}, "16": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 3.5, "end_at_step": 20, "latent_image": ["15", 0], "model": ["13", 0], "negative": ["14", 1], "noise_seed": 0, "positive": ["14", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "steps": 20}}, "17": {"class_type": "VAEDecode", "inputs": {"samples": ["16", 0], "vae": ["5", 0]}}, "18": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_segment", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["17", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_END_IMAGE.png"}}, "8": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "9": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["7", 0]}}}, "fun_camera_i2v.json": {"91": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}, "_meta": {"title": "Load VAE"}}, "92": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}, "_meta": {"title": "Load Diffusion Model"}}, "95": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_fun_camera_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}, "_meta": {"title": "Load Diffusion Model"}}, "96": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan", "device": "default"}, "_meta": {"title": "Load CLIP"}}, "97": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}, "_meta": {"title": "Load Image"}}, "98": {"class_type": "WanCameraImageToVideo", "inputs": {"positive": ["107", 0], "negative": ["99", 0], "vae": ["91", 0], "start_image": ["97", 0], "camera_conditions": ["108", 0], "width": ["108", 1], "height": ["108", 2], "length": ["108", 3], "batch_size": 1}, "_meta": {"title": "WanCameraImageToVideo"}}, "99": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["96", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}, "_meta": {"title": "CLIP Text Encode (Negative Prompt)"}}, "100": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_high", 0], "shift": 8.000000000000002}, "_meta": {"title": "ModelSamplingSD3"}}, "101": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_low", 0], "shift": 8}, "_meta": {"title": "ModelSamplingSD3"}}, "102": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["100", 0], "positive": ["98", 0], "negative": ["98", 1], "latent_image": ["98", 2], "add_noise": "enable", "noise_seed": 0, "steps": 20, "cfg": 3.5, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "end_at_step": 10, "return_with_leftover_noise": "enable"}, "_meta": {"title": "KSampler (Advanced)"}}, "103": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["101", 0], "positive": ["98", 0], "negative": ["98", 1], "latent_image": ["102", 0], "add_noise": "disable", "noise_seed": 0, "steps": 20, "cfg": 3.5, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "end_at_step": 10000, "return_with_leftover_noise": "disable"}, "_meta": {"title": "KSampler (Advanced)"}}, "104": {"class_type": "VAEDecode", "inputs": {"samples": ["103", 0], "vae": ["91", 0]}, "_meta": {"title": "VAE Decode"}}, "107": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["96", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}, "_meta": {"title": "CLIP Text Encode (Positive Prompt)"}}, "108": {"class_type": "WanCameraEmbedding", "inputs": {"camera_pose": "Static", "width": 720, "height": 1280, "length": 81, "speed": 1, "fx": 0.5, "fy": 0.5, "cx": 0.5, "cy": 0.5}, "_meta": {"title": "WanCameraEmbedding"}}, "ff_lora_high": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["92", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "strength_model": 0.0}, "_meta": {"title": "Freefield LoRA"}}, "ff_lora_low": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["95", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "strength_model": 0.0}, "_meta": {"title": "Freefield LoRA"}}, "109": {"class_type": "VHS_VideoCombine", "inputs": {"images": ["104", 0], "frame_rate": 16.0, "loop_count": 0, "filename_prefix": "sinclip/fun_camera", "format": "video/h264-mp4", "pingpong": false, "save_output": true}, "_meta": {"title": "Video Combine (Moonfactory port: replaces Freefield's CreateVideo/SaveVideo)"}}}, "effects_i2v.json": {"3": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 6, "denoise": 1, "latent_image": ["50", 2], "model": ["54", 0], "negative": ["50", 1], "positive": ["50", 0], "sampler_name": "uni_pc", "scheduler": "simple", "seed": 0, "steps": 20}}, "37": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "wan2.1_i2v_480p_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "38": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "39": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "49": {"_meta": {"title": "Load CLIP Vision"}, "class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "50": {"_meta": {"title": "WanImageToVideo"}, "class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["51", 0], "height": 832, "length": 81, "negative": ["7", 0], "positive": ["6", 0], "start_image": ["52", 0], "vae": ["39", 0], "width": 480}}, "51": {"_meta": {"title": "CLIP Vision Encode"}, "class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["49", 0], "crop": "none", "image": ["52", 0]}}, "52": {"_meta": {"title": "Load Image"}, "class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "54": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_fast", 0], "shift": 5.0}}, "55": {"_meta": {"title": "Video Combine"}, "class_type": "VHS_VideoCombine", "inputs": {"crf": 19, "filename_prefix": "sinclip/api_effects", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["8", 0], "loop_count": 0, "pingpong": false, "pix_fmt": "yuv420p", "save_metadata": true, "save_output": true, "trim_to_audio": false}}, "6": {"_meta": {"title": "CLIP Text Encode (Positive Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["38", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "7": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["38", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "8": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["39", 0]}}, "ff_effect": {"_meta": {"title": "Effect LoRA"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "PLACEHOLDER_EFFECT_LORA", "model": ["37", 0], "strength_model": 1.0}}, "ff_lora_fast": {"_meta": {"title": "Step-distill LoRA (fast preset; strength set by the builder)"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "model": ["ff_effect", 0], "strength_model": 0.0}}}, "z_image_t2i.json": {"11": {"_meta": {"title": "ModelSamplingAuraFlow"}, "class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["28", 0], "shift": 3}}, "13": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptySD3LatentImage", "inputs": {"batch_size": 1, "height": 1280, "width": 720}}, "27": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["30", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "28": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "z_image_turbo_int8_convrot.safetensors", "weight_dtype": "default"}}, "29": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}, "3": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 1, "denoise": 1, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["33", 0], "positive": ["27", 0], "sampler_name": "res_multistep", "scheduler": "simple", "seed": 12345, "steps": 8}}, "30": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b_fp8_mixed.safetensors", "device": "default", "type": "lumina2"}}, "33": {"_meta": {"title": "Conditioning Zero Out"}, "class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["27", 0]}}, "8": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["29", 0]}}, "9": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["8", 0]}}}, "flux2_klein_t2i.json": {"61": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}, "62": {"_meta": {"title": "Flux2 Scheduler"}, "class_type": "Flux2Scheduler", "inputs": {"height": 1024, "steps": 4, "width": 1024}}, "63": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1.0, "model": ["70", 0], "negative": ["76", 0], "positive": ["74", 0]}}, "64": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["63", 0], "latent_image": ["66", 0], "noise": ["73", 0], "sampler": ["61", 0], "sigmas": ["62", 0]}}, "65": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["64", 0], "vae": ["72", 0]}}, "66": {"_meta": {"title": "Empty Flux2 Latent Image"}, "class_type": "EmptyFlux2LatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "70": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-4b-fp8.safetensors", "weight_dtype": "default"}}, "71": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b.safetensors", "device": "default", "type": "flux2"}}, "72": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}}, "73": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 12345}}, "74": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["71", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "76": {"_meta": {"title": "Conditioning Zero Out"}, "class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["74", 0]}}, "9": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["65", 0]}}}, "krea2_verite_t2i.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "krea2_raw_int8_convrot.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["9", 0]}}, "2": {"_meta": {"title": "Verite Realism LoRA"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "Verite_realism.safetensors", "model": ["1", 0], "strength_model": 0.8}}, "3": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_4b_fp8_scaled.safetensors", "device": "default", "type": "krea2"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "qwen_image_vae.safetensors"}}, "7": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1216, "width": 832}}, "8": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 4.5, "denoise": 1, "latent_image": ["7", 0], "model": ["2", 0], "negative": ["5", 0], "positive": ["4", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 30}}, "9": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["6", 0]}}}, "hunyuan15_t2v.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "Basic Scheduler"}, "class_type": "BasicScheduler", "inputs": {"denoise": 1, "model": ["1", 0], "scheduler": "simple", "steps": 20}}, "11": {"_meta": {"title": "Empty Hunyuan Video 1.5 Latent"}, "class_type": "EmptyHunyuanVideo15Latent", "inputs": {"batch_size": 1, "height": 480, "length": 121, "width": 848}}, "12": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["7", 0], "latent_image": ["11", 0], "noise": ["8", 0], "sampler": ["9", 0], "sigmas": ["10", 0]}}, "13": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["12", 0], "vae": ["3", 0]}}, "14": {"_meta": {"title": "Create Video"}, "class_type": "CreateVideo", "inputs": {"fps": 24, "images": ["13", 0]}}, "15": {"_meta": {"title": "Save Video"}, "class_type": "SaveVideo", "inputs": {"codec": "h264", "filename_prefix": "sinclip/api_hunyuan15", "format": "auto", "video": ["14", 0]}}, "2": {"_meta": {"title": "DualCLIPLoader"}, "class_type": "DualCLIPLoader", "inputs": {"clip_name1": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "clip_name2": "byt5_small_glyphxl_fp16.safetensors", "device": "default", "type": "hunyuan_video_15"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "hunyuanvideo15_vae_fp16.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 7}}, "7": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1, "model": ["6", 0], "negative": ["5", 0], "positive": ["4", 0]}}, "8": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 0}}, "9": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}}, "hunyuan15_i2v.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "hunyuanvideo1.5_480p_i2v_step_distilled_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 7}}, "11": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1, "model": ["10", 0], "negative": ["9", 1], "positive": ["9", 0]}}, "12": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 0}}, "13": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}, "14": {"_meta": {"title": "Basic Scheduler"}, "class_type": "BasicScheduler", "inputs": {"denoise": 1, "model": ["1", 0], "scheduler": "simple", "steps": 8}}, "15": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["11", 0], "latent_image": ["9", 2], "noise": ["12", 0], "sampler": ["13", 0], "sigmas": ["14", 0]}}, "16": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["15", 0], "vae": ["3", 0]}}, "17": {"_meta": {"title": "Create Video"}, "class_type": "CreateVideo", "inputs": {"fps": 24, "images": ["16", 0]}}, "18": {"_meta": {"title": "Save Video"}, "class_type": "SaveVideo", "inputs": {"codec": "h264", "filename_prefix": "sinclip/api_hunyuan15", "format": "auto", "video": ["17", 0]}}, "2": {"_meta": {"title": "DualCLIPLoader"}, "class_type": "DualCLIPLoader", "inputs": {"clip_name1": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "clip_name2": "byt5_small_glyphxl_fp16.safetensors", "device": "default", "type": "hunyuan_video_15"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "hunyuanvideo15_vae_fp16.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "Load CLIP Vision"}, "class_type": "CLIPVisionLoader", "inputs": {"clip_name": "sigclip_vision_patch14_384.safetensors"}}, "7": {"_meta": {"title": "Load Image"}, "class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE"}}, "8": {"_meta": {"title": "CLIP Vision Encode"}, "class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["6", 0], "crop": "center", "image": ["7", 0]}}, "9": {"_meta": {"title": "Hunyuan Video 1.5 Image to Video"}, "class_type": "HunyuanVideo15ImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["8", 0], "height": 480, "length": 121, "negative": ["5", 0], "positive": ["4", 0], "start_image": ["7", 0], "vae": ["3", 0], "width": 848}}}, "longcat_t2i.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "longcat_image_bf16.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 4, "denoise": 1, "latent_image": ["9", 0], "model": ["6", 0], "negative": ["8", 0], "positive": ["7", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 20}}, "11": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["10", 0], "vae": ["3", 0]}}, "12": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["11", 0]}}, "2": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "device": "default", "type": "longcat_image"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "CFG Norm"}, "class_type": "CFGNorm", "inputs": {"model": ["1", 0], "strength": 1}}, "7": {"_meta": {"title": "Flux Guidance (Positive)"}, "class_type": "FluxGuidance", "inputs": {"conditioning": ["4", 0], "guidance": 4}}, "8": {"_meta": {"title": "Flux Guidance (Negative)"}, "class_type": "FluxGuidance", "inputs": {"conditioning": ["5", 0], "guidance": 4}}, "9": {"_meta": {"title": "Empty SD3 Latent Image"}, "class_type": "EmptySD3LatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}}, "wan_animate.json": {"1": {"class_type": "LoadVideo", "inputs": {"file": "PLACEHOLDER_SOURCE_VIDEO.mp4"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["9", 0], "shift": 8.0}}, "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "12": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["11", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "13": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["11", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "14": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "15": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "16": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["15", 0], "crop": "none", "image": ["3", 0]}}, "17": {"class_type": "WanAnimateToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["16", 0], "continue_motion_max_frames": 5, "face_video": ["5", 0], "height": 720, "length": 81, "negative": ["13", 0], "pose_video": ["6", 0], "positive": ["12", 0], "reference_image": ["3", 0], "vae": ["14", 0], "video_frame_offset": 0, "width": 1280}}, "18": {"class_type": "KSampler", "inputs": {"cfg": 1.0, "denoise": 1.0, "latent_image": ["17", 2], "model": ["10", 0], "negative": ["17", 1], "positive": ["17", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 6}}, "19": {"class_type": "TrimVideoLatent", "inputs": {"samples": ["18", 0], "trim_amount": ["17", 3]}}, "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}}, "20": {"class_type": "VAEDecode", "inputs": {"samples": ["19", 0], "vae": ["14", 0]}}, "21": {"class_type": "ImageFromBatch", "inputs": {"batch_index": ["17", 4], "image": ["20", 0], "length": 4096}}, "22": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/animate", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["21", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "3": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "4": {"class_type": "ImageScale", "inputs": {"crop": "center", "height": 720, "image": ["2", 0], "upscale_method": "lanczos", "width": 1280}}, "5": {"class_type": "DWPreprocessor", "inputs": {"bbox_detector": "yolox_l.onnx", "detect_body": "disable", "detect_face": "enable", "detect_hand": "disable", "image": ["4", 0], "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt", "resolution": 512}}, "6": {"class_type": "DWPreprocessor", "inputs": {"bbox_detector": "yolox_l.onnx", "detect_body": "enable", "detect_face": "disable", "detect_hand": "enable", "image": ["4", 0], "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt", "resolution": 512}}, "7": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors", "weight_dtype": "default"}}, "8": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "model": ["7", 0], "strength_model": 1.0}}, "9": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "WanAnimate_relight_lora_fp16.safetensors", "model": ["8", 0], "strength_model": 1.0}}}}''')
+WORKFLOW_TEMPLATES = json.loads(r'''{"draft_i2v_5b.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_ti2v_5B_fp16.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "VAEDecode", "inputs": {"samples": ["9", 0], "vae": ["3", 0]}}, "11": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_draft", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["10", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "3": {"class_type": "VAELoader", "inputs": {"vae_name": "wan2.2_vae.safetensors"}}, "4": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "6": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "7": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 8.0}}, "8": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "height": 832, "length": 81, "negative": ["6", 0], "positive": ["5", 0], "start_image": ["4", 0], "vae": ["3", 0], "width": 480}}, "9": {"class_type": "KSampler", "inputs": {"cfg": 5.0, "denoise": 1.0, "latent_image": ["8", 2], "model": ["7", 0], "negative": ["8", 1], "positive": ["8", 0], "sampler_name": "uni_pc", "scheduler": "simple", "seed": 0, "steps": 20}}}, "prod_i2v_a14b.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 5.0}}, "11": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["2", 0], "shift": 5.0}}, "12": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["7", 0], "height": 1280, "length": 81, "negative": ["9", 0], "positive": ["8", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "13": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 3.5, "end_at_step": 10, "latent_image": ["12", 2], "model": ["10", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 20}}, "14": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 3.5, "end_at_step": 20, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "steps": 20}}, "15": {"class_type": "VAEDecode", "inputs": {"samples": ["14", 0], "vae": ["5", 0]}}, "16": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_prod", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["15", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "8": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "9": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}}, "prod_i2v_a14b_distilled.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["17", 0], "shift": 5.0}}, "11": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["18", 0], "shift": 5.0}}, "12": {"class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["7", 0], "height": 1280, "length": 81, "negative": ["9", 0], "positive": ["8", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "13": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 1.0, "end_at_step": 2, "latent_image": ["12", 2], "model": ["10", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 4}}, "14": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 1.0, "end_at_step": 4, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["12", 1], "noise_seed": 0, "positive": ["12", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 2, "steps": 4}}, "15": {"class_type": "VAEDecode", "inputs": {"samples": ["14", 0], "vae": ["5", 0]}}, "16": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/prod_distilled", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["15", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "17": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "model": ["1", 0], "strength_model": 1.0}}, "18": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "model": ["2", 0], "strength_model": 1.0}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "8": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "9": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}}, "firstlast_chain.json": {"1": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "11": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "12": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 5.0}}, "13": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["2", 0], "shift": 5.0}}, "14": {"class_type": "WanFirstLastFrameToVideo", "inputs": {"batch_size": 1, "clip_vision_end_image": ["9", 0], "clip_vision_start_image": ["8", 0], "end_image": ["7", 0], "height": 1280, "length": 81, "negative": ["11", 0], "positive": ["10", 0], "start_image": ["6", 0], "vae": ["5", 0], "width": 720}}, "15": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "enable", "cfg": 3.5, "end_at_step": 10, "latent_image": ["14", 2], "model": ["12", 0], "negative": ["14", 1], "noise_seed": 0, "positive": ["14", 0], "return_with_leftover_noise": "enable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "steps": 20}}, "16": {"class_type": "KSamplerAdvanced", "inputs": {"add_noise": "disable", "cfg": 3.5, "end_at_step": 20, "latent_image": ["15", 0], "model": ["13", 0], "negative": ["14", 1], "noise_seed": 0, "positive": ["14", 0], "return_with_leftover_noise": "disable", "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "steps": 20}}, "17": {"class_type": "VAEDecode", "inputs": {"samples": ["16", 0], "vae": ["5", 0]}}, "18": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/shortform_segment", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["17", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "3": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "5": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "6": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "7": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_END_IMAGE.png"}}, "8": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["6", 0]}}, "9": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["4", 0], "crop": "center", "image": ["7", 0]}}}, "fun_camera_i2v.json": {"91": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}, "_meta": {"title": "Load VAE"}}, "92": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_fun_camera_high_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}, "_meta": {"title": "Load Diffusion Model"}}, "95": {"class_type": "UNETLoader", "inputs": {"unet_name": "wan2.2_fun_camera_low_noise_14B_fp8_scaled.safetensors", "weight_dtype": "default"}, "_meta": {"title": "Load Diffusion Model"}}, "96": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan", "device": "default"}, "_meta": {"title": "Load CLIP"}}, "97": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}, "_meta": {"title": "Load Image"}}, "98": {"class_type": "WanCameraImageToVideo", "inputs": {"positive": ["107", 0], "negative": ["99", 0], "vae": ["91", 0], "start_image": ["97", 0], "camera_conditions": ["108", 0], "width": ["108", 1], "height": ["108", 2], "length": ["108", 3], "batch_size": 1}, "_meta": {"title": "WanCameraImageToVideo"}}, "99": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["96", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}, "_meta": {"title": "CLIP Text Encode (Negative Prompt)"}}, "100": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_high", 0], "shift": 8.000000000000002}, "_meta": {"title": "ModelSamplingSD3"}}, "101": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_low", 0], "shift": 8}, "_meta": {"title": "ModelSamplingSD3"}}, "102": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["100", 0], "positive": ["98", 0], "negative": ["98", 1], "latent_image": ["98", 2], "add_noise": "enable", "noise_seed": 0, "steps": 20, "cfg": 3.5, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 0, "end_at_step": 10, "return_with_leftover_noise": "enable"}, "_meta": {"title": "KSampler (Advanced)"}}, "103": {"class_type": "KSamplerAdvanced", "inputs": {"model": ["101", 0], "positive": ["98", 0], "negative": ["98", 1], "latent_image": ["102", 0], "add_noise": "disable", "noise_seed": 0, "steps": 20, "cfg": 3.5, "sampler_name": "euler", "scheduler": "simple", "start_at_step": 10, "end_at_step": 10000, "return_with_leftover_noise": "disable"}, "_meta": {"title": "KSampler (Advanced)"}}, "104": {"class_type": "VAEDecode", "inputs": {"samples": ["103", 0], "vae": ["91", 0]}, "_meta": {"title": "VAE Decode"}}, "107": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["96", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}, "_meta": {"title": "CLIP Text Encode (Positive Prompt)"}}, "108": {"class_type": "WanCameraEmbedding", "inputs": {"camera_pose": "Static", "width": 720, "height": 1280, "length": 81, "speed": 1, "fx": 0.5, "fy": 0.5, "cx": 0.5, "cy": 0.5}, "_meta": {"title": "WanCameraEmbedding"}}, "ff_lora_high": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["92", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "strength_model": 0.0}, "_meta": {"title": "Freefield LoRA"}}, "ff_lora_low": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["95", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "strength_model": 0.0}, "_meta": {"title": "Freefield LoRA"}}, "109": {"class_type": "VHS_VideoCombine", "inputs": {"images": ["104", 0], "frame_rate": 16.0, "loop_count": 0, "filename_prefix": "sinclip/fun_camera", "format": "video/h264-mp4", "pingpong": false, "save_output": true}, "_meta": {"title": "Video Combine (Moonfactory port: replaces Freefield's CreateVideo/SaveVideo)"}}}, "effects_i2v.json": {"3": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 6, "denoise": 1, "latent_image": ["50", 2], "model": ["54", 0], "negative": ["50", 1], "positive": ["50", 0], "sampler_name": "uni_pc", "scheduler": "simple", "seed": 0, "steps": 20}}, "37": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "wan2.1_i2v_480p_14B_fp8_scaled.safetensors", "weight_dtype": "default"}}, "38": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "39": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "49": {"_meta": {"title": "Load CLIP Vision"}, "class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "50": {"_meta": {"title": "WanImageToVideo"}, "class_type": "WanImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["51", 0], "height": 832, "length": 81, "negative": ["7", 0], "positive": ["6", 0], "start_image": ["52", 0], "vae": ["39", 0], "width": 480}}, "51": {"_meta": {"title": "CLIP Vision Encode"}, "class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["49", 0], "crop": "none", "image": ["52", 0]}}, "52": {"_meta": {"title": "Load Image"}, "class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "54": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["ff_lora_fast", 0], "shift": 5.0}}, "55": {"_meta": {"title": "Video Combine"}, "class_type": "VHS_VideoCombine", "inputs": {"crf": 19, "filename_prefix": "sinclip/api_effects", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["8", 0], "loop_count": 0, "pingpong": false, "pix_fmt": "yuv420p", "save_metadata": true, "save_output": true, "trim_to_audio": false}}, "6": {"_meta": {"title": "CLIP Text Encode (Positive Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["38", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "7": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["38", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "8": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["39", 0]}}, "ff_effect": {"_meta": {"title": "Effect LoRA"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "PLACEHOLDER_EFFECT_LORA", "model": ["37", 0], "strength_model": 1.0}}, "ff_lora_fast": {"_meta": {"title": "Step-distill LoRA (fast preset; strength set by the builder)"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "model": ["ff_effect", 0], "strength_model": 0.0}}}, "z_image_t2i.json": {"11": {"_meta": {"title": "ModelSamplingAuraFlow"}, "class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["28", 0], "shift": 3}}, "13": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptySD3LatentImage", "inputs": {"batch_size": 1, "height": 1280, "width": 720}}, "27": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["30", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "28": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "z_image_turbo_int8_convrot.safetensors", "weight_dtype": "default"}}, "29": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}, "3": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 1, "denoise": 1, "latent_image": ["13", 0], "model": ["11", 0], "negative": ["33", 0], "positive": ["27", 0], "sampler_name": "res_multistep", "scheduler": "simple", "seed": 12345, "steps": 8}}, "30": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b_fp8_mixed.safetensors", "device": "default", "type": "lumina2"}}, "33": {"_meta": {"title": "Conditioning Zero Out"}, "class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["27", 0]}}, "8": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["3", 0], "vae": ["29", 0]}}, "9": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["8", 0]}}}, "flux2_klein_t2i.json": {"61": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}, "62": {"_meta": {"title": "Flux2 Scheduler"}, "class_type": "Flux2Scheduler", "inputs": {"height": 1024, "steps": 4, "width": 1024}}, "63": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1.0, "model": ["70", 0], "negative": ["76", 0], "positive": ["74", 0]}}, "64": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["63", 0], "latent_image": ["66", 0], "noise": ["73", 0], "sampler": ["61", 0], "sigmas": ["62", 0]}}, "65": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["64", 0], "vae": ["72", 0]}}, "66": {"_meta": {"title": "Empty Flux2 Latent Image"}, "class_type": "EmptyFlux2LatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "70": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "flux-2-klein-4b-fp8.safetensors", "weight_dtype": "default"}}, "71": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_3_4b.safetensors", "device": "default", "type": "flux2"}}, "72": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "flux2-vae.safetensors"}}, "73": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 12345}}, "74": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["71", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "76": {"_meta": {"title": "Conditioning Zero Out"}, "class_type": "ConditioningZeroOut", "inputs": {"conditioning": ["74", 0]}}, "9": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["65", 0]}}}, "krea2_verite_t2i.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "krea2_raw_int8_convrot.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["9", 0]}}, "2": {"_meta": {"title": "Verite Realism LoRA"}, "class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "Verite_realism.safetensors", "model": ["1", 0], "strength_model": 0.8}}, "3": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen3vl_4b_fp8_scaled.safetensors", "device": "default", "type": "krea2"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "qwen_image_vae.safetensors"}}, "7": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1216, "width": 832}}, "8": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 4.5, "denoise": 1, "latent_image": ["7", 0], "model": ["2", 0], "negative": ["5", 0], "positive": ["4", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 30}}, "9": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["8", 0], "vae": ["6", 0]}}}, "hunyuan15_t2v.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "hunyuanvideo1.5_480p_t2v_cfg_distilled_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "Basic Scheduler"}, "class_type": "BasicScheduler", "inputs": {"denoise": 1, "model": ["1", 0], "scheduler": "simple", "steps": 20}}, "11": {"_meta": {"title": "Empty Hunyuan Video 1.5 Latent"}, "class_type": "EmptyHunyuanVideo15Latent", "inputs": {"batch_size": 1, "height": 480, "length": 121, "width": 848}}, "12": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["7", 0], "latent_image": ["11", 0], "noise": ["8", 0], "sampler": ["9", 0], "sigmas": ["10", 0]}}, "13": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["12", 0], "vae": ["3", 0]}}, "14": {"_meta": {"title": "Create Video"}, "class_type": "CreateVideo", "inputs": {"fps": 24, "images": ["13", 0]}}, "15": {"_meta": {"title": "Save Video"}, "class_type": "SaveVideo", "inputs": {"codec": "h264", "filename_prefix": "sinclip/api_hunyuan15", "format": "auto", "video": ["14", 0]}}, "2": {"_meta": {"title": "DualCLIPLoader"}, "class_type": "DualCLIPLoader", "inputs": {"clip_name1": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "clip_name2": "byt5_small_glyphxl_fp16.safetensors", "device": "default", "type": "hunyuan_video_15"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "hunyuanvideo15_vae_fp16.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 7}}, "7": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1, "model": ["6", 0], "negative": ["5", 0], "positive": ["4", 0]}}, "8": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 0}}, "9": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}}, "hunyuan15_i2v.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "hunyuanvideo1.5_480p_i2v_step_distilled_fp8_scaled.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "ModelSamplingSD3"}, "class_type": "ModelSamplingSD3", "inputs": {"model": ["1", 0], "shift": 7}}, "11": {"_meta": {"title": "CFG Guider"}, "class_type": "CFGGuider", "inputs": {"cfg": 1, "model": ["10", 0], "negative": ["9", 1], "positive": ["9", 0]}}, "12": {"_meta": {"title": "Random Noise"}, "class_type": "RandomNoise", "inputs": {"noise_seed": 0}}, "13": {"_meta": {"title": "KSampler Select"}, "class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}, "14": {"_meta": {"title": "Basic Scheduler"}, "class_type": "BasicScheduler", "inputs": {"denoise": 1, "model": ["1", 0], "scheduler": "simple", "steps": 8}}, "15": {"_meta": {"title": "Sampler Custom Advanced"}, "class_type": "SamplerCustomAdvanced", "inputs": {"guider": ["11", 0], "latent_image": ["9", 2], "noise": ["12", 0], "sampler": ["13", 0], "sigmas": ["14", 0]}}, "16": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["15", 0], "vae": ["3", 0]}}, "17": {"_meta": {"title": "Create Video"}, "class_type": "CreateVideo", "inputs": {"fps": 24, "images": ["16", 0]}}, "18": {"_meta": {"title": "Save Video"}, "class_type": "SaveVideo", "inputs": {"codec": "h264", "filename_prefix": "sinclip/api_hunyuan15", "format": "auto", "video": ["17", 0]}}, "2": {"_meta": {"title": "DualCLIPLoader"}, "class_type": "DualCLIPLoader", "inputs": {"clip_name1": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "clip_name2": "byt5_small_glyphxl_fp16.safetensors", "device": "default", "type": "hunyuan_video_15"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "hunyuanvideo15_vae_fp16.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "Load CLIP Vision"}, "class_type": "CLIPVisionLoader", "inputs": {"clip_name": "sigclip_vision_patch14_384.safetensors"}}, "7": {"_meta": {"title": "Load Image"}, "class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE"}}, "8": {"_meta": {"title": "CLIP Vision Encode"}, "class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["6", 0], "crop": "center", "image": ["7", 0]}}, "9": {"_meta": {"title": "Hunyuan Video 1.5 Image to Video"}, "class_type": "HunyuanVideo15ImageToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["8", 0], "height": 480, "length": 121, "negative": ["5", 0], "positive": ["4", 0], "start_image": ["7", 0], "vae": ["3", 0], "width": 848}}}, "longcat_t2i.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "longcat_image_bf16.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 4, "denoise": 1, "latent_image": ["9", 0], "model": ["6", 0], "negative": ["8", 0], "positive": ["7", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 20}}, "11": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["10", 0], "vae": ["3", 0]}}, "12": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["11", 0]}}, "2": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "qwen_2.5_vl_7b_fp8_scaled.safetensors", "device": "default", "type": "longcat_image"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "CFG Norm"}, "class_type": "CFGNorm", "inputs": {"model": ["1", 0], "strength": 1}}, "7": {"_meta": {"title": "Flux Guidance (Positive)"}, "class_type": "FluxGuidance", "inputs": {"conditioning": ["4", 0], "guidance": 4}}, "8": {"_meta": {"title": "Flux Guidance (Negative)"}, "class_type": "FluxGuidance", "inputs": {"conditioning": ["5", 0], "guidance": 4}}, "9": {"_meta": {"title": "Empty SD3 Latent Image"}, "class_type": "EmptySD3LatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}}, "wan_animate.json": {"1": {"class_type": "LoadVideo", "inputs": {"file": "PLACEHOLDER_SOURCE_VIDEO.mp4"}}, "10": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["9", 0], "shift": 8.0}}, "11": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "device": "default", "type": "wan"}}, "12": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["11", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "13": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["11", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "14": {"class_type": "VAELoader", "inputs": {"vae_name": "wan_2.1_vae.safetensors"}}, "15": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}}, "16": {"class_type": "CLIPVisionEncode", "inputs": {"clip_vision": ["15", 0], "crop": "none", "image": ["3", 0]}}, "17": {"class_type": "WanAnimateToVideo", "inputs": {"batch_size": 1, "clip_vision_output": ["16", 0], "continue_motion_max_frames": 5, "face_video": ["5", 0], "height": 720, "length": 81, "negative": ["13", 0], "pose_video": ["6", 0], "positive": ["12", 0], "reference_image": ["3", 0], "vae": ["14", 0], "video_frame_offset": 0, "width": 1280}}, "18": {"class_type": "KSampler", "inputs": {"cfg": 1.0, "denoise": 1.0, "latent_image": ["17", 2], "model": ["10", 0], "negative": ["17", 1], "positive": ["17", 0], "sampler_name": "euler", "scheduler": "simple", "seed": 0, "steps": 6}}, "19": {"class_type": "TrimVideoLatent", "inputs": {"samples": ["18", 0], "trim_amount": ["17", 3]}}, "2": {"class_type": "GetVideoComponents", "inputs": {"video": ["1", 0]}}, "20": {"class_type": "VAEDecode", "inputs": {"samples": ["19", 0], "vae": ["14", 0]}}, "21": {"class_type": "ImageFromBatch", "inputs": {"batch_index": ["17", 4], "image": ["20", 0], "length": 4096}}, "22": {"class_type": "VHS_VideoCombine", "inputs": {"filename_prefix": "sinclip/animate", "format": "video/h264-mp4", "frame_rate": 16.0, "images": ["21", 0], "loop_count": 0, "pingpong": false, "save_output": true}}, "3": {"class_type": "LoadImage", "inputs": {"image": "PLACEHOLDER_START_IMAGE.png"}}, "4": {"class_type": "ImageScale", "inputs": {"crop": "center", "height": 720, "image": ["2", 0], "upscale_method": "lanczos", "width": 1280}}, "5": {"class_type": "DWPreprocessor", "inputs": {"bbox_detector": "yolox_l.onnx", "detect_body": "disable", "detect_face": "enable", "detect_hand": "disable", "image": ["4", 0], "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt", "resolution": 512}}, "6": {"class_type": "DWPreprocessor", "inputs": {"bbox_detector": "yolox_l.onnx", "detect_body": "enable", "detect_face": "disable", "detect_hand": "enable", "image": ["4", 0], "pose_estimator": "dw-ll_ucoco_384_bs5.torchscript.pt", "resolution": 512}}, "7": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2_2-Animate-14B_fp8_e4m3fn_scaled_KJ.safetensors", "weight_dtype": "default"}}, "8": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "lightx2v_I2V_14B_480p_cfg_step_distill_rank64_bf16.safetensors", "model": ["7", 0], "strength_model": 1.0}}, "9": {"class_type": "LoraLoaderModelOnly", "inputs": {"lora_name": "WanAnimate_relight_lora_fp16.safetensors", "model": ["8", 0], "strength_model": 1.0}}}, "pony_t2i.json": {"1": {"_meta": {"title": "Load Checkpoint"}, "class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "ponyDiffusionV6XL_v6StartWithThisOne.safetensors"}}, "2": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "3": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "4": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "5": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 7, "denoise": 1, "latent_image": ["4", 0], "model": ["1", 0], "negative": ["3", 0], "positive": ["2", 0], "sampler_name": "euler_ancestral", "scheduler": "normal", "seed": 0, "steps": 25}}, "6": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}}, "7": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["6", 0]}}}, "animagine_t2i.json": {"1": {"_meta": {"title": "Load Checkpoint"}, "class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "animagine-xl-4.0.safetensors"}}, "2": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "3": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "4": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "5": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 5, "denoise": 1, "latent_image": ["4", 0], "model": ["1", 0], "negative": ["3", 0], "positive": ["2", 0], "sampler_name": "euler_ancestral", "scheduler": "normal", "seed": 0, "steps": 25}}, "6": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}}, "7": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["6", 0]}}}, "realvis_t2i.json": {"1": {"_meta": {"title": "Load Checkpoint"}, "class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "RealVisXL_V5.0_fp16.safetensors"}}, "2": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "3": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "4": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "5": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 6, "denoise": 1, "latent_image": ["4", 0], "model": ["1", 0], "negative": ["3", 0], "positive": ["2", 0], "sampler_name": "dpmpp_2m", "scheduler": "karras", "seed": 0, "steps": 30}}, "6": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}}, "7": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["6", 0]}}}, "juggernaut_t2i.json": {"1": {"_meta": {"title": "Load Checkpoint"}, "class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"}}, "2": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "3": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "4": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "5": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 6, "denoise": 1, "latent_image": ["4", 0], "model": ["1", 0], "negative": ["3", 0], "positive": ["2", 0], "sampler_name": "dpmpp_2m", "scheduler": "karras", "seed": 0, "steps": 30}}, "6": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["5", 0], "vae": ["1", 2]}}, "7": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["6", 0]}}}, "lumina2_t2i.json": {"1": {"_meta": {"title": "Load Diffusion Model"}, "class_type": "UNETLoader", "inputs": {"unet_name": "lumina_2_model_bf16.safetensors", "weight_dtype": "default"}}, "10": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["9", 0]}}, "2": {"_meta": {"title": "Load CLIP"}, "class_type": "CLIPLoader", "inputs": {"clip_name": "gemma_2_2b_fp16.safetensors", "device": "default", "type": "lumina2"}}, "3": {"_meta": {"title": "Load VAE"}, "class_type": "VAELoader", "inputs": {"vae_name": "ae.safetensors"}}, "4": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "5": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["2", 0], "text": "PLACEHOLDER_NEGATIVE_PROMPT"}}, "6": {"_meta": {"title": "Model Sampling AuraFlow"}, "class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["1", 0], "shift": 6}}, "7": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 4, "denoise": 1, "latent_image": ["8", 0], "model": ["6", 0], "negative": ["5", 0], "positive": ["4", 0], "sampler_name": "res_multistep", "scheduler": "simple", "seed": 0, "steps": 25}}, "8": {"_meta": {"title": "Empty SD3 Latent Image"}, "class_type": "EmptySD3LatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "9": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 0]}}}, "auraflow_t2i.json": {"1": {"_meta": {"title": "Load Checkpoint"}, "class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "aura_flow_0.3.safetensors"}}, "2": {"_meta": {"title": "Model Sampling AuraFlow"}, "class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["1", 0], "shift": 1.73}}, "3": {"_meta": {"title": "CLIP Text Encode (Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": "PLACEHOLDER_POSITIVE_PROMPT"}}, "4": {"_meta": {"title": "CLIP Text Encode (Negative Prompt)"}, "class_type": "CLIPTextEncode", "inputs": {"clip": ["1", 1], "text": ""}}, "5": {"_meta": {"title": "Empty Latent Image"}, "class_type": "EmptyLatentImage", "inputs": {"batch_size": 1, "height": 1024, "width": 1024}}, "6": {"_meta": {"title": "KSampler"}, "class_type": "KSampler", "inputs": {"cfg": 3.5, "denoise": 1, "latent_image": ["5", 0], "model": ["2", 0], "negative": ["4", 0], "positive": ["3", 0], "sampler_name": "uni_pc", "scheduler": "normal", "seed": 0, "steps": 25}}, "7": {"_meta": {"title": "VAE Decode"}, "class_type": "VAEDecode", "inputs": {"samples": ["6", 0], "vae": ["1", 2]}}, "8": {"_meta": {"title": "Save Image"}, "class_type": "SaveImage", "inputs": {"filename_prefix": "sinclip/api_image", "images": ["7", 0]}}}}''')
 MODEL_MANIFEST = json.loads(r'''[
  {
   "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -573,6 +573,42 @@ MODEL_MANIFEST = json.loads(r'''[
   "size": 1745546848,
   "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
   "family": "sam3"
+ },
+ {
+  "repo": "LyliaEngine/Pony_Diffusion_V6_XL",
+  "file": "ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
+  "dest": "checkpoints/ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
+  "size": 6938041050,
+  "sha256": "67ab2fd8ec439a89b3fedb15cc65f54336af163c7eb5e4f2acc98f090a29b0b3",
+  "family": "pony",
+  "dataset": "moonfactory-ckpt-pony"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/diffusion_models/lumina_2_model_bf16.safetensors",
+  "dest": "diffusion_models/lumina_2_model_bf16.safetensors",
+  "size": 5219585680,
+  "sha256": "736e7a524186c943568dfe688d87ce3556cfbd97f7026125065b0aa44c351f6a",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/text_encoders/gemma_2_2b_fp16.safetensors",
+  "dest": "text_encoders/gemma_2_2b_fp16.safetensors",
+  "size": 5232958283,
+  "sha256": "29761442862f8d064d3f854bb6fabf4379dcff511a7f6ba9405a00bd0f7e2dbd",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/vae/ae.safetensors",
+  "dest": "vae/ae.safetensors",
+  "size": 335304388,
+  "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
  }
 ]''')
 EFFECTS = {k: tuple(v) for k, v in
@@ -611,6 +647,25 @@ LONGCAT_NEGATIVE_PROMPT = (
     "messy composition, distorted face, extra fingers, bad "
     "anatomy, cheap jewelry, plastic texture, cartoon, "
     "illustration, anime, watermark, text, logo")
+# The HF scan house image lanes (2026-12-04 wiring, kernel
+# side landed with the dataset mounts): the four SDXL
+# checkpoint lanes share the classic SDXL quality negative,
+# baked the way the Krea and LongCat lanes bake theirs.
+SDXL_NEGATIVE_PROMPT = (
+    "lowres, bad anatomy, bad hands, text, error, missing "
+    "fingers, extra digit, fewer digits, cropped, worst "
+    "quality, low quality, normal quality, jpeg artifacts, "
+    "signature, watermark, username, blurry, artist name")
+# Lumina Image 2.0 (2026-12-04): the official example's
+# negative, and the system prefix its positive prompts are
+# composed with (the example exposes the prefix as part of
+# the prompt text; the model was trained with it in place).
+LUMINA2_NEGATIVE_PROMPT = "blurry ugly bad"
+LUMINA2_PROMPT_PREFIX = (
+    "You are an assistant designed to generate superior "
+    "images with the superior degree of image-text "
+    "alignment based on textual prompts or user prompts. "
+    "<Prompt Start> ")
 ASPECT_RATIOS = ("9:16", "16:9", "1:1")
 
 # Which model families a job needs on disk before it renders.
@@ -627,6 +682,16 @@ JOB_FAMILIES = {
     "longcat": ("longcat",),
     "animate": ("shared", "animate"),
     "animate_mix": ("shared", "animate", "sam3"),
+    # The HF scan house image lanes (2026-12-04): one
+    # family per lane, staged from the attached Kaggle
+    # datasets (see the manifest's dataset field), never
+    # downloaded at job time.
+    "pony": ("pony",),
+    "animagine": ("animagine",),
+    "realvis": ("realvis",),
+    "juggernaut": ("juggernaut",),
+    "lumina2": ("lumina2",),
+    "auraflow": ("auraflow",),
 }
 # Keep at least this much disk free after staging a family.
 DISK_RESERVE_BYTES = 6 * 1024 ** 3
@@ -651,6 +716,18 @@ HEARTBEAT_SECONDS = 60
 # with headroom and stays inside the platform's six
 # hour bound.
 RENDER_POLL_TIMEOUT = 19800
+# The standard video render bound (speed audit, 2026-12-04):
+# the 19,800 second figure above is the MIX recipe's own
+# bound (its full render is documented at ~4.5 hours in
+# build_animate_workflow), and as the universal bound it let
+# an ordinary stuck render sit for five and a half hours
+# before failing. Every other video path now polls against
+# this bound instead: the slowest measured standard render
+# is an A14B distilled segment at 75 to 90 minutes, so two
+# hours is that plus headroom, and a render stuck past it
+# fails clean through the platform's restore path in
+# minutes-scale time, not hours.
+RENDER_POLL_TIMEOUT_STANDARD = 7_200
 
 STARTED = time.time()
 
@@ -700,6 +777,16 @@ def job_headers(claim_token=None):
 
 NOTE = {"text": "starting", "since": time.time()}
 SESSION_ID = None
+# Queued house jobs the platform reports on each heartbeat
+# (speed audit, 2026-12-04): while work waits in the queue
+# this session stays warm instead of taking the idle exit,
+# because a job can be unclaimable by this session for a
+# stretch (bound to a session that is still shutting down)
+# and a cold start on the next claim is the 51 minute median
+# wait the audit measured. The count is only trusted fresh:
+# a heartbeat answer older than three cycles no longer holds
+# the session open.
+PENDING = {"count": 0, "at": 0.0}
 
 
 def set_note(text: str):
@@ -710,13 +797,18 @@ def set_note(text: str):
 
 def heartbeat():
     try:
-        requests.post(
+        resp = requests.post(
             f"{PLATFORM}/api/worker/comfy/heartbeat",
             headers=HEADERS, timeout=20,
             json={"note": NOTE["text"],
                   "session": SESSION_ID,
                   "note_age_s": round(time.time() - NOTE["since"], 1),
                   "session_age_s": round(time.time() - STARTED, 1)})
+        if resp.status_code == 200:
+            pending = (resp.json() or {}).get("pending")
+            if isinstance(pending, int):
+                PENDING["count"] = pending
+                PENDING["at"] = time.time()
     except Exception:
         pass
 
@@ -810,6 +902,43 @@ def ensure_families(families) -> int:
             dest = MODELS_DIR / m["dest"]
             if dest.exists() and dest.stat().st_size == m["size"]:
                 continue
+            if m.get("dataset"):
+                # Pre-mounted weights (Jack, 2026-12-04: the
+                # house lanes' files ride attached Kaggle
+                # datasets, mounted at kernel start, so a job
+                # never waits on a download): link the mounted
+                # file into the staging tree. The size is
+                # pinned by the manifest; the dataset transit
+                # itself is Kaggle's own verified upload, so
+                # no hash pass runs on this path (it would
+                # cost the very latency the mount exists to
+                # save). A missing or short mount falls
+                # through to the Hugging Face download below,
+                # which stays as the repair path.
+                # The dataset API stores a folder's top
+                # level only, so a mounted file sits under
+                # its basename even when its manifest dest
+                # carries a category folder; try the dest
+                # path first, then the basename.
+                mounted = None
+                for cand in (INPUT / m["dataset"] / m["dest"],
+                             INPUT / m["dataset"]
+                             / Path(m["dest"]).name):
+                    if cand.exists() and cand.stat().st_size \
+                            == m["size"]:
+                        mounted = cand
+                        break
+                if mounted is not None:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if dest.is_symlink() or dest.exists():
+                        dest.unlink()
+                    os.symlink(mounted, dest)
+                    log(f"staged {m['dest']} from dataset "
+                        f"{m['dataset']} (mounted, no download)")
+                    downloaded += 1
+                    continue
+                log(f"dataset mount for {m['dest']} missing or "
+                    f"short, falling back to download")
             set_note(f"downloading {m['dest']} "
                      f"({m['size'] / 1e9:.1f} GB)")
             log(f"downloading {m['repo']} :: {m['file']}")
@@ -1201,6 +1330,146 @@ def build_longcat_image_workflow(prompt: str, seed: int,
         elif ct == "KSampler":
             inputs["seed"] = seed
         elif ct == "EmptySD3LatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_sdxl_image_workflow(template: str, prompt: str, seed: int,
+                              width: int = 1024, height: int = 1024,
+                              prefix: str = ""):
+    # The shared SDXL checkpoint graph (2026-12-04): one
+    # CheckpointLoaderSimple graph serves all four SDXL
+    # house lanes; each lane's template file differs only
+    # in the checkpoint it names and the sampler recipe its
+    # model card prescribes, both baked into the template.
+    # The classic SDXL quality negative is baked the way
+    # the Krea and LongCat negatives are. The sold sizes
+    # are pixel dimensions, so width and height ride in
+    # directly.
+    workflow = json.loads(json.dumps(WORKFLOW_TEMPLATES[template]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = prompt
+            elif inputs.get("text") == "PLACEHOLDER_NEGATIVE_PROMPT":
+                inputs["text"] = SDXL_NEGATIVE_PROMPT
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptyLatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_pony_image_workflow(prompt: str, seed: int,
+                              width: int = 1024, height: int = 1024,
+                              prefix: str = ""):
+    # Pony Diffusion V6 XL (2026-12-04): PurpleSmartAI's
+    # SDXL fine-tune (CDLA-Permissive-2.0), the card's own
+    # recipe baked into the template (Euler ancestral,
+    # 25 steps, cfg 7).
+    return build_sdxl_image_workflow(
+        "pony_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_animagine_image_workflow(prompt: str, seed: int,
+                                   width: int = 1024,
+                                   height: int = 1024,
+                                   prefix: str = ""):
+    # Animagine XL 4.0 (2026-12-04): Cagliostro Labs'
+    # anime SDXL (OpenRAIL++), the card's recipe baked
+    # into the template (Euler ancestral, 25 steps, cfg 5).
+    return build_sdxl_image_workflow(
+        "animagine_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_realvis_image_workflow(prompt: str, seed: int,
+                                 width: int = 1024,
+                                 height: int = 1024,
+                                 prefix: str = ""):
+    # RealVisXL V5.0 (2026-12-04): SG161222's photoreal
+    # SDXL (OpenRAIL++), the card's recipe baked into the
+    # template (DPM++ 2M Karras, 30 steps, cfg 6).
+    return build_sdxl_image_workflow(
+        "realvis_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_juggernaut_image_workflow(prompt: str, seed: int,
+                                    width: int = 1024,
+                                    height: int = 1024,
+                                    prefix: str = ""):
+    # Juggernaut XL v9 (2026-12-04): RunDiffusion's
+    # cinematic photoreal SDXL (CreativeML OpenRAIL-M),
+    # the card's recipe baked into the template (DPM++ 2M
+    # Karras, 30 steps, cfg 6).
+    return build_sdxl_image_workflow(
+        "juggernaut_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_lumina2_image_workflow(prompt: str, seed: int,
+                                 width: int = 1024,
+                                 height: int = 1024,
+                                 prefix: str = ""):
+    # Lumina Image 2.0 (2026-12-04): Alpha-VLLM's 2.6B
+    # text to image model (Apache-2.0), the split-file
+    # form of Comfy-Org's official example: the BF16
+    # diffusion model, the Gemma 2 2B encoder loaded as
+    # type lumina2, the Flux AE VAE, ModelSamplingAuraFlow
+    # at the example's shift 6, res_multistep on the
+    # simple scheduler at 25 steps and cfg 4. The
+    # positive carries the official example's system
+    # prefix (the model was trained with it in place) and
+    # the negative is the example's own, both baked here
+    # the way the Krea lane bakes its stamps.
+    workflow = json.loads(
+        json.dumps(WORKFLOW_TEMPLATES["lumina2_t2i.json"]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = LUMINA2_PROMPT_PREFIX + prompt
+            elif inputs.get("text") == "PLACEHOLDER_NEGATIVE_PROMPT":
+                inputs["text"] = LUMINA2_NEGATIVE_PROMPT
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptySD3LatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_auraflow_image_workflow(prompt: str, seed: int,
+                                  width: int = 1024,
+                                  height: int = 1024,
+                                  prefix: str = ""):
+    # AuraFlow v0.3 (2026-12-04): fal's fully open
+    # flow-matching model (Apache-2.0), fal's own ComfyUI
+    # workflow shape: the all-in-one checkpoint (model,
+    # encoder and VAE in one file), ModelSamplingAuraFlow
+    # at shift 1.73, uni_pc on the normal scheduler at
+    # 25 steps and cfg 3.5, and the empty negative the
+    # reference workflow ships.
+    workflow = json.loads(
+        json.dumps(WORKFLOW_TEMPLATES["auraflow_t2i.json"]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = prompt
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptyLatentImage":
             inputs["width"] = width
             inputs["height"] = height
         elif ct == "SaveImage":
@@ -1690,10 +1959,13 @@ def check_nodes(workflow: dict):
 
 
 def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
-                 images: dict = None) -> bytes:
+                 images: dict = None,
+                 timeout: float = RENDER_POLL_TIMEOUT_STANDARD) -> bytes:
     """Submit one patched workflow and return the produced
     video as bytes. The Modal worker's run_workflow, verbatim
-    in shape."""
+    in shape. The poll bound defaults to the standard render
+    bound; the mix recipe passes its own long bound, the one
+    path whose measured render runs to hours."""
     import uuid
 
     input_dir = COMFY_DIR / "input"
@@ -1716,7 +1988,7 @@ def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
     prompt_id = data["prompt_id"]
     log(f"submitted prompt {prompt_id}")
 
-    deadline = time.time() + RENDER_POLL_TIMEOUT
+    deadline = time.time() + timeout
     entry = None
     while time.time() < deadline:
         # A stalled poll is not a failed render: while a
@@ -2040,9 +2312,12 @@ def run_animate_job(job: dict) -> dict:
 
         threading.Thread(target=_watch_mask,
                          daemon=True).start()
-    video = run_workflow(workflow, images={
-        video_name: conv_path.read_bytes(),
-        image_name: start_bytes})
+    video = run_workflow(
+        workflow,
+        images={video_name: conv_path.read_bytes(),
+                image_name: start_bytes},
+        timeout=(RENDER_POLL_TIMEOUT if mode == "mix"
+                 else RENDER_POLL_TIMEOUT_STANDARD))
     if mask_stop is not None:
         mask_stop.set()
     return {
@@ -2247,7 +2522,56 @@ def run_video_job(job: dict) -> dict:
     }
 
 
+# The HF scan house image lanes (2026-12-04): image_model
+# -> (builder, families, default size). One dispatch shape
+# for all six, the LongCat branch's discipline: stage the
+# family (from the attached datasets, see ensure_families),
+# restart ComfyUI when the model set changed under it,
+# render, and let the caller's upload carry the result.
+HOUSE_IMAGE_LANES = {
+    "pony_v6": (build_pony_image_workflow, JOB_FAMILIES["pony"],
+                "1024x1024"),
+    "animagine4": (build_animagine_image_workflow,
+                   JOB_FAMILIES["animagine"], "1024x1024"),
+    "realvisxl": (build_realvis_image_workflow,
+                  JOB_FAMILIES["realvis"], "1024x1024"),
+    "juggernaut_xl": (build_juggernaut_image_workflow,
+                      JOB_FAMILIES["juggernaut"], "1024x1024"),
+    "lumina2": (build_lumina2_image_workflow,
+                JOB_FAMILIES["lumina2"], "1024x1024"),
+    "auraflow": (build_auraflow_image_workflow,
+                 JOB_FAMILIES["auraflow"], "1024x1024"),
+}
+
+
 def run_image_job(job: dict) -> dict:
+    house_lane = HOUSE_IMAGE_LANES.get(job.get("image_model") or "")
+    if house_lane is not None:
+        builder, families, default_size = house_lane
+        if ensure_families(families):
+            restart_comfy()
+        started = time.time()
+        width, height = 1024, 1024
+        try:
+            w_s, h_s = str(
+                job.get("image_size") or default_size).split("x", 1)
+            width, height = int(w_s), int(h_s)
+        except Exception:
+            pass
+        workflow = builder(
+            job.get("prompt") or "", int(job.get("seed") or 12345),
+            width, height,
+            prefix=f"sinclip/api_image_{job['id']}")
+        check_nodes(workflow)
+        data, exec_seconds = run_image_workflow(workflow)
+        return {
+            "data": data,
+            "render_seconds": round(time.time() - started, 1),
+            "exec_seconds": round(float(exec_seconds or 0), 1),
+            "segments_done": 1,
+            "partial": False,
+            "partial_error": "",
+        }
     if job.get("image_model") == "longcat":
         # LongCat-Image (2026-11-26): the clean Apache 2.0
         # house image lane on this worker. Same discipline as
@@ -2423,6 +2747,16 @@ def main():
             log(f"claim failed: {exc}")
             job = None
         if not job:
+            if PENDING["count"] > 0 \
+                    and time.time() - PENDING["at"] < 180:
+                # Jobs are waiting on the platform side:
+                # stay warm for the claim instead of taking
+                # the idle exit (keep-warm, speed audit
+                # 2026-12-04). The session cap above still
+                # bounds the stay.
+                idle = 0
+                time.sleep(POLL_SECONDS)
+                continue
             idle += POLL_SECONDS
             if idle >= IDLE_LIMIT_SECONDS:
                 log("idle limit reached, shutting down")

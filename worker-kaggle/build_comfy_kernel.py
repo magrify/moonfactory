@@ -37,6 +37,12 @@ WORKFLOW_FILES = (
     "hunyuan15_i2v.json",
     "longcat_t2i.json",
     "wan_animate.json",
+    "pony_t2i.json",
+    "animagine_t2i.json",
+    "realvis_t2i.json",
+    "juggernaut_t2i.json",
+    "lumina2_t2i.json",
+    "auraflow_t2i.json",
 )
 
 

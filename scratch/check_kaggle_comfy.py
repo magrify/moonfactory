@@ -368,7 +368,25 @@ check("8" in g8
       "the Move graph changed: it must stay the proven "
       "distilled graph, LightX2V node and 6 steps at "
       "cfg 1 included")
-for g in (g, g2, g3, g4, g5, g6, g7, g8, g9):
+# The HF scan house image lanes (2026-12-04): the six new
+# graphs' files join the manifest coverage set, and every
+# one of their manifest entries must name the Kaggle
+# dataset it stages from (the pre-mounted weights rule:
+# no runtime download on a job's critical path).
+g10 = kernel.build_pony_image_workflow("p", 1, 1024, 1024,
+                                       prefix="x")
+g11 = kernel.build_animagine_image_workflow("p", 1, 1024, 1024,
+                                            prefix="x")
+g12 = kernel.build_realvis_image_workflow("p", 1, 1024, 1024,
+                                          prefix="x")
+g13 = kernel.build_juggernaut_image_workflow("p", 1, 1024, 1024,
+                                             prefix="x")
+g14 = kernel.build_lumina2_image_workflow("p", 1, 1024, 1024,
+                                          prefix="x")
+g15 = kernel.build_auraflow_image_workflow("p", 1, 1024, 1024,
+                                           prefix="x")
+for g in (g, g2, g3, g4, g5, g6, g7, g8, g9,
+          g10, g11, g12, g13, g14, g15):
     for n in g.values():
         for v in n.get("inputs", {}).values():
             if isinstance(v, str) and v.endswith(".safetensors"):
@@ -380,10 +398,23 @@ for name in sorted(named):
     if entry:
         check(entry["size"] > 0 and len(entry["sha256"]) == 64,
               f"manifest pins size and sha256 for {name}")
+for e in MANIFEST:
+    if e["family"] in ("pony", "animagine", "realvis",
+                       "juggernaut", "lumina2", "auraflow"):
+        check(bool(e.get("dataset")),
+              f"manifest entry {e['dest']} names the Kaggle "
+              "dataset it stages from (pre-mounted weights, "
+              "2026-12-04)")
+check(kernel.HOUSE_IMAGE_LANES.keys() == {
+    "pony_v6", "animagine4", "realvisxl", "juggernaut_xl",
+    "lumina2", "auraflow"},
+    "the kernel dispatches exactly the six HF scan house "
+    "image lanes")
 families = {e["family"] for e in MANIFEST}
 check(families == {"shared", "draft", "a14b", "camera", "effects",
                    "image", "klein", "krea2", "hunyuan15", "longcat",
-                   "animate", "sam3"},
+                   "animate", "sam3", "pony", "animagine", "realvis",
+                   "juggernaut", "lumina2", "auraflow"},
       "the manifest stages by family")
 
 # Every staged file must land in a model category ComfyUI

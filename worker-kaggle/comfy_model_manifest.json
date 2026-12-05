@@ -494,5 +494,41 @@
   "size": 1745546848,
   "sha256": "9ba99c92703c2e8b4f47de2d34a539bb8e18923049e238b780d70dbe6368eb03",
   "family": "sam3"
+ },
+ {
+  "repo": "LyliaEngine/Pony_Diffusion_V6_XL",
+  "file": "ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
+  "dest": "checkpoints/ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
+  "size": 6938041050,
+  "sha256": "67ab2fd8ec439a89b3fedb15cc65f54336af163c7eb5e4f2acc98f090a29b0b3",
+  "family": "pony",
+  "dataset": "moonfactory-ckpt-pony"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/diffusion_models/lumina_2_model_bf16.safetensors",
+  "dest": "diffusion_models/lumina_2_model_bf16.safetensors",
+  "size": 5219585680,
+  "sha256": "736e7a524186c943568dfe688d87ce3556cfbd97f7026125065b0aa44c351f6a",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/text_encoders/gemma_2_2b_fp16.safetensors",
+  "dest": "text_encoders/gemma_2_2b_fp16.safetensors",
+  "size": 5232958283,
+  "sha256": "29761442862f8d064d3f854bb6fabf4379dcff511a7f6ba9405a00bd0f7e2dbd",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
+ },
+ {
+  "repo": "Comfy-Org/Lumina-Image-2",
+  "file": "split_files/vae/ae.safetensors",
+  "dest": "vae/ae.safetensors",
+  "size": 335304388,
+  "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+  "family": "lumina2",
+  "dataset": "moonfactory-lumina2"
  }
 ]
