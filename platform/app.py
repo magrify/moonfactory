@@ -2699,7 +2699,7 @@ def write_job_tombstone(job: dict) -> None:
 _JOB_FILE_SUFFIXES = (
     ".mp4", ".web.mp4", ".raw.mp4", ".png", ".jpg",
     ".gthumb.jpg", ".gthumb.tmp.jpg", ".poster.tmp.jpg",
-    ".gif", ".carry.png")
+    ".gif", ".carry.png", ".mp3", ".wav")
 
 
 def _job_file_manifest(job_id: str, job: dict = None) -> list:
@@ -5983,6 +5983,21 @@ HF_KEY_DATASET = "magrify/moonfactory-hf-key"
 VOICE_KEY_DATASET = "magrify/moonfactory-voice-key"
 AUDIO_KEY_DATASET = "magrify/moonfactory-audio-key"
 COMFY_KEY_DATASET = "magrify/moonfactory-comfy-key"
+# The HF scan house image lanes' weights (2026-12-04):
+# pre-mounted on the comfy kernel as attached datasets, so
+# a session stages them from the mount and no job ever
+# waits on a model download (Jack's speed rule). One
+# dataset per lane family; the kernel's model manifest
+# names the dataset each file stages from.
+COMFY_MODEL_DATASETS = [
+    "magrify/moonfactory-ckpt-pony",
+    "magrify/moonfactory-ckpt-animagine",
+    "magrify/moonfactory-ckpt-realvis",
+    "magrify/moonfactory-ckpt-juggernaut",
+    "magrify/moonfactory-lumina2",
+    "magrify/moonfactory-auraflow",
+]
+COMFY_DATASETS = [COMFY_KEY_DATASET] + COMFY_MODEL_DATASETS
 HF_WORKER_SCRIPT_PATH = Path("/platform/hf_worker_kernel.py")
 # Paid accounts get a fair daily cap on the free lane (free
 # accounts are bounded by the lifetime free cap instead).
@@ -6129,6 +6144,15 @@ COMFY_KERNEL_SLUG = "magrify/moonfactory-comfy-worker"
 COMFY_WORKER_SCRIPT_PATH = Path("/platform/comfy_worker_kernel.py")
 COMFY_HEARTBEAT_STALE_SECONDS = 180
 COMFY_TRIGGER_MIN_INTERVAL_SECONDS = 180
+# The wake retry cadence (speed audit, 2026-12-04): a wake
+# that FAILED (a refused push, a quota wall) used to wait out
+# the full trigger interval plus the next read's nudge, and
+# the audit's 51 minute median claim wait is that arithmetic
+# compounding. While the last attempt carries an error, the
+# wake retries on this shorter cadence for as long as house
+# jobs sit queued; a successful wake clears the error and
+# the normal interval resumes.
+COMFY_TRIGGER_RETRY_SECONDS = 60
 # A queued or running ComfyUI job whose kernel heartbeat has
 # been stale this long is dead (the session ended without
 # failing the job); before this window a fresh heartbeat
@@ -6143,6 +6167,11 @@ COMFY_DEAD_JOB_MIN_AGE_SECONDS = 1800
 # six bounds every real render with room to spare).
 COMFY_QUEUED_LIMIT_SECONDS = 7200
 COMFY_RUNNING_LIMIT_SECONDS = 21600
+# The stale-record reaper's throttle (speed audit,
+# 2026-12-04): the sweep walks the whole jobs store, so it
+# runs at most this often no matter how many reads and
+# heartbeats ask for it.
+STALE_SWEEP_INTERVAL_SECONDS = 120
 
 
 def _wake_comfy_kernel() -> None:
@@ -6170,8 +6199,11 @@ def _wake_comfy_kernel() -> None:
         if _now() - float(meta.get("comfy:heartbeat") or 0) \
                 < COMFY_HEARTBEAT_STALE_SECONDS:
             return
+        interval = COMFY_TRIGGER_MIN_INTERVAL_SECONDS
+        if meta.get("comfy:last_trigger_error"):
+            interval = COMFY_TRIGGER_RETRY_SECONDS
         if _now() - float(meta.get("comfy:last_trigger") or 0) \
-                < COMFY_TRIGGER_MIN_INTERVAL_SECONDS:
+                < interval:
             return
         token = os.environ.get("KAGGLE_API_TOKEN") or ""
         if not token:
@@ -6193,8 +6225,10 @@ def _wake_comfy_kernel() -> None:
         ok, detail = kaggle_push(
             token, script_text, slug=COMFY_KERNEL_SLUG,
             title="Moonfactory Comfy Worker",
-            datasets=[COMFY_KEY_DATASET], gpu=True)
-        if not ok:
+            datasets=COMFY_DATASETS, gpu=True)
+        if ok:
+            meta["comfy:last_trigger_error"] = ""
+        else:
             meta["comfy:last_trigger_error"] = detail
             if "session count" in detail.lower():
                 # The slots are held by someone: name them and
@@ -6204,8 +6238,10 @@ def _wake_comfy_kernel() -> None:
                 ok, detail = kaggle_push(
                     token, script_text, slug=COMFY_KERNEL_SLUG,
                     title="Moonfactory Comfy Worker",
-                    datasets=[COMFY_KEY_DATASET], gpu=True)
-                if not ok:
+                    datasets=COMFY_DATASETS, gpu=True)
+                if ok:
+                    meta["comfy:last_trigger_error"] = ""
+                else:
                     meta["comfy:last_trigger_error"] = detail
     except Exception:
         pass
@@ -8297,7 +8333,7 @@ def kaggle_session_hygiene(token: str, blocked_family: str) -> dict:
                     "voice": [VOICE_KEY_DATASET],
                     "audio": [AUDIO_KEY_DATASET],
                     "hf": [HF_TOOLCHAIN_DATASET, HF_KEY_DATASET],
-                    "comfy": [COMFY_KEY_DATASET],
+                    "comfy": COMFY_DATASETS,
                 }[family]
                 try:
                     script_text = script_path.read_text()
@@ -10041,6 +10077,41 @@ def api():
         response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         return response
 
+    # Edge caching for the public surface (speed audit,
+    # 2026-12-04): every page and API call started about a
+    # second late because the edge cached nothing (CF-Cache-
+    # Status DYNAMIC on every request, the origin paying the
+    # full build on each). The pages and payloads below are
+    # identical for every visitor (the studio personalizes
+    # client side from /api/me, and /api/config takes no
+    # session), so they carry public cache headers with a
+    # short freshness window and a stale-while-revalidate
+    # tail: repeat loads are served at the edge, and a deploy
+    # ages out of the edge within a minute on the pages and
+    # within the tail everywhere. A response that sets a
+    # cookie (a sign-in or session write) is never marked
+    # cacheable, and neither is anything off this list.
+    EDGE_CACHE_HEADERS = {
+        "/": "public, max-age=60, stale-while-revalidate=300",
+        "/terms": "public, max-age=300, stale-while-revalidate=3600",
+        "/privacy": "public, max-age=300, stale-while-revalidate=3600",
+        "/acceptable-use": "public, max-age=300, stale-while-revalidate=3600",
+        "/support": "public, max-age=300, stale-while-revalidate=3600",
+        "/api/config": "public, max-age=60, stale-while-revalidate=300",
+        "/og-card.png": "public, max-age=86400, stale-while-revalidate=604800",
+    }
+
+    @web.middleware("http")
+    async def edge_cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.method == "GET" \
+                and response.status_code == 200 \
+                and "set-cookie" not in response.headers:
+            header = EDGE_CACHE_HEADERS.get(request.url.path)
+            if header:
+                response.headers["Cache-Control"] = header
+        return response
+
     @web.middleware("http")
     async def csrf_origin_guard(request: Request, call_next):
         """CSRF guard for cookie authenticated mutations
@@ -10894,9 +10965,8 @@ def api():
                 {"id": "house", "label": HOUSE_IMAGE_NAME,
                  "tier": image_lane_tier("house"),
                  "sizes": list(HOUSE_ASPECTS),
-                 "size_labels": {
-                     a: pricing.image_size_label("house", a)
-                     for a in HOUSE_ASPECTS},
+                 "size_labels": pricing.image_size_label_overrides(
+                     "house"),
                  "paid_only": False, "edit": False,
                  "free": True,
                  # The house image lane runs on free Kaggle
@@ -10909,9 +10979,8 @@ def api():
                 {"id": mid, "label": image_lane_name(mid),
                  "tier": image_lane_tier(mid),
                  "sizes": list(lane["raw_cents"].keys()),
-                 "size_labels": {
-                     s: pricing.image_size_label(mid, s)
-                     for s in lane["raw_cents"]},
+                 "size_labels": pricing.image_size_label_overrides(
+                     mid),
                  "paid_only": not bool(lane.get("free")),
                  "free": bool(lane.get("free")),
                  "picker_order": lane.get("picker_order"),
@@ -10923,6 +10992,19 @@ def api():
                  "price_cents": image_picker_price_cents(mid),
                  "uncensored": bool(lane.get("uncensored"))}
                 for mid, lane in pricing.IMAGE_LANES.items()
+            ],
+            # The voice shelf (2026-12-04): the studio's
+            # text-to-speech tab reads this. Model names only,
+            # never hosting or API details, the picker rule for
+            # every lane. Paid only: no free allowance covers
+            # voice and the create path gates on is_paid.
+            "voice_models": [
+                {"id": mid, "label": lane["label"],
+                 "unit": lane["unit"],
+                 "unit_charge_cents": pricing.voice_unit_charge_cents(mid),
+                 "max_chars": lane["max_chars"],
+                 "paid_only": True}
+                for mid, lane in pricing.VOICE_LANES.items()
             ],
             "effects": {
                 "paid_only": True,
@@ -14091,7 +14173,81 @@ document.getElementById('go').onclick = async () => {{
             jobs[job["id"]] = job
         return job
 
+    def sweep_stale_jobs() -> int:
+        """The stale-record reaper (speed audit, 2026-12-04):
+        mirror_status enforces every family's own liveness
+        bound, but it only ever ran on records somebody read,
+        so a job whose owner never came back sat live forever
+        (the eight Nov 16 wan2.2 records the audit found, 18
+        days old and still marked running). This sweep runs
+        the mirror over every live record in the store,
+        whatever its owner, so the same bounds fail the same
+        jobs clean through the same restore paths with no
+        reader required. It rides the paths that already run
+        while the platform is awake (job list reads and
+        worker heartbeats), throttled so the whole-store walk
+        stays rare. The mirror is the only rulebook: a job a
+        family's liveness test keeps alive (a comfy job
+        behind a genuinely queued session) is left exactly
+        as a read would leave it. Returns the count of live
+        records it mirrored."""
+        try:
+            last = float(meta.get("stale_sweep:at") or 0)
+            if _now() - last < STALE_SWEEP_INTERVAL_SECONDS:
+                return 0
+            meta["stale_sweep:at"] = _now()
+        except Exception:
+            return 0
+        touched = 0
+        for key in list(jobs.keys()):
+            job = jobs.get(key)
+            if not job or job.get("status") not in (
+                    "queued", "running"):
+                continue
+            try:
+                mirror_status(job)
+                touched += 1
+            except Exception:
+                continue
+        return touched
+
     def mirror_status(job: dict) -> dict:
+        """Advance one job record and stamp its generation
+        timing (speed audit, 2026-12-04): records carried no
+        started_at or finished_at, so generation time could
+        not be measured at all. The inner mirror's preamble
+        stamps started_at the first time a job reads as
+        running (the claim stamp and the worker sighting
+        stamp cover the paths where the mirror's own view
+        lags the real start), and this wrapper stamps
+        finished_at on the pass that moves a job from live
+        to terminal. A record that arrives already terminal
+        is never written here, so terminal records stay
+        inert on read paths (the 2026-11-24 perf pin);
+        historical records completed before this stamp
+        existed keep no finished_at, which is the honest
+        unknown."""
+        was_live = job.get("status") in ("queued", "running")
+        job = _mirror_status_inner(job)
+        if was_live and job.get("status") in ("done", "error") \
+                and not job.get("finished_at"):
+            job["finished_at"] = _now()
+            jobs[job["id"]] = job
+        return job
+
+    def _mirror_status_inner(job: dict) -> dict:
+        # Generation timing (speed audit, 2026-12-04): the
+        # first pass that finds a job running stamps when it
+        # started, from the claim stamp when the record
+        # carries one, else its creation (provider jobs
+        # submit synchronously at creation, so creation is
+        # their start).
+        if job.get("status") == "running" \
+                and not job.get("started_at"):
+            job["started_at"] = float(
+                job.get("claimed_at")
+                or job.get("created_at") or _now())
+            jobs[job["id"]] = job
         # Terminal records are inert (perf pin, Jack 2026-11-24):
         # every branch below exists to advance or bound a live
         # job, and each sub-mirror already refuses terminal
@@ -14263,6 +14419,8 @@ document.getElementById('go').onclick = async () => {{
             # running state past its family's poll lifetime.
             _fail_stale_job(job)
             return job
+        if job.get("kind") == "voice":
+            return mirror_voice_status(job)
         if job.get("kind") == "image" and job.get("image_model"):
             return mirror_provider_image(job)
         if job.get("kind") == "image":
@@ -14282,6 +14440,13 @@ document.getElementById('go').onclick = async () => {{
                 if resp.status_code == 200:
                     remote = resp.json()
                     job["status"] = remote.get("status", job["status"])
+                    if job["status"] == "running" \
+                            and not job.get("started_at"):
+                        # The worker sighting stamp (speed
+                        # audit, 2026-12-04): the first poll
+                        # that finds the house worker running
+                        # this job is its generation start.
+                        job["started_at"] = _now()
                     job["error"] = remote.get("error")
                     job["bytes"] = remote.get("bytes")
                     if remote.get("segments_done") is not None:
@@ -14386,6 +14551,8 @@ document.getElementById('go').onclick = async () => {{
                 else "Source video" if job.get("kind") == "edit_source"
                 else "Hook" if job.get("kind") == "hook_clip"
                 else "Character" if job.get("kind") == "ec_character"
+                else (job.get("voice_label") or "Voice")
+                if job.get("kind") == "voice"
                 else "Effects" if job.get("effect")
                 else MODEL_LABELS.get(job.get("model") or DEFAULT_MODEL, "Wan 2.2")
             ),
@@ -15477,6 +15644,14 @@ document.getElementById('go').onclick = async () => {{
         shelf images refund through their own path, and house
         jobs restore exactly what their own error paths restore.
         No job may sit in a running state past its bound."""
+        # A voice job fails through its own refund path: its
+        # charge is a submit-time balance debit with no hold,
+        # so the fal hold restore below would book the wrong
+        # bookkeeping for it.
+        if job.get("kind") == "voice":
+            _fail_voice_job(
+                job, "the voice took too long, nothing was charged")
+            return
         # A kaggle-comfy image job (the FLUX.2 Klein fallback
         # carries an image_model on a house record) fails
         # through the house branch below, never the shelf
@@ -18970,6 +19145,7 @@ document.getElementById('go').onclick = async () => {{
     @web.get("/api/jobs")
     def list_jobs(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
+        sweep_stale_jobs()
         return list_jobs_core(
             user, request.query_params.get("recent") == "1")
 
@@ -18977,6 +19153,13 @@ document.getElementById('go').onclick = async () => {{
         """The one job list behind both list surfaces (the
         website's /api/jobs and the customer API's /api/v1/jobs):
         the caller's own jobs only, in the website's own shape."""
+        # The stale-record reaper rides the list routes
+        # (speed audit, 2026-12-04): the wrappers call
+        # sweep_stale_jobs() before this core, throttled
+        # inside, so a job whose owner never lists again
+        # still meets its family's liveness bound and fails
+        # clean. The caller's own records below still come
+        # from the per-user index.
         # The caller's jobs come from the per-user index (perf
         # pass 3, Jack 2026-11-24): the whole-store walk this
         # endpoint used to run — a jobs.get per record in the
@@ -19056,6 +19239,34 @@ document.getElementById('go').onclick = async () => {{
                     "total_videos": total_videos,
                     "total_images": total_images}
         return {"jobs": views}
+
+    @web.post("/api/jobs/status")
+    async def jobs_status(request: Request, mf_session: str = Cookie(default="")):
+        """The light status-only read (speed audit,
+        2026-12-04): the studio's watcher polls this on a 4
+        second cadence while jobs are active, instead of
+        re-reading the full job list (whose 10 second loop
+        left a finished job's status reaching the user up to
+        ~11 seconds late). Each requested job is mirrored
+        (that is what advances it) and answered with only
+        its status fields: no prompts, no payload, no list
+        walk. The caller's own jobs only; unknown and
+        foreign ids are simply absent from the answer."""
+        user = require_user(request, mf_session)
+        body = await request.json()
+        ids = body.get("ids") or []
+        out = {}
+        for raw_id in ids[:50]:
+            job = jobs.get(str(raw_id))
+            if not job or job.get("user_id") != user["id"]:
+                continue
+            job = mirror_status(job)
+            out[job["id"]] = {
+                "status": job["status"],
+                "stage": job.get("stage"),
+                "error": job.get("error"),
+            }
+        return {"statuses": out}
 
     @web.get("/api/jobs/{job_id}")
     def get_job(job_id: str, request: Request,
@@ -19239,6 +19450,7 @@ document.getElementById('go').onclick = async () => {{
     @web.get("/api/v1/jobs")
     def v1_list_jobs(authorization: str = Header(default="")):
         user = require_api_user(authorization)
+        sweep_stale_jobs()
         return list_jobs_core(user, False)
 
     @web.get("/api/v1/jobs/{job_id}")
@@ -19343,6 +19555,298 @@ document.getElementById('go').onclick = async () => {{
                 else ceiling_allows(user, pricing.IMAGE_MEASURED_COST_CENTS)
             ),
         }
+
+    # ---------------------------------------------------------------
+    # Voice lanes (2026-12-04): the studio's text-to-speech
+    # surface. Two pay-as-you-go fal lanes (Chatterbox and
+    # VibeVoice), each sold under its own model name and priced
+    # per unit in pricing.VOICE_LANES. Voice is PAID only: no
+    # free allowance covers it and a free account never reaches
+    # the submit. The charge debits the balance at submit and
+    # refunds in full when no speech is delivered, the shelf
+    # image pattern. Both lanes ship PAYLOAD-UNVERIFIED until a
+    # funded pass proves the fal payloads live.
+    # ---------------------------------------------------------------
+
+    def _fail_voice_job(job: dict, message: str):
+        """A failed voice job refunds its submit-time charge
+        in full: the customer pays only for delivered speech."""
+        if not job.get("voice_refunded"):
+            owner = users.get(f"id:{job['user_id']}")
+            charge = int(job.get("voice_charge_cents") or 0)
+            if owner and charge:
+                owner["balance_cents"] = (
+                    int(owner.get("balance_cents", 0)) + charge)
+                save_user(owner)
+            job["voice_refunded"] = True
+        job["status"] = "error"
+        job["error"] = message
+        jobs[job["id"]] = job
+
+    _VIBEVOICE_PRESET_ROTATION = (
+        "Frank [EN]", "Alice [EN]", "Carter [EN]", "Maya [EN]")
+
+    def _vibevoice_presets(text: str) -> list:
+        """One preset voice per speaker index the script uses
+        (fal's documented speakers shape): plain text is one
+        speaker, "Speaker N:" lines split up to four."""
+        idx = [int(m) for m in
+               re.findall(r"Speaker\s+(\d+)\s*:", text)]
+        count = (max(idx) + 1) if idx else 1
+        count = max(1, min(4, count))
+        return [_VIBEVOICE_PRESET_ROTATION[i % 4]
+                for i in range(count)]
+
+    def _submit_voice_job(job: dict, text: str,
+                          reference_audio: str = ""):
+        """Submit one voice job to its fal queue endpoint and
+        store the queue urls the mirror polls. Raises on any
+        failure; the caller refunds through _fail_voice_job."""
+        lane = pricing.VOICE_LANES[job["voice_model"]]
+        if job["voice_model"] == "chatterbox":
+            payload = {"text": text}
+            if reference_audio:
+                # Voice cloning: a short reference clip rides
+                # as a data URI, which fal accepts for file
+                # inputs.
+                payload["audio_url"] = reference_audio
+        else:
+            payload = {"script": text, "speakers": [
+                {"preset": p} for p in _vibevoice_presets(text)]}
+        resp = requests.post(
+            f"{FAL_BASE}/{lane['endpoint']}",
+            headers=_fal_headers(), json=payload, timeout=30)
+        if resp.status_code not in (200, 201, 202):
+            raise RuntimeError(
+                f"voice submit http {resp.status_code}")
+        data = resp.json() or {}
+        if not data.get("status_url") \
+                or not data.get("response_url"):
+            raise RuntimeError("voice submit returned no queue urls")
+        job["provider_request_id"] = data.get("request_id")
+        job["provider_status_url"] = data["status_url"]
+        job["provider_response_url"] = data["response_url"]
+        jobs[job["id"]] = job
+
+    def _settle_voice_job(job: dict, audio_url: str,
+                          duration=None):
+        """Download a finished voice job's audio onto the
+        Volume and settle it. The balance was charged at
+        submit; a per-minute lane reprices on the measured
+        duration here and the difference is debited or
+        refunded, so the final charge is the delivered
+        speech's price, never the estimate's. The raw provider
+        cost books onto the account's ceiling total, the shelf
+        image settle's shape."""
+        resp = requests.get(audio_url, timeout=120)
+        if resp.status_code != 200:
+            raise RuntimeError("finished voice download failed")
+        ext = ".wav" if ".wav" in audio_url.split("?")[0] \
+            else ".mp3"
+        FILES_DIR.mkdir(parents=True, exist_ok=True)
+        out_path = FILES_DIR / f"{job['id']}{ext}"
+        out_path.write_bytes(resp.content)
+        data_volume.commit()
+        job["bytes"] = len(resp.content)
+        job["voice_ext"] = ext
+        raw = float(job.get("voice_raw_cents") or 0.0)
+        if duration:
+            job["result_duration"] = float(duration)
+            if pricing.VOICE_LANES[job["voice_model"]]["unit"] \
+                    == "minute":
+                final_charge, raw, _units = \
+                    pricing.voice_settle_cents(
+                        job["voice_model"], float(duration),
+                        owner=bool(job.get("voice_owner_pricing")))
+                diff = int(final_charge) - int(
+                    job.get("voice_charge_cents") or 0)
+                if diff:
+                    owner_rec = users.get(f"id:{job['user_id']}")
+                    if owner_rec:
+                        owner_rec["balance_cents"] = (
+                            int(owner_rec.get("balance_cents", 0))
+                            - diff)
+                        save_user(owner_rec)
+                job["voice_charge_cents"] = int(final_charge)
+                job["charged_cents"] = int(final_charge)
+        job["voice_raw_cents"] = raw
+        owner_rec = users.get(f"id:{job['user_id']}")
+        if owner_rec:
+            owner_rec["cost_settled_cents"] = (
+                float(owner_rec.get("cost_settled_cents") or 0.0)
+                + raw)
+            save_user(owner_rec)
+        job["status"] = "done"
+        job["error"] = None
+        jobs[job["id"]] = job
+
+    def mirror_voice_status(job: dict) -> dict:
+        """Poll a voice job on the tightest cadence the
+        codebase uses for fast lanes (the shelf images' 8
+        second poll gate): voice jobs dispatch immediately at
+        create and their status moves at that same cadence.
+        Speech finishes in seconds to a few minutes; one still
+        non-terminal at the bound is orphaned and fails clean
+        with a full refund."""
+        if job["status"] not in ("queued", "running"):
+            return job
+        if _now() - float(job.get("created_at") or _now()) > 1800:
+            _fail_voice_job(
+                job, "the voice took too long, nothing was charged")
+            return job
+        if _now() - job.get("last_poll", 0) <= 8:
+            return job
+        job["last_poll"] = _now()
+        jobs[job["id"]] = job
+        try:
+            st = requests.get(
+                job["provider_status_url"],
+                headers=_fal_headers(), timeout=15)
+            if st.status_code != 200:
+                return job
+            status = (st.json() or {}).get("status")
+            if status == "COMPLETED":
+                got = requests.get(
+                    job["provider_response_url"],
+                    headers=_fal_headers(), timeout=30)
+                body = got.json() or {}
+                payload = body.get("data") or body
+                audio = payload.get("audio") or {}
+                url = audio.get("url") \
+                    if isinstance(audio, dict) else None
+                if url:
+                    _settle_voice_job(
+                        job, url, duration=payload.get("duration"))
+                else:
+                    _fail_voice_job(
+                        job, "the voice came back empty, nothing was charged")
+            elif status in ("FAILED", "ERROR"):
+                _fail_voice_job(
+                    job, "the voice could not be made, nothing was charged")
+            else:
+                job["status"] = "running"
+                jobs[job["id"]] = job
+        except Exception:
+            # A settle-time hiccup retries on the next poll;
+            # only a long run of them fails the job, the fal
+            # video mirror's give-up pattern, and the failure
+            # refunds in full.
+            job["poll_errors"] = int(job.get("poll_errors") or 0) + 1
+            if job["poll_errors"] > 30:
+                _fail_voice_job(
+                    job, "the voice could not be made, nothing was charged")
+            else:
+                jobs[job["id"]] = job
+        return job
+
+    def create_voice_job_core(user: dict, body: dict, ip: str):
+        """The one voice creation path: the illegal content
+        gate, the paid-only gate, the hard cost ceiling, and
+        the balance charge all run here, exactly as they do
+        for a shelf image."""
+        model = str(body.get("voice_model") or "")
+        lane = pricing.VOICE_LANES.get(model)
+        if not lane:
+            raise HTTPException(
+                status_code=400, detail="unknown voice model")
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise HTTPException(
+                status_code=400,
+                detail="write the words to speak first")
+        if len(text) > lane["max_chars"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{lane['label']} speaks up to "
+                       f"{lane['max_chars']:,} characters at a time")
+        # The illegal-content gate (Jack, 2026-11-24), before
+        # the price, the charge, and the submit: the spoken
+        # text is user text like any prompt.
+        enforce_prompt_gate(user, model, ip, text)
+        # Voice is PAID only (Jack, 2026-12-04): no free
+        # allowance covers it, no free tier account reaches
+        # the submit, and the free counter never moves for a
+        # voice job.
+        if not is_paid(user) and not is_owner(user):
+            raise HTTPException(
+                status_code=402,
+                detail="voice needs a paid plan or credits")
+        reference_audio = str(body.get("reference_audio") or "")
+        if reference_audio:
+            if model != "chatterbox":
+                raise HTTPException(
+                    status_code=400,
+                    detail="voice cloning rides the Chatterbox lane")
+            if not reference_audio.startswith("data:audio/") \
+                    or len(reference_audio) > 14_000_000:
+                raise HTTPException(
+                    status_code=400,
+                    detail="a voice reference must be an uploaded audio clip")
+        owner = is_owner(user)
+        charge, raw, units = pricing.voice_quote_cents(
+            model, len(text), owner=owner)
+        reload_state = {}
+        if not owner and not ceiling_allows(user, raw):
+            attempt_auto_reload(user, reload_state)
+        if not owner and not ceiling_allows(user, raw):
+            raise HTTPException(
+                status_code=402,
+                detail=reload_fail_detail(
+                    reload_state,
+                    "this voice job would pass what you have paid in. Top up first"))
+        if not owner:
+            if int(user.get("balance_cents", 0)) < charge:
+                attempt_auto_reload(user, reload_state,
+                                    needed_cents=charge)
+            if int(user.get("balance_cents", 0)) < charge:
+                raise HTTPException(
+                    status_code=402,
+                    detail=reload_fail_detail(
+                        reload_state,
+                        "your balance is too low for this voice job. Top up first"))
+        job_id = uuid.uuid4().hex[:16]
+        job = {
+            "id": job_id, "user_id": user["id"], "kind": "voice",
+            "lane": model, "model": model, "voice_model": model,
+            "voice_label": lane["label"], "provider": "fal",
+            "prompt": text, "status": "running",
+            "created_at": _now(), "last_poll": 0,
+            "created_ip": ip,
+            "voice_charge_cents": charge, "charged_cents": charge,
+            "voice_raw_cents": raw, "voice_units": units,
+            "voice_owner_pricing": owner,
+            "error": None,
+        }
+        user["balance_cents"] = \
+            int(user.get("balance_cents", 0)) - charge
+        save_user(user)
+        jobs[job_id] = job
+        _index_job(job)
+        try:
+            _submit_voice_job(job, text, reference_audio)
+        except Exception:
+            _fail_voice_job(
+                job, "the voice model is unavailable right now, nothing was charged")
+            raise HTTPException(
+                status_code=503, detail=MODEL_UNAVAILABLE)
+        count_generation(user, free_job=False)
+        save_user(user)
+        return {"job_id": job_id, "status": "running",
+                "charged_cents": charge}
+
+    @web.post("/api/voice/jobs")
+    async def create_voice_job(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("voicecreate", user["id"], 10):
+            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(status_code=403, detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(status_code=403, detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403, detail="bot check failed")
+        return create_voice_job_core(user, body, client_ip(request))
 
     @web.post("/api/images")
     async def create_image(request: Request, mf_session: str = Cookie(default="")):
@@ -21222,6 +21726,30 @@ document.getElementById('go').onclick = async () => {{
                 f'inline; filename="{filename}"')
         return resp
 
+    def ensure_voice_file(job: dict):
+        """The finished voice file on the data Volume (the
+        settle downloaded it when the job completed): returns
+        (path, media type), or raises a clean 502 when the
+        bytes are not there."""
+        FILES_DIR.mkdir(parents=True, exist_ok=True)
+        for ext, media in ((".mp3", "audio/mpeg"),
+                           (".wav", "audio/wav")):
+            path = FILES_DIR / f"{job['id']}{ext}"
+            if path.exists():
+                return path, media
+        try:
+            data_volume.reload()
+        except Exception:
+            pass
+        for ext, media in ((".mp3", "audio/mpeg"),
+                           (".wav", "audio/wav")):
+            path = FILES_DIR / f"{job['id']}{ext}"
+            if path.exists():
+                return path, media
+        raise HTTPException(
+            status_code=502,
+            detail="finished file is not available yet")
+
     @web.get("/api/jobs/{job_id}/file")
     def job_file(job_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -21243,6 +21771,12 @@ document.getElementById('go').onclick = async () => {{
                 ensure_image_file(job), "image/png",
                 filename=f"moonfactory-{job_id}.png",
                 cache_control=_media_cache(job))
+        if job.get("kind") == "voice":
+            path, media = ensure_voice_file(job)
+            return _serve_file(
+                path, media,
+                filename=f"moonfactory-{job_id}{path.suffix}",
+                cache_control=_media_cache(job), inline=True)
         if job.get("kind") == "clip_job":
             raise HTTPException(status_code=409, detail="this clip job made several clips, open one of them")
         out_path = ensure_processed(job)
@@ -23646,7 +24180,21 @@ document.getElementById('go').onclick = async () => {{
                     other.pop("claim_token_hash", None)
                     other["requeued_at"] = _now()
                     jobs[other["id"]] = other
-        return {"ok": True}
+        # The keep-warm count (speed audit, 2026-12-04): the
+        # kernel reads how many house jobs sit queued and
+        # holds its idle exit while work waits, so a job that
+        # frees up mid-shutdown is claimed by a warm kernel
+        # instead of paying a cold start. The reaper rides
+        # this heartbeat too (throttled inside): a live
+        # kernel is the platform's most regular pulse.
+        sweep_stale_jobs()
+        pending = 0
+        for key in list(jobs.keys()):
+            other = jobs.get(key)
+            if other and other.get("provider") == "kaggle-comfy" \
+                    and other.get("status") == "queued":
+                pending += 1
+        return {"ok": True, "pending": pending}
 
     @web.get("/api/worker/comfy/jobs/next")
     def comfy_job_next(x_api_key: str = Header(default=""),
@@ -23666,6 +24214,11 @@ document.getElementById('go').onclick = async () => {{
         job["worker_job_id"] = job["id"]
         job["worker_session"] = x_comfy_session or None
         job["claimed_at"] = _now()
+        # The generation start stamp (speed audit,
+        # 2026-12-04): the claim is the moment work on this
+        # job actually began, so started_at is stamped here
+        # at the transition itself, not inferred later.
+        job["started_at"] = _now()
         claim_token = _issue_claim_token(job, x_claim_bind)
         jobs[job["id"]] = job
         if x_comfy_session:
@@ -30620,6 +31173,7 @@ APP_HTML = (
     <button class="btn" id="tab-create">Create</button>
     <button class="btn secondary" id="tab-clip">Clip</button>
     <button class="btn secondary" id="tab-clone">Clone</button>
+    <button class="btn secondary" id="tab-voice">Voice</button>
   </div></div>
 
   <div id="create-pane">
@@ -31678,6 +32232,32 @@ APP_HTML = (
   </div>
   </div>
 
+  <div id="voice-pane" style="display:none">
+  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
+    <div class="create-head">
+      <h2>Voice</h2>
+    </div>
+    <label for="voice-model">Model</label>
+    <select id="voice-model"></select>
+    <label for="voice-text">Words to speak</label>
+    <textarea id="voice-text" rows="5" placeholder="Write what the voice should say. On VibeVoice, start a line with Speaker 1: or Speaker 2: to split the script between voices."></textarea>
+    <p class="muted" id="voice-count"></p>
+    <div id="voice-clone-wrap" style="display:none">
+      <label for="voice-ref">Clone a voice (Optional)</label>
+      <input id="voice-ref" type="file" accept="audio/*">
+      <p class="muted">Add 5 to 10 seconds of one voice and Chatterbox speaks in that voice instead of its own.</p>
+    </div>
+    <p id="voice-charge" class="muted"></p>
+    <div id="botcheck-voice"></div>
+    <button class="btn gen" id="make-voice">Make the voice</button>
+    <p id="voice-msg"></p>
+    <p class="muted">Voice is a paid feature. Chatterbox costs 4 cents per 1,000 characters. VibeVoice costs 5 cents per minute of finished speech, priced on the real length when it lands.</p>
+  </div>
+
+  <h2 style="max-width:640px;margin:26px auto 6px">Your voices</h2>
+  <div id="voice-results" style="max-width:640px;margin:0 auto"><p class="muted">No voices yet. Write a line above and your speech will show up here.</p></div>
+  </div>
+
 
   <h2 style="max-width:640px;margin:30px auto 6px">Your videos</h2>
   <div id="jobs" style="max-width:640px;margin:0 auto"><p class="muted">Loading...</p></div>
@@ -31913,7 +32493,7 @@ function renderBotChecks() {
     // press (botFieldsOnSubmit below), so the dialog opens
     // with nothing verifying in it and nothing able to hang
     // at "Verifying..." while the user is still typing.
-    for (const id of ['botcheck2', 'botcheck3', 'botcheck4', 'botcheck5', 'botcheck6', 'botcheck-mf1', 'botcheck-mf2']) {
+    for (const id of ['botcheck2', 'botcheck3', 'botcheck4', 'botcheck5', 'botcheck6', 'botcheck-mf1', 'botcheck-mf2', 'botcheck-voice']) {
       if (!document.getElementById(id)) continue;
       botWidgets[id] = turnstile.render('#' + id, {
         sitekey: cfg.turnstile_site_key,
@@ -35441,7 +36021,46 @@ async function loadJobs() {
     if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 10000);
     announceJobStates(r.jobs);
     renderClipResults(r.jobs);
+    renderVoiceResults(r.jobs);
+    trackActiveJobs(r.jobs);
   } catch (e) { /* signed out */ }
+}
+// The fast status watch (speed audit, 2026-12-04): the full
+// list above refreshes every 10 seconds, which left a
+// finished job's status reaching the user up to ~11 seconds
+// late. While anything is active this watcher polls the
+// light status-only endpoint every 4 seconds and pulls the
+// full list the moment any watched job lands, so the final
+// stretch resolves inside the audit's 3 to 5 second band
+// without the heavy list paying for every tick.
+let mfActiveIds = [];
+let mfStatusWatch = null;
+function trackActiveJobs(jobs) {
+  mfActiveIds = jobs
+    .filter(j => j.status === 'queued' || j.status === 'running')
+    .map(j => j.id);
+  if (mfActiveIds.length && !mfStatusWatch) {
+    mfStatusWatch = setTimeout(pollJobStatuses, 4000);
+  }
+  if (!mfActiveIds.length && mfStatusWatch) {
+    clearTimeout(mfStatusWatch);
+    mfStatusWatch = null;
+  }
+}
+async function pollJobStatuses() {
+  mfStatusWatch = null;
+  if (!mfActiveIds.length) return;
+  let landed = false;
+  try {
+    const r = await api('/api/jobs/status', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ ids: mfActiveIds }) });
+    for (const id of mfActiveIds) {
+      const s = r.statuses && r.statuses[id];
+      if (s && s.status !== 'queued' && s.status !== 'running') landed = true;
+    }
+  } catch (e) { /* the 10 second full refresh remains the backstop */ }
+  if (landed) { loadJobs(); return; }
+  mfStatusWatch = setTimeout(pollJobStatuses, 4000);
 }
 // The homepage library split (Jack, 2026-11-24): videos and
 // images render in their own sections, the three most recent
@@ -35450,7 +36069,7 @@ async function loadJobs() {
 // from the full list.
 function splitJobs(jobs) {
   return {
-    videos: jobs.filter(j => j.kind !== 'image'),
+    videos: jobs.filter(j => j.kind !== 'image' && j.kind !== 'voice'),
     images: jobs.filter(j => j.kind === 'image'),
   };
 }
@@ -35707,9 +36326,12 @@ function showTab(which) {
   $('create-pane').style.display = pane === 'create' ? 'block' : 'none';
   $('clip-pane').style.display = pane === 'clip' ? 'block' : 'none';
   $('clone-pane').style.display = pane === 'clone' ? 'block' : 'none';
+  $('voice-pane').style.display = pane === 'voice' ? 'block' : 'none';
   $('tab-create').className = which === 'create' ? 'btn' : 'btn secondary';
   $('tab-clip').className = which === 'clip' ? 'btn' : 'btn secondary';
   $('tab-clone').className = which === 'clone' ? 'btn' : 'btn secondary';
+  $('tab-voice').className = which === 'voice' ? 'btn' : 'btn secondary';
+  if (pane === 'voice' && typeof voiceInit === 'function') voiceInit();
   if ((pane === 'clip' || pane === 'clone')
       && typeof ecRefresh === 'function') ecRefresh();
   if ((pane === 'create' || pane === 'clone')
@@ -35718,6 +36340,7 @@ function showTab(which) {
 $('tab-create').onclick = () => showTab('create');
 $('tab-clip').onclick = () => showTab('clip');
 $('tab-clone').onclick = () => showTab('clone');
+$('tab-voice').onclick = () => showTab('voice');
 function clipChargeLine(q) {
   if (!q) { $('clip-charge').textContent = ''; return; }
   clipQuote = q;
@@ -35780,6 +36403,147 @@ $('make-clips').onclick = async () => {
   } catch (e) { msg('clip-msg', errText(e), 'err'); }
   finally { btnDone(btn); }
 };
+
+// ---- Voice ----
+// The Voice tab (2026-12-04): text in, speech out, on the
+// two paid voice lanes the config serves. The picker shows
+// model names only, never hosting or API details. Voice is
+// paid only, and the server gate is the real one; this side
+// only mirrors the price line and the guest stop at the
+// action, the same shape as the other tabs.
+let voiceInited = false;
+let voiceRefData = '';
+function voiceLane() {
+  const sel = $('voice-model');
+  const list = (cfg && cfg.voice_models) || [];
+  return list.find(v => v.id === sel.value) || list[0] || null;
+}
+function voiceInit() {
+  const sel = $('voice-model');
+  if (!sel) return;
+  const list = (cfg && cfg.voice_models) || [];
+  if (list.length && !sel.options.length) {
+    for (const v of list) {
+      const o = document.createElement('option');
+      o.value = v.id; o.textContent = v.label;
+      sel.appendChild(o);
+    }
+  }
+  if (voiceInited) { voiceChargeLine(); return; }
+  voiceInited = true;
+  sel.addEventListener('change', voiceChargeLine);
+  $('voice-text').addEventListener('input', voiceChargeLine);
+  $('voice-ref').addEventListener('change', () => {
+    const f = $('voice-ref').files[0];
+    if (!f) { voiceRefData = ''; return; }
+    const rd = new FileReader();
+    rd.onload = () => { voiceRefData = String(rd.result || ''); };
+    rd.readAsDataURL(f);
+  });
+  voiceChargeLine();
+}
+function voiceChargeLine() {
+  const lane = voiceLane();
+  const wrap = $('voice-clone-wrap');
+  const count = $('voice-count');
+  const line = $('voice-charge');
+  if (!lane) { if (line) line.textContent = ''; return; }
+  if (wrap) wrap.style.display = lane.id === 'chatterbox' ? 'block' : 'none';
+  const text = $('voice-text').value || '';
+  const chars = text.trim().length;
+  if (count) count.textContent = chars + ' / ' + lane.max_chars + ' characters';
+  if (!chars) {
+    line.textContent = lane.id === 'chatterbox'
+      ? 'Chatterbox costs 4 cents per 1,000 characters.'
+      : 'VibeVoice costs 5 cents per minute of finished speech.';
+    return;
+  }
+  if (lane.unit === '1000_chars') {
+    const units = Math.max(1, Math.ceil(chars / 1000));
+    line.textContent = 'This costs $' + ((units * lane.unit_charge_cents) / 100).toFixed(2) + ' from your balance.';
+  } else {
+    const mins = Math.max(1, Math.ceil(chars / 900));
+    line.textContent = 'That is about ' + mins + (mins === 1 ? ' minute' : ' minutes') + ' of speech, about $' + ((mins * lane.unit_charge_cents) / 100).toFixed(2) + '. The final price rides the real length when it lands.';
+  }
+}
+$('make-voice').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
+  const lane = voiceLane();
+  const text = $('voice-text').value.trim();
+  if (!lane) { msg('voice-msg', 'The voice models are still loading. Try again in a moment.', 'err'); return; }
+  if (!text) { msg('voice-msg', 'Write the words to speak first.', 'err'); return; }
+  if (text.length > lane.max_chars) { msg('voice-msg', lane.label + ' speaks up to ' + lane.max_chars + ' characters at a time.', 'err'); return; }
+  const btn = $('make-voice');
+  btnBusy(btn, 'Starting...');
+  try {
+    msg('voice-msg', 'Working on the bot check...');
+    btnLabel(btn, 'Working on the bot check...');
+    const bot = await botFields('botcheck-voice');
+    const payload = { voice_model: lane.id, text, ...bot };
+    if (lane.id === 'chatterbox' && voiceRefData) payload.reference_audio = voiceRefData;
+    await api('/api/voice/jobs', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload) });
+    msg('voice-msg', 'Making your voice now. It shows up under Your voices in a few seconds.', 'ok');
+    loadJobs();
+  } catch (e) {
+    const t = errText(e);
+    msg('voice-msg', t, 'err');
+    if (/paid|balance|Top up/i.test(t)) openPanel('panel-billing');
+  }
+  finally { btnDone(btn); }
+};
+function renderVoiceResults(jobs) {
+  const box = document.getElementById('voice-results');
+  if (!box) return;
+  const voices = jobs.filter(j => j.kind === 'voice');
+  if (!voices.length) {
+    box.innerHTML = '<p class="muted">No voices yet. Write a line above and your speech will show up here.</p>';
+    return;
+  }
+  box.innerHTML = '';
+  for (const j of voices) {
+    const d = document.createElement('div'); d.className = 'card job';
+    const head = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = j.model || 'Voice';
+    head.appendChild(title);
+    head.appendChild(document.createTextNode(' · ' + j.status));
+    d.appendChild(head);
+    const snip = document.createElement('div');
+    snip.className = 'muted';
+    snip.textContent = (j.prompt || '').slice(0, 120);
+    d.appendChild(snip);
+    if (j.status === 'done') {
+      const a = document.createElement('audio');
+      a.controls = true;
+      a.src = '/api/jobs/' + j.id + '/file';
+      a.style.width = '100%';
+      d.appendChild(a);
+      const dl = document.createElement('a');
+      dl.className = 'btn secondary';
+      dl.href = '/api/jobs/' + j.id + '/file';
+      dl.textContent = 'Download';
+      d.appendChild(dl);
+    } else if (j.status === 'error') {
+      const e = document.createElement('div');
+      e.textContent = j.error || 'That voice could not be made.';
+      d.appendChild(e);
+    } else {
+      const w = document.createElement('div');
+      w.className = 'muted';
+      w.textContent = 'Working on it...';
+      d.appendChild(w);
+    }
+    const del = document.createElement('button');
+    del.className = 'btn secondary';
+    del.textContent = 'Delete';
+    del.onclick = async () => {
+      try { await api('/api/jobs/' + j.id, { method: 'DELETE' }); loadJobs(); } catch (e) {}
+    };
+    d.appendChild(del);
+    box.appendChild(d);
+  }
+}
 
 // ---- Clone ----
 // The Clone tab: a source comes in by link
@@ -37326,6 +38090,20 @@ function buildImageModels() {
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   buildImageSizes();
 }
+function imageSizeLabel(lane, s) {
+  // The size label rules the server used to expand into a
+  // per-lane map on every config (speed audit, 2026-12-04):
+  // the config now carries only the lanes' explicit label
+  // overrides, and the mechanical labels are computed here
+  // with the same three rules pricing.image_size_label
+  // applies, so the picker reads exactly as before on a
+  // much smaller payload.
+  if (lane.size_labels && lane.size_labels[s]) return lane.size_labels[s];
+  const dash = s.indexOf('-');
+  if (dash > 0 && s.includes(':')) return s.slice(dash + 1) + ' · ' + s.slice(0, dash);
+  if (s.includes('x')) return s.replace('x', ' x ');
+  return s;
+}
 function buildImageSizes() {
   const lane = imageLane();
   const sizes = lane ? lane.sizes : [];
@@ -37335,7 +38113,7 @@ function buildImageSizes() {
   for (const s of sizes) {
     const o = document.createElement('option');
     o.value = s;
-    o.textContent = (lane.size_labels && lane.size_labels[s]) || s;
+    o.textContent = imageSizeLabel(lane, s);
     sel.appendChild(o);
   }
   const isEdit = !!(lane && lane.edit);
@@ -37505,7 +38283,7 @@ async function fireImage(d) {
 // Crypto pill for the whole session. Whichever of the
 // two lands second must complete the gate, so the
 // config handler calls it too.
-fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); });
+fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); if (typeof voiceInit === 'function') voiceInit(); });
 // The pricing payload is account aware (the owner's own
 // session sees raw costs), so it is fetched once at page
 // load and again whenever a studio session starts: an in
