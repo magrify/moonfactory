@@ -146,18 +146,22 @@ check("<h2>Clone</h2>" in html,
       "the Clone card does not carry its Clone title")
 check("Edit / Clone" not in html,
       "the tab still shows its old Edit / Clone name")
-# The tab bar carries exactly Create, Clip, Clone, in that order.
-check(html.count('id="tab-') == 3,
-      "the tab bar does not carry exactly three tabs")
+# The tab bar carries exactly Create, Clip, Clone, Voice, in
+# that order (Voice added 2026-12-04 by Jack's voice lane
+# order; before it the bar carried exactly three).
+check(html.count('id="tab-') == 4,
+      "the tab bar does not carry exactly four tabs")
 check('<button class="btn" id="tab-create">Create</button>' in html
       and '<button class="btn secondary" id="tab-clip">Clip</button>'
       in html
       and '<button class="btn secondary" id="tab-clone">Clone</button>'
+      in html
+      and '<button class="btn secondary" id="tab-voice">Voice</button>'
       in html,
-      "the tab bar is not Create, Clip, Clone")
+      "the tab bar is not Create, Clip, Clone, Voice")
 check(html.index('id="tab-create"') < html.index('id="tab-clip"')
-      < html.index('id="tab-clone"'),
-      "the tab bar order is not Create, Clip, Clone")
+      < html.index('id="tab-clone"') < html.index('id="tab-voice"'),
+      "the tab bar order is not Create, Clip, Clone, Voice")
 check("$('tab-clone').onclick = () => showTab('clone');" in html,
       "the Clone tab does not route to the clone pane")
 check("$('clone-pane').style.display" in html,
@@ -642,7 +646,7 @@ check(_pricing.job_price_cents("production", owner=True)
 
 # -- platform fit: mirror bound, file route, retry -------------------------
 
-mirror = func_src("mirror_status")
+mirror = func_src("_mirror_status_inner")
 check('"editclone"' in mirror and "EDITCLONE_POLL_LIMIT_SECONDS" in mirror,
       "a stuck Clone job has no mirror bound")
 ensure = func_src("ensure_processed")

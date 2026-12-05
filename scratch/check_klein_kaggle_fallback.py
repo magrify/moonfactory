@@ -127,7 +127,7 @@ check('"image_model": job.get("image_model")' in next_src
       "the claim hands the kernel the image model and size")
 
 # --- both routes exhausted: the comfy bounds own the job ---------
-mirror_src = func_src("mirror_status")
+mirror_src = func_src("_mirror_status_inner")
 check(mirror_src.index('job.get("provider") == "kaggle-comfy"')
       < mirror_src.index('job.get("image_model")'),
       "the mirror works a diverted job as a comfy job, so the "

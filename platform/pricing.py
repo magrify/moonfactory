@@ -3658,6 +3658,18 @@ def image_size_label(lane_id: str, size: str) -> str:
     return size
 
 
+def image_size_label_overrides(lane_id: str) -> dict:
+    """Only a lane's explicit size label overrides (speed
+    audit, 2026-12-04): the config used to ship every lane's
+    fully expanded label map (about 29 KB of the 95 KB
+    payload), almost all of it the mechanical derivations
+    image_size_label computes from the size key itself. The
+    config now ships just these overrides and the studio
+    computes the mechanical labels with the same rules, so
+    the picker reads identically on a far smaller payload."""
+    return dict(IMAGE_SIZE_LABELS.get(lane_id) or {})
+
+
 def image_lane_price(model: str, size: str, owner: bool = False):
     """(raw provider cost, customer debit) in cents per image."""
     raw = float(IMAGE_LANES[model]["raw_cents"][size])
@@ -3715,3 +3727,104 @@ def voice_clone_price_cents(owner: bool = False) -> int:
     if owner:
         return 0
     return int(round(VOICE_CLONE_RAW_CENTS * FRONTIER_MIN_MARKUP))
+
+
+# ---------------------------------------------------------------------------
+# Voice lanes (2026-12-04): the studio's text-to-speech surface.
+# Two pay-as-you-go fal lanes, each sold under its own model name.
+# Voice is a paid feature only: no free allowance covers it and
+# no free tier account reaches it (the app gates on is_paid).
+# Pricing follows the per-unit lane rule the image lanes use:
+# raw provider cost marked up once by the frontier minimum
+# (1.25x), the per-unit debit rounded UP to a whole cent through
+# customer_debit_cents, so the price is never a cent short of
+# cost after fees. Chatterbox bills per 1,000 characters of
+# text; VibeVoice bills per minute of generated audio, rounded
+# by fal to the nearest 15 seconds, so its quote rides an
+# estimate and its settle reprices on the measured duration.
+# ---------------------------------------------------------------------------
+
+VOICE_LANES = {
+    "chatterbox": {
+        "label": "Chatterbox",
+        "endpoint": "fal-ai/chatterbox/text-to-speech",
+        "unit": "1000_chars",
+        "raw_cents_per_unit": 2.5,
+        "max_chars": 5000,
+    },
+    "vibevoice": {
+        "label": "VibeVoice",
+        "endpoint": "fal-ai/vibevoice",
+        "unit": "minute",
+        "raw_cents_per_unit": 4.0,
+        "max_chars": 20000,
+    },
+}
+
+# The speaking-rate estimate a VibeVoice quote rides: roughly
+# 900 characters of script per minute of speech. The settle
+# reprices on the duration fal reports, so the estimate only
+# sizes the submit-time charge, never the final one.
+VOICE_CHARS_PER_MINUTE = 900.0
+
+
+def voice_unit_charge_cents(model: str, owner: bool = False) -> int:
+    """The integer cents one unit of a voice lane debits: the
+    raw unit cost marked up once by the frontier minimum and
+    rounded UP through the shared path (Chatterbox 4 cents per
+    1,000 characters, VibeVoice 5 cents per minute). The owner
+    pays the raw unit cost, ceiled to a whole cent so his debit
+    is never under the route's true cost."""
+    raw = float(VOICE_LANES[model]["raw_cents_per_unit"])
+    if owner:
+        return customer_debit_cents(raw)
+    return customer_debit_cents(raw * FRONTIER_MIN_MARKUP)
+
+
+def voice_units(model: str, chars: int = 0,
+                seconds: float = 0.0) -> int:
+    """Whole billable units for a voice job: started thousands
+    of characters for Chatterbox, started minutes for
+    VibeVoice, always at least one."""
+    import math
+
+    lane = VOICE_LANES[model]
+    if lane["unit"] == "1000_chars":
+        return max(1, math.ceil(int(chars) / 1000))
+    return max(1, math.ceil(float(seconds) / 60.0))
+
+
+def voice_quote_cents(model: str, chars: int,
+                      owner: bool = False) -> tuple:
+    """(charge cents, raw cost cents, units) for a voice job of
+    this many characters, before it runs. VibeVoice's units are
+    estimated minutes from the character count; its settle
+    reprices on the measured duration."""
+    lane = VOICE_LANES[model]
+    if lane["unit"] == "1000_chars":
+        units = voice_units(model, chars=chars)
+    else:
+        est_seconds = float(chars) / VOICE_CHARS_PER_MINUTE * 60.0
+        units = voice_units(model, seconds=est_seconds)
+    raw_total = units * float(lane["raw_cents_per_unit"])
+    charge = units * voice_unit_charge_cents(model, owner=owner)
+    return charge, raw_total, units
+
+
+def voice_settle_cents(model: str, seconds: float,
+                       owner: bool = False) -> tuple:
+    """(charge cents, raw cost cents, units) for a finished
+    per-minute voice job, priced on the measured duration. The
+    raw cost follows fal's own billing shape for the lane:
+    minutes rounded to the nearest 15 seconds, a 15 second
+    minimum. The customer charge is whole started minutes at
+    the lane's per-minute price, so it always covers the raw
+    cost at the 1.25x minimum."""
+    import math
+
+    lane = VOICE_LANES[model]
+    billed_minutes = max(0.25, round(float(seconds) / 15.0) * 0.25)
+    raw_total = billed_minutes * float(lane["raw_cents_per_unit"])
+    units = voice_units(model, seconds=seconds)
+    charge = units * voice_unit_charge_cents(model, owner=owner)
+    return charge, raw_total, units

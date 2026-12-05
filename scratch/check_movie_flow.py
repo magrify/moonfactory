@@ -110,11 +110,12 @@ check('id="mf2-root"' in clone_block,
       "the flow does not live in the Clone pane")
 check('id="ec-clone"' in clone_block and 'id="ec-library"' in clone_block,
       "the Clone tab's own swap flow lost a control")
-check(html.count('id="tab-') == 3
+check(html.count('id="tab-') == 4
       and '<button class="btn" id="tab-create">Create</button>' in html
       and '<button class="btn secondary" id="tab-clip">Clip</button>' in html
-      and '<button class="btn secondary" id="tab-clone">Clone</button>' in html,
-      "the tab bar is not Create, Clip, Clone")
+      and '<button class="btn secondary" id="tab-clone">Clone</button>' in html
+      and '<button class="btn secondary" id="tab-voice">Voice</button>' in html,
+      "the tab bar is not Create, Clip, Clone, Voice")
 check("<h2>Make a movie</h2>" not in html
       and html.count("<summary>Make a movie</summary>") == 2,
       "the movie flow still stands as its own section, or "
@@ -295,7 +296,7 @@ check('"assembly_sources": job.get("assembly_sources") or []' in pub,
 ensure = func_src("ensure_processed")
 check('"assembly"' in ensure,
       "the file route would run a movie through the finishing chain")
-mirror = func_src("mirror_status")
+mirror = func_src("_mirror_status_inner")
 check('"assembly"' in mirror and "ASSEMBLY_POLL_LIMIT_SECONDS" in mirror,
       "a stuck assembly job has no mirror bound")
 retry = func_src("retry_job")

@@ -161,7 +161,7 @@ check(app.CLIP_POLL_LIMIT_SECONDS == 3900, "clip poll limit drifted")
 check(app.TRAINING_POLL_LIMIT_SECONDS == 3600,
       "training poll limit drifted")
 
-ms = func_src("mirror_status")
+ms = func_src("_mirror_status_inner")
 check("_fail_stale_job(job)" in ms,
       "mirror_status does not enforce the poll bound")
 check("CLIP_POLL_LIMIT_SECONDS" in ms and "_clip_release_hold(job)" in ms,
@@ -233,9 +233,10 @@ _ms_ns = {
     "COMFY_DEAD_HEARTBEAT_SECONDS": 3900,
     "COMFY_DEAD_JOB_MIN_AGE_SECONDS": 0,
 }
+exec(func_src("_mirror_status_inner"), _ms_ns)
 exec(func_src("mirror_status"), _ms_ns)
 _mirror_status = _ms_ns["mirror_status"]
-check('not in ("queued", "running")' in func_src("mirror_status"),
+check('not in ("queued", "running")' in func_src("_mirror_status_inner"),
       "mirror_status lost its terminal guard")
 for _provider, _kind in (
         ("clip", "clip_job"), ("hyperframes", "template"),

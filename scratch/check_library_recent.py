@@ -90,6 +90,7 @@ def run_list_jobs(jobs, params):
         "JOB_INDEX_GLOBAL_CAP": app.JOB_INDEX_GLOBAL_CAP,
         "JOB_INDEX_FLAG": app.JOB_INDEX_FLAG,
         "require_user": lambda request, mf_session: {"id": "u1"},
+        "sweep_stale_jobs": lambda: 0,
         "mirror_status": lambda j: j,
         "public_job": lambda j, queue_position=None: {
             "id": j["id"], "kind": j.get("kind"),

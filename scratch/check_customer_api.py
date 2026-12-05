@@ -318,9 +318,10 @@ check("Base URL:" in api_panel and 'id="api-base-copy"' in api_panel
 check("open Account, then find the API keys section"
       not in app.API_DOCS_HTML,
       "the docs still send readers to the Account panel for keys")
-check(SRC.count('id="tab-') == 3
-      and 'id="tab-api"' not in SRC,
-      "the studio tab bar is not exactly Create / Clip / Clone")
+check(SRC.count('id="tab-') == 4
+      and 'id="tab-api"' not in SRC
+      and 'id="tab-voice"' in SRC,
+      "the studio tab bar is not exactly Create / Clip / Clone / Voice")
 
 if failures:
     print(f"FAIL ({len(failures)})")

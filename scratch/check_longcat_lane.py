@@ -175,7 +175,8 @@ check(kernel.LONGCAT_NEGATIVE_PROMPT in texts,
       "the LongCat negative is the template's baked negative")
 named = {v for node in g.values() for v in node.get("inputs", {}).values()
          if isinstance(v, str) and v.endswith(".safetensors")}
-by_dest = {e["dest"].split("/")[-1]: e for e in kernel.MODEL_MANIFEST}
+by_dest = {e["dest"].split("/")[-1]: e for e in kernel.MODEL_MANIFEST
+           if e["family"] == "longcat"}
 for name in sorted(named):
     entry = by_dest.get(name)
     check(entry is not None and entry["family"] == "longcat"
