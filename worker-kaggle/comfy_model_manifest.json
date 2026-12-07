@@ -530,5 +530,32 @@
   "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
   "family": "lumina2",
   "dataset": "moonfactory-lumina2"
+ },
+ {
+  "repo": "cagliostrolab/animagine-xl-4.0",
+  "file": "animagine-xl-4.0.safetensors",
+  "dest": "checkpoints/animagine-xl-4.0.safetensors",
+  "size": 6938434056,
+  "sha256": "1d5b43ff75b6ab598502d4c779d2fbfa3dceca51c60c3b609640a60772333916",
+  "family": "animagine",
+  "dataset": "moonfactory-ckpt-animagine"
+ },
+ {
+  "repo": "SG161222/RealVisXL_V5.0",
+  "file": "RealVisXL_V5.0_fp16.safetensors",
+  "dest": "checkpoints/RealVisXL_V5.0_fp16.safetensors",
+  "size": 6938065488,
+  "sha256": "6a35a7855770ae9820a3c931d4964c3817b6d9e3c6f9c4dabb5b3a94e5643b80",
+  "family": "realvis",
+  "dataset": "moonfactory-ckpt-realvis"
+ },
+ {
+  "repo": "RunDiffusion/Juggernaut-XL-v9",
+  "file": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+  "dest": "checkpoints/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+  "size": 7105348188,
+  "sha256": "c9e3e68f89b8e38689e1097d4be4573cf308de4e3fd044c64ca697bdb4aa8bca",
+  "family": "juggernaut",
+  "dataset": "moonfactory-ckpt-juggernaut"
  }
 ]
