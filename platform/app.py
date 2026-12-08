@@ -4151,6 +4151,10 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "kling3": 5000,
     "wan3": 20000,
     "wan3_prime": 20000,
+    # HappyWan family (2026-12-08): Alibaba's own limit for
+    # the model is 20,000 characters, both editions.
+    "happywan": 20000,
+    "happywan_prime": 20000,
     "wan3_unc": 20000,
     "wan3prime_unc": 20000,
     "wan3pro_unc": 20000,
@@ -4357,6 +4361,13 @@ MODELS = [
     {"id": "wan2.2", "label": "Wan 2.2", "paid_only": False},
     {"id": "wan3", "label": "Wan 3.0", "paid_only": True},
     {"id": "wan3_prime", "label": "Wan 3.0 Prime", "paid_only": True},
+    # HappyWan (2026-12-08, frontier auto-wire): Alibaba's
+    # fourth Wan generation, released 2026-12-07, in its
+    # Standard edition on BeatAPI and its Prime edition
+    # (faster, same capabilities) on fal, each its own lane
+    # under its own name.
+    {"id": "happywan", "label": "HappyWan", "paid_only": True},
+    {"id": "happywan_prime", "label": "HappyWan Prime", "paid_only": True},
     {"id": "wan_motion", "label": "Wan Motion", "paid_only": True},
     {"id": "kling26_motion", "label": "Kling 2.6 Motion Control", "paid_only": True},
     {"id": "kling3_motion", "label": "Kling 3.0 Motion Control", "paid_only": True},
@@ -5349,7 +5360,8 @@ def image_lane_name(lane_id: str) -> str:
 # moved.
 PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
-    "wan3", "wan3_prime", "seedance", "veo3", "veo3_fast", "kling3",
+    "wan3", "wan3_prime", "happywan", "happywan_prime",
+    "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "veo3_lite", "omni12", "omni11", "hailuo23",
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
@@ -5412,6 +5424,11 @@ MOTION_MODELS = ("wan_motion", "kling26_motion", "kling3_motion")
 MODEL_PROVIDER = {
     "wan3": "framehush",
     "wan3_prime": "cometapi",
+    # HappyWan (2026-12-08): BeatAPI is the cheapest
+    # verified route for the Standard edition; Prime rides
+    # fal, whose endpoints are the verified Prime route.
+    "happywan": "beatapi",
+    "happywan_prime": "fal",
     "seedance": "framehush",
     "kling3": "kie",
     # Kling 4.0 rerouted to VidLab 2026-11-23: VidLab's
@@ -5684,6 +5701,10 @@ LANE_AUDIO = {
              "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired FrameHush route publishes no audio switch, so the model's own audio applies"},
     "wan3_prime": {"native_speech": True, "native_audio": True,
                    "note": "Wan 3.0 Prime generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired CometAPI route publishes no audio switch, so the model's own audio applies"},
+    "happywan": {"native_speech": True, "native_audio": True,
+                 "note": "HappyWan generates native dialogue, music and sound effects in the same pass (Alibaba's documentation and BeatAPI's HappyWan page, read 2026-12-08); the wired BeatAPI submit sends generate_audio on every job, the field BeatAPI documents for this model"},
+    "happywan_prime": {"native_speech": True, "native_audio": True,
+                       "note": "HappyWan Prime generates native dialogue, music and sound effects in the same pass, the Prime edition carrying the Standard edition's capabilities (Alibaba's documentation and fal's HappyWan API reference, read 2026-12-08); the wired fal submit sends audio on every job"},
     "wan_motion": {"native_speech": False, "native_audio": False,
                    "note": "motion transfer: your subject image performs the motion from your reference video; silent, music and voice run in post"},
     "kling26_motion": {"native_speech": False, "native_audio": True,
@@ -8376,6 +8397,12 @@ MODEL_DURATION_BOUNDS = {
     # (Runway's guide), Wan 3.0 takes 2 to 30 (Alibaba Model
     # Studio).
     "wan3": (2, 30),
+    # HappyWan (2026-12-08): the BeatAPI route exposes 4 to
+    # 45 whole seconds (Prime's 2 to 3 second clips are NOT
+    # exposed on BeatAPI, so the Standard lane never sells
+    # them); the fal route for Prime exposes 2 to 45.
+    "happywan": (4, 45),
+    "happywan_prime": (2, 45),
     "grok": (1, 15),
     # Grok Imagine Video 1.5 and 1.5 Lite take 1 to 15 seconds
     # (xAI's docs and both wired routes' pages, read 2026-11-17).
@@ -8585,6 +8612,14 @@ CHAIN_CONTINUATION_MODELS = tuple(
 # 30 seconds combined.
 MODEL_REF_CAPS = {
     "seedance": (30, 10, 10),
+    # HappyWan family (2026-12-08): both editions take up
+    # to 50 reference images / 10 reference videos / 10
+    # reference audios (Alibaba's documentation, read
+    # 2026-12-08), and both wired submits carry reference
+    # images, videos and audios generically, so the
+    # documented caps are the sold caps.
+    "happywan": (50, 10, 10),
+    "happywan_prime": (50, 10, 10),
     # Seedance 2.5 Flash's VidLab route publishes 10 images /
     # 5 videos / 5 audios (the BytePlus figures its old wiring
     # carried do not govern this route).
@@ -9216,6 +9251,12 @@ FAL_ENDPOINTS = {
     ("wan3_prime", "text"): "alibaba/wan-3.0-prime/text-to-video",
     ("wan3_prime", "image"): "alibaba/wan-3.0-prime/image-to-video",
     ("wan3_prime", "reference"): "alibaba/wan-3.0-prime/reference-to-video",
+    # HappyWan Prime (2026-12-08): fal's HappyWan Prime
+    # endpoints, one per mode (fal's HappyWan API reference,
+    # read 2026-12-08).
+    ("happywan_prime", "text"): "alibaba/happy-wan/prime/text-to-video",
+    ("happywan_prime", "image"): "alibaba/happy-wan/prime/image-to-video",
+    ("happywan_prime", "reference"): "alibaba/happy-wan/prime/reference-to-video",
     ("veo3", "text"): "fal-ai/veo3.1",
     ("veo3", "image"): "fal-ai/veo3.1/image-to-video",
     ("veo3", "reference"): "fal-ai/veo3.1/reference-to-video",
@@ -9303,6 +9344,9 @@ BEATAPI_MODEL_IDS = {
     "seedance": "seedance-2.5",
     "wan3": "wan-3.0",
     "wan3_prime": "wan-3.0-prime",
+    # HappyWan (2026-12-08): BeatAPI's own model id for the
+    # Standard edition, posted to /v1/videos/tasks.
+    "happywan": "happywan",
     "kling3": "kling-v3",
     "kling4": "kling-v4",
     "seedance2": "seedance-2",
@@ -9323,7 +9367,11 @@ BEATAPI_MODEL_IDS = {
 # ("sound"); every other model on this supplier either always
 # includes audio or is silent, and sending an unknown field would
 # fail the submit.
-BEATAPI_AUDIO_MODELS = ("seedance", "seedance2", "seedance2_fast")
+BEATAPI_AUDIO_MODELS = ("seedance", "seedance2", "seedance2_fast",
+                        # HappyWan (2026-12-08): generate_audio
+                        # is a documented field for this model
+                        # on BeatAPI and defaults true there.
+                        "happywan")
 # Resolutions whose value on this supplier differs from the
 # platform's resolution name for the same output size.
 BEATAPI_RESOLUTION_MAP = {
@@ -14853,6 +14901,33 @@ document.getElementById('go').onclick = async () => {{
             }
             if params["mode"] == "image":
                 payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+        elif model == "happywan_prime":
+            # HappyWan Prime on fal (2026-12-08): the
+            # Wan-style shape below, carried as its own branch
+            # because fal's HappyWan schema has NO seed and NO
+            # negative prompt field: the shared seed addition
+            # after this chain is skipped for this lane (see
+            # there), and no negative prompt is ever built
+            # here. PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": params["duration"],
+                "audio": True,
+            }
+            if params["mode"] == "image":
+                payload["start_image_url"] = f"data:image/png;base64,{params['start_image']}"
+                if params["end_image"]:
+                    payload["end_image_url"] = f"data:image/png;base64,{params['end_image']}"
+            elif params["mode"] == "reference":
+                if params["reference_image_urls"]:
+                    payload["reference_image_urls"] = params["reference_image_urls"]
+                if params["reference_video_urls"]:
+                    payload["reference_video_urls"] = params["reference_video_urls"]
+                if params["reference_audio_urls"]:
+                    payload["reference_audio_urls"] = params["reference_audio_urls"]
         else:
             payload = {
                 "prompt": prompt,
@@ -14872,7 +14947,10 @@ document.getElementById('go').onclick = async () => {{
                     payload["reference_video_urls"] = params["reference_video_urls"]
                 if params["reference_audio_urls"]:
                     payload["reference_audio_urls"] = params["reference_audio_urls"]
-        if isinstance(body.get("seed"), int):
+        # HappyWan Prime's fal schema has no seed field (see
+        # its branch above), so the shared seed addition is
+        # skipped for that lane rather than sent blind.
+        if model != "happywan_prime" and isinstance(body.get("seed"), int):
             payload["seed"] = body["seed"]
         webhook_url = f"{base}/api/fal/webhook/{job['id']}?token={_fal_token(job['id'])}"
         submit_url = f"{FAL_BASE}/{endpoint}?fal_webhook={urllib.parse.quote(webhook_url, safe='')}"
@@ -14932,7 +15010,13 @@ document.getElementById('go').onclick = async () => {{
         reserved from the supplier balance at creation; a failed
         task is refunded there in full, and any refusal here (a
         $0 balance answers 402) fails the job and releases the
-        platform hold, exactly like the fal lanes."""
+        platform hold, exactly like the fal lanes.
+
+        HappyWan (2026-12-08): the lane rides this shared
+        submit with BeatAPI's own model id "happywan" and its
+        documented generate_audio field (BEATAPI_AUDIO_MODELS
+        above); its payload shape is PAYLOAD-UNVERIFIED until
+        a proof job runs (MODAL SPEND: NONE AUTHORIZED)."""
         model = job["model"]
         payload = {
             "model": BEATAPI_MODEL_IDS[model],
@@ -33047,6 +33131,8 @@ const LEN_WORDS = { 1: '1 second', 5: '5 seconds', 10: '10 seconds', 15: '15 sec
 const MODEL_OPTS = {
   wan3: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   wan3_prime: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
+  happywan: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
+  happywan_prime: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   seedance: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   veo3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   veo3_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },

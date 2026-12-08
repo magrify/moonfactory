@@ -225,6 +225,37 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # 10.50 / 21.00) are in DISPLACED_RATES below; fal's route
     # (6.8 / 14.0 / 28.0) is the fallback below.
     "wan3_prime": {"480p": 5.44, "720p": 5.44, "1080p": 5.44},
+    # HappyWan via BeatAPI (2026-12-08, frontier auto-wire):
+    # Alibaba released HappyWan (the fourth Wan generation,
+    # ex-Black Falcon) on 2026-12-07. BeatAPI's own HappyWan
+    # page (beatapi.io/happywan-api, read 2026-12-08) prices
+    # the model per second at $0.0353 / $0.0706 / $0.1412 at
+    # 480p / 720p / 1080p — the cheapest verified route
+    # (Alibaba's list and fal's list are both $0.05 / $0.10 /
+    # $0.20). Reference-video seconds bill at the same
+    # per-second rate as output on this route, which is
+    # exactly this table's basis; image and audio references
+    # and generate_audio add $0, and failed jobs refund 100%.
+    # No Higgsfield figure for HappyWan exists in the
+    # recorded tables, so the lane sells at the x1.25
+    # minimum with can_undercut unanswered; the owner pays
+    # the raw cost.
+    "happywan": {"480p": 3.53, "720p": 7.06, "1080p": 14.12},
+    # HappyWan Prime via fal (2026-12-08, frontier
+    # auto-wire): the Prime edition (faster, same
+    # capabilities) on fal's alibaba/happy-wan/prime
+    # endpoints at Alibaba's list for Prime, $0.068 / $0.14 /
+    # $0.28 per second at 480p / 720p / 1080p (fal's HappyWan
+    # API reference, read 2026-12-08); the fal key is already
+    # held. On this route reference-video INPUT bills at 60%
+    # of the output rate; this table's basis bills input
+    # seconds at the full output rate, which is conservative
+    # (never below cost) and keeps quotes, holds and the
+    # cost ceiling honest for reference jobs. Prime has no
+    # published Higgsfield figure, so the lane sells at the
+    # x1.25 minimum with can_undercut unanswered; the owner
+    # pays the raw cost.
+    "happywan_prime": {"480p": 6.8, "720p": 14.0, "1080p": 28.0},
     # Wan Motion (motion transfer) via fal: fal-ai/wan-motion
     # publishes $0.06 per video-second at 720p (fal model page,
     # read 2026-11-17). The output follows the driving video's
@@ -1223,6 +1254,11 @@ MODEL_RESOLUTIONS = {
     "wan27": ("720p", "1080p"),
     "kling26_std": ("720p",),
     "kling26_pro": ("1080p",),
+    # HappyWan and HappyWan Prime (2026-12-08): both
+    # editions sell all three tiers on their wired routes
+    # (BeatAPI for HappyWan, fal for Prime).
+    "happywan": ("480p", "720p", "1080p"),
+    "happywan_prime": ("480p", "720p", "1080p"),
     "kling_o1": ("720p", "1080p"),
     "hailuo23_fast": ("720p", "1080p"),
     "minimax_h3_max": ("480p", "720p", "1080p"),
