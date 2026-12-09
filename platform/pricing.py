@@ -2285,6 +2285,47 @@ IMAGE_LANES = {
         "endpoint": "google/nano-banana-2.1",
         "raw_cents": {"1K": 1.6, "2K": 1.8, "4K": 3.5},
     },
+    "nano_banana_3": {
+        # Nano Banana 3 (frontier sweep, 2026-12-09): Google
+        # released Nano Banana 3 (Gemini API model
+        # gemini-nano-banana-3, stable) on 2026-12-08, its
+        # successor to the carried 2.1 lane: object-level
+        # edits, transparent backgrounds, layer splits and a
+        # new 8K tier. Route search on each supplier's own
+        # published pricing (read 2026-12-09): BeatAPI, a
+        # supplier Moonfactory already holds a key for and
+        # the route its Nano Banana 2 / 2.1 lanes already
+        # ride, sells the model two ways on its own Nano
+        # Banana 3 page — an official per-token route
+        # (nano-banana-3, per-image rows expressly labelled
+        # estimates, the token-billed class this platform
+        # does not price lanes on) and a fixed per-image
+        # Beta route (nano-banana-3-beta) at $0.025 per
+        # image at 1K and 2K, $0.035 at 4K and $0.050 at
+        # 8K, up to 14 reference images included and failed
+        # jobs refunded in full. The lane rides the flat
+        # Beta route: it beats Google's own Standard list
+        # ($0.0336 / $0.0504 / $0.1134 / $0.3402) at every
+        # tier and beats Kie's third-party-benchmarked flat
+        # figures ($0.02 / $0.03 / $0.045 / $0.09, never read
+        # on Kie's own model page this run) at 2K, 4K and
+        # 8K. The endpoint is the model ID BeatAPI's page
+        # names for the flat route. The shared BeatAPI image
+        # branch sends prompt, resolution tier and aspect
+        # ratio only, so the lane sells text to image like
+        # its BeatAPI siblings: reference pictures, layer
+        # splits, upscale and the transparent-background
+        # flag are documented on the route but not sold (no
+        # platform surface sends them on this branch, and a
+        # lane that somehow carries references fails clean
+        # rather than dropping them). PAYLOAD-UNVERIFIED
+        # like every BeatAPI image lane until a real job
+        # proves it; no proof job ran (MODAL SPEND: NONE
+        # AUTHORIZED).
+        "label": "Nano Banana 3 · $$", "provider": "beatapi",
+        "endpoint": "nano-banana-3-beta",
+        "raw_cents": {"1K": 2.5, "2K": 2.5, "4K": 3.5, "8K": 5.0},
+    },
     "nano_banana_pro": {
         "label": "Nano Banana Pro · $$$", "provider": "vidlab",
         "endpoint": "nano-banana-pro",
@@ -3240,6 +3281,8 @@ IMAGE_SIZE_LABELS = {
               "1:1": "960 x 960"},
     "nano_banana_21": {"1K": "1024 x 1024", "2K": "2048 x 2048",
                        "4K": "4096 x 4096"},
+    "nano_banana_3": {"1K": "1024 x 1024", "2K": "2048 x 2048",
+                      "4K": "4096 x 4096", "8K": "8192 x 8192"},
     "nano_banana_pro": {"1K": "1024 x 1024", "2K": "2048 x 2048",
                         "4K": "4096 x 4096"},
     "nano_banana_2": {"1K": "1024 x 1024", "2K": "2048 x 2048",
@@ -3380,6 +3423,14 @@ IMAGE_ASPECTS = {
     "nano_banana_21": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
                        "4:5", "5:4", "21:9", "4:1", "1:4", "8:1",
                        "1:8"),
+    # Nano Banana 3 on BeatAPI (2026-12-09): BeatAPI's own
+    # page for the model publishes the same aspect set as
+    # its 2.1 page (14 presets plus auto; the square and
+    # auto ride the tier keys, so the shaped set is the
+    # same thirteen non-square ratios as the 2.1 lane).
+    "nano_banana_3": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+                      "4:5", "5:4", "21:9", "4:1", "1:4", "8:1",
+                      "1:8"),
     "nano_banana_2": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
                       "4:5", "5:4", "21:9", "4:1", "1:4", "8:1",
                       "1:8"),
