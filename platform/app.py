@@ -37817,6 +37817,22 @@ LIBRARY_HTML = _library_html()
 # has no counterpart here (the card below is the sign in), so
 # the one studio line that wires that link is guarded in the
 # slice.
+#
+# Landing front door (Jack, 2026-12-10): this page is what a
+# first-time signed-out visitor lands on, and it read as a
+# bare sign-in page — title "Moonfactory sign in", the card
+# as the whole page, nothing saying what Moonfactory is and
+# no mention of the free clips. It now opens with the
+# studio's own hero block (the .hero styles are the shared
+# sheet's) carrying Jack's approved line — create AI videos
+# and images in one studio, 160+ models, less than
+# Higgsfield, 5 free clips to start — above the unchanged
+# card, and the head carries that same line as the page
+# description and the share metadata (og:title Moonfactory,
+# og:image /og-card.png) instead of "Sign in to Moonfactory."
+# The card, the script, and every sign-in action are
+# untouched, and a signed-in visitor never sees this page:
+# the routes serve the studio to a session exactly as before.
 def _auth_html() -> str:
     S = APP_HTML
 
@@ -37886,9 +37902,19 @@ if (new URLSearchParams(location.search).get('verified')) {
         '<!doctype html><html lang="en"><head><meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, '
         'initial-scale=1">\n'
-        "<title>Moonfactory sign in</title>\n"
-        '<meta name="description" content="Sign in to '
-        'Moonfactory.">\n'
+        "<title>Moonfactory</title>\n"
+        '<meta name="description" content="Create AI videos '
+        'and images in one studio. Choose from 160+ models, '
+        'pay less than Higgsfield, and start with 5 free '
+        'clips.">\n'
+        '<meta property="og:title" content="Moonfactory">\n'
+        '<meta property="og:description" content="Create AI '
+        'videos and images in one studio. Choose from 160+ '
+        'models, pay less than Higgsfield, and start with 5 '
+        'free clips.">\n'
+        '<meta property="og:type" content="website">\n'
+        '<meta property="og:image" content='
+        '"https://moonfactory.app/og-card.png">\n'
         + _CSS
         + '<link rel="icon" href="' + favicon + '">\n'
         '<link rel="manifest" href="/manifest.webmanifest">\n'
@@ -37911,6 +37937,11 @@ if (new URLSearchParams(location.search).get('verified')) {
         'aria-live="polite"></div>\n'
         '<div id="live-alert" class="sr-only" role="alert" '
         'aria-live="assertive"></div>\n'
+        '<div class="hero">\n'
+        "<h1>Create AI videos and images in one studio.</h1>\n"
+        "<p>Choose from 160+ models, pay less than "
+        "Higgsfield, and start with 5 free clips.</p>\n"
+        "</div>\n"
         + auth
         + "</main>\n"
         + footer

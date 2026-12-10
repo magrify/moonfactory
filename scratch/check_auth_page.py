@@ -110,6 +110,31 @@ for name, route in (("root", landing), ("/app", studio_route)):
     check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" in route,
           f"the {name} route serves the sign-in page without one")
 
+# --- the landing front door (Jack, 2026-12-10) -----------------------------
+# The signed-out page is the front door a first-time visitor
+# lands on; it must say what Moonfactory is and carry the
+# free clips offer, not read as a bare sign-in page. The
+# card and its actions are unchanged (pinned above).
+check("<title>Moonfactory</title>" in AUTH,
+      "the landing page title is Moonfactory, not a sign-in title")
+check("<title>Moonfactory sign in</title>" not in AUTH,
+      "the bare sign-in title is gone from the landing page")
+check('content="Sign in to Moonfactory."' not in AUTH,
+      "the sign-in-only meta description is gone")
+check("<h1>Create AI videos and images in one studio.</h1>" in AUTH,
+      "the landing page opens with the studio headline")
+check("Choose from 160+ models, pay less than Higgsfield, "
+      "and start with 5 free clips." in AUTH,
+      "the landing page states the model count, the "
+      "Higgsfield line, and the 5 free clips offer")
+check('property="og:title" content="Moonfactory"' in AUTH,
+      "the landing page carries the Moonfactory share title")
+check('property="og:image" '
+      'content="https://moonfactory.app/og-card.png"' in AUTH,
+      "the landing page carries the share card image")
+check(AUTH.index('class="hero"') < AUTH.index('id="auth"'),
+      "the hero stands above the sign-in card on the landing page")
+
 # --- the age floor is 18 everywhere it surfaces ----------------------------
 check("at least 13 years old" not in SRC,
       "the old 13 year service age floor is gone from the app")
