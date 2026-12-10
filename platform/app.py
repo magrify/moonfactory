@@ -5430,7 +5430,7 @@ MODEL_PROVIDER = {
     # HappyWan (2026-12-08): BeatAPI is the cheapest
     # verified route for the Standard edition; Prime rides
     # fal, whose endpoints are the verified Prime route.
-    "happywan": "beatapi",
+    "happywan": "framehush",  # 2026-12-10, see pricing.py
     "happywan_prime": "fal",
     "flux31_video": "fal",
     "seedance": "framehush",
@@ -5438,7 +5438,7 @@ MODEL_PROVIDER = {
     # Kling 4.0 rerouted to VidLab 2026-11-23: VidLab's
     # $0.135 / $0.20 per second undercuts Kie's $0.1425 /
     # $0.2125. The Kie submit path stays wired as the spare.
-    "kling4": "unifically",
+    "kling4": "framehush",  # 720p/1080p 2026-12-10; 4K override below
     # Kling 4.0 Flash via Kie (2026-11-27, Kling route hunt):
     # Kie's flash endpoints price at a flat $0.085/s at 720p,
     # under Higgsfield's $0.1475/s at the standard markup.
@@ -5626,6 +5626,8 @@ MODEL_PROVIDER_OVERRIDES = {
                   "1080p": "unifically", "4K": "unifically"},
     "minimax_h3_max": {"480p": "unifically",
                        "720p": "unifically"},
+    # Kling 4.0 (2026-12-10): FrameHush has no 4K tier.
+    "kling4": {"4K": "unifically"},
 }
 
 # Per-mode route overrides: a lane whose cheapest route covers
@@ -8402,7 +8404,7 @@ MODEL_DURATION_BOUNDS = {
     # (Vidu's API model map), Runway Gen-4.5 takes 2 to 10
     # (Runway's guide), Wan 3.0 takes 2 to 30 (Alibaba Model
     # Studio).
-    "wan3": (2, 30),
+    "wan3": (3, 15),  # FrameHush card 2026-12-10
     # HappyWan (2026-12-08): the BeatAPI route exposes 4 to
     # 45 whole seconds (Prime's 2 to 3 second clips are NOT
     # exposed on BeatAPI, so the Standard lane never sells
@@ -8450,7 +8452,7 @@ MODEL_DURATION_BOUNDS = {
     "seedance10pro_fast": (4, 12),
     # MAGI-2 (2026-11-25): Higgsfield's API reference bounds
     # duration at 4 to 30 whole seconds, any value in range.
-    "magi2": (4, 30),
+    "magi2": (4, 12),  # FrameHush card 2026-12-10
     # UnificAlly catalog wiring (2026-11-27): range-bound
     # lanes (stepped lanes live in MODEL_DURATION_STEPS).
     # Kling O1 also lands here: its UnificAlly schema
@@ -15159,7 +15161,7 @@ document.getElementById('go').onclick = async () => {{
     # only the id differs per lane.
     FRAMEHUSH_VIDEO_MODELS = {
         "seedance": "seedance-2-5",
-        "magi2": "magi-2-1080P",
+        "magi2": "MAGI-2",  # renamed 2026-12-10; old id dead
         # Route audit (2026-11-26): Wan 3.0 and MiniMax H3
         # moved here from BeatAPI on FrameHush's own estimate
         # prices, read on the platform's account (Wan 3.0
@@ -15169,6 +15171,8 @@ document.getElementById('go').onclick = async () => {{
         # proof, like the lanes before them.
         "wan3": "wan-3.0",
         "minimax_h3": "MiniMax-H3",
+        "kling4": "kling-4.0",
+        "happywan": "happywan-wan4",
     }
     PIAPI_BASE = "https://api.piapi.ai"
     OPENROUTER_BASE = "https://openrouter.ai"
@@ -16023,7 +16027,7 @@ document.getElementById('go').onclick = async () => {{
         /v1/videos with a Bearer key, poll GET /v1/videos/{id}.
         One shared client for every FrameHush lane; the model
         id is per lane (FRAMEHUSH_VIDEO_MODELS): Seedance 2.5
-        (seedance-2-5) at every tier, MAGI-2 (magi-2-1080P)
+        (seedance-2-5) at every tier, MAGI-2 (MAGI-2)
         since its 2026-11-26 reroute, and Wan 3.0 (wan-3.0)
         plus MiniMax H3 (MiniMax-H3) since the route audit
         later that night.

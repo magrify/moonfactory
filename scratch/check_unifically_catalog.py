@@ -16,7 +16,11 @@ break it:
   MiniMax H3 Max 480p/720p on UnificAlly, 1080p on VidLab);
 - the money: swapped lanes carry the UnificAlly basis rows,
   their customer sells are frozen on shelves built from the
-  displaced rates, the displaced rows are recorded, and the
+  displaced rates (except kling4 since 2026-12-10: 720p /
+  1080p rerouted to FrameHush 3.6 / 4.3, shelf freeze
+  removed, standard sells 4.625 / 5.5 under Higgsfield,
+  with 4K alone overriding back to UnificAlly 44.1), the
+  displaced rows are recorded, and the
   new lanes are complete (picker entry, per-second lane,
   audio record, native lengths, a rate at every tier);
 - the payloads, driven for real through the extracted submit
@@ -190,7 +194,7 @@ BASIS = {
     "omni12": {"720p": 4.28, "1080p": 4.75},
     "grok15_lite": {"480p": 1.0, "720p": 1.5, "1080p": 7.0},
     "veo3": {"720p": 30.0, "1080p": 30.625, "4K": 45.0},
-    "kling4": {"720p": 12.6, "1080p": 18.9, "4K": 44.1},
+    "kling4": {"720p": 3.6, "1080p": 4.3, "4K": 44.1},  # FrameHush + UA 4K, 2026-12-10
     "kling4_flash": {"720p": 7.56},
     "kling_o1": {"720p": 7.56, "1080p": 10.08},
     "kling26_std": {"720p": 3.78},
@@ -226,7 +230,6 @@ SHELF = {
     "minimax_h3_max": {"480p": 5.0, "720p": 8.0, "1080p": 16.0},
     "omni12": {"720p": 4.5, "1080p": 5.0},
     "grok15_lite": {"480p": 2.0, "720p": 3.0},
-    "kling4": {"720p": 13.5, "1080p": 20.0},
     "kling4_flash": {"720p": 8.5},
     "kling_o1": {"720p": 9.0, "1080p": 12.0},
     "kling26_std": {"720p": 5.0},
@@ -235,6 +238,12 @@ SHELF = {
 for model, row in SHELF.items():
     check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get(model)
           == row, f"{model} shelf row drifted")
+check("kling4" not in pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND,
+      "kling4 shelf freeze came back (removed 2026-12-10)")
+check(app.MODEL_PROVIDER.get("kling4") == "framehush"
+      and app.MODEL_PROVIDER_OVERRIDES.get("kling4")
+      == {"4K": "unifically"},
+      "kling4 is not FrameHush with only 4K on UnificAlly")
 
 DISPLACED = {
     "seedance25_flash_vidlab": {"480p": 8.5, "720p": 18.5},
@@ -284,8 +293,8 @@ FROZEN_SELLS = {
     ("omni12", "1080p"): 6.375,
     ("grok15_lite", "480p"): 2.625,
     ("grok15_lite", "720p"): 3.875,
-    ("kling4", "720p"): 14.007,
-    ("kling4", "1080p"): 20.701,
+    ("kling4", "720p"): 4.625,  # 2026-12-10, see header
+    ("kling4", "1080p"): 5.5,
     ("kling4_flash", "720p"): 10.75,
     ("kling_o1", "720p"): 11.375,
     ("kling_o1", "1080p"): 15.125,

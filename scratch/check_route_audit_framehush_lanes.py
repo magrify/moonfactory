@@ -7,8 +7,10 @@ Pins:
 - both lanes route to FrameHush in MODEL_PROVIDER and carry
   their FrameHush model ids (wan-3.0, MiniMax-H3);
 - the seeded true rates are the estimate-verified FrameHush
-  prices (Wan 3.0: $0.15 / $0.30 / $0.485 per 5 s = 3.0 / 6.0
-  / 9.7 per second; MiniMax H3: a flat $0.075 per 5 s = 1.5);
+  prices (Wan 3.0 re-read 2026-12-10, linear 5s/10s
+  estimates: 2.0 / 2.8 / 3.7 per second, its card bounding
+  clips at 3 to 15 seconds and its sells unchanged at
+  4 / 8 / 17; MiniMax H3: a flat $0.075 per 5 s = 1.5);
 - the displaced BeatAPI rates are recorded in DISPLACED_RATES
   under the suffixed keys, and the BeatAPI model ids stay in
   BEATAPI_MODEL_IDS so a flip back needs no re-derivation;
@@ -47,8 +49,16 @@ check('"wan3": "wan-3.0",' in APP and '"wan3": "wan-3.0",' in APP,
       "framehush map carries both lanes")
 
 rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
-check(rates["wan3"] == {"480p": 3.0, "720p": 6.0, "1080p": 9.7},
-      "wan3 true rates are FrameHush's estimate prices")
+check(rates["wan3"] == {"480p": 2.0, "720p": 2.8, "1080p": 3.7},
+      "wan3 true rates are FrameHush's 2026-12-10 estimates")
+check('"wan3": (3, 15),' in APP,
+      "wan3 bounds are the FrameHush card's 3 to 15 seconds")
+check(pricing.HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP_BY_RESOLUTION["wan3"]
+      == {"480p": 22.0, "1080p": 86.04},
+      "wan3 Higgsfield per-resolution figures drifted")
+for _res, _sell in (("480p", 4.0), ("720p", 8.0), ("1080p", 17.0)):
+    check(pricing.frontier_lane("wan3", _res)["sell_cents_per_second"]
+          == _sell, f"wan3 {_res} sell moved off {_sell}")
 check(rates["minimax_h3"] == {"480p": 1.5, "720p": 1.5, "1080p": 1.5},
       "minimax_h3 true rate is the flat FrameHush estimate")
 

@@ -11,12 +11,16 @@ quietly drop or reprice it:
 - the seeded 4K cell is UnificAlly's plain $0.441/s (the
   with-video-element rate bills a product the lane does
   not sell: its caps are 10 images / no videos / no
-  audio); the lower tiers keep their 2026-11-27 figures;
+  audio); since 2026-12-10 the lower tiers carry
+  FrameHush's authenticated estimates (3.6 / 4.3 cents
+  per second at 720p / 1080p), their shelf freeze is
+  removed, and they sell at the standard 4.625 / 5.5
+  under Higgsfield;
 - MODEL_RESOLUTIONS sells 4K and the studio MODEL_OPTS
   offers it;
-- the provider stays UnificAlly at every tier (no
-  per-resolution override: the primary route itself
-  sells the tier), and the UnificAlly submit's shared
+- the base provider is FrameHush (kling-4.0) and 4K
+  alone overrides to UnificAlly, since FrameHush has no
+  4K tier, and the UnificAlly submit's shared
   kling_mode map sends mode="4k" at this tier;
 - pricing rides the standard machinery: no Higgsfield
   per-resolution figure for Kling 4.0 at 4K exists in
@@ -68,17 +72,34 @@ def func_src(name):
 # -- the tier and its route ---------------------------------------------
 
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND.get("kling4")
-      == {"720p": 12.6, "1080p": 18.9, "4K": 44.1},
-      "kling4 seeded rates drifted from the UnificAlly row "
-      "with the $0.441/s 4K cell")
+      == {"720p": 3.6, "1080p": 4.3, "4K": 44.1},
+      "kling4 seeded rates drifted from the 2026-12-10 "
+      "FrameHush row with the UnificAlly $0.441/s 4K cell")
 check(pricing.MODEL_RESOLUTIONS.get("kling4")
       == ("720p", "1080p", "4K"),
       "kling4 resolutions drifted (4K tier not sold)")
-check(app.MODEL_PROVIDER.get("kling4") == "unifically",
-      "kling4 does not route to unifically")
-for tier in ("720p", "1080p", "4K"):
-    check(app.provider_for("kling4", tier) == "unifically",
-          f"kling4 {tier} does not resolve to unifically")
+check(app.MODEL_PROVIDER.get("kling4") == "framehush",
+      "kling4 does not route to framehush")
+for tier, want in (("720p", "framehush"), ("1080p", "framehush"),
+                   ("4K", "unifically")):
+    check(app.provider_for("kling4", tier) == want,
+          f"kling4 {tier} does not resolve to {want}")
+check(app.MODEL_PROVIDER_OVERRIDES.get("kling4")
+      == {"4K": "unifically"},
+      "kling4 override is not exactly 4K to unifically")
+check('"kling4": "kling-4.0",' in SRC,
+      "FrameHush model id for kling4 drifted")
+check("kling4" not in pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND,
+      "kling4 shelf freeze came back (removed 2026-12-10)")
+for tier, sell in (("720p", 4.625), ("1080p", 5.5)):
+    low = pricing.frontier_lane("kling4", tier)
+    check(low["sell_cents_per_second"] == sell
+          and low["minimum_cents_per_second"] == sell
+          and low["pricing_basis"] == "standard"
+          and low["can_undercut"] is True
+          and sell < low["higgsfield_effective_cents_per_second"],
+          f"kling4 {tier} is not the standard {sell} sell "
+          "under Higgsfield")
 check("kling4" not in app.SIZE_PICKER_SINGLE,
       "kling4 picker-restricted away from a priced tier")
 rates = {"kling4": pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling4"]}

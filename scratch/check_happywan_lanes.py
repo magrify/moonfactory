@@ -11,6 +11,14 @@ reference videos / 10 reference audios, and cap prompts at
 sold: the platform has no surface for them, the standing
 posture of prior sweeps.
 
+Update 2026-12-10: the Standard lane rerouted to
+FrameHush (happywan-wan4, authenticated estimates 3.0 /
+6.0 / 9.0 cents per second, its card billing reference
+video length plus output, exactly this platform's basis);
+the customer shelf stays frozen on the BeatAPI row, so
+sells do not move, and the BeatAPI submit below stays
+wired and driven as the spare.
+
 Route search (each supplier's own pages, read 2026-12-08):
 - HappyWan (Standard) via BeatAPI is the cheapest verified
   route at $0.0353 / $0.0706 / $0.1412 per second (480p /
@@ -50,7 +58,7 @@ Pinned facts:
   allow the documented figures;
 - LANE_AUDIO flags speech and audio True on both, and
   the prompt cap is Alibaba's 20,000 on both;
-- the BeatAPI submit payload is driven for real below
+- the spare BeatAPI submit payload is driven for real below
   (model id, generate_audio, reference fields) and the
   fal endpoint selection and payload are driven for real
   (fal's HappyWan schema has NO seed and NO negative
@@ -113,9 +121,9 @@ def _boom(job, msg):
 
 EXPECT = {
     "happywan": {
-        "label": "HappyWan", "provider": "beatapi",
-        "rates": {"480p": 3.53, "720p": 7.06, "1080p": 14.12},
-        "costs": {"480p": 3.54, "720p": 7.07, "1080p": 14.13},
+        "label": "HappyWan", "provider": "framehush",
+        "rates": {"480p": 3.0, "720p": 6.0, "1080p": 9.0},
+        "costs": {"480p": 3.01, "720p": 6.01, "1080p": 9.01},
         "sells": {"480p": 4.538, "720p": 8.95, "1080p": 17.775},
         "bounds": (4, 45),
     },
@@ -199,17 +207,23 @@ for mid, exp in EXPECT.items():
               == exp["costs"][res],
               f"{mid} {res} owner rate is not the raw cost")
 
+check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get("happywan")
+      == {"480p": 3.53, "720p": 7.06, "1080p": 14.12},
+      "happywan shelf is not frozen on the BeatAPI row")
+check('"happywan": "happywan-wan4",' in SRC,
+      "FrameHush model id for happywan drifted")
 check(len(app.MODELS) == 93,
       "the picker shelf holds 93 video models (92 after the "
       "HappyWan lanes, FLUX 3.1 Video added 2026-12-10)")
 
 est = pricing.per_second_estimate("happywan", "720p", 10, 0.0)
-check(round(est["raw_cost_cents"], 2) == 70.7
+check(round(est["raw_cost_cents"], 2) == 60.1
       and est["balance_debit_cents"] == 90,
-      "happywan 720p 10s estimate drifted (raw 70.7 / debit 90)")
+      "happywan 720p 10s estimate drifted (raw 60.1 / "
+      "frozen-shelf debit 90)")
 est_o = pricing.per_second_estimate("happywan", "720p", 10, 0.0,
                                     owner=True)
-check(est_o["balance_debit_cents"] == 71,
+check(est_o["balance_debit_cents"] == 61,
       "happywan owner debit is not the raw cost rounded up")
 est = pricing.per_second_estimate("happywan_prime", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 140.1
@@ -225,7 +239,7 @@ check(round(est["raw_cost_cents"], 2) == 210.15
       "happywan_prime reference-video estimate left the "
       "full-output-rate basis")
 
-# -- BeatAPI route: model id, audio switch, driven payload ---------------
+# -- spare BeatAPI route: model id, audio switch, driven payload ---------
 
 check(app.BEATAPI_MODEL_IDS.get("happywan") == "happywan",
       "BeatAPI model id for happywan drifted")

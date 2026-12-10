@@ -198,18 +198,18 @@ import app as _app  # noqa: E402
 
 check(_app.MODEL_PROVIDER.get("magi2") == "framehush",
       "magi2 no longer routes to the shared framehush client")
-check('"magi2": "magi-2-1080P"' in SRC,
+check('"magi2": "MAGI-2"' in SRC,
       "FRAMEHUSH_VIDEO_MODELS lost the magi2 model id")
 submit_src = func_src("submit_framehush_job")
 check('FRAMEHUSH_VIDEO_MODELS[job["model"]]' in submit_src,
       "submit_framehush_job no longer reads the per-lane model "
       "id from the shared map (a lane fork is growing)")
 
-POLL_COMPLETED_MAGI = dict(POLL_COMPLETED, model="magi-2-1080P")
+POLL_COMPLETED_MAGI = dict(POLL_COMPLETED, model="MAGI-2")
 resolver, stub = load_resolver(lambda url: _Resp(200, ARTIFACTS_LIST))
 url = resolver(dict(JOB), dict(POLL_COMPLETED_MAGI))
 check(url == CONTENT_URL and stub.calls == [ARTIFACTS_URL],
-      "a magi-2-1080P completed envelope does not resolve "
+      "a MAGI-2 completed envelope does not resolve "
       "through the artifacts list like seedance's does")
 
 # Settlement fallback, shared by both lanes: the mirror passes

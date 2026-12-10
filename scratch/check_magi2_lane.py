@@ -6,10 +6,13 @@ it:
 
 - MAGI-2 is a real picker entry under its own name, paid
   only, a per-second lane routed to FrameHush (the shared
-  FrameHush client, model id magi-2-1080P), with the
+  FrameHush client, model id MAGI-2 since 2026-12-10,
+  the old magi-2-1080P id being dead), with the
   FRAMEHUSH_API_KEY env mapping and both poll provider lists
   carrying the supplier;
-- the seeded rate is FrameHush's account-verified $0.06/s at
+- the seeded rate is the worst case of FrameHush's flat
+  23 cents per video over its 4 to 12 second range
+  (23 / 4 = 5.75 cents per second, never below cost) at
   the model's only resolution (1080p), and pricing is the
   STANDARD markup (Jack's ruling, 2026-11-25): the lane is
   NOT an at-cost exception and carries no
@@ -26,8 +29,8 @@ it:
   DISPLACED_RATES (magi2_higgsfield, $0.08/s) and its submit
   and mirror stay wired as the spare, key env mapping and
   endpoint spec intact;
-- the lane's lengths are exactly the model's own 4 to 30
-  seconds: no chained lengths past 30;
+- the lane's lengths are exactly the FrameHush card's 4
+  to 12 seconds: no chained lengths past 12;
 - the audio record says the model speaks natively (its
   dialogue, effects and music generate in the same pass);
 - the FrameHush submit and mirror serve the lane through
@@ -91,7 +94,7 @@ check("framehush" in app.API_POLL_PROVIDERS,
       "framehush missing from API_POLL_PROVIDERS")
 check("framehush" in app.URL_RESULT_PROVIDERS,
       "framehush missing from URL_RESULT_PROVIDERS")
-check('"magi2": "magi-2-1080P"' in SRC,
+check('"magi2": "MAGI-2"' in SRC,
       "FrameHush model id for the magi2 lane drifted")
 check('"seedance": "seedance-2-5"' in SRC,
       "FrameHush model id for the seedance lane drifted")
@@ -120,7 +123,8 @@ check(pricing.DISPLACED_RATES_CENTS_PER_SECOND.get("magi2_higgsfield")
 # -- pricing: FrameHush cost, frozen customer shelf ---------------------
 
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND.get("magi2")
-      == {"1080p": 6.0}, "magi2 seeded rate drifted from $0.06/s")
+      == {"1080p": 5.75},
+      "magi2 seeded rate drifted from flat 23c worst case 5.75c/s")
 check(pricing.MODEL_RESOLUTIONS.get("magi2") == ("1080p",),
       "magi2 resolutions drifted from 1080p only")
 check("magi2" not in pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND,
@@ -130,13 +134,13 @@ check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get("magi2")
       "magi2 shelf rate is not frozen at the pre-reroute $0.08/s")
 check(pricing.per_second_shelf_cost_cents("magi2", "1080p") == 8.1,
       "magi2 shelf cost is not frozen shelf rate + shelf post")
-check(pricing.per_second_lane_cost_cents("magi2", "1080p") == 6.01,
+check(pricing.per_second_lane_cost_cents("magi2", "1080p") == 5.76,
       "magi2 true cost is not FrameHush rate + cut post")
 rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 lane = pricing.frontier_lane("magi2", "1080p", rates)
 check(lane["pricing_basis"] == "standard",
       "magi2 does not resolve on the standard pricing basis")
-check(lane["cost_cents_per_second"] == 6.01,
+check(lane["cost_cents_per_second"] == 5.76,
       "magi2 reported cost is not the FrameHush rate + post")
 check(lane["sell_cents_per_second"] == 10.125,
       "magi2 customer rate moved off the frozen (8.0 + 0.1) x 1.25")
@@ -144,30 +148,33 @@ check(lane["minimum_cents_per_second"] == 10.125,
       "magi2 customer minimum moved off the frozen shelf figure")
 owner_lane = pricing.frontier_lane("magi2", "1080p", rates,
                                    owner=True)
-check(owner_lane["sell_cents_per_second"] == 6.01,
+check(owner_lane["sell_cents_per_second"] == 5.76,
       "magi2 owner rate is not the raw FrameHush cost + cut post")
 est = pricing.per_second_estimate("magi2", "1080p", 5, 0.0, rates)
-check(round(est["raw_cost_cents"], 2) == 30.05,
-      "magi2 5s raw cost is not (6.0 + 0.01 post) x 5")
+check(round(est["raw_cost_cents"], 2) == 28.8,
+      "magi2 5s raw cost is not (5.75 + 0.01 post) x 5")
+check(pricing.per_second_estimate("magi2", "1080p", 4, 0.0, rates)
+      ["raw_cost_cents"] >= 23.0,
+      "magi2 shortest clip falls below the flat 23c charge")
 check(est["balance_debit_cents"] == 51,
       "magi2 5s customer debit moved off the frozen shelf figure")
 check(est["balance_debit_cents"] > est["raw_cost_cents"],
       "magi2 customer debit carries no markup")
 owner_est = pricing.per_second_estimate(
     "magi2", "1080p", 5, 0.0, rates, owner=True)
-check(owner_est["balance_debit_cents"] == 31,
+check(owner_est["balance_debit_cents"] == 29,
       "magi2 owner debit is not the raw cost rounded up")
 
 # -- lengths, caps, audio ------------------------------------------------
 
-check(app.MODEL_DURATION_BOUNDS.get("magi2") == (4, 30),
-      "magi2 duration bounds drifted from (4, 30)")
-check(app.native_lengths("magi2") == list(range(4, 31)),
-      "magi2 native lengths are not every whole second 4 to 30")
-check(app.offered_lengths("magi2") == list(range(4, 31)),
-      "magi2 picker lengths are not exactly 4 to 30")
+check(app.MODEL_DURATION_BOUNDS.get("magi2") == (4, 12),
+      "magi2 duration bounds drifted from (4, 12)")
+check(app.native_lengths("magi2") == list(range(4, 13)),
+      "magi2 native lengths are not every whole second 4 to 12")
+check(app.offered_lengths("magi2") == list(range(4, 13)),
+      "magi2 picker lengths are not exactly 4 to 12")
 check("magi2" not in app.CHAIN_CONTINUATION_MODELS,
-      "magi2 gained chained lengths past its 30s cap")
+      "magi2 gained chained lengths past its 12s cap")
 try:
     app.duration_plan("magi2", 45)
     check(False, "magi2 duration_plan accepted 45 seconds")

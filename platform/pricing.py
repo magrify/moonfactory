@@ -217,7 +217,9 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # The customer shelf stays frozen on the BeatAPI-built
     # rates (SHELF_PROVIDER_RATES below); the saving lands
     # as margin.
-    "wan3": {"480p": 3.0, "720p": 6.0, "1080p": 9.7},
+    # FrameHush re-read 2026-12-10 (authenticated estimates,
+    # linear 5s/10s): 2.0 / 2.8 / 3.7. Shelf stays frozen.
+    "wan3": {"480p": 2.0, "720p": 2.8, "1080p": 3.7},
     # Wan 3.0 Prime via CometAPI (follow-up pass, 2026-11-16):
     # CometAPI publishes a single $0.0544/s figure with no
     # resolution split, carried flat at every resolution (flagged:
@@ -240,7 +242,11 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # recorded tables, so the lane sells at the x1.25
     # minimum with can_undercut unanswered; the owner pays
     # the raw cost.
-    "happywan": {"480p": 3.53, "720p": 7.06, "1080p": 14.12},
+    # FrameHush 2026-12-10: happywan-wan4 authenticated
+    # estimates 3.0 / 6.0 / 9.0; its card bills reference
+    # video length plus output, exactly this basis. Shelf
+    # frozen on the BeatAPI row below.
+    "happywan": {"480p": 3.0, "720p": 6.0, "1080p": 9.0},
     # HappyWan Prime via fal (2026-12-08, frontier
     # auto-wire): the Prime edition (faster, same
     # capabilities) on fal's alibaba/happy-wan/prime
@@ -418,7 +424,14 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # per-resolution figure for Kling 4.0 at 4K exists in
     # the primary-read records, so the tier sells at the
     # standard x1.25 minimum with can_undercut unanswered.
-    "kling4": {"720p": 12.6, "1080p": 18.9, "4K": 44.1},
+    # FrameHush 2026-12-10: kling-4.0 authenticated
+    # estimates 3.6 / 4.3 at 720p/1080p (3-30s, 10 image
+    # refs, first/last frame; lane sells no video refs).
+    # No FrameHush 4K tier, so 4K stays UnificAlly 44.1
+    # (app.py override). The old shelf freeze is removed
+    # so the policy cap can price under Higgsfield at the
+    # x1.25 minimum.
+    "kling4": {"720p": 3.6, "1080p": 4.3, "4K": 44.1},
     # Kling 4.0 Flash via Kie (wired 2026-11-27, Kling route
     # hunt): Kie's catalog prices both Flash endpoints at a
     # flat $0.085/s at 720p, the lane's only tier (Kie's
@@ -459,7 +472,11 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # the shelf basis keeps the $0.08/s rate the shelf was
     # built on (SHELF_PROVIDER_RATES_CENTS_PER_SECOND below)
     # and the saving lands as margin.
-    "magi2": {"1080p": 6.0},
+    # FrameHush 2026-12-10: old magi-2-1080P is gone
+    # (model_not_found); MAGI-2 is flat 23c per video,
+    # 4-12s. Row is worst case 23/4 = 5.75c/s, never
+    # below cost; shelf frozen at 8.0.
+    "magi2": {"1080p": 5.75},
     # Kling 3.0 Omni via Kie (follow-up pass, 2026-11-16): from
     # $0.0755/s (the from-price does not split standard/pro;
     # carried flat pending console confirmation). fal's with-audio
@@ -1516,6 +1533,8 @@ SHELF_PROVIDER_RATES_CENTS_PER_SECOND = {
     # their shelves were built on the BeatAPI rates and stay
     # frozen there, so no customer price moves.
     "wan3": {"480p": 3.55, "720p": 7.1, "1080p": 13.6},
+    # HappyWan shelf built on BeatAPI (2026-12-10 reroute).
+    "happywan": {"480p": 3.53, "720p": 7.06, "1080p": 14.12},
     "minimax_h3": {"480p": 2.0, "720p": 3.0, "1080p": 4.7},
     # LTX-2.5's shelf was built on fal's Pro rates; the lane
     # now runs on SpicyAPI at the lower true rates above.
@@ -1545,7 +1564,6 @@ SHELF_PROVIDER_RATES_CENTS_PER_SECOND = {
                        "1080p": 16.0},
     "omni12": {"720p": 4.5, "1080p": 5.0},
     "grok15_lite": {"480p": 2.0, "720p": 3.0},
-    "kling4": {"720p": 13.5, "1080p": 20.0},
     "kling4_flash": {"720p": 8.5},
     "kling_o1": {"720p": 9.0, "1080p": 12.0},
     "kling26_std": {"720p": 5.0},
@@ -1644,7 +1662,9 @@ HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP = {
 # 4K tier was wired on 2026-11-27.
 HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP_BY_RESOLUTION = {
     "seedance": {"480p": 73.75, "1080p": 393.33, "4K": 688.33},
-    "wan3": {"1080p": 86.04},
+    # 480p pinned 2026-12-10 at the prior 4.4c/s figure:
+    # FrameHush rate ratios moved, Higgsfield did not.
+    "wan3": {"480p": 22.0, "1080p": 86.04},
 }
 
 # Round 2 (2026-11-16, Jack's strengthened rule): EVERY public

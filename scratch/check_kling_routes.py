@@ -8,17 +8,18 @@ What is pinned:
   on Kie; SpicyAPI's cheaper text/image rates (10.08 / 13.44
   / 33.6, live catalog 2026-11-27) are recorded in
   DISPLACED_RATES as kling3_spicyapi; the kling4 basis was
-  VidLab (13.5 / 20.0) at the hunt, and moved to UnificAlly
-  (12.6 / 18.9) later the same day in the catalog audit
-  (the VidLab row stands as the displaced kling4_vidlab
-  record; the lane's shelf and sells did not move).
-- No customer price moves: both lanes keep their at-cost
-  residual treatment against Higgsfield's policy figures
-  (kling3 720p sells 11.792 against 9.833; kling4 sells
-  14.007 / 20.701 against 11.063 / 15.979). Those cells are
-  the no-profit cases the owner was told about: even the
-  cheapest route's raw cost exceeds Higgsfield's retail, so
-  no compliant undercut exists and none is faked here.
+  VidLab (13.5 / 20.0) at the hunt, moved to UnificAlly
+  (12.6 / 18.9) later the same day, and on 2026-12-10 to
+  FrameHush's authenticated 3.6 / 4.3 (4K stays UnificAlly
+  44.1; the VidLab row stands as the displaced
+  kling4_vidlab record and the shelf freeze is removed).
+- kling3 720p keeps its at-cost residual treatment against
+  Higgsfield's policy figure (sells 11.792 against 9.833):
+  even the cheapest route's raw cost exceeds Higgsfield's
+  retail, so no compliant undercut exists and none is
+  faked here. Kling4 is no longer such a case: at the
+  FrameHush rates it sells standard 4.625 / 5.5, under
+  Higgsfield's 11.063 / 15.979.
 - The mode split is wired: text and image jobs on kling3
   dispatch to SpicyAPI (MODEL_PROVIDER_MODE_OVERRIDES),
   reference jobs stay on Kie, and provider_for answers the
@@ -62,11 +63,13 @@ check(pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling3"] == {
     "720p": 11.35, "1080p": 15.1, "4K": 37.75},
     "kling3 lane basis must stay the Kie with-audio row")
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling4"] == {
-    "720p": 12.6, "1080p": 18.9, "4K": 44.1},
-    "kling4 lane basis must stay the UnificAlly row "
-    "(2026-11-27 catalog audit; the VidLab row is the "
-    "displaced kling4_vidlab record; the 4K cell is "
-    "UnificAlly's $0.441/s 4K mode, added 2026-12-02)")
+    "720p": 3.6, "1080p": 4.3, "4K": 44.1},
+    "kling4 lane basis must stay the 2026-12-10 FrameHush "
+    "row (the VidLab row is the displaced kling4_vidlab "
+    "record; the 4K cell is UnificAlly's $0.441/s 4K mode, "
+    "added 2026-12-02, FrameHush having no 4K tier)")
+check("kling4" not in pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND,
+    "kling4 shelf freeze came back (removed 2026-12-10)")
 check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling3_spicyapi"] == {
     "720p": 10.08, "1080p": 13.44, "4K": 33.6},
     "SpicyAPI kling3 rates must be recorded as kling3_spicyapi")
@@ -76,9 +79,7 @@ check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling3"] == {
 
 # --- the no-profit cells keep their honest treatment ----------------
 for model, tier, sell, higgs in (
-        ("kling3", "720p", 11.792, 9.833),
-        ("kling4", "720p", 14.007, 11.063),
-        ("kling4", "1080p", 20.701, 15.979)):
+        ("kling3", "720p", 11.792, 9.833),):
     lane = pricing.frontier_lane(model, tier)
     check(close(lane["sell_cents_per_second"], sell, 1e-3),
           f"{model} {tier} sell moved: {lane['sell_cents_per_second']}")
@@ -92,6 +93,24 @@ for model, tier, sell, higgs in (
     check(lane["sell_cents_per_second"] > higgs,
           f"{model} {tier} is a known over-Higgsfield cell; "
           "if this flips, the hunt record needs rewriting")
+
+# Kling4 at the FrameHush rates: standard sells under
+# Higgsfield, no residual treatment left.
+for tier, sell, higgs in (("720p", 4.625, 11.063),
+                          ("1080p", 5.5, 15.979)):
+    lane = pricing.frontier_lane("kling4", tier)
+    check(close(lane["sell_cents_per_second"], sell, 1e-3),
+          f"kling4 {tier} sell moved: {lane['sell_cents_per_second']}")
+    check(lane["pricing_basis"] == "standard"
+          and lane["can_undercut"] is True,
+          f"kling4 {tier} must be standard under Higgsfield, "
+          f"got {lane['pricing_basis']}")
+    check(close(
+        pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND["kling4"][tier],
+        higgs, 1e-3),
+        f"kling4 {tier} Higgsfield policy figure moved")
+    check(lane["sell_cents_per_second"] < higgs,
+          f"kling4 {tier} no longer undercuts Higgsfield")
 
 lane = pricing.frontier_lane("kling3", "1080p")
 check(close(lane["sell_cents_per_second"], 19.0, 1e-3),
