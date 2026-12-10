@@ -149,10 +149,9 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- video shelf count ------------------------------------------------
-check(len(app.MODELS) == 92,
-      "video shelf has 92 models (HappyWan and HappyWan "
-      "Prime added 2026-12-08 on the frontier auto-wire "
-      "sweep; was 90)")
+check(len(app.MODELS) == 93,
+      "video shelf has 93 models (FLUX 3.1 Video added "
+      "2026-12-10 on the frontier auto-wire sweep; was 92)")
 
 # --- image shelf (item 1) ------------------------------------------
 check(len(pricing.IMAGE_LANES) == 70,
