@@ -2148,16 +2148,30 @@ def public_pricing(owner: bool = False) -> dict:
     """Everything the pricing page is allowed to say, computed here so
     no page ever hardcodes a number the formula would contradict.
     With owner=True the sell figures resolve to raw cost (owner
-    pricing exemption); the standard figures stay in the payload
-    alongside (floor prices, measured costs) exactly as before."""
+    pricing exemption) for the owner's own session only.
+
+    Leak fix (Jack, 2026-12-11): this payload carries customer
+    prices and plan figures only. Raw and provider costs, margin
+    and markup multipliers, measured costs, floor prices, post
+    costs, provider rate tables and route details stay internal
+    and never ride a public response, owner session included.
+    The frontier picture is reduced to the sell rate, the
+    Higgsfield comparison figure the studio already shows, and
+    whether the lane prices flat per clip."""
+    def _lane(model, res):
+        picture = frontier_lane(model, res, owner=owner)
+        out = {
+            "sell_cents_per_second": picture["sell_cents_per_second"],
+            "higgsfield_effective_cents_per_second":
+                picture.get("higgsfield_effective_cents_per_second"),
+            "flat_per_clip": picture.get("cost_basis") == "flat_per_clip",
+        }
+        return out
+
     return {
-        "margin_multiplier": MARGIN_MULTIPLIER,
         "creator_price_cents": CREATOR_PRICE_CENTS,
         "creator_included_production_seconds": creator_included_production_seconds(),
         "job_price_cents": job_price_table(owner),
-        "floor_price_cents": {lane: floor_price_cents(lane)
-                              for lane in MEASURED_COST_CENTS},
-        "measured_cost_cents": MEASURED_COST_CENTS,
         "topup_packs_cents": TOPUP_PACKS_CENTS,
         "segment_seconds": SEGMENT_SECONDS,
         "lanes_paused": {lane: lane_paused(lane) for lane in MEASURED_COST_CENTS},
@@ -2165,22 +2179,17 @@ def public_pricing(owner: bool = False) -> dict:
         "clipping": {
             "included_cents_per_source_minute": CLIP_INCLUDED_CENTS_PER_MINUTE,
             "balance_cents_per_source_minute": clip_balance_rate_cents(owner),
-            "cost_cents_per_source_minute": CLIP_COST_CENTS_PER_MINUTE,
             "max_source_seconds": CLIP_MAX_SOURCE_SECONDS,
             "max_upload_bytes": CLIP_MAX_UPLOAD_BYTES,
             "max_clips_per_job": CLIP_MAX_CLIPS_PER_JOB,
         },
         "image": {
             "price_cents": image_price_cents(owner),
-            "measured_cost_cents": IMAGE_MEASURED_COST_CENTS,
         },
         "voice_clone_price_cents": voice_clone_price_cents(owner),
-        "per_second_rates_cents": PROVIDER_RATES_CENTS_PER_SECOND,
-        "post_cost_cents_per_second": POST_COST_CENTS_PER_SECOND,
-        "frontier_min_markup": FRONTIER_MIN_MARKUP,
         "frontier_lanes": {
             model: {
-                res: frontier_lane(model, res, owner=owner)
+                res: _lane(model, res)
                 for res in PROVIDER_RATES_CENTS_PER_SECOND[model]
             }
             for model in set(HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP)

@@ -10131,7 +10131,15 @@ def api():
     # -- helpers -----------------------------------------------------------
 
     def base_url(request: Request) -> str:
-        return os.environ.get("PUBLIC_BASE_URL") or str(request.base_url).rstrip("/")
+        base = (os.environ.get("PUBLIC_BASE_URL")
+                or str(request.base_url)).rstrip("/")
+        # Customers never land on the raw modal.run address
+        # (Jack, 2026-12-11): checkout returns, emails and the
+        # sitemap all speak moonfactory.app even when a request
+        # arrives on the deployment host.
+        if urllib.parse.urlparse(base).netloc.endswith(".modal.run"):
+            return "https://moonfactory.app"
+        return base
 
     def current_user(request: Request, mf_session: str = Cookie(default="")):
         payload = _read_session(mf_session) if mf_session else None
@@ -10593,6 +10601,10 @@ def api():
     def studio(request: Request, mf_session: str = Cookie(default="")):
         return _shell_page(request, APP_HTML, APP_ETAG)
 
+    @web.get("/pricing", response_class=HTMLResponse)
+    def pricing_page():
+        return HTMLResponse(_pricing_page())
+
     @web.get("/terms", response_class=HTMLResponse)
     def terms_page():
         return HTMLResponse(TERMS_HTML)
@@ -10660,7 +10672,7 @@ def api():
     @web.get("/sitemap.xml")
     def sitemap_xml(request: Request):
         base = base_url(request)
-        paths = ["/", "/app", "/gallery", "/terms", "/privacy",
+        paths = ["/", "/app", "/pricing", "/gallery", "/terms", "/privacy",
                  "/acceptable-use", "/support",
                  "/help"] + [f"/help/{slug}" for slug in HELP_PAGES]
         body = "".join(f"<url><loc>{base}{x}</loc></url>" for x in paths)
@@ -10904,7 +10916,6 @@ def api():
             },
             "start_image": {
                 "price_cents": pricing.IMAGE_PRICE_CENTS,
-                "measured_cost_cents": pricing.IMAGE_MEASURED_COST_CENTS,
                 "aspects": list(HOUSE_ASPECTS),
             },
             # The curated image shelf (2026-11-17): the house
@@ -10948,7 +10959,6 @@ def api():
                 "paid_only": True,
                 "requires_start_image": True,
                 "price_cents": pricing.JOB_PRICE_CENTS["effects"],
-                "measured_cost_cents": pricing.MEASURED_COST_CENTS["effects"],
                 "items": [
                     {"id": eid, "name": name}
                     for eid, name in EFFECTS.items()
@@ -10981,7 +10991,6 @@ def api():
             }
             lanes[model] = {
                 "label": MODEL_LABELS[model],
-                "rates_cents_per_second": state["rates_cents_per_second"],
                 "balance_debit_cents_per_second": {
                     res: math.ceil(frontier[res]["sell_cents_per_second"])
                     for res in frontier
@@ -10994,10 +11003,6 @@ def api():
                     res: frontier[res]["higgsfield_effective_cents_per_second"]
                     for res in frontier
                 },
-                "can_undercut": {
-                    res: frontier[res]["can_undercut"]
-                    for res in frontier
-                },
                 "native_speech": lane_audio(model)["native_speech"],
                 "native_audio": lane_audio(model)["native_audio"],
                 "paused": state["paused"],
@@ -11006,7 +11011,6 @@ def api():
         data["clipping"] = {
             "included_cents_per_source_minute": pricing.CLIP_INCLUDED_CENTS_PER_MINUTE,
             "balance_cents_per_source_minute": pricing.clip_balance_rate_cents(owner),
-            "cost_cents_per_source_minute": pricing.CLIP_COST_CENTS_PER_MINUTE,
             "max_source_seconds": pricing.CLIP_MAX_SOURCE_SECONDS,
             "max_upload_bytes": pricing.CLIP_MAX_UPLOAD_BYTES,
             "max_clips_per_job": pricing.CLIP_MAX_CLIPS_PER_JOB,
@@ -26796,7 +26800,7 @@ document.getElementById('go').onclick = async () => {{
                 },
                 "quantity": 1,
             }]
-        session = stripe.checkout.Session.create(
+        session_kwargs = dict(
             mode="payment",
             line_items=line_items,
             payment_intent_data={"setup_future_usage": "off_session",
@@ -26807,6 +26811,24 @@ document.getElementById('go').onclick = async () => {{
             success_url=f"{base}/app?checkout=success",
             cancel_url=f"{base}/app?checkout=cancel",
         )
+        # Abandoned checkout recovery (Jack, 2026-12-11), scoped
+        # to this session only: the shared Stripe account also
+        # bills Magrify, so no account wide email setting is
+        # touched. Stripe collects promotional consent on its
+        # page and the expired session webhook below mails only
+        # an opted in Moonfactory customer. Promo codes stay off
+        # so a discount can never breach raw cost. If Stripe
+        # refuses the recovery parameters, checkout itself still
+        # runs exactly as before.
+        try:
+            session = stripe.checkout.Session.create(
+                consent_collection={"promotions": "auto"},
+                after_expiration={"recovery": {
+                    "enabled": True,
+                    "allow_promotion_codes": False}},
+                **session_kwargs)
+        except Exception:  # noqa: BLE001 - recovery never blocks pay
+            session = stripe.checkout.Session.create(**session_kwargs)
         return {"url": session.url}
 
     @web.post("/api/billing/setup-card")
@@ -27286,6 +27308,29 @@ document.getElementById('go').onclick = async () => {{
             if pending.pop(obj.get("payment_intent"), None) \
                     is not None:
                 meta["stripe_pending_credits"] = pending
+        elif etype == "checkout.session.expired":
+            # Abandoned top up recovery (Jack, 2026-12-11): only a
+            # Moonfactory session, only with promotional opt in,
+            # only once per session. The email is Moonfactory's
+            # own and carries the recovery link and nothing else.
+            uid = (obj.get("metadata") or {}).get("user_id")
+            user = users.get(f"id:{uid}") if uid else None
+            recovery_url = (((obj.get("after_expiration") or {})
+                             .get("recovery") or {}).get("url"))
+            opted_in = ((obj.get("consent") or {})
+                        .get("promotions") == "opt_in")
+            sent = meta.get("stripe_recovery_sent") or {}
+            if (user and user.get("email") and recovery_url
+                    and opted_in and obj.get("id") not in sent):
+                sent[obj.get("id")] = True
+                meta["stripe_recovery_sent"] = sent
+                _send_email(
+                    user["email"],
+                    "Your Moonfactory top up is still here",
+                    "You started a Moonfactory top up and did not "
+                    "finish it. Your balance never expires, and "
+                    "you can pick the checkout back up here.\n\n"
+                    + recovery_url + "\n\nMoonfactory")
         elif etype == "charge.refunded":
             # Reverse what the refunded payment granted
             # (security fix, 2026-11-27). amount_refunded is
@@ -29381,7 +29426,7 @@ _INFO_HEADER = """<header>
   <nav><a href="/gallery">Gallery</a><a href="/app">Studio</a></nav>
 </header>"""
 
-_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>"""
+_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>"""
 
 
 def _info_page(title: str, description: str, body: str) -> str:
@@ -29407,6 +29452,79 @@ def _info_page(title: str, description: str, body: str) -> str:
         + _PWA_SCRIPT
         + "\n</body></html>"
     )
+
+
+
+def _pricing_page() -> str:
+    """The public pricing page (Jack, 2026-12-11). Every number
+    is read from the live product data at request time, so the
+    page can never carry a count or a price the studio would
+    contradict. Comparison cells are the verified lane by lane
+    wins only, with the Higgsfield basis and date said plainly.
+    No provider names, raw costs or margins appear here."""
+    total = len(MODELS) + len(pricing.IMAGE_LANES) + 1
+    video = len(MODELS)
+    photo = len(pricing.IMAGE_LANES) + 1
+    cells = [
+        ("kling4", "Kling 4.0", "720p", 5),
+        ("kling4", "Kling 4.0", "1080p", 5),
+        ("kling4_flash", "Kling 4.0 Flash", "720p", 5),
+        ("grok", "Grok Imagine Video", "720p", 5),
+        ("veo3_lite", "Veo 3.1 Lite", "720p", 8),
+    ]
+    rows = []
+    for model, label, res, seconds in cells:
+        picture = pricing.frontier_lane(model, res)
+        theirs = picture.get("higgsfield_effective_cents_per_second")
+        ours = pricing.per_second_balance_debit_cents(
+            model, res, seconds) / seconds
+        if not theirs or ours >= theirs:
+            continue
+        rows.append(
+            "<tr><td>" + label + " at " + res + ", " + str(seconds) + " seconds</td>"
+            "<td>$" + format(ours / 100, ".3f") + "</td>"
+            "<td>$" + format(theirs / 100, ".3f") + "</td></tr>")
+    packs = ", ".join(
+        "$" + str(c // 100) for c in pricing.TOPUP_PACKS_CENTS[:-1])
+    packs += " or $" + str(pricing.TOPUP_PACKS_CENTS[-1] // 100)
+    body = f"""
+<h1 style="font-size:34px">Pricing</h1>
+<p>Choose from {total} selectable video and photo models and
+variants. That is {video} for video and {photo} for photos. Go
+pay-per-video or take a subscription plus top ups. Your balance
+never expires.</p>
+<h2>Start free</h2>
+<p>Every verified account gets 5 free watermarked clips in total.
+They do not refill. Every generation counts toward the 5,
+including Clip and images. Paid models need a payment first, so
+the free clips run on the free lanes.</p>
+<h2>Pay as you go</h2>
+<p>Add {packs}, or your own amount of $5 or more. The money sits
+in your balance until you spend it. Your balance never expires.
+The exact price for your exact settings shows on the button
+before anything runs.</p>
+<h2>Creator</h2>
+<p>Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It
+opens the full studio and carries an included budget for that
+month. Top ups work alongside it whenever you want more.</p>
+<h2>Against Higgsfield</h2>
+<p>Prices below are dollars per second of video. Moonfactory
+figures are the actual balance charge for the stated clip.
+Higgsfield figures come from its published November 2026 Plus
+plan credit counts at $59 for 1200 credits, with Flash at
+its published rate.</p>
+<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15.5px">
+<thead><tr><th style="text-align:left;padding:10px 8px">Model</th><th style="text-align:left;padding:10px 8px">Moonfactory</th><th style="text-align:left;padding:10px 8px">Higgsfield</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div>
+<p><a class="btn" href="/app">Open the studio</a></p>
+"""
+    # Table hairlines without a new sheet.
+    body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
+    return _info_page(
+        "Moonfactory pricing",
+        "Moonfactory pricing. 5 free clips, pay-per-video or a "
+        "subscription plus top ups, and a balance that never expires.",
+        body)
 
 
 TERMS_HTML = _info_page(
@@ -31860,7 +31978,7 @@ APP_HTML = (
   </div>
 </div>
 </main>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
+<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
 <script>
 const $ = id => document.getElementById(id);
 let cfg = { pow_required: true, pow_difficulty_bits: 18, turnstile_site_key: null };
@@ -33214,7 +33332,7 @@ async function fetchQuote() {
       ? lane.higgsfield_effective_cents_per_second[want.resolution] : null;
     const sellRate = lane && lane.sell_cents_per_second
       ? lane.sell_cents_per_second[want.resolution] : null;
-    if (hfRate && sellRate && hfRate > sellRate && !(fr && fr.cost_basis === 'flat_per_clip')) {
+    if (hfRate && sellRate && hfRate > sellRate && !(fr && fr.flat_per_clip)) {
       q.textContent += ' Higgsfield would charge about $' +
         ((hfRate * want.duration_seconds) / 100).toFixed(2) + ' for this clip.';
     }

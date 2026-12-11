@@ -121,7 +121,7 @@ check("National Center for Missing and Exploited Children" in AUP,
       "the acceptable use page no longer names NCMEC")
 
 aup_body = AUP.split("What is not allowed on Moonfactory", 1)[1]
-aup_body = aup_body.split("Moonfactory Help Terms Privacy", 1)[0]
+aup_body = aup_body.split("Moonfactory Pricing Help Terms Privacy", 1)[0]
 for ch in (":", ";", "-", "‐", "‑", "–", "—"):
     check(ch not in aup_body,
           f"acceptable use body text contains a forbidden {ch!r}")

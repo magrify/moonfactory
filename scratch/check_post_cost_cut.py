@@ -137,8 +137,8 @@ check(pricing.POST_COST_CENTS_PER_SECOND == 0.01,
       "true post cost must be the cut figure, 0.01c/s")
 check(pricing.SHELF_POST_COST_CENTS_PER_SECOND == 0.1,
       "shelf post figure must stay frozen at the pre-cut 0.1c/s")
-check(pricing.public_pricing()["post_cost_cents_per_second"] == 0.01,
-      "public pricing must report the cut post figure")
+check("post_cost_cents_per_second" not in pricing.public_pricing(),
+      "public pricing must not leak the post cost figure")
 
 # --- owner pays true cost, on every lane ----------------------
 for model, resmap in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items():

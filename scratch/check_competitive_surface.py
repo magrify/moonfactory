@@ -72,7 +72,7 @@ pin("lane.higgsfield_effective_cents_per_second" in SRC
     "comparison reads the published per lane figures, nothing invented")
 pin("hfRate > sellRate" in SRC,
     "comparison shows only where the Higgsfield figure is above ours")
-pin("fr.cost_basis === 'flat_per_clip'" in SRC,
+pin("fr.flat_per_clip" in SRC,
     "flat per clip lanes are excluded from the per second comparison")
 
 if failures:
