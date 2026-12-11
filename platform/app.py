@@ -4374,6 +4374,9 @@ MODELS = [
     # FLUX 3.1 Video (2026-12-10, frontier auto-wire):
     # quality mode on fal; fal lists no fast video endpoint.
     {"id": "flux31_video", "label": "FLUX 3.1 Video", "paid_only": True},
+    # FLUX 3.1 Video Fast (2026-12-11, frontier auto-wire):
+    # fal's fast endpoints, its own individually named lane.
+    {"id": "flux31_video_fast", "label": "FLUX 3.1 Video Fast", "paid_only": True},
     {"id": "wan_motion", "label": "Wan Motion", "paid_only": True},
     {"id": "kling26_motion", "label": "Kling 2.6 Motion Control", "paid_only": True},
     {"id": "kling3_motion", "label": "Kling 3.0 Motion Control", "paid_only": True},
@@ -5366,7 +5369,7 @@ def image_lane_name(lane_id: str) -> str:
 # moved.
 PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
-    "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video",
+    "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
     "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "veo3_lite", "omni12", "omni11", "hailuo23",
@@ -5436,6 +5439,7 @@ MODEL_PROVIDER = {
     "happywan": "framehush",  # 2026-12-10, see pricing.py
     "happywan_prime": "fal",
     "flux31_video": "fal",
+    "flux31_video_fast": "fal",
     "seedance": "framehush",
     "kling3": "kie",
     # Kling 4.0 rerouted to VidLab 2026-11-23: VidLab's
@@ -5716,6 +5720,8 @@ LANE_AUDIO = {
                        "note": "HappyWan Prime generates native dialogue, music and sound effects in the same pass, the Prime edition carrying the Standard edition's capabilities (Alibaba's documentation and fal's HappyWan API reference, read 2026-12-08); the wired fal submit sends audio on every job"},
     "flux31_video": {"native_speech": True, "native_audio": True,
                      "note": "FLUX 3.1 Video generates video with sound in the same pass on every fal endpoint (fal's own model files, read 2026-12-10); its schema has no audio switch, so sound is always on"},
+    "flux31_video_fast": {"native_speech": True, "native_audio": True,
+                     "note": "FLUX 3.1 Video Fast generates video with sound in the same pass on every fal fast endpoint (fal's own pages, read 2026-12-11); its schema has no audio switch, so sound is always on"},
     "wan_motion": {"native_speech": False, "native_audio": False,
                    "note": "motion transfer: your subject image performs the motion from your reference video; silent, music and voice run in post"},
     "kling26_motion": {"native_speech": False, "native_audio": True,
@@ -8415,6 +8421,7 @@ MODEL_DURATION_BOUNDS = {
     "happywan": (4, 45),
     "happywan_prime": (2, 45),
     "flux31_video": (5, 20),
+    "flux31_video_fast": (5, 20),
     "grok": (1, 15),
     # Grok Imagine Video 1.5 and 1.5 Lite take 1 to 15 seconds
     # (xAI's docs and both wired routes' pages, read 2026-11-17).
@@ -8635,6 +8642,7 @@ MODEL_REF_CAPS = {
     # FLUX 3.1 Video: 1-8 references TOTAL across kinds
     # (fal schema); per-kind 8 plus the total cap below.
     "flux31_video": (8, 8, 8),
+    "flux31_video_fast": (8, 8, 8),
     # Seedance 2.5 Flash's VidLab route publishes 10 images /
     # 5 videos / 5 audios (the BytePlus figures its old wiring
     # carried do not govern this route).
@@ -8703,7 +8711,7 @@ MODEL_REF_CAPS = {
     # matching xAI's published maximum for 1.5), not 7.
     "grok15_unc": (14, 0, 0),
 }
-MODEL_REF_TOTAL_CAPS = {"flux31_video": 8}
+MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8}
 MODEL_REF_VIDEO_SECONDS_CAP = {
     "seedance": 30.0,
     "seedance25_flash": 30.0,
@@ -9276,6 +9284,9 @@ FAL_ENDPOINTS = {
     ("flux31_video", "text"): "blackforestlabs/flux-3.1/text-to-video",
     ("flux31_video", "image"): "blackforestlabs/flux-3.1/image-to-video",
     ("flux31_video", "reference"): "blackforestlabs/flux-3.1/reference-to-video",
+    ("flux31_video_fast", "text"): "blackforestlabs/flux-3.1/fast/text-to-video",
+    ("flux31_video_fast", "image"): "blackforestlabs/flux-3.1/fast/image-to-video",
+    ("flux31_video_fast", "reference"): "blackforestlabs/flux-3.1/fast/reference-to-video",
     ("veo3", "text"): "fal-ai/veo3.1",
     ("veo3", "image"): "fal-ai/veo3.1/image-to-video",
     ("veo3", "reference"): "fal-ai/veo3.1/reference-to-video",
@@ -14561,7 +14572,7 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
-        if model == "flux31_video" and end_image:
+        if model in ("flux31_video", "flux31_video_fast") and end_image:
             raise HTTPException(
                 status_code=422,
                 detail="this model takes no end frame",
@@ -14983,6 +14994,32 @@ document.getElementById('go').onclick = async () => {{
                     payload["video_urls"] = params["reference_video_urls"]
                 if params["reference_audio_urls"]:
                     payload["audio_urls"] = params["reference_audio_urls"]
+        elif model == "flux31_video_fast":
+            # FLUX 3.1 Video Fast on fal (2026-12-11), the fast
+            # endpoints with the Quality schema, exactly fal's
+            # own schema: prompt/aspect_ratio/resolution/
+            # duration, image_url start frame, or image_urls/
+            # video_urls/audio_urls references. No audio switch
+            # (sound always on), no seed or negative prompt
+            # input, no end frame. 2K/4K map to fal's 1440p/
+            # 2160p. PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "resolution": {"2K": "1440p", "4K": "2160p"}.get(
+                    params["resolution"], params["resolution"]),
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": params["duration"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+            elif params["mode"] == "reference":
+                if params["reference_image_urls"]:
+                    payload["image_urls"] = params["reference_image_urls"]
+                if params["reference_video_urls"]:
+                    payload["video_urls"] = params["reference_video_urls"]
+                if params["reference_audio_urls"]:
+                    payload["audio_urls"] = params["reference_audio_urls"]
         elif model == "happywan_prime":
             # HappyWan Prime on fal (2026-12-08): the
             # Wan-style shape below, carried as its own branch
@@ -15032,7 +15069,7 @@ document.getElementById('go').onclick = async () => {{
         # HappyWan Prime's fal schema has no seed field (see
         # its branch above), so the shared seed addition is
         # skipped for that lane rather than sent blind.
-        if model != "happywan_prime" and model != "flux31_video" and isinstance(body.get("seed"), int):
+        if model != "happywan_prime" and model != "flux31_video" and model != "flux31_video_fast" and isinstance(body.get("seed"), int):
             payload["seed"] = body["seed"]
         webhook_url = f"{base}/api/fal/webhook/{job['id']}?token={_fal_token(job['id'])}"
         submit_url = f"{FAL_BASE}/{endpoint}?fal_webhook={urllib.parse.quote(webhook_url, safe='')}"
@@ -33368,6 +33405,7 @@ const MODEL_OPTS = {
   happywan: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   happywan_prime: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   flux31_video: { durations: LENGTHS, resolutions: ['720p', '1080p', '2K', '4K'] },
+  flux31_video_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '2K', '4K'] },
   seedance: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   veo3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   veo3_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },

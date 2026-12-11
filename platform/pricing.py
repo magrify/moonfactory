@@ -279,6 +279,17 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # endpoints, so no Fast lane is wired. No Higgsfield
     # figure is recorded; x1.25 minimum, owner raw.
     "flux31_video": {"720p": 13.0, "1080p": 23.0, "2K": 30.0, "4K": 44.0},
+    # FLUX 3.1 Video Fast via fal (2026-12-11, frontier
+    # auto-wire): fal's own pages (read 2026-12-11) price fast
+    # text/image at $0.10 / $0.20 / $0.26 / $0.39 and reference
+    # at $0.11 / $0.21 / $0.28 / $0.42 per output second at
+    # 720p / 1080p / 1440p / 2160p. One row per lane, so the
+    # row is the WORST-CASE reference rate, never below raw
+    # cost; the displaced text/image rates above land the small
+    # difference as margin. LIST figures, not the 50% promotion
+    # to Dec 23 or the 25% promotion to Jan 6. No Higgsfield
+    # figure is recorded; x1.25 minimum, owner raw.
+    "flux31_video_fast": {"720p": 11.0, "1080p": 21.0, "2K": 28.0, "4K": 42.0},
     # Wan Motion (motion transfer) via fal: fal-ai/wan-motion
     # publishes $0.06 per video-second at 720p (fal model page,
     # read 2026-11-17). The output follows the driving video's
@@ -1296,6 +1307,7 @@ MODEL_RESOLUTIONS = {
     # FLUX 3.1 Video (2026-12-10): fal's 720p/1080p/1440p/
     # 2160p enum, sold under the platform's 2K/4K names.
     "flux31_video": ("720p", "1080p", "2K", "4K"),
+    "flux31_video_fast": ("720p", "1080p", "2K", "4K"),
     "kling_o1": ("720p", "1080p"),
     "hailuo23_fast": ("720p", "1080p"),
     "minimax_h3_max": ("480p", "720p", "1080p"),
