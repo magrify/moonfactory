@@ -21,6 +21,13 @@ The same run raised the service age floor from 13 to 18
 on Jack's order ("change this 13 to 18"), so the card's
 age confirmation here reads 18, matching the Terms.
 
+Superseded in part (Jack, 2026-12-04): the split this pin
+was written for is reversed. The studio is served to
+every visitor again and the prompt moved to the generate
+actions; the route section below pins the new wiring.
+Everything about the page itself (the card, the script,
+the one source) stands exactly as pinned.
+
 No Modal calls, no network: reads the page constants off
 the imported app and the route wiring off the source.
 
@@ -98,17 +105,22 @@ check("if ($('nav-signin')) $('nav-signin').onclick" in AUTH,
 check("$('auth-back').style.display = 'none';" in AUTH,
       "the card's Back to your video button is folded away here")
 
-# --- the routes split on the session ---------------------------------------
+# --- the routes no longer split on the session -----------------------------
+# Superseded (Jack, 2026-12-04): the split itself is gone.
+# Both routes serve the studio page to every visitor,
+# signed out included, and the sign-in prompt lives at the
+# generate actions inside the studio (pinned in
+# check_entry_flow.py). This page stays built and pinned
+# above because its card and script are sliced from the
+# studio page; it is simply no longer the door.
 landing = SRC.split("def landing(", 1)[1].split('@web.get("/app"', 1)[0]
 studio_route = SRC.split("def studio(", 1)[1].split(
     '@web.get("/terms"', 1)[0]
 for name, route in (("root", landing), ("/app", studio_route)):
-    check("current_user(request, mf_session)" in route,
-          f"the {name} route decides from the session")
     check("return _shell_page(request, APP_HTML, APP_ETAG)" in route,
-          f"the {name} route serves the studio page to a session")
-    check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" in route,
-          f"the {name} route serves the sign-in page without one")
+          f"the {name} route serves the studio page to every visitor")
+    check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" not in route,
+          f"the {name} route never serves the sign-in page as a gate")
 
 # --- the landing front door (Jack, 2026-12-10) -----------------------------
 # The signed-out page is the front door a first-time visitor

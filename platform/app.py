@@ -602,6 +602,9 @@ image = (
         str(Path(__file__).parent / "icons" / "icon-maskable-512.png"),
         "/platform/icons/icon-maskable-512.png")
     .add_local_file(
+        str(Path(__file__).parent / "og-card.png"),
+        "/platform/og-card.png")
+    .add_local_file(
         str(Path(__file__).parent / "lottie" / "lottie.min.js"),
         "/platform/lottie/lottie.min.js")
     .add_local_file(
@@ -10566,25 +10569,29 @@ def api():
 
     @web.get("/", response_class=HTMLResponse)
     def landing(request: Request, mf_session: str = Cookie(default="")):
-        # Entry flow (Jack, 2026-11-19; sign-in page split,
-        # 2026-11-27): a signed in visitor opens straight onto
-        # the Create studio, exactly as before. A request with
-        # no valid session gets the sign-in page only
-        # (AUTH_HTML): the studio is not on it, not even hidden
-        # in the markup. Jack: "why is create/clip/clone on the
-        # sign in/create account page? remove it." Signing in
-        # lands back here or on /app with the session cookie
-        # set, and the full studio page is served then. Root
-        # and /app serve the same pair of pages.
-        if current_user(request, mf_session):
-            return _shell_page(request, APP_HTML, APP_ETAG)
-        return _shell_page(request, AUTH_HTML, AUTH_ETAG)
+        # Entry flow (Jack, 2026-12-04, superseding the
+        # 2026-11-27 sign-in page split): the site opens
+        # straight onto the Create studio for every visitor,
+        # signed out included, exactly the 2026-11-19 rule.
+        # The studio page carries the sign-in form as a
+        # hidden in-page panel, and the prompt belongs at
+        # the action, never at the door: a signed out
+        # visitor sees and uses the whole studio, builds the
+        # whole creation, and only a generate (or another
+        # step that needs an account, like saving a
+        # character) opens the panel. The server still
+        # refuses every account action without a session
+        # (401), and the page opens the panel on that answer
+        # too. The standalone sign-in page (AUTH_HTML) is no
+        # longer served at the door; it stays built because
+        # its card and script are sliced from this same
+        # page, and the social sign-in returns still land on
+        # /app, where the studio now answers for everyone.
+        return _shell_page(request, APP_HTML, APP_ETAG)
 
     @web.get("/app", response_class=HTMLResponse)
     def studio(request: Request, mf_session: str = Cookie(default="")):
-        if current_user(request, mf_session):
-            return _shell_page(request, APP_HTML, APP_ETAG)
-        return _shell_page(request, AUTH_HTML, AUTH_ETAG)
+        return _shell_page(request, APP_HTML, APP_ETAG)
 
     @web.get("/terms", response_class=HTMLResponse)
     def terms_page():
@@ -10695,6 +10702,23 @@ def api():
             raise HTTPException(status_code=404, detail="icon missing")
         return FileResponse(path, media_type="image/png",
                             headers={"Cache-Control": "public, max-age=86400"})
+
+    @web.get("/og-card.png")
+    def og_card():
+        # The share card every page's og:image points at
+        # (Jack, 2026-12-04): his picked card, normalized
+        # to 1200x630, served from the app itself so the
+        # preview image lives on the same origin as the
+        # pages.
+        path = Path("/platform/og-card.png")
+        if not path.exists():
+            path = Path(__file__).parent / "og-card.png"
+        if not path.exists():
+            raise HTTPException(status_code=404,
+                                detail="share card missing")
+        return FileResponse(path, media_type="image/png",
+                            headers={"Cache-Control":
+                                     "public, max-age=86400"})
 
     @web.get("/lottie/{name}")
     def lottie_file(name: str):
@@ -28960,10 +28984,18 @@ _CSS = """
      width provider pills with the provider mark at the left,
      a hairline OR divider, and the email path as one more
      pill that opens the form this dialog has always carried.
-     The provider row, the divider, and the passwordless line
-     render only when the deployment carries that provider's
-     credentials, so a button that cannot answer never ships. */
-  #auth{padding:34px 30px 28px}
+     The provider row and the divider render only when the
+     deployment carries that provider's credentials, so a
+     button that cannot answer never ships.
+     Presentation (Jack, 2026-12-04): the panel is a full
+     screen overlay, not a card inline over the studio. When
+     it opens it covers the whole viewport on the page's own
+     background and the studio is not visible behind or below
+     it; the form column keeps the card's 460px measure,
+     centered. Closing or completing sign in returns to the
+     studio exactly as it was. */
+  #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:var(--bg);overflow-y:auto;padding:40px 20px 56px}
+  #auth>*{max-width:460px;margin-left:auto;margin-right:auto}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
   .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
   #auth h2{text-align:center;font-size:29px;letter-spacing:-.025em;margin:0 0 8px}
@@ -28980,7 +29012,6 @@ _CSS = """
   .auth-actions{display:flex;flex-direction:column;gap:10px;margin:14px 0 0}
   .auth-help{text-align:center;margin:18px 0 0}
   .auth-help a{color:var(--accent-bright);text-decoration:none;font-size:14.5px}
-  .auth-secure{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--faint);font-size:14px;margin:14px 0 0}
   .auth-fineprint{text-align:center;font-size:13.5px;margin:16px 0 0}
   h1{font-size:46px;line-height:1.12;letter-spacing:-.03em;font-weight:800;margin:0}
   h2{font-size:26px;letter-spacing:-.02em;margin:0 0 6px}
@@ -30485,9 +30516,14 @@ APP_HTML = (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Moonfactory studio</title>
 <meta name="description" content="The Moonfactory studio. Create short AI videos with sound from a single image, or cut long videos into captioned clips.">
-<meta property="og:title" content="Moonfactory studio">
-<meta property="og:description" content="Create short AI videos with sound from a single image.">
-<meta property="og:type" content="website">"""
+<meta property="og:title" content="Moonfactory">
+<meta property="og:description" content="Create AI videos and images in one studio. Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://moonfactory.app/og-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Moonfactory">
+<meta name="twitter:description" content="Create AI videos and images in one studio. Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips">
+<meta name="twitter:image" content="https://moonfactory.app/og-card.png">"""
     + _CSS
     + """<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23818cf8' d='M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z'/%3E%3Cpath fill='%23f5d67a' stroke='%23f5d67a' stroke-width='1.6' stroke-linejoin='round' d='M24 18.5L24 27.5L31.5 23Z'/%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -30511,8 +30547,8 @@ APP_HTML = (
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Create your account</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
-  <p class="muted" id="auth-intro">Your video is ready to make. Sign in or
-  create an account and it starts right away, exactly as you built it.</p>
+  <p class="muted" id="auth-intro">Sign in or create an account and your
+  video starts right away, exactly as you built it.</p>
   <div class="auth-providers" id="auth-oauth" style="display:none">
     <a class="auth-provider" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
     <a class="auth-provider" id="auth-x" href="/api/auth/x/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg><span>Continue with X</span></a>
@@ -30536,11 +30572,8 @@ APP_HTML = (
   </div>
   <p id="auth-msg"></p>
   <p class="auth-help"><a href="mailto:support@magrify.com">Need help?</a></p>
-  <p class="auth-secure" id="auth-secure" style="display:none"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Secure passwordless authentication</span></p>
   <p class="muted auth-fineprint">By continuing, you agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/acceptable-use" target="_blank" rel="noopener">Acceptable Use Policy</a>.</p>
-  <p class="muted">New accounts must verify their email before creating
-  videos. Check your inbox for the link after you sign up. Anything you
-  built is saved to your account and starts once you are verified.</p>
+  <p class="muted">New accounts must verify their email before creating.</p>
 </div>
 
 <div id="adult-gate" class="card" style="display:none;max-width:640px;margin-left:auto;margin-right:auto">
@@ -31613,7 +31646,7 @@ APP_HTML = (
     </div>
     <div class="ec-step" id="ec-step2">
       <div class="ec-step-head"><span class="ec-step-num">2</span><h3>Choose your character</h3></div>
-      <p class="helper">Your character stands in for the person in the video. Pick one you already have, or make a new one. Making a character is free.</p>
+      <p class="helper">Your character stands in for the person in the video. Making a character is free.</p>
       <label for="ec-character">Your characters</label>
       <select id="ec-character"><option value="">Choose a character</option></select>
       <label for="ec-char-name">New character name</label>
@@ -31649,7 +31682,7 @@ APP_HTML = (
           <option value="move">Move: my character performs the motion in a scene from their picture</option>
           <option value="mix">Mix: my character performs the motion inside my video's own scene</option>
         </select>
-        <p class="muted">Mix keeps your video's own room and replaces the person in it. Move builds a new scene around your character. Both use your video's motion the same way.</p>
+        <p class="muted">Mix keeps your video's own room and replaces the person in it. Move builds a new scene around your character.</p>
       </div>
       <details class="more">
         <summary>Clone prompt</summary>
@@ -31804,7 +31837,7 @@ APP_HTML = (
   <div class="overlay" id="panel-api" style="display:none">
     <div class="panel" role="dialog" aria-label="API">
       <div class="panel-head"><h2>API</h2><button type="button" class="panel-close" data-close-panel aria-label="Close">×</button></div>
-      <p class="muted">The Moonfactory API lets your own software create video and image jobs on this account. API jobs charge to the same balance you top up here. There is no separate API wallet.</p>
+      <p class="muted">API jobs charge to the same balance you top up here. There is no separate API wallet.</p>
       <p class="group-label">API keys</p>
       <p class="muted" style="margin:0 0 6px">A key shows in full one time only, at the moment you create it.</p>
       <div id="api-keys-list"></div>
@@ -32000,7 +32033,28 @@ async function api(path, opts) {
   try { r = await fetch(path, opts); }
   catch (e) { throw new Error(ERR_OFFLINE); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(httpErrText(r.status, body));
+  if (!r.ok) {
+    // The sign-in prompt belongs at the action, never at
+    // the door (Jack, 2026-12-04): when the server refuses
+    // a signed out visitor's action for want of an account
+    // (a 401 on a state-changing call), the studio opens
+    // its sign-in panel in place, and the caller's own
+    // error line still shows. Reads, quotes, and the auth
+    // calls themselves never prompt: they fire on their
+    // own while a visitor builds, and a refused sign in
+    // carries its own message. Pages sliced from this
+    // script that carry no panel and no session state
+    // (the library) skip the prompt by the same test.
+    const method = ((opts && opts.method) || 'GET').toUpperCase();
+    if (r.status === 401 && method !== 'GET'
+        && !path.includes('/quote')
+        && !path.startsWith('/api/auth/')
+        && path !== '/api/login' && path !== '/api/signup'
+        && path !== '/api/logout'
+        && typeof currentUser !== 'undefined' && !currentUser
+        && typeof openAuthPanel === 'function') openAuthPanel();
+    throw new Error(httpErrText(r.status, body));
+  }
   return body;
 }
 // One error voice for the whole studio (2026-11-28, Jack's
@@ -32407,12 +32461,19 @@ let restoredPending = null;
 
 function openAuthPanel() {
   $('auth-intro').textContent = pendingCreate
-    ? 'Your video is ready to make. Sign in or create an account and it starts right away, exactly as you built it.'
+    ? 'Sign in or create an account and your video starts right away, exactly as you built it.'
     : 'Sign in to keep going.';
+  // The panel is a full screen overlay (see the #auth CSS):
+  // it covers the viewport, scrolls itself from the top, and
+  // the studio behind it stays put and locked until it closes.
   $('auth').style.display = '';
-  $('auth').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('auth').scrollTop = 0;
+  document.body.style.overflow = 'hidden';
 }
-function closeAuthPanel() { $('auth').style.display = 'none'; }
+function closeAuthPanel() {
+  $('auth').style.display = 'none';
+  document.body.style.overflow = '';
+}
 $('auth-back').onclick = () => closeAuthPanel();
 $('nav-signin').onclick = e => { e.preventDefault(); openAuthPanel(); };
 
@@ -32498,10 +32559,10 @@ window.onTelegramAuth = async tg => {
     }
   } catch (e) { msg('auth-msg', errText(e), 'err'); }
 };
-// The provider rows, their OR divider, and the passwordless
-// line render only when the deployment carries that
-// provider's credentials; /api/config says which, and a
-// button for a provider that cannot answer never ships.
+// The provider rows and their OR divider render only when
+// the deployment carries that provider's credentials;
+// /api/config says which, and a button for a provider that
+// cannot answer never ships.
 function applyOAuthProviders() {
   const oauthBox = $('auth-oauth');
   if (!oauthBox) return;
@@ -32515,7 +32576,6 @@ function applyOAuthProviders() {
   $('auth-x').style.display = x ? '' : 'none';
   $('auth-telegram').style.display = telegram ? '' : 'none';
   $('auth-or').style.display = anyProvider ? '' : 'none';
-  $('auth-secure').style.display = anyProvider ? '' : 'none';
   if (telegram && providers.telegram_bot_username)
     loadTelegramWidget(providers.telegram_bot_username);
 }
@@ -32990,7 +33050,7 @@ function genBlocked(text) {
 function showStudio(u) {
   currentUser = u;
   loadPricing();
-  $('auth').style.display = 'none'; $('studio').style.display = 'block';
+  $('auth').style.display = 'none'; document.body.style.overflow = ''; $('studio').style.display = 'block';
   $('nav-signin').style.display = 'none';
   $('profile').style.display = 'inline-block';
   $('menu-email').textContent = u.email || u.display_name || u.handle;
@@ -34364,7 +34424,7 @@ function mfRootHtml(p) {
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
-  '<p class="muted">Or make a new one. Describe the person, generate them on Nano Banana Pro, then save them as your model.</p>' +
+  '<p class="muted">Describe the person, generate them on Nano Banana Pro, then save them as your model.</p>' +
   '<label>Name for the new model</label>' +
   '<input id="' + p + '-char-name" type="text" maxlength="60" placeholder="Name this person">' +
   '<label>Describe the person</label>' +
@@ -34374,7 +34434,7 @@ function mfRootHtml(p) {
   '<div id="' + p + '-char-preview"></div>' +
   '<p class="group-label">Step 2 of 4</p>' +
   '<h3>Make a start frame</h3>' +
-  '<p class="muted">Your model from step 1, holding your product. Upload a product photo, or pick one of your images. The × on a photo takes it out of this list; it never deletes the photo.</p>' +
+  '<p class="muted">Upload a product photo, or pick one of your images. The × on a photo takes it out of this list; it never deletes the photo.</p>' +
   '<label>Product photo</label>' +
   '<input id="' + p + '-product-file" type="file" accept="image/png,image/jpeg">' +
   '<div id="' + p + '-product-grid" class="mfstrip"></div>' +
@@ -34385,7 +34445,7 @@ function mfRootHtml(p) {
   '<div id="' + p + '-frame-preview"></div>' +
   '<p class="group-label">Step 3 of 4</p>' +
   '<h3>Generate clips</h3>' +
-  '<p class="muted">Each clip starts from your start frame. Pick the model you like, write what happens, and generate as many clips as your movie needs.</p>' +
+  '<p class="muted">Pick the model you like, write what happens, and generate as many clips as your movie needs.</p>' +
   '<label>Model</label>' +
   '<select id="' + p + '-model"></select>' +
   '<div class="row"><div class="grow"><label>Length</label><select id="' + p + '-duration"></select></div>' +
@@ -34396,7 +34456,7 @@ function mfRootHtml(p) {
   '<p><button class="btn" id="' + p + '-clip-gen" type="button">Generate clip</button></p>' +
   '<p class="group-label">Step 4 of 4</p>' +
   '<h3>Put them together</h3>' +
-  '<p class="muted">Pick two or more of your finished clips, in the order they should play. Putting them together is free. The movie lands in your library.</p>' +
+  '<p class="muted">Pick two or more of your finished clips, in the order they should play. Putting them together is free.</p>' +
   '<div id="' + p + '-assemble-grid" class="libgrid"></div>' +
   '<div id="' + p + '-assemble-picks"></div>' +
   '<p><button class="btn gen" id="' + p + '-assemble" type="button">Put them together</button></p>' +
@@ -34714,6 +34774,7 @@ async function mfGeneratePerson(p) {
   finally { btnDone(btn); }
 }
 async function mfSavePerson(p) {
+  if (!currentUser) { openAuthPanel(); return; }
   const name = $(p + '-char-name').value.trim();
   if (!name) { mfMsg(p, 'Name the model first.', 'err'); return; }
   if (!mfState[p].personJobId) {
@@ -35693,6 +35754,7 @@ $('clip-file').addEventListener('change', async () => {
   finally { $('clip-file').disabled = false; }
 });
 $('make-clips').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   const btn = $('make-clips');
   btnBusy(btn, 'Starting...');
   try {
@@ -36089,6 +36151,7 @@ async function ecPollJob(id, onDone, msgId) {
   }
 }
 $('ec-add').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   const btn = $('ec-add');
   btnBusy(btn, 'Adding...');
   try {
@@ -36256,6 +36319,7 @@ $('ec-character').addEventListener('change', () => { ecUpdateSteps(); ecQuoteClo
 $('ec-model').addEventListener('change', () => { ecUpdateFeed(); ecQuoteClone(); });
 $('ec-mode').addEventListener('change', () => { ecQuoteClone(); });
 $('ec-clone').onclick = async () => {
+  if (!currentUser) { openAuthPanel(); return; }
   if (!ecSource) { msg('ec-clone-msg', 'Add a video in step 1 first.', 'err'); return; }
   const characterId = $('ec-character').value;
   if (!characterId) { msg('ec-clone-msg', 'Pick a character in step 2 first.', 'err'); return; }
@@ -37508,8 +37572,7 @@ GALLERY_HTML = (
 </header>
 <div style="max-width:880px;margin:56px auto 22px">
   <h2>Community gallery</h2>
-  <p class="muted">Made with Moonfactory, shared by our creators under
-  their handles only. Clips are public by default. Paying customers can
+  <p class="muted">Clips are public by default, and paying customers can
   opt out in the studio. If a clip should not be here, use its Report
   button and it will be reviewed.</p>
 </div>
