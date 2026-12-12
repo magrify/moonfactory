@@ -1,77 +1,39 @@
 # Moonfactory
 
-Moonfactory is a web studio for AI video and images. It includes Create,
-Clip, and Clone, a library, accounts, prepaid balance and subscriptions,
-and a customer API that spends the same balance as the website.
+Create AI videos and images in one studio.
 
-Live app: https://moonfactory.app
+[Open Moonfactory](https://moonfactory.app)
 
-## Current state
+Moonfactory gives creators more than 160 video and image models in one place. Every model is listed under its own name so you can pick the exact one you want. Create and Clip and Clone live together in the same studio and everything you finish stays in your library.
 
-As of 2026-12-12, `main` contains 94 video models and 70 image lanes.
-Each model is listed and selectable under its own name. Signed-out visitors
-can open the studio; sign-in is requested at generation or another gated
-action.
+## Start creating
 
-Free accounts get 5 watermarked generations for the life of the verified
-account. Every generation counts, including Clip and images. Paid models do
-not run free. Improve my prompt does not count separately.
+Build your video first. Add a prompt and choose a model and a length and an aspect ratio. You can start with text alone or add a start image. When you are ready you sign in or make a free account and your video starts exactly as you built it.
 
-Some newly wired provider lanes are payload-unverified. Their commit messages
-and check files say so plainly. Do not describe a lane as proven until a real
-paid payload has been verified.
+You can shape the result with camera moves and film looks and effects and characters and sound and music and a spoken line and captions. Improve my prompt can help you sharpen an idea before you create it.
 
-## Spend gate
+## Five free clips
 
-Read `SPEND-GATE.md` first.
+Every account starts with five free clips. Paid clips carry no watermark. Your balance never expires and your finished videos stay in your library ready to download.
 
-MODAL SPEND: NONE AUTHORIZED
+## Simple pricing
 
-Nothing that costs Modal money runs without Jack's explicit approval of that
-specific job and cost. Urgency is not spend approval.
+Choose pay-per-video with a prepaid balance or choose a plan with a monthly budget included. The exact price for your exact settings shows before anything runs. Images show their price the same way. If a video fails the charge comes back in full.
 
-## Layout
+Read the full details on the [pricing and billing page](https://moonfactory.app/help/pricing).
 
-- `platform/` - the public FastAPI app, pricing, clipping, shorts, and drama
-  code.
-- `modal-worker/` - private Modal generation and audio workers.
-- `worker-kaggle/` - Kaggle worker kernels and manifests.
-- `motion/`, `workflows/`, `vendor/` - composition, workflow, and vendored
-  assets.
-- `scratch/check_*.py` - the regression and pin suite. Many files under
-  `scratch/` are historical proofs and probes, not production entry points.
-- `BUILD-LOG.md` - shipped-work history.
-- `BUSINESS-RULES.md` - business rules. Where an old dated note conflicts
-  with newer code, tests, or commit history, the newer record wins.
+## Your library
 
-## Pricing and safety
+Everything you make lands in your library. Clips are public in the gallery by default under your handle only. Paying customers can opt out in the studio and you can delete your own clips at any time.
 
-Prices are computed in `platform/pricing.py`, not typed into pages. Public
-pricing and config responses must not expose raw provider costs, margins,
-routes, or provider names. Generation cost is checked before dispatch, and
-an account must never be served more generation cost than it has paid net of
-payment fees, subject to the stricter limits in code.
+## Build with Moonfactory
 
-Provider accounts are pay-as-you-go. Do not add subscriptions or providers
-whose purchased credits expire, except a specifically recorded exception.
+The Moonfactory API lets your own software use the same studio your account uses on the website. API jobs land in the same library and use the same balance and the same prices. There is no separate API wallet to manage.
 
-## Verification
+Read the [API docs](https://moonfactory.app/api-docs) to get started.
 
-Run the check files relevant to a change, and the full suite before a ship.
-A deploy is not verified from source pins alone. It needs a live fetch of the
-exact surfaces touched, rendered with a real owner session where the surface
-requires one, checking the markers a user would actually see.
+## Help
 
-Known baseline on 2026-12-11: 121 checks passed and 1 pre-existing
-`check_scope_build` spoken-line item failed identically on pristine
-`origin/main`.
+Start with the [getting started guide](https://moonfactory.app/help/getting-started) or browse the [frequently asked questions](https://moonfactory.app/help/faq). You can also visit [Moonfactory support](https://moonfactory.app/support).
 
-## Repository discipline
-
-- `main` is the deployed lineage. Start new work from current
-  `origin/main`, not an old local worktree.
-- Do not commit secrets, credentials, generated build output, or proof junk.
-- Do not merge stale branches wholesale. Check whether their work was already
-  cherry-picked or ported, and whether later pricing, auth, or product rules
-  supersede it.
-- A push is not a deploy. Deploy and spend need their own authorization.
+[Create your first video](https://moonfactory.app)
