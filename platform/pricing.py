@@ -807,7 +807,8 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # understates cost until it is re-read, so the funded
     # verification pass must confirm the charged rate before
     # this lane lights.
-    "minimax_h3_unc": {"480p": 2.0, "720p": 3.0, "1080p": 4.0},
+    "minimax_h3_unc": {"480p": 2.0, "720p": 3.0, "1080p": 4.0,
+                       "2K": 5.0, "4K": 10.0},
     # Wan 2.6 Uncensored via SpicyAPI (route moved from Wiro
     # 2026-11-17, catalog completion pass): the supplier's
     # own model page prices $0.095/s at 720p and $0.1425/s at
@@ -1267,7 +1268,7 @@ MODEL_RESOLUTIONS = {
     "wan3_unc": ("480p", "720p", "1080p"),
     "seedance25_unc": ("480p", "720p", "1080p"),
     "vidu_q3_unc": ("480p", "720p", "1080p"),
-    "minimax_h3_unc": ("480p", "720p", "1080p"),
+    "minimax_h3_unc": ("480p", "720p", "1080p", "2K", "4K"),
     "wan26_unc": ("720p", "1080p"),
     "wan27_unc": ("720p", "1080p"),
     "wan3pro_unc": ("1080p", "2K", "4K"),

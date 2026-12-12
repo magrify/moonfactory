@@ -8710,6 +8710,7 @@ MODEL_REF_CAPS = {
     # images for reference-to-video (its own model page,
     # matching xAI's published maximum for 1.5), not 7.
     "grok15_unc": (14, 0, 0),
+    "minimax_h3_unc": (4, 1, 0),
 }
 MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8}
 MODEL_REF_VIDEO_SECONDS_CAP = {
@@ -17503,10 +17504,12 @@ document.getElementById('go').onclick = async () => {{
         references. The platform's 720p tier is the supplier's
         768p tier. Audio is always on for this build; there is
         no switch to send."""
-        inp = {"prompt": prompt, "duration": params["duration"],
+        inp = {"prompt": prompt,
+               "duration_seconds": params["duration"],
                "resolution": {"480p": "480p", "720p": "768p",
-                              "1080p": "1080p"}[params["resolution"]],
-               "aspect_ratio": params["aspect_ratio"]}
+                              "1080p": "1080p", "2K": "2k",
+                              "4K": "4k"}[params["resolution"]],
+               "ratio": params["aspect_ratio"]}
         try:
             if params["mode"] == "image":
                 inp["image_url"] = _beatapi_media_url(
@@ -33437,7 +33440,7 @@ const MODEL_OPTS = {
   runway_gen45: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   wan22_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   wan3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  minimax_h3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
+  minimax_h3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K', '4K'] },
   seedance25_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   vidu_q3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
   wan26_unc: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
