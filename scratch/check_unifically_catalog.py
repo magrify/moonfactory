@@ -191,7 +191,7 @@ BASIS = {
     "seedance2_mini": {"480p": 1.8, "720p": 3.8},
     "hailuo23_fast": {"720p": 2.88, "1080p": 4.95},
     "minimax_h3_max": {"480p": 4.5, "720p": 7.2, "1080p": 16.0},
-    "omni12": {"720p": 4.28, "1080p": 4.75},
+    "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75},
     "grok15_lite": {"480p": 1.0, "720p": 1.5, "1080p": 7.0},
     "veo3": {"720p": 30.0, "1080p": 30.625, "4K": 45.0},
     "kling4": {"720p": 3.6, "1080p": 4.3, "4K": 44.1},  # FrameHush + UA 4K, 2026-12-10
@@ -513,6 +513,19 @@ p = drive("omni12", mode="reference",
 check(p["input"]["reference_image_urls"]
       == ["https://media.example/reference-image.png"],
       "omni12 reference payload")
+
+p = drive("omni12", mode="text", resolution="360p")
+check(p["input"]["resolution"] == "360p",
+      "omni12 360p payload")
+check(list(pricing.MODEL_RESOLUTIONS["omni12"])
+      == ["360p", "720p", "1080p"], "omni12 video sizes")
+check(app.offered_resolutions(
+    "omni12", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+    == ["360p", "720p", "1080p"], "omni12 offered video sizes")
+check(pricing.frontier_lane("omni12", "360p")
+      ["sell_cents_per_second"] == 2.5, "omni12 360p price")
+check("omni12: { durations: LENGTHS, resolutions: "
+      "['360p', '720p', '1080p'] }" in SRC, "omni12 size picker")
 
 p = drive("veo3", mode="text")
 check(p["model"] == "google/veo-3.1-quality"

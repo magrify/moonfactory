@@ -8922,7 +8922,7 @@ def offered_lengths(model: str) -> list:
     return list(dict.fromkeys(out))
 
 
-RESOLUTION_ORDER = ("480p", "720p", "1080p", "2K", "4K")
+RESOLUTION_ORDER = ("360p", "480p", "720p", "1080p", "2K", "4K")
 
 # Sizes the submit path cannot carry yet (submit audit,
 # 2026-11-19). These models' provider submits transmit no
@@ -16563,7 +16563,7 @@ document.getElementById('go').onclick = async () => {{
                     for u in params["reference_image_urls"]]
 
         kling_mode = {"720p": "std", "1080p": "pro",
-                      "4K": "4k"}[resolution]
+                      "4K": "4k"}.get(resolution)
         if style == "grok":
             # Grok Imagine 1.5's spicy preset on UnificAlly's
             # grok.com build: the preset rides in the input as
@@ -33420,7 +33420,7 @@ const MODEL_OPTS = {
   seedance2_fast: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   seedance2_mini: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   veo3_lite: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  omni12: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
+  omni12: { durations: LENGTHS, resolutions: ['360p', '720p', '1080p'] },
   omni11: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   hailuo23: { durations: LENGTHS, resolutions: ['720p'] },
   minimax_h3: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
