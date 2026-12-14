@@ -14511,6 +14511,24 @@ document.getElementById('go').onclick = async () => {{
                 )
         start_image = body.get("start_image_png_b64") or None
         end_image = body.get("end_image_png_b64") or None
+        if model == "omni12" and resolution == "4K" and any(
+                segment < 5 for segment in plan["segments"]):
+            # The wired route makes 4K only from 5 seconds
+            # (supplier docs, read 2026-12-14). Longer chained
+            # lengths pass because every native segment is at
+            # least 5 seconds.
+            raise HTTPException(
+                status_code=422,
+                detail="4K on this model needs a clip of 5 seconds or longer",
+            )
+        if model == "omni12" and end_image and (
+                len(plan["segments"]) > 1 or plan["segments"][0] > 10):
+            # First and last frame mode caps at 10 seconds on
+            # the wired route (supplier docs, read 2026-12-14).
+            raise HTTPException(
+                status_code=422,
+                detail="first and last frame clips on this model run up to 10 seconds",
+            )
         if model in ("veo3", "veo3_fast", "veo3_lite") and (ref_videos or ref_audios):
             raise HTTPException(
                 status_code=422,
@@ -16701,7 +16719,8 @@ document.getElementById('go').onclick = async () => {{
         elif style == "omni":
             inp = {"prompt": prompt,
                    "duration": params["duration"],
-                   "resolution": resolution,
+                   # The supplier enum spells the top tier "4k".
+                   "resolution": "4k" if resolution == "4K" else resolution,
                    "aspect_ratio": params["aspect_ratio"]}
             inp.update(_frames())
             if params["reference_image_urls"]:
@@ -33420,7 +33439,7 @@ const MODEL_OPTS = {
   seedance2_fast: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   seedance2_mini: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   veo3_lite: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  omni12: { durations: LENGTHS, resolutions: ['360p', '720p', '1080p'] },
+  omni12: { durations: LENGTHS, resolutions: ['360p', '720p', '1080p', '4K'] },
   omni11: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   hailuo23: { durations: LENGTHS, resolutions: ['720p'] },
   minimax_h3: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },

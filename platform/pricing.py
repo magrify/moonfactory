@@ -607,7 +607,8 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # displaced rates are 4.9 / 7.28).
     # Gemini Omni 1.2 Flash via UnificAlly (2026-11-27
     # route audit). Displaced Kie rates in DISPLACED.
-    "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75},
+    "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75,
+               "4K": 10.45},
     # Gemini Omni 1.1 Flash via BeatAPI: $0.48 / $0.72 per
     # 8-second clip.
     "omni11": {"720p": 6.0, "1080p": 9.0},
@@ -1243,7 +1244,7 @@ MODEL_RESOLUTIONS = {
     "seedance2_fast": ("480p", "720p"),
     "seedance2_mini": ("480p", "720p"),
     "veo3_lite": ("720p", "1080p"),
-    "omni12": ("360p", "720p", "1080p"),
+    "omni12": ("360p", "720p", "1080p", "4K"),
     "omni11": ("720p", "1080p"),
     "hailuo23": ("720p",),
     "ltx25": ("720p", "1080p", "4K"),

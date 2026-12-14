@@ -191,7 +191,8 @@ BASIS = {
     "seedance2_mini": {"480p": 1.8, "720p": 3.8},
     "hailuo23_fast": {"720p": 2.88, "1080p": 4.95},
     "minimax_h3_max": {"480p": 4.5, "720p": 7.2, "1080p": 16.0},
-    "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75},
+    "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75,
+               "4K": 10.45},
     "grok15_lite": {"480p": 1.0, "720p": 1.5, "1080p": 7.0},
     "veo3": {"720p": 30.0, "1080p": 30.625, "4K": 45.0},
     "kling4": {"720p": 3.6, "1080p": 4.3, "4K": 44.1},  # FrameHush + UA 4K, 2026-12-10
@@ -518,14 +519,66 @@ p = drive("omni12", mode="text", resolution="360p")
 check(p["input"]["resolution"] == "360p",
       "omni12 360p payload")
 check(list(pricing.MODEL_RESOLUTIONS["omni12"])
-      == ["360p", "720p", "1080p"], "omni12 video sizes")
+      == ["360p", "720p", "1080p", "4K"], "omni12 video sizes")
 check(app.offered_resolutions(
     "omni12", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
-    == ["360p", "720p", "1080p"], "omni12 offered video sizes")
+    == ["360p", "720p", "1080p", "4K"],
+    "omni12 offered video sizes")
 check(pricing.frontier_lane("omni12", "360p")
       ["sell_cents_per_second"] == 2.5, "omni12 360p price")
 check("omni12: { durations: LENGTHS, resolutions: "
-      "['360p', '720p', '1080p'] }" in SRC, "omni12 size picker")
+      "['360p', '720p', '1080p', '4K'] }" in SRC,
+      "omni12 size picker")
+
+# Omni 1.2 4K (2026-12-14): the supplier enum is "4k", the
+# tier makes only 5 to 15 second native clips, and first and
+# last frame mode caps at 10 seconds. Drive the real submit
+# and the real shared validation, not source text alone.
+p = drive("omni12", mode="text", resolution="4K", duration=5)
+check(p["input"]["resolution"] == "4k", "omni12 4K payload")
+check(pricing.frontier_lane("omni12", "4K")
+      ["sell_cents_per_second"] == 13.188, "omni12 4K price")
+check(pricing.frontier_lane("omni12", "4K", owner=True)
+      ["sell_cents_per_second"] == 10.46, "omni12 4K owner price")
+
+
+class _PinHTTPException(Exception):
+    def __init__(self, status_code=None, detail=None):
+        self.status_code = status_code
+        self.detail = detail
+
+
+_params_ns = dict(vars(app))
+_params_ns["HTTPException"] = _PinHTTPException
+exec(fn_source("_api_job_params"), _params_ns)
+_api_params = _params_ns["_api_job_params"]
+
+
+def _omni_refused(body):
+    try:
+        _api_params(body, "omni12")
+    except _PinHTTPException:
+        return True
+    return False
+
+
+check(_omni_refused({"duration_seconds": 4, "resolution": "4K"}),
+      "omni12 4K below 5s must be refused")
+check(_api_params({"duration_seconds": 5, "resolution": "4K"},
+                  "omni12")["plan_segments"] == [5],
+      "omni12 4K 5s plan")
+check(_api_params({"duration_seconds": 45, "resolution": "4K"},
+                  "omni12")["plan_segments"] == [15, 15, 15],
+      "omni12 4K chained plan")
+check(_omni_refused({"duration_seconds": 11, "resolution": "720p",
+                     "start_image_png_b64": "x",
+                     "end_image_png_b64": "y"}),
+      "omni12 end frame above 10s must be refused")
+check(_api_params({"duration_seconds": 10, "resolution": "4K",
+                   "start_image_png_b64": "x",
+                   "end_image_png_b64": "y"},
+                  "omni12")["plan_segments"] == [10],
+      "omni12 4K end frame 10s plan")
 
 p = drive("veo3", mode="text")
 check(p["model"] == "google/veo-3.1-quality"
