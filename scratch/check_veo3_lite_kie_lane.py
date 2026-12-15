@@ -89,9 +89,9 @@ check(app.PROVIDER_KEY_ENV.get("kie") == "KIE_API_KEY",
 # -- pricing: flat per clip, honestly carried ---------------------------
 
 check(pricing.FLAT_CLIP_COST_CENTS.get("veo3_lite")
-      == {"720p": 15.0, "1080p": 17.5},
+      == {"720p": 15.0, "1080p": 17.5, "4K": 75.0},
       "veo3_lite flat clip costs drifted from $0.15 / $0.175")
-check(rates.get("veo3_lite") == {"720p": 3.75, "1080p": 4.375},
+check(rates.get("veo3_lite") == {"720p": 3.75, "1080p": 4.375, "4K": 18.75},
       "veo3_lite rate-table ceiling is not the flat cost at 4 s")
 check(pricing.DISPLACED_RATES_CENTS_PER_SECOND.get("veo3_lite_eachlabs")
       == {"720p": 3.0, "1080p": 8.0},
@@ -167,8 +167,8 @@ check(app.MODEL_DURATION_STEPS.get("veo3_lite") == (4, 6, 8),
 check("veo3_lite" not in app.SIZE_PICKER_SINGLE,
       "veo3_lite is back in SIZE_PICKER_SINGLE (Kie sends resolution)")
 check(app.offered_resolutions("veo3_lite", rates)
-      == ["720p", "1080p"],
-      "veo3_lite picker does not offer both priced resolutions")
+      == ["720p", "1080p", "4K"],
+      "veo3_lite picker does not offer its priced resolutions")
 audio = app.LANE_AUDIO.get("veo3_lite") or {}
 check(audio.get("native_speech") is True
       and audio.get("native_audio") is True,

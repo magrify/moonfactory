@@ -100,8 +100,8 @@ check('provider == "unifically"' in fn_source("submit_api_job"),
       "submit dispatch lost unifically")
 
 UA_MAP = literal_assign("UNIFICALLY_VIDEO_MODELS")
-check(isinstance(UA_MAP, dict) and len(UA_MAP) == 31,
-      f"UNIFICALLY_VIDEO_MODELS should hold 31 models, "
+check(isinstance(UA_MAP, dict) and len(UA_MAP) == 34,
+      f"UNIFICALLY_VIDEO_MODELS should hold 34 models, "
       f"found {len(UA_MAP or {})}")
 
 EXPECTED_MAP = {
@@ -140,6 +140,9 @@ EXPECTED_MAP = {
     "happyhorse10": ("alibaba/happyhorse-1.0-video", "wan"),
     "veo3": ("google/veo-3.1-quality", "veo"),
     "veo3_lite_relaxed": ("google/veo-3.1-lite-relaxed", "veo"),
+    "kling45_preview": ("kuaishou/kling-4.5-preview-video", "kling45"),
+    "vidu_q4": ("vidu/q4", "vidu_q4"),
+    "veo3_lite": ("google/veo-3.1-lite", "veo_lite"),
 }
 check(UA_MAP == EXPECTED_MAP, "UNIFICALLY_VIDEO_MODELS drifted")
 

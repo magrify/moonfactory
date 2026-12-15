@@ -459,6 +459,11 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # Kling 4.0 Flash via UnificAlly (2026-11-27): plain
     # 720p rate (the lane's only tier).
     "kling4_flash": {"720p": 7.56},
+    # Kling 4.5 Preview via UnificAlly (2026-12-15):
+    # standard rates, not the launch promotion; draft
+    # 480p and pro 1080p only, native audio always on.
+    # No Higgsfield figure is recorded; x1.25, owner raw.
+    "kling45_preview": {"480p": 5.5, "1080p": 20.6},
     # MAGI-2 by Sand.ai via FrameHush (rerouted 2026-11-26,
     # route rule: the cheapest verified route is primary):
     # FrameHush's catalog carries the model as magi-2-1080P at
@@ -591,7 +596,9 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # below. The old Eachlabs route was silent (the model
     # speaks natively but that tier did not); the Kie route
     # carries the model's native audio in the same pass.
-    "veo3_lite": {"720p": 3.75, "1080p": 4.375},
+    # 4K tier (2026-12-15): flat $0.75 per video on the
+    # per-resolution route in app.py; 75.0 / 4 = 18.75.
+    "veo3_lite": {"720p": 3.75, "1080p": 4.375, "4K": 18.75},
     # Gemini Omni 1.2 Flash via Kie (follow-up pass, 2026-11-16):
     # from $0.02/s, carried flat (the published figure's
     # resolution basis is unconfirmed). BeatAPI's rates ($0.392 /
@@ -931,7 +938,12 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # supplier's 540p tier, the same mapping the VidLab route
     # used. The customer shelf stays frozen on the VidLab-built
     # rates (SHELF_PROVIDER_RATES below).
-    "vidu_q4": {"480p": 3.6, "720p": 7.6, "1080p": 9.6},
+    # 2K/4K tiers (2026-12-15): $0.152 / $0.312 per output
+    # second on the per-resolution route in app.py. The
+    # frozen shelf below carries only the older tiers, so
+    # these price from their true rates.
+    "vidu_q4": {"480p": 3.6, "720p": 7.6, "1080p": 9.6,
+                "2K": 15.2, "4K": 31.2},
     # Wan 2.5 via VidLab: $0.05 / $0.08 / $0.13 per second.
     "wan25": {"480p": 5.0, "720p": 8.0, "1080p": 13.0},
     # Wan 2.6 via VidLab: $0.07/s at 720p, $0.11/s at 1080p.
@@ -1240,10 +1252,11 @@ MODEL_RESOLUTIONS = {
     "kling3": ("720p", "1080p", "4K"),
     "kling4": ("720p", "1080p", "4K"),
     "kling4_flash": ("720p",),
+    "kling45_preview": ("480p", "1080p"),
     "kling3_omni": ("720p", "1080p", "4K"),
     "seedance2_fast": ("480p", "720p"),
     "seedance2_mini": ("480p", "720p"),
-    "veo3_lite": ("720p", "1080p"),
+    "veo3_lite": ("720p", "1080p", "4K"),
     "omni12": ("360p", "720p", "1080p", "4K"),
     "omni11": ("720p", "1080p"),
     "hailuo23": ("720p",),
@@ -1294,7 +1307,7 @@ MODEL_RESOLUTIONS = {
     "seedance25_flash": ("480p", "720p"),
     "pixverse_v6": ("720p", "1080p"),
     "pixverse_v6_max": ("480p", "720p", "1080p"),
-    "vidu_q4": ("480p", "720p", "1080p"),
+    "vidu_q4": ("480p", "720p", "1080p", "2K", "4K"),
     "wan25": ("480p", "720p", "1080p"),
     "wan26": ("720p", "1080p"),
     "wan26_flash": ("720p", "1080p"),
@@ -1357,7 +1370,7 @@ FLAT_CLIP_COST_CENTS = {
     # buys ONE native-length video; a longer job the platform
     # chains from native segments is that many videos, priced
     # per segment by flat_clip_raw_cents below.
-    "veo3_lite": {"720p": 15.0, "1080p": 17.5},
+    "veo3_lite": {"720p": 15.0, "1080p": 17.5, "4K": 75.0},
     # Veo 3.1 (Quality) via Kie (2026-11-25): 250 credits
     # ($1.25) per 720p video, 255 credits ($1.275) per 1080p
     # video, 370 credits ($1.85) per 4K video, native audio

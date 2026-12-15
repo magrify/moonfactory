@@ -4392,6 +4392,8 @@ MODELS = [
     # route hunt found it live on Kie and it is wired below.
     {"id": "kling4", "label": "Kling 4.0", "paid_only": True},
     {"id": "kling4_flash", "label": "Kling 4.0 Flash", "paid_only": True},
+    # Kling 4.5 Preview (2026-12-15): its own lane.
+    {"id": "kling45_preview", "label": "Kling 4.5 Preview", "paid_only": True},
     {"id": "kling3_omni", "label": "Kling 3.0 Omni", "paid_only": True},
     {"id": "seedance2", "label": "Seedance 2.0", "paid_only": True},
     {"id": "seedance2_fast", "label": "Seedance 2.0 Fast", "paid_only": True},
@@ -5371,7 +5373,7 @@ PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
     "seedance", "veo3", "veo3_fast", "kling3",
-    "kling4", "kling4_flash", "kling3_omni", "seedance2", "seedance2_fast",
+    "kling4", "kling4_flash", "kling45_preview", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "veo3_lite", "omni12", "omni11", "hailuo23",
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
     "ltx25", "ltx25_fast",
@@ -5450,6 +5452,7 @@ MODEL_PROVIDER = {
     # Kie's flash endpoints price at a flat $0.085/s at 720p,
     # under Higgsfield's $0.1475/s at the standard markup.
     "kling4_flash": "unifically",
+    "kling45_preview": "unifically",
     "seedance2": "beatapi",
     # Seedance 2.0 Fast rerouted to VidLab 2026-11-23 the
     # same way ($0.05 / $0.11 vs Kie's $0.059 / $0.124); the
@@ -5635,6 +5638,10 @@ MODEL_PROVIDER_OVERRIDES = {
                        "720p": "unifically"},
     # Kling 4.0 (2026-12-10): FrameHush has no 4K tier.
     "kling4": {"4K": "unifically"},
+    # 2026-12-15: only the new tiers move; the older
+    # Vidu Q4 and Veo 3.1 Lite tiers stay on their route.
+    "vidu_q4": {"2K": "unifically", "4K": "unifically"},
+    "veo3_lite": {"4K": "unifically"},
 }
 
 # Per-mode route overrides: a lane whose cheapest route covers
@@ -5740,6 +5747,8 @@ LANE_AUDIO = {
                "note": "Kling native audio incl. dialogue"},
     "kling4_flash": {"native_speech": True, "native_audio": True,
                      "note": "Kling native audio incl. dialogue; the Flash endpoints generate native audio by default"},
+    "kling45_preview": {"native_speech": True, "native_audio": True,
+                        "note": "Kling native stereo audio incl. dialogue, always on"},
     "kling3_omni": {"native_speech": True, "native_audio": True,
                     "note": "Kling native audio incl. dialogue"},
     "seedance2": {"native_speech": True, "native_audio": True,
@@ -8399,6 +8408,9 @@ MODEL_DURATION_BOUNDS = {
     "kling3": (3, 15),
     "kling4": (3, 30),
     "kling4_flash": (3, 20),
+    # 3 to 45 whole seconds in one pass (2026-12-15);
+    # longer universal lengths chain valid segments.
+    "kling45_preview": (3, 45),
     "kling3_omni": (3, 15),
     "seedance2": (4, 15),
     "seedance2_fast": (4, 15),
@@ -8664,6 +8676,7 @@ MODEL_REF_CAPS = {
     # modes bill per source second). The Kie route's
     # 10 image / 5 video surface is displaced.
     "kling4_flash": (10, 0, 0),
+    "kling45_preview": (0, 0, 0),
     "kling3_omni": (10, 5, 5),
     # VidLab lanes (2026-11-23), from each model's published
     # input caps on the route.
@@ -9039,7 +9052,7 @@ TEXT_IMAGE_ONLY_MODELS = (
     # start image, or frames only).
     "kling21_master", "kling25_turbo", "kling3_turbo",
     "seedance10", "hailuo20", "h3_max_turbo",
-    "veo3_lite_relaxed",
+    "veo3_lite_relaxed", "kling45_preview",
 )
 # Models that take a prompt and nothing else on their wired
 # route: any image, video or audio input is refused at
@@ -14717,6 +14730,35 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="aspect_ratio must be one of "
                 + ", ".join(HOUSE_ASPECTS))
+        if model == "kling45_preview" and end_image and (
+                not start_image or len(plan["segments"]) > 1):
+            # Frames are a start frame, or start plus end on
+            # one native clip; an end frame alone, or one a
+            # chain would apply to its first segment only,
+            # is refused rather than dropped.
+            raise HTTPException(
+                status_code=422,
+                detail="an end frame on this model needs a start image and a single clip",
+            )
+        if model == "vidu_q4" and resolution in ("2K", "4K") and (
+                end_image or (start_image and ref_images)):
+            # The 2K/4K route takes one start image or
+            # reference images, never both, and no end frame.
+            raise HTTPException(
+                status_code=422,
+                detail="2K and 4K on this model take a start image or reference images, with no end frame",
+            )
+        if model == "veo3_lite" and resolution == "4K" and (
+                aspect_ratio == "1:1"
+                or (end_image and not start_image)):
+            # The 4K route publishes 16:9 and 9:16 only, and
+            # an end frame rides with a start frame.
+            # References stay refused lane-wide above, which
+            # is stricter than the route's 8 second lock.
+            raise HTTPException(
+                status_code=422,
+                detail="4K on this model is 16:9 or 9:16, and an end frame needs a start image",
+            )
         return {
             "duration": plan["segments"][0],
             "requested_duration": duration,
@@ -16447,6 +16489,10 @@ document.getElementById('go').onclick = async () => {{
     #   veo:         Veo 3.1: frames or reference_image_urls
     #                (never both; the platform mode keeps
     #                them exclusive).
+    #   kling45:     Kling 4.5 Preview: draft/pro mode,
+    #                prompt or frames only.
+    #   vidu_q4:     Vidu Q4 2K/4K: one image or references.
+    #   veo_lite:    Veo 3.1 Lite 4K: its documented fields.
     UNIFICALLY_VIDEO_MODELS = {
         "grok15_unc": ("xai/grok-imagine-1.5-fast-video", "grok"),
         "grok15_lite": ("xai/grok-imagine-1.5-lite-video",
@@ -16493,6 +16539,10 @@ document.getElementById('go').onclick = async () => {{
         "veo3": ("google/veo-3.1-quality", "veo"),
         "veo3_lite_relaxed": ("google/veo-3.1-lite-relaxed",
                               "veo"),
+        "kling45_preview": ("kuaishou/kling-4.5-preview-video",
+                            "kling45"),
+        "vidu_q4": ("vidu/q4", "vidu_q4"),
+        "veo3_lite": ("google/veo-3.1-lite", "veo_lite"),
     }
 
     def submit_unifically_job(job: dict, body: dict, params: dict,
@@ -16768,6 +16818,60 @@ document.getElementById('go').onclick = async () => {{
                    "resolution": resolution,
                    "aspect_ratio": params["aspect_ratio"],
                    "nsfw_check": False}
+            inp.update(_frames())
+            if params["reference_image_urls"] and \
+                    not params.get("start_image"):
+                inp["reference_image_urls"] = _refs()
+        elif style == "kling45":
+            # PAYLOAD-UNVERIFIED (supplier docs read
+            # 2026-12-15): draft is 480p, pro is 1080p, and
+            # no other mode is sold. Native stereo audio is
+            # always on, so no audio field exists to send.
+            # Text alone carries the aspect ratio; frames
+            # govern the shape. No references or elements.
+            inp = {"prompt": prompt,
+                   "duration": int(params["duration"]),
+                   "mode": "draft" if resolution == "480p"
+                   else "pro"}
+            if params.get("start_image"):
+                inp.update(_frames(("start_frame_url",
+                                    "end_frame_url")))
+            else:
+                inp["aspect_ratio"] = params["aspect_ratio"]
+        elif style == "vidu_q4":
+            # PAYLOAD-UNVERIFIED (supplier page read
+            # 2026-12-15), 2K/4K only: no text-to-video, one
+            # image_url or reference_image_urls, never both
+            # (validation refuses both and any end frame).
+            # The aspect ratio is a reference-mode control.
+            inp = {"prompt": prompt,
+                   "duration": int(params["duration"]),
+                   "resolution": resolution.lower()}
+            if mode == "reference" and \
+                    params["reference_image_urls"]:
+                inp["reference_image_urls"] = _refs()
+                inp["aspect_ratio"] = params["aspect_ratio"]
+            elif params.get("start_image"):
+                inp["image_url"] = _m(params["start_image"],
+                                      "first-frame")
+            else:
+                _submit_failed(
+                    job, "this model needs a start image or "
+                    "reference images")
+        elif style == "veo_lite":
+            # PAYLOAD-UNVERIFIED (supplier page read
+            # 2026-12-15), 4K only: exactly the documented
+            # fields, with the supplier's lowercase "4k".
+            # Lane validation refuses references, so the
+            # reference field is only the submit's honest
+            # shape if that ever opens.
+            inp = {"prompt": prompt,
+                   "duration": int(params["duration"]),
+                   "resolution": "4k" if resolution == "4K"
+                   else resolution,
+                   "aspect_ratio": params["aspect_ratio"]}
+            if isinstance(body.get("seed"), int):
+                inp["seed"] = body["seed"]
             inp.update(_frames())
             if params["reference_image_urls"] and \
                     not params.get("start_image"):
@@ -33434,11 +33538,12 @@ const MODEL_OPTS = {
   kling3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   kling4: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   kling4_flash: { durations: LENGTHS, resolutions: ['720p'] },
+  kling45_preview: { durations: LENGTHS, resolutions: ['480p', '1080p'] },
   kling3_omni: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   seedance2: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '4K'] },
   seedance2_fast: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   seedance2_mini: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  veo3_lite: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
+  veo3_lite: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
   omni12: { durations: LENGTHS, resolutions: ['360p', '720p', '1080p', '4K'] },
   omni11: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   hailuo23: { durations: LENGTHS, resolutions: ['720p'] },
@@ -33453,7 +33558,7 @@ const MODEL_OPTS = {
   pika22: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   vidu_q2: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   vidu_q3: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  vidu_q4: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
+  vidu_q4: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K', '4K'] },
   seedance25_flash: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   pixverse_v6: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   runway_gen45: { durations: LENGTHS, resolutions: ['720p', '1080p'] },

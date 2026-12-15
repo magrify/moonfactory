@@ -112,7 +112,7 @@ check('"seedance2_fast": {"slug": "seedance-2.0-fast",' not in APP,
 check('"vidu_q4": "kie",' in APP, "vidu_q4 routes to kie")
 check('("vidu_q4", "text"): "vidu-q4/text-to-video",' in APP,
       "vidu_q4 carries Kie endpoints")
-check(rates["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6},
+check(rates["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6, "2K": 15.2, "4K": 31.2},
       "vidu_q4 true rates are Kie's tier prices")
 check(disp["vidu_q4_vidlab"] == {"480p": 6.0, "720p": 12.0, "1080p": 13.0},
       "vidu_q4 VidLab rates recorded displaced")
