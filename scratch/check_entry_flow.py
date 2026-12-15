@@ -70,10 +70,10 @@ check("return _shell_page(request, APP_HTML, APP_ETAG)" in landing
       "the root route serves the studio page to every visitor and "
       "never gates it behind the sign-in page")
 studio_route = SRC.split('def studio(', 1)[1].split("def terms_page", 1)[0]
-check("return _shell_page(request, APP_HTML, APP_ETAG)" in studio_route
-      and "return _shell_page(request, AUTH_HTML, AUTH_ETAG)"
-      not in studio_route,
-      "/app serves the same studio page to every visitor, no split")
+check("RedirectResponse" in studio_route
+      and "status_code=301" in studio_route
+      and "_shell_page" not in studio_route,
+      "/app only redirects to the root studio (Jack, 2026-12-15)")
 
 # --- the studio page's own shape; the auth form is a panel ---------------
 check('<div id="studio">' in HTML,

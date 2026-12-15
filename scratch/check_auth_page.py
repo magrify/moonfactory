@@ -97,9 +97,9 @@ for marker in ("async function botFieldsOnSubmit",
                "window.onTelegramAuth"):
     check(marker in AUTH,
           f"the sign-in page's script lost the studio auth code: {marker}")
-check("async function afterSignIn(u) { window.location.assign('/app'); }"
+check("async function afterSignIn(u) { window.location.assign('/'); }"
       in AUTH,
-      "a finished sign in reloads into /app for the full studio")
+      "a finished sign in reloads into the root for the full studio")
 check("if ($('nav-signin')) $('nav-signin').onclick" in AUTH,
       "the studio's Sign in link wiring is guarded on this page")
 check("$('auth-back').style.display = 'none';" in AUTH,
@@ -116,11 +116,12 @@ check("$('auth-back').style.display = 'none';" in AUTH,
 landing = SRC.split("def landing(", 1)[1].split('@web.get("/app"', 1)[0]
 studio_route = SRC.split("def studio(", 1)[1].split(
     '@web.get("/terms"', 1)[0]
-for name, route in (("root", landing), ("/app", studio_route)):
-    check("return _shell_page(request, APP_HTML, APP_ETAG)" in route,
-          f"the {name} route serves the studio page to every visitor")
-    check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" not in route,
-          f"the {name} route never serves the sign-in page as a gate")
+check("return _shell_page(request, APP_HTML, APP_ETAG)" in landing,
+      "the root route serves the studio page to every visitor")
+check("return _shell_page(request, AUTH_HTML, AUTH_ETAG)" not in landing,
+      "the root route never serves the sign-in page as a gate")
+check("RedirectResponse" in studio_route and "_shell_page" not in studio_route,
+      "/app only redirects to the root studio (Jack, 2026-12-15)")
 
 # --- the landing front door (Jack, 2026-12-10) -----------------------------
 # The signed-out page is the front door a first-time visitor

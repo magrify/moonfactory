@@ -1,0 +1,68 @@
+// Local simulation of worker.js. No network: global fetch is stubbed
+// before the Worker module is imported, and every origin call is
+// captured instead of sent. Run: node test-worker.mjs
+let seen = null;
+let originResponse = () => new Response("ok", { status: 200 });
+globalThis.fetch = async (target, init) => {
+  seen = { target, init };
+  return originResponse();
+};
+const worker = (await import("./worker.js")).default;
+
+let failures = 0;
+const check = (cond, msg) => {
+  if (!cond) { failures++; console.log("FAIL", msg); }
+};
+
+// A proxied page carries the stamp, overwriting a client forgery.
+await worker.fetch(new Request("https://moonfactory.app/app?checkout=success", {
+  headers: { "X-Moonfactory-Proxy": "forged", "CF-Connecting-IP": "203.0.113.9" },
+}));
+check(seen.target === "https://magrify--moonfactory-api.us-east.modal.run/app?checkout=success",
+  "page target keeps path and query");
+check(seen.init.headers.get("X-Moonfactory-Proxy") === "moonfactory.app",
+  "stamp is set by the Worker, client value overwritten");
+check(seen.init.headers.get("X-Forwarded-Host") === "magrify--moonfactory-api.us-east.modal.run",
+  "forwarded host unchanged from the live Worker");
+check(seen.init.headers.get("X-Forwarded-For") === "203.0.113.9",
+  "client ip still forwarded");
+check(seen.init.redirect === "manual", "redirects still manual");
+
+// API key traffic: method, Authorization and body pass through.
+await worker.fetch(new Request("https://moonfactory.app/api/v1/jobs", {
+  method: "POST",
+  headers: { "Authorization": "Bearer test-key", "Content-Type": "application/json" },
+  body: JSON.stringify({ model: "x" }),
+}));
+check(seen.target.endsWith("/api/v1/jobs") && seen.init.method === "POST",
+  "API POST reaches the origin path");
+check(seen.init.headers.get("Authorization") === "Bearer test-key",
+  "Authorization untouched");
+check(seen.init.headers.get("X-Moonfactory-Proxy") === "moonfactory.app",
+  "API traffic stamped too (the app guard ignores /api either way)");
+check(!!seen.init.body, "request body streamed");
+
+// A relative origin redirect (the /app 301) passes back untouched,
+// so the browser stays on moonfactory.app.
+originResponse = () => new Response(null, {
+  status: 301, headers: { Location: "/?checkout=success" } });
+let resp = await worker.fetch(new Request("https://moonfactory.app/app?checkout=success"));
+check(resp.status === 301 && resp.headers.get("Location") === "/?checkout=success",
+  "relative /app redirect untouched");
+
+// An absolute origin redirect is still rewritten to the apex.
+originResponse = () => new Response(null, {
+  status: 307,
+  headers: { Location: "https://magrify--moonfactory-api.us-east.modal.run/pricing" } });
+resp = await worker.fetch(new Request("https://moonfactory.app/pricing/"));
+check(resp.headers.get("Location") === "https://moonfactory.app/pricing",
+  "absolute origin redirect rewritten to apex");
+
+// www still canonicalizes at the edge without an origin call.
+seen = null;
+resp = await worker.fetch(new Request("https://www.moonfactory.app/pricing"));
+check(resp.status === 301 && resp.headers.get("Location") === "https://moonfactory.app/pricing" && seen === null,
+  "www 301s to apex, origin never called");
+
+if (failures) process.exit(1);
+console.log("test-worker: all checks pass");

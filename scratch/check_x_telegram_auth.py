@@ -161,7 +161,7 @@ check("/api/auth/x/callback" in start
       "the authorize request names the callback and scopes")
 
 cb = func_src("x_oauth_callback")
-check('url="/app?oauth=error"' in cb,
+check('url="/?oauth=error"' in cb,
       "every X failure lands back on the studio with the reason")
 spend = cb.find('"verifier": "", "expires": 0}')
 exchange = cb.find("https://api.twitter.com/2/oauth2/token")

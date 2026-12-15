@@ -288,7 +288,7 @@ for needle, what in (
         ('id="api-key-create"', "the create key button"),
         ('id="api-key-new"', "the one time key display"),
         ('id="api-key-msg"', "the key message line"),
-        ("https://magrify--moonfactory-api.us-east.modal.run",
+        ("https://moonfactory.app",
          "the base address"),
         ('href="/api-docs"', "the link to the API docs")):
     check(needle in api_panel, f"the API panel is missing {what}")
