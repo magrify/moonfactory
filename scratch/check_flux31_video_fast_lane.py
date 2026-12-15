@@ -52,7 +52,7 @@ for res in rates_exp:
     check(lane["sell_cents_per_second"] == sells[res], f"{res} sell {lane}")
     check(lane["can_undercut"] is None, f"{res} invented Higgsfield")
     check(pricing.frontier_lane(mid, res, rates, owner=True)["sell_cents_per_second"] == costs[res], f"{res} owner")
-check(len(app.MODELS) == 95, "shelf 95 (Kling 4.5 Preview added 2026-12-15)")
+check(len(app.MODELS) == 96, "shelf 96 (PixVerse V7 added 2026-12-15)")
 est = pricing.per_second_estimate(mid, "720p", 10, 0.0)
 check(round(est["raw_cost_cents"],2) == 110.1 and est["balance_debit_cents"] == 139, f"estimate {est}")
 for mode, ep in (("text","blackforestlabs/flux-3.1/fast/text-to-video"),

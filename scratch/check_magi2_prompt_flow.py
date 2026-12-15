@@ -199,7 +199,7 @@ for needle, what in (
     check(needle in SRC, f"{what} is missing from the studio")
 check("const magi2Fields = model === 'magi2' "
       "? magi2CreateFields() : {};" in SRC
-      and "...magi2Fields }" in SRC,
+      and "...magi2Fields, ...laneControlFields() }" in SRC,
       "buildCreate does not build and spread the MAGI-2 fields")
 check("reference_notes" in SRC and "character_sheet_video" in SRC,
       "the reference notes or sheet pick never reach the body")

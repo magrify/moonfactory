@@ -930,6 +930,15 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # 720p / 1080p tiers; the platform's 480p tier maps to the
     # supplier's 540p tier in the submit (app.py).
     "pixverse_v6_max": {"480p": 5.0, "720p": 7.0, "1080p": 13.0},
+    # PixVerse V7 via Kie (2026-12-15): $0.036 / $0.071 /
+    # $0.142 / $0.267 per billed second at 480p / 720p /
+    # 1080p / 2K, native audio included. Reference mode
+    # bills the output plus the total reference video
+    # length, summed and rounded up once (validation in
+    # app.py); reference images and audio add nothing.
+    # No Higgsfield figure is recorded; x1.25, owner raw.
+    "pixverse_v7": {"480p": 3.6, "720p": 7.1, "1080p": 14.2,
+                    "2K": 26.7},
     # Vidu Q4 Preview via Kie (route audit, 2026-11-26):
     # Kie's vidu-q4 pages price the tiers at $0.036 / $0.076 /
     # $0.096 per second (540p / 720p / 1080p), under VidLab's
@@ -1307,6 +1316,7 @@ MODEL_RESOLUTIONS = {
     "seedance25_flash": ("480p", "720p"),
     "pixverse_v6": ("720p", "1080p"),
     "pixverse_v6_max": ("480p", "720p", "1080p"),
+    "pixverse_v7": ("480p", "720p", "1080p", "2K"),
     "vidu_q4": ("480p", "720p", "1080p", "2K", "4K"),
     "wan25": ("480p", "720p", "1080p"),
     "wan26": ("720p", "1080p"),
@@ -2046,6 +2056,40 @@ def _provider_rate_cents(model: str, resolution: str, rates=None) -> float:
         raise ValueError(
             f"no provider rate for {model} at {resolution}"
         ) from None
+
+
+# Kling 4.0 4K picture choices (2026-12-15): the wired
+# 4K route prices HDR and Dolby Vision as their own
+# per-second rates, above the standard 4K cell in the
+# rate table. Only those two choices carry a figure here.
+# Standard always reads the rate table in hand, so a
+# refreshed standard rate never fights a frozen copy.
+KLING4_4K_DYNAMIC_RANGE_CENTS_PER_SECOND = {
+    "hdr": 50.4,
+    "dolby_vision": 54.2,
+}
+DYNAMIC_RANGES = ("standard", "hdr", "dolby_vision")
+
+
+def rates_for_selection(model: str, resolution: str,
+                        dynamic_range: str = "standard",
+                        rates=None) -> dict:
+    """The rate table one job prices from. Every job but a
+    Kling 4.0 4K HDR or Dolby Vision job reads the table in
+    hand unchanged. Those two read a copy whose Kling 4.0
+    4K cell is the exact selected picture rate, so the
+    quote, the hold, the ceiling and the settle all run
+    the standard pricing machinery on the selected rate
+    and can never disagree. The shared table is never
+    mutated."""
+    table = rates if rates is not None else PROVIDER_RATES_CENTS_PER_SECOND
+    selected = KLING4_4K_DYNAMIC_RANGE_CENTS_PER_SECOND.get(
+        dynamic_range or "standard")
+    if model != "kling4" or resolution != "4K" or selected is None:
+        return table
+    copied = {m: dict(cells) for m, cells in table.items()}
+    copied.setdefault("kling4", {})["4K"] = selected
+    return copied
 
 
 def per_second_lane_cost_cents(model: str, resolution: str, rates=None) -> float:

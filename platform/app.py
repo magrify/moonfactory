@@ -4172,6 +4172,70 @@ SEGMENT_SECONDS = pricing.SEGMENT_SECONDS
 # natively by the worker at the chosen shape, never cropped from
 # another shape in the post chain.
 HOUSE_ASPECTS = ("9:16", "16:9", "1:1")
+# Kling 4.0 4K shapes (2026-12-15): the wired 4K route
+# documents these shapes for text and reference jobs. The
+# lower Kling tiers keep the house shapes, because their
+# routes do not document the wider
+# set. A 4K frame job follows its first frame instead.
+KLING4_4K_ASPECTS = ("9:16", "16:9", "1:1", "21:9", "4:3",
+                     "3:4", "auto")
+# PixVerse V7 shapes (supplier docs, read 2026-12-15): text
+# takes these eight and no auto. Reference takes the same
+# eight plus auto. Image publishes no shape field at all,
+# because the start picture governs the shape.
+PIXVERSE_V7_ASPECTS = ("9:16", "16:9", "1:1", "21:9", "4:3",
+                       "3:4", "3:2", "2:3")
+PIXVERSE_V7_REFERENCE_ASPECTS = PIXVERSE_V7_ASPECTS + ("auto",)
+
+
+def aspects_for(model: str, resolution: str = None,
+                mode: str = None) -> tuple:
+    """The shapes one model, size and mode may order.
+
+    A mode of None is the early create gate, which runs before
+    a saved character can settle whether the job carries
+    references, so PixVerse V7 reads its documented union
+    there. Shared validation then knows the real mode and
+    enforces it exactly. Its image mode also reads the union
+    at the gate, because a shape left in the form is normalized
+    away there and never sent.
+    """
+    if model == "kling4" and resolution == "4K":
+        return KLING4_4K_ASPECTS
+    if model == "pixverse_v7":
+        if mode == "text":
+            return PIXVERSE_V7_ASPECTS
+        return PIXVERSE_V7_REFERENCE_ASPECTS
+    return HOUSE_ASPECTS
+
+
+def model_controls(model: str) -> dict:
+    """The extra choices the config may show for one model.
+
+    Kling 4.0 keeps its per size shape. PixVerse V7 choices
+    differ by mode, so each mode names its own shapes and its
+    sound pick. Image mode has no shape to pick. Prices ride
+    the pricing payload, never this one.
+    """
+    if model == "kling4":
+        return {"4K": {
+            "aspects": list(KLING4_4K_ASPECTS),
+            "native_audio": [True, False],
+            "dynamic_range": list(pricing.DYNAMIC_RANGES),
+        }}
+    if model == "pixverse_v7":
+        return {
+            "text": {"aspects": list(PIXVERSE_V7_ASPECTS),
+                     "native_audio": [True, False]},
+            "image": {"aspects": [],
+                      "native_audio": [True, False]},
+            "reference": {
+                "aspects": list(PIXVERSE_V7_REFERENCE_ASPECTS),
+                "native_audio": [True, False]},
+        }
+    return {}
+
+
 MAX_SEGMENTS = 12
 # Per-plan in-flight generation limits: free accounts run one job
 # at a time, paying customers four. Clip jobs are a separate CPU
@@ -4236,6 +4300,10 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "happyhorse10": 5000,
     "vidu_q3_mix": 5000,
     "minimax_h3_max": 7000,
+    # PixVerse V7 (supplier docs, read 2026-12-15): text,
+    # image and reference each publish 20,000 characters,
+    # so the per model cap is exact in every mode.
+    "pixverse_v7": 20000,
 }
 # One reference instruction on the MAGI-2 flow: a short line
 # saying what that reference is for, sized like the other
@@ -4485,6 +4553,8 @@ MODELS = [
     {"id": "vidu_q4", "label": "Vidu Q4", "paid_only": True},
     {"id": "seedance25_flash", "label": "Seedance 2.5 Flash", "paid_only": True},
     {"id": "pixverse_v6", "label": "PixVerse V6", "paid_only": True},
+    # PixVerse V7 (2026-12-15): its own lane.
+    {"id": "pixverse_v7", "label": "PixVerse V7", "paid_only": True},
     {"id": "runway_gen45", "label": "Runway Gen-4.5", "paid_only": True},
     # Uncensored video lanes (2026-11-17 wiring pass): uncensored
     # builds of shelf models on suppliers that add no refusal
@@ -5433,7 +5503,7 @@ PER_SECOND_MODELS = (
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
     "ltx25", "ltx25_fast",
     "happyhorse", "pika22", "vidu_q2", "vidu_q3", "vidu_q4",
-    "seedance25_flash", "pixverse_v6", "runway_gen45",
+    "seedance25_flash", "pixverse_v6", "pixverse_v7", "runway_gen45",
     "wan22_unc", "wan3_unc", "minimax_h3_unc", "seedance25_unc",
     "vidu_q3_unc", "wan26_unc", "wan27_unc", "wan3pro_unc",
     "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
@@ -5562,6 +5632,7 @@ MODEL_PROVIDER = {
     "vidu_q4": "kie",
     "seedance25_flash": "unifically",
     "pixverse_v6": "vidlab",
+    "pixverse_v7": "kie",
     "runway_gen45": "runway",
     # VidLab lanes (2026-11-23): every model below is served
     # by the VidLab route; its catalog ids live in
@@ -5852,6 +5923,8 @@ LANE_AUDIO = {
                          "note": "Seedance native audio incl. dialogue; generate_audio on"},
     "pixverse_v6": {"native_speech": True, "native_audio": True,
                     "note": "PixVerse V6 generates dialogue, sound effects and ambient sound natively (PixVerse's own V6 page, read 2026-12-02); generate_audio on by default on the wired VidLab route, whose image route tops out at 10 seconds"},
+    "pixverse_v7": {"native_speech": True, "native_audio": True,
+                    "note": "PixVerse V7 native audio including dialogue"},
     # VidLab lanes (2026-11-23): audio capability follows each
     # model's published inputs on the VidLab route.
     "vidlab15": {"native_speech": True, "native_audio": True,
@@ -8608,6 +8681,9 @@ MODEL_DURATION_BOUNDS = {
     # 3 to 45 whole seconds in one pass (2026-12-15);
     # longer universal lengths chain valid segments.
     "kling45_preview": (3, 45),
+    # 3 to 60 whole seconds in one pass (2026-12-15);
+    # 90 and 120 chain valid segments.
+    "pixverse_v7": (3, 60),
     "kling3_omni": (3, 15),
     "seedance2": (4, 15),
     "seedance2_fast": (4, 15),
@@ -8874,6 +8950,9 @@ MODEL_REF_CAPS = {
     # 10 image / 5 video surface is displaced.
     "kling4_flash": (10, 0, 0),
     "kling45_preview": (0, 0, 0),
+    # PixVerse V7 (2026-12-15): up to 30 reference images,
+    # 5 reference videos and 5 reference audio files.
+    "pixverse_v7": (30, 5, 5),
     "kling3_omni": (10, 5, 5),
     # VidLab lanes (2026-11-23), from each model's published
     # input caps on the route.
@@ -8936,6 +9015,9 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # MAGI-2 (2026-11-25): Higgsfield's docs cap the total
     # reference video across all clips at 30 seconds.
     "magi2": 30.0,
+    # PixVerse V7 (2026-12-15): reference videos total at
+    # most 30 seconds.
+    "pixverse_v7": 30.0,
 }
 
 
@@ -11110,6 +11192,10 @@ def api():
                 "resolutions": (
                     offered_resolutions(m["id"], tier_table["rates"])
                     if m["id"] in PER_SECOND_MODELS else []),
+                # The extra choices this model really offers,
+                # per size or per mode. Prices ride the pricing
+                # payload, never this one.
+                "controls": model_controls(m["id"]),
                 "available": (
                     True if m["id"] in HOUSE_MODEL_PRICING_LANE
                     else not api_lane_state(m["id"], tier_table)["paused"]
@@ -11253,6 +11339,20 @@ def api():
                 },
                 "native_speech": lane_audio(model)["native_speech"],
                 "native_audio": lane_audio(model)["native_audio"],
+                # Customer picture prices for the one lane
+                # that sells them, from the same selected
+                # rate the quote and settle read. No raw
+                # figure rides here.
+                "dynamic_range_sell_cents_per_second": (
+                    {"4K": {
+                        name: pricing.frontier_lane(
+                            model, "4K",
+                            pricing.rates_for_selection(
+                                model, "4K", name, table["rates"]),
+                            owner=owner)["sell_cents_per_second"]
+                        for name in pricing.DYNAMIC_RANGES}}
+                    if model == "kling4" and "4K" in frontier
+                    else {}),
                 "paused": state["paused"],
                 "rates_updated_at": state["rates_updated_at"],
             }
@@ -12873,8 +12973,13 @@ document.getElementById('go').onclick = async () => {{
             + float(job.get("reference_video_seconds") or 0.0)
         )
         table = rate_table()
+        # The job's own picture choice prices the settle,
+        # exactly as it priced the quote and the hold.
+        selected_rates = pricing.rates_for_selection(
+            job["model"], job["resolution"],
+            job.get("dynamic_range") or "standard", table["rates"])
         raw = pricing.per_second_lane_cost_cents(
-            job["model"], job["resolution"], table["rates"]
+            job["model"], job["resolution"], selected_rates
         ) * billed
         flat = pricing.flat_clip_cost_cents(
             job["model"], job["resolution"])
@@ -12939,7 +13044,7 @@ document.getElementById('go').onclick = async () => {{
                 # never above the hold the user saw. The owner
                 # account settles at raw cost (owner exemption).
                 debit = pricing.per_second_balance_debit_cents(
-                    job["model"], job["resolution"], billed, table["rates"],
+                    job["model"], job["resolution"], billed, selected_rates,
                     owner=bool(owner.get("is_owner")),
                 )
                 if job.get("lip_sync"):
@@ -14948,11 +15053,66 @@ document.getElementById('go').onclick = async () => {{
                         f"images, {cap_videos} reference videos and "
                         f"{cap_audios} reference audio files"))
         aspect_ratio = body.get("aspect_ratio") or "9:16"
-        if aspect_ratio not in HOUSE_ASPECTS:
+        allowed_aspects = aspects_for(model, resolution, mode)
+        if aspect_ratio not in allowed_aspects:
             raise HTTPException(
                 status_code=422,
                 detail="aspect_ratio must be one of "
-                + ", ".join(HOUSE_ASPECTS))
+                + ", ".join(allowed_aspects))
+        # Picture and sound choices (2026-12-15). Kling 4.0
+        # at 4K documents a sound pick and a picture pick on
+        # its wired route. PixVerse V7 documents a sound pick
+        # at every size and in every mode. Sound off costs the
+        # same on both. HDR and Dolby Vision price at their own
+        # exact rates in pricing.py. Every other pick refuses a
+        # choice it cannot honor instead of dropping it.
+        dynamic_range = body.get("dynamic_range") or "standard"
+        if dynamic_range not in pricing.DYNAMIC_RANGES:
+            raise HTTPException(
+                status_code=422,
+                detail="that picture choice is not offered",
+            )
+        if dynamic_range != "standard" and not (
+                model == "kling4" and resolution == "4K"):
+            raise HTTPException(
+                status_code=422,
+                detail="HDR and Dolby Vision are for Kling 4.0 at 4K",
+            )
+        native_audio = body.get("native_audio")
+        if native_audio is not None and not isinstance(
+                native_audio, bool):
+            raise HTTPException(
+                status_code=422,
+                detail="the sound choice must be on or off",
+            )
+        if native_audio is False and not (
+                model == "pixverse_v7"
+                or (model == "kling4" and resolution == "4K")):
+            raise HTTPException(
+                status_code=422,
+                detail="turning the model sound off is for Kling 4.0 at 4K and PixVerse V7",
+            )
+        native_audio = True if native_audio is None else native_audio
+        if model == "kling4":
+            if end_image and (not start_image or ref_images
+                              or ref_videos or ref_audios
+                              or len(plan["segments"]) > 1):
+                # An end frame rides with a start frame on
+                # one native clip. References would take the
+                # job into reference mode and a chain would
+                # apply the frame to its first segment only,
+                # so both are refused rather than dropped.
+                # A start image alone keeps the existing
+                # chained lengths.
+                raise HTTPException(
+                    status_code=422,
+                    detail="an end frame on this model needs a start image and a single clip with no references",
+                )
+            if resolution == "4K" and mode == "image":
+                # The first frame governs the shape, so the
+                # job orders auto and never a shape that
+                # fights the picture.
+                aspect_ratio = "auto"
         if model == "kling45_preview" and end_image and (
                 not start_image or len(plan["segments"]) > 1):
             # Frames are a start frame, or start plus end on
@@ -14982,6 +15142,52 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="4K on this model is 16:9 or 9:16, and an end frame needs a start image",
             )
+        if model == "pixverse_v7":
+            # The wired route publishes three separate modes
+            # (supplier docs, read 2026-12-15): a prompt, one
+            # start image, or references. No mode takes an
+            # end frame, none mixes a start image with
+            # references, and reference mode needs at least
+            # one image or video reference, so audio alone
+            # has no mode to ride. Refused, never dropped.
+            if end_image:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no end frame",
+                )
+            if start_image and (ref_images or ref_videos
+                                or ref_audios):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes a start image or references, not both",
+                )
+            if ref_audios and not (ref_images or ref_videos):
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference audio on this model needs a reference image or video too",
+                )
+            if mode == "image":
+                # No shape field exists in image mode. The
+                # start picture governs the shape, so a shape
+                # left in the form normalizes to auto on the
+                # job and the submit sends no shape at all.
+                aspect_ratio = "auto"
+            # Reference billing is the output plus the total
+            # reference video length, summed and rounded up
+            # once, so the billed reference seconds ceiling
+            # here and the quote, hold and settle all read
+            # the same whole figure. One request bills at
+            # most 90 seconds; the caps already hold the
+            # first segment there (60 output plus 30
+            # reference), and later chain segments carry no
+            # references, so this guard only catches a
+            # future cap change.
+            ref_video_seconds = float(math.ceil(ref_video_seconds))
+            if plan["segments"][0] + ref_video_seconds > 90:
+                raise HTTPException(
+                    status_code=422,
+                    detail="one clip on this model bills at most 90 seconds including reference video",
+                )
         return {
             "duration": plan["segments"][0],
             "requested_duration": duration,
@@ -15002,6 +15208,8 @@ document.getElementById('go').onclick = async () => {{
             "speech_script": (body.get("speech_script") or "").strip(),
             "start_image": start_image,
             "end_image": end_image,
+            "native_audio": native_audio,
+            "dynamic_range": dynamic_range,
         }
 
     def _quote_for(user: dict, model: str, params: dict,
@@ -15044,7 +15252,11 @@ document.getElementById('go').onclick = async () => {{
         # job, never just its first segment.
         est = pricing.per_second_estimate(
             model, params["resolution"], params["generated_seconds"],
-            params["reference_video_seconds"], rate_table()["rates"],
+            params["reference_video_seconds"],
+            pricing.rates_for_selection(
+                model, params["resolution"],
+                params.get("dynamic_range") or "standard",
+                rate_table()["rates"]),
             owner=is_owner(user),
             lip_sync=lip_sync_applies(model, params.get("speech_script")),
             voice_clone=voice_clone,
@@ -15084,6 +15296,8 @@ document.getElementById('go').onclick = async () => {{
             "segments": len(params["plan_segments"]),
             "resolution": params["resolution"],
             "aspect_ratio": params["aspect_ratio"],
+            "native_audio": params.get("native_audio", True),
+            "dynamic_range": params.get("dynamic_range") or "standard",
             "billed_seconds": est["billed_seconds"],
             "raw_cost_cents": round(est["raw_cost_cents"], 2),
             "balance_debit_cents": est["balance_debit_cents"],
@@ -15692,6 +15906,8 @@ document.getElementById('go').onclick = async () => {{
                 "reference_video_seconds": 0.0,
                 "start_image": frame,
                 "end_image": None,
+                "native_audio": job.get("native_audio", True),
+                "dynamic_range": job.get("dynamic_range") or "standard",
             }
             for field in ("provider_task_id", "provider_request_id",
                           "provider_status_url",
@@ -15900,6 +16116,12 @@ document.getElementById('go').onclick = async () => {{
             # endpoint under the unified model id veo-3-1 with
             # the tier named inside the input.
             _submit_kie_veo_lite(job, params, prompt)
+            return
+        if model == "pixverse_v7":
+            # Its own documented input shapes; the generic
+            # branches below would send fields it never
+            # published.
+            _submit_kie_pixverse_v7(job, params, prompt)
             return
         if model in ("veo3", "veo3_fast"):
             # The Quality and Fast tiers ride the same unified
@@ -16183,6 +16405,63 @@ document.getElementById('go').onclick = async () => {{
         job["provider_task_id"] = task_id
         jobs[job["id"]] = job
 
+    def _submit_kie_pixverse_v7(job: dict, params: dict, prompt: str):
+        """PixVerse V7 on Kie (2026-12-15): POST
+        /api/v1/jobs/createTask, polled by the shared Kie
+        mirror. Exactly the documented fields (supplier
+        docs, read 2026-12-15), one model id per mode.
+        Quality is the supplier's lowercase tier, so 2K
+        posts as 2k. The job sound pick rides every mode at
+        the same price and defaults on. Text carries one of
+        its eight documented shapes and reference carries
+        those eight or auto, both held by shared validation.
+        Image mode publishes no shape, the start image
+        governs it, and its image list holds exactly that one image. References
+        are named objects, Image1, Video1, Audio1 and so on,
+        the names a prompt calls with @ plus a space. No
+        callback url: polling is the house pattern.
+        PAYLOAD-UNVERIFIED until the first real job runs."""
+        mode = params["mode"]
+        inp = {
+            "prompt": prompt,
+            "duration": int(params["duration"]),
+            "quality": params["resolution"].lower(),
+            "generate_audio_switch": params.get("native_audio", True),
+        }
+        slug = f"pixverse-v7/{mode}-to-video"
+        try:
+            if mode == "image":
+                inp["image_urls"] = [_beatapi_media_url(
+                    params["start_image"], "first-frame")]
+            else:
+                inp["aspect_ratio"] = params["aspect_ratio"]
+                if mode == "reference":
+                    for field, key, kind, name in (
+                            ("image_references", "image_url",
+                             "reference-image", "Image"),
+                            ("video_references", "video_url",
+                             "reference-video", "Video"),
+                            ("audio_references", "audio_url",
+                             "reference-audio", "Audio")):
+                        urls = params[f"reference_{kind[10:]}_urls"]
+                        if urls:
+                            inp[field] = [
+                                {key: _beatapi_media_url(url, kind),
+                                 "ref_name": f"{name}{i}"}
+                                for i, url in enumerate(urls, 1)]
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        data = _submit_post(
+            job, f"{KIE_BASE}/api/v1/jobs/createTask",
+            _api_headers("kie"), {"model": slug, "input": inp})
+        payload = data.get("data") or {}
+        task_id = (payload.get("taskId") or payload.get("task_id")
+                   or payload.get("id"))
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
     def mirror_kie_status(job: dict) -> dict:
         if not _poll_gate(job):
             return job
@@ -16424,7 +16703,10 @@ document.getElementById('go').onclick = async () => {{
                         for u in params["reference_audio_urls"]]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
-        if isinstance(body.get("seed"), int):
+        if job["model"] != "kling4" and isinstance(
+                body.get("seed"), int):
+            # Kling 4.0 documents no seed on this route, so
+            # a seed in the body never rides its payload.
             payload["seed"] = body["seed"]
         data = _submit_post(job, f"{FRAMEHUSH_BASE}/v1/videos",
                             _api_headers("framehush"), payload)
@@ -16951,7 +17233,24 @@ document.getElementById('go').onclick = async () => {{
                    "mode": kling_mode,
                    "aspect_ratio": params["aspect_ratio"],
                    "nsfw_check": False}
-            if model in ("kling4", "kling4_flash"):
+            if model == "kling4":
+                # Kling 4.0 documented fields (supplier docs
+                # updated 2026-12-13, read 2026-12-15). Only
+                # 4K routes here. Sound follows the job pick
+                # at the same price. The picture choice rides
+                # on every 4K job, standard included, at the
+                # exact rate the job was priced from. A frame
+                # job follows its first frame, so its shape
+                # is auto. No seed and no separate negative
+                # prompt is documented, so neither is sent.
+                # PAYLOAD-UNVERIFIED until a real job runs.
+                inp["native_audio"] = params.get("native_audio", True)
+                if resolution == "4K":
+                    inp["dynamic_range"] = (
+                        params.get("dynamic_range") or "standard")
+                    if mode == "image":
+                        inp["aspect_ratio"] = "auto"
+            elif model == "kling4_flash":
                 inp["native_audio"] = True
             if mode == "reference" and \
                     params["reference_image_urls"]:
@@ -16959,15 +17258,16 @@ document.getElementById('go').onclick = async () => {{
                 inp["image_urls"] = _refs()
             elif mode == "image":
                 inp["video_mode"] = "start_end_frame"
-                inp.update(_frames())
-                if model == "kling4_flash":
-                    inp.pop("end_image_url", None)
                 if model == "kling4":
-                    frames = [inp[k] for k in
-                              ("start_image_url", "end_image_url")
-                              if k in inp]
-                    if frames:
-                        inp["keyframe_urls"] = frames
+                    # The documented frame names. The middle
+                    # frame list is a different control and
+                    # never carries the start or end frame.
+                    inp.update(_frames(("start_frame_url",
+                                        "end_frame_url")))
+                else:
+                    inp.update(_frames())
+                    if model == "kling4_flash":
+                        inp.pop("end_image_url", None)
         elif style == "kling_motion":
             # Kling motion control (2.6 / 3.0): the subject
             # image performs the reference video's motion.
@@ -18430,7 +18730,11 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
         est = pricing.per_second_estimate(
             model, params["resolution"], params["generated_seconds"],
-            params["reference_video_seconds"], rate_table()["rates"],
+            params["reference_video_seconds"],
+            pricing.rates_for_selection(
+                model, params["resolution"],
+                params.get("dynamic_range") or "standard",
+                rate_table()["rates"]),
             owner=is_owner(user),
             lip_sync=lip_sync_applies(model, speech_script),
             voice_clone=(speech_voice == CLONE_VOICE_ID),
@@ -18531,6 +18835,8 @@ document.getElementById('go').onclick = async () => {{
             "duration_seconds": params["requested_duration"],
             "resolution": params["resolution"],
             "aspect_ratio": params["aspect_ratio"],
+            "native_audio": params.get("native_audio", True),
+            "dynamic_range": params.get("dynamic_range") or "standard",
             # Length plan (2026-11-17): the native segments
             # behind the requested length and the chain driver's
             # state. The hold above was taken on
@@ -18786,10 +19092,12 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail=f"segments must be between 1 and {MAX_SEGMENTS}")
         aspect = body.get("aspect_ratio") or "9:16"
-        if aspect not in HOUSE_ASPECTS:
+        allowed_aspects = aspects_for(
+            model, body.get("resolution") or "720p")
+        if aspect not in allowed_aspects:
             raise HTTPException(
                 status_code=422,
-                detail="aspect_ratio must be one of " + ", ".join(HOUSE_ASPECTS))
+                detail="aspect_ratio must be one of " + ", ".join(allowed_aspects))
         start_image = body.get("start_image_png_b64") or None
         end_image = body.get("end_image_png_b64") or None
         if body.get("start_image_job_id") and not start_image:
@@ -31466,6 +31774,34 @@ APP_HTML = (
         </select>
       </div>
     </div>
+    <div id="kling4-opts" style="display:none">
+      <div class="row">
+        <div class="grow">
+          <label class="flabel" for="kling4-audio">Model sound</label>
+          <select id="kling4-audio">
+            <option value="on" selected>On</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
+        <div class="grow">
+          <label class="flabel" for="kling4-picture">Picture</label>
+          <select id="kling4-picture">
+            <option value="standard" selected>Standard</option>
+            <option value="hdr">HDR</option>
+            <option value="dolby_vision">Dolby Vision</option>
+          </select>
+        </div>
+      </div>
+      <p class="muted">These choices are for Kling 4.0 at 4K. Sound costs the same on or off. HDR and Dolby Vision cost more per second. A start picture governs the shape.</p>
+    </div>
+    <div id="pixverse-v7-opts" style="display:none">
+      <label class="flabel" for="pixverse-v7-audio">Model sound</label>
+      <select id="pixverse-v7-audio">
+        <option value="on" selected>On</option>
+        <option value="off">Off</option>
+      </select>
+      <p class="muted">Sound costs the same on or off. A start picture governs the shape.</p>
+    </div>
     <div id="motion-fields" style="display:none">
       <div id="motion-fields-story" style="display:none">
         <label>Story title</label>
@@ -32060,11 +32396,13 @@ APP_HTML = (
       <input id="lower-third-sub" type="text" maxlength="80" placeholder="The line under the name">
       <p class="muted">The lower third sits low on the frame for the first seconds, with or without captions.</p>
 
+      <div id="detail-opts">
       <p class="group-label">Details</p>
       <label>Anything to avoid (optional)</label>
       <input id="negative" type="text" maxlength="500" placeholder="e.g. no text, no extra people">
       <label>Seed (optional)</label>
       <input id="seed" type="number" min="0" step="1" placeholder="Random">
+      </div>
     </details>
 
     <div id="api-opts" style="display:none"><p class="under" id="quote"></p></div>
@@ -32703,12 +33041,13 @@ function spinMsg(id, text) {
 
 // Start image: one reader path for the file input, the drop zone's
 // click, and drag-and-drop, so all three set the same state.
-function readStartFile(f) {  if (!f) { startImageB64 = null; renderDrop(); fetchQuote(); return; }
+function readStartFile(f) {  if (!f) { startImageB64 = null; renderDrop(); syncLaneControlsUI(); fetchQuote(); return; }
   renderDropLoading();
   const reader = new FileReader();
   reader.onload = () => {
     startImageB64 = String(reader.result).split(',')[1];
     renderDrop(f);
+    syncLaneControlsUI();
     fetchQuote();
     restoredFileArrived('start_image_png_b64', startImageB64);
   };
@@ -32765,6 +33104,7 @@ function renderDrop(f) {
       e.stopPropagation();
       startImageB64 = null; $('startimg').value = '';
       renderDrop();
+      syncLaneControlsUI();
       fetchQuote();
     });
   } else {
@@ -33501,6 +33841,10 @@ function restoreCreateForm(d) {
   if (b.segments) { $('segments').value = String(b.segments); buildSegmentsSeg(); }
   if (b.duration_seconds) $('duration').value = String(b.duration_seconds);
   if (b.resolution) $('resolution').value = b.resolution;
+  syncLaneControlsUI();
+  if (b.aspect_ratio) $('aspect').value = b.aspect_ratio;
+  if (b.native_audio !== undefined) { $('kling4-audio').value = b.native_audio ? 'on' : 'off'; $('pixverse-v7-audio').value = b.native_audio ? 'on' : 'off'; }
+  if (b.dynamic_range) $('kling4-picture').value = b.dynamic_range;
   $('music').value = b.music_prompt || '';
   $('speech').value = b.speech_script || '';
   if (b.speech_voice) { $('speech-voice').value = b.speech_voice; syncCloneOpts(); }
@@ -33723,6 +34067,7 @@ async function fetchQuote() {
   const seq = ++quoteSeq;
   const want = { model: $('model').value,
     duration_seconds: Number($('duration').value), resolution: $('resolution').value,
+    aspect_ratio: $('aspect').value,
     speech_script: ($('speech') && !$('speech').disabled) ? $('speech').value : '',
     speech_voice: ($('speech') && !$('speech').disabled) ? $('speech-voice').value : '' };
   // The quote validates the same composition the create will
@@ -33736,6 +34081,7 @@ async function fetchQuote() {
     want.start_image_png_b64 = startImageB64;
   }
   if (want.model === 'magi2') Object.assign(want, magi2QuoteFields());
+  Object.assign(want, laneControlFields());
   // The old price comes off the button immediately: while the
   // new quote is in flight the button never shows a price that
   // belongs to another model, length, or resolution.
@@ -33844,6 +34190,7 @@ const MODEL_OPTS = {
   vidu_q4: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K', '4K'] },
   seedance25_flash: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   pixverse_v6: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
+  pixverse_v7: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K'] },
   runway_gen45: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
   wan22_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
   wan3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
@@ -33890,7 +34237,8 @@ function resLabel(v) {
   const a = ($('aspect') && $('aspect').value) || '9:16';
   if (a === '1:1') return d[1] + ' x ' + d[1];
   if (a === '16:9') return d[0] + ' x ' + d[1];
-  return d[1] + ' x ' + d[0];
+  if (a === '9:16') return d[1] + ' x ' + d[0];
+  return v;
 }
 function fillSelect(sel, values, label) {
   const keep = sel.value;
@@ -34281,7 +34629,65 @@ function showDramaForm() {
   dramaQuoteRefresh();
   applyModelGates();
 }
+// Lane choices (2026-12-15). Kling 4.0 at 4K alone shows
+// its wider shapes, sound pick and picture pick. PixVerse
+// V7 shows its eight text shapes and its sound pick at every
+// size. A PixVerse start picture governs the shape, so the
+// shape picker hides while one is attached. The studio has
+// no general reference uploader, so the reference only Auto
+// shape rides the config and the API, never a text form that
+// the server would refuse. Shapes come from the config when
+// it has loaded. Kling picture prices come from the pricing
+// payload, so the labels carry the same customer figures
+// the quote reads. Neither lane documents a seed or a
+// separate negative prompt, so those boxes hide for both.
+function syncLaneControlsUI() {
+  const m = $('model').value;
+  const four = !imageMode && m === 'kling4' && $('resolution').value === '4K';
+  const pix = !imageMode && m === 'pixverse_v7';
+  $('kling4-opts').style.display = four ? '' : 'none';
+  $('pixverse-v7-opts').style.display = pix ? '' : 'none';
+  $('detail-opts').style.display = (!imageMode && (m === 'kling4' || pix)) ? 'none' : '';
+  if (pix) $('aspect-wrap').style.display = startImageB64 ? 'none' : '';
+  const models = (catalogCfg && catalogCfg.models) || [];
+  const kling = models.find(x => x.id === 'kling4');
+  const wide = (kling && kling.controls && kling.controls['4K']
+      && kling.controls['4K'].aspects)
+    || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', 'auto'];
+  const pixEntry = models.find(x => x.id === 'pixverse_v7');
+  const pixAspects = (pixEntry && pixEntry.controls
+      && pixEntry.controls.text && pixEntry.controls.text.aspects)
+    || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', '3:2', '2:3'];
+  const labels = { '9:16': '9:16 vertical', '16:9': '16:9 wide',
+    '1:1': '1:1 square', auto: 'Auto' };
+  fillSelect($('aspect'),
+    four ? wide : pix ? pixAspects : ['9:16', '16:9', '1:1'],
+    v => labels[v] || v);
+  const lane = pricingData && pricingData.api_lanes && pricingData.api_lanes.kling4;
+  const prices = lane && lane.dynamic_range_sell_cents_per_second
+    ? lane.dynamic_range_sell_cents_per_second['4K'] : null;
+  const names = { standard: 'Standard', hdr: 'HDR', dolby_vision: 'Dolby Vision' };
+  [...$('kling4-picture').options].forEach(o => {
+    o.textContent = prices && prices[o.value] !== undefined
+      ? names[o.value] + ' ' + prices[o.value] + ' cents per second'
+      : names[o.value];
+  });
+}
+function laneControlFields() {
+  if ($('model').value === 'pixverse_v7') {
+    return { native_audio: $('pixverse-v7-audio').value === 'on' };
+  }
+  if ($('model').value !== 'kling4') return {};
+  const fields = {};
+  if (endImageB64) fields.end_image_png_b64 = endImageB64;
+  if ($('resolution').value === '4K') {
+    fields.native_audio = $('kling4-audio').value === 'on';
+    fields.dynamic_range = $('kling4-picture').value;
+  }
+  return fields;
+}
 function updateModelUI() {
+  syncLaneControlsUI();
   const m = $('model').value;
   if (m === TITLE_CARDS_ID) { showTitleCardForm(); return; }
   if (m === SHORTS_ID) { showShortsForm(); return; }
@@ -34352,7 +34758,10 @@ function updateModelUI() {
         : lane ? Object.keys(lane.balance_debit_cents_per_second) : opts.resolutions;
       fillSelect($('resolution'), res.length ? res : opts.resolutions, v => resLabel(v));
     }
+    syncLaneControlsUI();
     fetchQuote();
+  } else {
+    syncLaneControlsUI();
   }
   // Voice note (voice picker, 2026-11-18): on a speech native
   // lane the model performs the line with its own voice, and
@@ -34379,11 +34788,15 @@ $('mf-chart-file').addEventListener('change', () => {
   reader.readAsText(f);
 });
 $('duration').addEventListener('change', fetchQuote);
-$('resolution').addEventListener('change', fetchQuote);
+$('resolution').addEventListener('change', () => { syncLaneControlsUI(); fetchQuote(); });
+$('kling4-audio').addEventListener('change', fetchQuote);
+$('pixverse-v7-audio').addEventListener('change', fetchQuote);
+$('kling4-picture').addEventListener('change', fetchQuote);
 $('aspect').addEventListener('change', () => {
   // Resolution labels carry the picked aspect's dimensions;
   // relabel in place, keeping the current pick.
   [...$('resolution').options].forEach(o => { o.textContent = resLabel(o.value); });
+  fetchQuote();
 });
 $('speech').addEventListener('change', fetchQuote);
 $('motion-url').addEventListener('change', fetchQuote);
@@ -35631,7 +36044,7 @@ function buildCreate() {
   const neg = $('negative').value.trim();
   const seedRaw = $('seed').value.trim();
   const seedNum = seedRaw === '' ? null : Number(seedRaw);
-  const detailFields = {
+  const detailFields = (model === 'kling4' || model === 'pixverse_v7') ? {} : {
     ...(neg ? { negative_prompt: neg } : {}),
     ...(seedNum !== null && Number.isInteger(seedNum) ? { seed: seedNum } : {})
   };
@@ -35674,7 +36087,7 @@ function buildCreate() {
         lower_third_sub: $('lower-third-sub').value.trim(),
         aspect_ratio: $('aspect').value,
         duration_seconds: Number($('duration').value), resolution: $('resolution').value,
-        ...startFields, ...camera, ...detailFields, ...motionFields, ...charFields, ...cloneFields, ...magi2Fields };
+        ...startFields, ...camera, ...detailFields, ...motionFields, ...charFields, ...cloneFields, ...magi2Fields, ...laneControlFields() };
   return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
     msgId: 'job-msg', body: jobBody };
 }
@@ -38116,7 +38529,7 @@ fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; re
 // house readout would quote a signed in owner the customer
 // prices his own jobs never charge.
 function loadPricing() {
-  return fetch('/api/pricing').then(r => r.json()).then(p => { pricingData = p; buildCatalog(); updateHousePrice(); }).catch(() => {});
+  return fetch('/api/pricing').then(r => r.json()).then(p => { pricingData = p; buildCatalog(); updateHousePrice(); syncLaneControlsUI(); }).catch(() => {});
 }
 loadPricing();
 const prefillPrompt = new URLSearchParams(location.search).get('prompt');

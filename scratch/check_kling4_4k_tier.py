@@ -27,9 +27,10 @@ quietly drop or reprice it:
   the primary-read records, so the tier sells at the
   x1.25 minimum on the standard basis with can_undercut
   unanswered, and the owner pays the raw cost;
-- HDR is not sold (a separate per-second add-on on the
-  supplier, not a resolution tier; the submit sends no
-  HDR flag).
+- HDR and Dolby Vision sold from 2026-12-15 as their
+  own exact per-second picture rates, pinned in full by
+  check_kling4_controls.py. This pin only holds that the
+  standard tier above never moved.
 
 PAYLOAD-UNVERIFIED like the rest of the UnificAlly
 submit: no proof job ran (MODAL SPEND: NONE AUTHORIZED).
@@ -114,8 +115,8 @@ check('"4K": "4k"' in submit and "kling_mode" in submit,
       "the UnificAlly submit lost the 4K -> 4k mode map")
 check('"kling4": ("kuaishou/kling-4.0-video", "kling_omni")' in SRC,
       "kling4 lost its UnificAlly model id / kling_omni style")
-check("dynamic_range" not in submit and "hdr" not in submit.lower(),
-      "the UnificAlly submit grew an HDR flag (HDR is not sold)")
+check("dynamic_range" in submit,
+      "the UnificAlly submit lost the 4K picture choice")
 
 # -- pricing picture ------------------------------------------------------
 
