@@ -6843,6 +6843,15 @@ HF_TEMPLATES = {
         "duration": 8.0,
         "fields": ("headline", "subline"),
     },
+    # One product film entry (2026-12-15): an original,
+    # composition only laptop reveal. A customer screenshot
+    # may sit on the screen through the standard image gate.
+    # No customer code and no outside scene code ever runs.
+    "laptopreveal": {
+        "name": "Laptop product reveal",
+        "duration": 12.0,
+        "fields": ("headline", "subline", "points"),
+    },
 }
 
 # The templates whose compositions are three.js scenes the
@@ -6922,6 +6931,7 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
         "diagram": ("headline", "points"),
         "particles": ("headline",),
         "vectorscene": ("headline",),
+        "laptopreveal": ("headline", "points"),
     }[template_id]
     for field in required:
         if not out.get(field):
@@ -6935,6 +6945,23 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
     # worker makes it after the render and posts it back;
     # the flag rides the stored fields to the claim payload.
     out["gif"] = bool(body.get("gif"))
+    if template_id == "laptopreveal":
+        # The laptop keeps its words inside both stages. The
+        # shape is stored with the fields so retries and the
+        # worker claim build the same film.
+        if len(out["headline"]) > 60:
+            raise ValueError("keep the headline under 60 characters")
+        if len(out["subline"]) > 90:
+            raise ValueError("keep the smaller line under 90 characters")
+        points = out["points"].split("\n")
+        if len(points) > 3:
+            raise ValueError("keep it to three points at most")
+        if any(len(point) > 48 for point in points):
+            raise ValueError("keep each point under 48 characters")
+        aspect = str(body.get("aspect_ratio") or "16:9")
+        if aspect not in ("16:9", "9:16"):
+            raise ValueError("pick a wide or tall video")
+        out["aspect_ratio"] = aspect
     if template_id == "presenter":
         # Where the mouth sits on the photo, as percents the
         # form's two small boxes carry. Defaults land where a
@@ -7158,20 +7185,21 @@ def hf_story_plan(title: str, lines: list) -> list:
     return spans
 
 
-def _hf_page(duration: float, accent: str, clips: str, timeline: str) -> str:
-    """The shared composition shell: a vertical stage, the GSAP
+def _hf_page(duration: float, accent: str, clips: str, timeline: str,
+             width: int = 1080, height: int = 1920) -> str:
+    """The shared composition shell: a fixed stage, the GSAP
     library the worker copies in beside this file, and one
     seekable timeline registered the way the renderer expects."""
     return f"""<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1080, height=1920" />
+    <meta name="viewport" content="width={width}, height={height}" />
     <script src="gsap.min.js"></script>
     <style>
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-      html, body {{ margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0c0c0f; }}
-      #root {{ position: relative; width: 1080px; height: 1920px; background: #0c0c0f;
+      html, body {{ margin: 0; width: {width}px; height: {height}px; overflow: hidden; background: #0c0c0f; }}
+      #root {{ position: relative; width: {width}px; height: {height}px; background: #0c0c0f;
         font-family: sans-serif; color: #f4f4f1; overflow: hidden; }}
       .bar {{ position: absolute; left: 90px; top: 780px; width: 180px; height: 14px;
         background: {accent}; border-radius: 7px; }}
@@ -7198,7 +7226,7 @@ def _hf_page(duration: float, accent: str, clips: str, timeline: str) -> str:
   </head>
   <body>
     <div id="root" data-composition-id="main" data-start="0"
-      data-duration="{duration:g}" data-width="1080" data-height="1920" data-fps="30">
+      data-duration="{duration:g}" data-width="{width}" data-height="{height}" data-fps="30">
 {clips}
     </div>
     <script>
@@ -7403,6 +7431,8 @@ def build_hf_composition(template_id: str, fields: dict,
         return _hf_vectorscene_page(fields)
     if template_id == "logodraw":
         return _hf_logodraw_page(fields)
+    if template_id == "laptopreveal":
+        return _hf_laptop_page(fields)
     if template_id in FORGE3D_TEMPLATES:
         return _hf_forge3d_page(template_id, fields)
     if template_id == "presenter":
@@ -7410,6 +7440,118 @@ def build_hf_composition(template_id: str, fields: dict,
     if template_id == "story":
         return _hf_story_page(fields)
     raise ValueError(f"unknown template {template_id}")
+
+
+def _hf_laptop_page(fields: dict) -> str:
+    """The laptop product reveal (2026-12-15), original
+    Moonfactory code. One fixed laptop opens under the words,
+    an optional checked screenshot fills its screen, and up to
+    three points land in turn. Customer words are escaped text
+    and the screenshot name is a plain staged filename only."""
+    import html as _html
+
+    esc = _html.escape
+    accent = fields.get("color") or "#6366f1"
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(accent)):
+        accent = "#6366f1"
+    wide = fields.get("aspect_ratio") != "9:16"
+    width, height = (1920, 1080) if wide else (1080, 1920)
+    points = [p for p in (fields.get("points") or "").split("\n")
+              if p.strip()][:3]
+    photo = str(fields.get("photo") or "")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.(jpg|jpeg|png|webp)",
+                        photo, re.IGNORECASE):
+        photo = ""
+    if wide:
+        head = (160, 54, 1600, 72)
+        sub = (260, 148, 1400, 34)
+        lap = (470, 238, 980, 612)
+        point_tops = [925, 925, 925]
+        point_lefts = [190, 690, 1190]
+        point_w, point_h, point_size = 460, 104, 27
+    else:
+        head = (80, 110, 920, 78)
+        sub = (110, 300, 860, 38)
+        lap = (70, 470, 940, 588)
+        point_tops = [1220, 1390, 1560]
+        point_lefts = [110, 110, 110]
+        point_w, point_h, point_size = 860, 122, 38
+    headline_len = len(fields.get("headline") or "")
+    if wide:
+        head = (*head[:3], 72 if headline_len <= 34 else
+                60 if headline_len <= 48 else 52)
+    else:
+        head = (*head[:3], 78 if headline_len <= 30 else
+                68 if headline_len <= 45 else 58)
+    lx, ly, lw, lh = lap
+    screen_h = lh - 58
+    if photo:
+        screen = (f'<img id="lap-shot" src="{esc(photo, quote=True)}" '
+                  'style="position:absolute;inset:0;width:100%;height:100%;'
+                  'object-fit:cover;" />')
+    else:
+        screen = f"""<div id="lap-shot" style="position:absolute;inset:0;background:linear-gradient(145deg,#171923,#0d1018);">
+            <div style="position:absolute;left:7%;top:10%;width:22%;height:80%;border-radius:22px;background:#202431;"></div>
+            <div style="position:absolute;left:11%;top:17%;width:14%;height:18px;border-radius:9px;background:{accent};"></div>
+            <div style="position:absolute;left:11%;top:31%;width:11%;height:12px;border-radius:6px;background:#454b60;"></div>
+            <div style="position:absolute;left:11%;top:43%;width:13%;height:12px;border-radius:6px;background:#343a4c;"></div>
+            <div style="position:absolute;left:35%;top:13%;width:56%;height:34px;border-radius:17px;background:#e9e9ef;"></div>
+            <div style="position:absolute;left:35%;top:27%;width:38%;height:16px;border-radius:8px;background:#5a6074;"></div>
+            <div class="lap-card" style="position:absolute;left:35%;top:40%;width:25%;height:38%;border-radius:24px;background:{accent};"></div>
+            <div class="lap-card" style="position:absolute;left:64%;top:40%;width:27%;height:38%;border-radius:24px;background:#262b3b;border:2px solid #3a4054;"></div>
+            <div style="position:absolute;left:39%;top:69%;width:17%;height:14px;border-radius:7px;background:rgba(255,255,255,.82);"></div>
+            <div style="position:absolute;left:68%;top:69%;width:18%;height:14px;border-radius:7px;background:#777e95;"></div>
+          </div>"""
+    sub_clip = ""
+    if fields.get("subline"):
+        sub_clip = (f'        <p id="lap-sub" style="position:absolute;'
+                    f'left:{sub[0]}px;top:{sub[1]}px;width:{sub[2]}px;'
+                    f'text-align:center;font-size:{sub[3]}px;line-height:1.25;'
+                    f'color:#b8b8c0;">{esc(fields["subline"])}</p>')
+    point_clips = []
+    timeline = [
+        '      tl.fromTo("#lap-glow", { opacity: 0, scale: 0.72 }, { opacity: 0.30, scale: 1, duration: 1.2, ease: "sine.out" }, 0.1);',
+        '      tl.fromTo("#lap-head", { opacity: 0, y: 42 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 0.35);',
+        '      tl.fromTo("#lap-sub", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 0.75);',
+        '      tl.fromTo("#lap-wrap", { opacity: 0, y: 90, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 1.0, ease: "expo.out" }, 0.9);',
+        '      tl.fromTo("#lap-lid", { rotationX: -62 }, { rotationX: 0, duration: 1.7, ease: "power3.inOut" }, 1.35);',
+        '      tl.fromTo("#lap-shot", { opacity: 0 }, { opacity: 1, duration: 0.7, ease: "power1.out" }, 2.65);',
+        '      tl.fromTo("#lap-shine", { x: -500, opacity: 0 }, { x: 1300, opacity: 0.55, duration: 1.25, ease: "sine.inOut" }, 3.15);',
+        '      tl.to("#lap-wrap", { scale: 1.025, duration: 2.4, ease: "sine.inOut" }, 4.2);',
+        '      tl.to("#lap-wrap", { scale: 1, duration: 2.2, ease: "sine.inOut" }, 6.6);',
+    ]
+    for i, point in enumerate(points):
+        point_clips.append(
+            f'        <div id="lap-point-{i}" style="position:absolute;'
+            f'left:{point_lefts[i]}px;top:{point_tops[i]}px;'
+            f'width:{point_w}px;height:{point_h}px;padding:18px 28px;'
+            f'display:flex;align-items:center;justify-content:center;'
+            f'text-align:center;background:#171923;border:2px solid {accent};'
+            f'border-radius:28px;font-size:{point_size}px;font-weight:650;'
+            f'line-height:1.18;">{esc(point)}</div>')
+        timeline.append(
+            f'      tl.fromTo("#lap-point-{i}", {{ opacity: 0, y: 46, scale: 0.92 }}, '
+            f'{{ opacity: 1, y: 0, scale: 1, duration: 0.65, ease: "back.out(1.6)" }}, '
+            f'{4.6 + i * 1.35:g});')
+    clips = f"""      <div class="clip" data-start="0" data-duration="12" data-track-index="0" style="position:absolute;left:0;top:0;width:{width}px;height:{height}px;background:radial-gradient(circle at 50% 42%,#1b1e2b 0%,#0c0c0f 62%);">
+        <div id="lap-glow" style="position:absolute;left:{lx + 60}px;top:{ly + 70}px;width:{lw - 120}px;height:{lh - 40}px;border-radius:50%;background:{accent};opacity:0;filter:blur(120px);"></div>
+        <h1 id="lap-head" style="position:absolute;left:{head[0]}px;top:{head[1]}px;width:{head[2]}px;text-align:center;font-size:{head[3]}px;font-weight:800;line-height:1.08;letter-spacing:-0.018em;">{esc(fields.get("headline") or "")}</h1>
+{sub_clip}
+        <div id="lap-wrap" style="position:absolute;left:{lx}px;top:{ly}px;width:{lw}px;height:{lh}px;perspective:1700px;">
+          <div id="lap-lid" style="position:absolute;left:35px;top:0;width:{lw - 70}px;height:{screen_h}px;transform-origin:50% 100%;transform-style:preserve-3d;background:#242732;border:3px solid #4a4f60;border-radius:34px 34px 12px 12px;box-shadow:0 42px 90px rgba(0,0,0,.55);">
+            <div style="position:absolute;left:24px;top:24px;right:24px;bottom:24px;overflow:hidden;border-radius:18px;background:#090a0e;">
+              {screen}
+              <div id="lap-shine" style="position:absolute;top:-80px;left:0;width:230px;height:820px;transform:rotate(16deg);background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.34),rgba(255,255,255,0));"></div>
+            </div>
+            <div style="position:absolute;left:50%;top:8px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#08090c;"></div>
+          </div>
+          <div style="position:absolute;left:0;top:{screen_h}px;width:{lw}px;height:42px;background:linear-gradient(180deg,#555b6d,#242732 58%,#14161d);clip-path:polygon(4% 0,96% 0,100% 72%,96% 100%,4% 100%,0 72%);box-shadow:0 28px 50px rgba(0,0,0,.5);"></div>
+          <div style="position:absolute;left:43%;top:{screen_h + 2}px;width:14%;height:10px;border-radius:0 0 12px 12px;background:#171a22;"></div>
+        </div>
+{chr(10).join(point_clips)}
+      </div>"""
+    return _hf_page(12.0, accent, clips, "\n".join(timeline),
+                    width=width, height=height)
 
 
 def _hf_explainer_page(template_id: str, fields: dict) -> str:
@@ -20449,6 +20591,15 @@ document.getElementById('go').onclick = async () => {{
                         parent.get("source_duration") or 0),
                 }
                 new_body["upload_id"] = uid
+            if parent.get("template") == "laptopreveal" \
+                    and parent.get("upload_path"):
+                uid = pysecrets.token_hex(8)
+                meta[f"templateupload:{uid}"] = {
+                    "user_id": user["id"],
+                    "path": parent["upload_path"],
+                    "kind": "image", "duration": 0.0,
+                }
+                new_body["upload_id"] = uid
             # The composed body goes to the creation core
             # directly, with the wrapper's checks run here
             # against it (2026-11-27 fix; see the short branch
@@ -22915,6 +23066,23 @@ document.getElementById('go').onclick = async () => {{
                 showcase_verdict)
             if refusal:
                 raise HTTPException(status_code=400, detail=refusal)
+        laptop_verdict = None
+        if template_id == "laptopreveal" and body.get("upload_id"):
+            rec = meta.get(f"templateupload:{body.get('upload_id') or ''}")
+            if (not rec or rec.get("user_id") != user["id"]
+                    or rec.get("kind") != "image"):
+                raise HTTPException(status_code=422, detail="that screenshot could not be found")
+            upload_path = rec["path"]
+            import base64 as _b64_laptop
+            laptop_photo_b64 = _b64_laptop.b64encode(
+                Path(upload_path).read_bytes()).decode()
+            laptop_verdict = classify_input_images(
+                b64_images=[laptop_photo_b64])
+            refusal = input_gate_refusal(
+                {"model": "hyperframes", "lane": "template"},
+                laptop_verdict)
+            if refusal:
+                raise HTTPException(status_code=400, detail=refusal)
         presenter_verdict = None
         if template_id == "presenter":
             rec = meta.get(f"templateupload:{body.get('upload_id') or ''}")
@@ -23008,8 +23176,10 @@ document.getElementById('go').onclick = async () => {{
             "upload_path": upload_path,
             "source_duration": source_duration,
             "duration_seconds": round(duration, 2),
-            "aspect_ratio": "9:16",
-            "resolution": "1080x1920",
+            "aspect_ratio": fields.get("aspect_ratio") or "9:16",
+            "resolution": ("1920x1080"
+                           if fields.get("aspect_ratio") == "16:9"
+                           else "1080x1920"),
             "plan_at_job": user["plan"],
             "free_tier": is_free_job,
             "music_prompt": None,
@@ -23018,6 +23188,9 @@ document.getElementById('go').onclick = async () => {{
         _index_job(job)
         if template_id == "showcase3d":
             stamp_input_verdict(job, showcase_verdict)
+            jobs[job["id"]] = job
+        if template_id == "laptopreveal" and laptop_verdict is not None:
+            stamp_input_verdict(job, laptop_verdict)
             jobs[job["id"]] = job
         if template_id == "presenter":
             # The voiceover rides the audio child seam the
@@ -23144,6 +23317,13 @@ document.getElementById('go').onclick = async () => {{
             payload["fields"] = fields
             payload["html"] = build_hf_composition(
                 "showcase3d", fields, 0.0)
+            payload["source_name"] = Path(job["upload_path"]).name
+        if job["template"] == "laptopreveal" and job.get("upload_path"):
+            fields = dict(job.get("hf_fields") or {})
+            fields["photo"] = Path(job["upload_path"]).name
+            payload["fields"] = fields
+            payload["html"] = build_hf_composition(
+                "laptopreveal", fields, 0.0)
             payload["source_name"] = Path(job["upload_path"]).name
         if job["template"] == "presenter":
             # The voiceover is ready (the selection above
@@ -31333,6 +31513,23 @@ APP_HTML = (
         <input id="mf-vectorscene-subline" type="text" maxlength="120" placeholder="Coffee is on at seven">
         <p class="muted">A flat illustrated landscape. The sun rises in your accent color, hills settle into place, and a path draws itself while your words land in the sky.</p>
       </div>
+      <div id="motion-fields-laptopreveal" style="display:none">
+        <label>Headline</label>
+        <input id="mf-laptopreveal-headline" type="text" maxlength="60" placeholder="Your product, ready to show">
+        <label>Smaller line under it</label>
+        <input id="mf-laptopreveal-subline" type="text" maxlength="90" placeholder="One clear reason to look">
+        <label>Your points</label>
+        <textarea id="mf-laptopreveal-points" rows="3" maxlength="160" placeholder="First point, short and plain"></textarea>
+        <p class="muted">Write one point on each row. Use up to three short points.</p>
+        <label>Video shape</label>
+        <select id="mf-laptopreveal-aspect">
+          <option value="16:9" selected>Wide video</option>
+          <option value="9:16">Tall video</option>
+        </select>
+        <label>Screenshot if you want one</label>
+        <input id="mf-laptopreveal-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+        <p class="muted">Your screenshot fills the laptop screen. Leave it empty and Moonfactory makes a clean product screen. Your picture is checked the same way every picture on Moonfactory is checked.</p>
+      </div>
       <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
       <p class="muted">A GIF of the first stretch of the finished video, for sharing where video does not play. It lands in your library with the video.</p>
       <label>Accent color</label>
@@ -33007,6 +33204,11 @@ async function fireCreate(d) {
       if (!showcaseUploadId) throw new Error('the photo upload did not finish');
       d.body.upload_id = showcaseUploadId;
     }
+    if (d.needsLaptopUpload) {
+      await uploadLaptopPhoto();
+      if (!laptopUploadId) throw new Error('the screenshot upload did not finish');
+      d.body.upload_id = laptopUploadId;
+    }
     const bot = await botFields(d.botId);
     await api(d.endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ ...d.body, ...bot }) });
@@ -33682,7 +33884,8 @@ const MOTION_TEMPLATES = [
   { id: 'logodraw', name: 'Logo draw-in' },
   { id: 'diagram', name: 'Diagram explainer' },
   { id: 'particles', name: 'Particle burst' },
-  { id: 'vectorscene', name: 'Vector scene' }
+  { id: 'vectorscene', name: 'Vector scene' },
+  { id: 'laptopreveal', name: 'Laptop product reveal' }
 ];
 // Which field block each motion pick shows in the composer.
 const MOTION_BLOCKS = {
@@ -33702,7 +33905,8 @@ const MOTION_BLOCKS = {
   logodraw: 'motion-fields-logodraw',
   diagram: 'motion-fields-explainer',
   particles: 'motion-fields-particles',
-  vectorscene: 'motion-fields-vectorscene'
+  vectorscene: 'motion-fields-vectorscene',
+  laptopreveal: 'motion-fields-laptopreveal'
 };
 const MOTION_NOTES = {
   story: 'A little animated town tells your story, with music made for it. It renders free, so it can take a while to start.',
@@ -33724,7 +33928,8 @@ const MOTION_NOTES = {
   logodraw: 'The Moonfactory mark draws itself in line art over a few seconds, ready to open a longer video. It renders free, so it can take a while to start.',
   diagram: 'Your points become steps in a diagram, and a signal walks from each step to the next as it lights up. It renders free, so it can take a while to start.',
   particles: 'A burst of sparks in your accent color behind your words, with embers rising through the scene. It renders free, so it can take a while to start.',
-  vectorscene: 'A flat illustrated landscape with a rising sun and a path that draws itself, and your words land in the sky. It renders free, so it can take a while to start.'
+  vectorscene: 'A flat illustrated landscape with a rising sun and a path that draws itself, and your words land in the sky. It renders free, so it can take a while to start.',
+  laptopreveal: 'A laptop opens under your headline. Add a screenshot if you want one, then your points land in turn. It renders free, so it can take a while to start.'
 };
 function isMotionTemplate(id) { return MOTION_TEMPLATES.some(t => t.id === id); }
 function moneyC(c) { return '$' + (c / 100).toFixed(2); }
@@ -35311,6 +35516,16 @@ function buildCreate() {
         botId: 'botcheck2', msgId: 'job-msg', body: payload };
       if (showcaseUploadId) payload.upload_id = showcaseUploadId;
       else built.needsShowcaseUpload = true;
+      return built;
+    } else if (model === 'laptopreveal') {
+      payload.headline = $('mf-laptopreveal-headline').value;
+      payload.subline = $('mf-laptopreveal-subline').value;
+      payload.points = $('mf-laptopreveal-points').value;
+      payload.aspect_ratio = $('mf-laptopreveal-aspect').value;
+      const built = { kind: 'motion', endpoint: '/api/templates',
+        botId: 'botcheck2', msgId: 'job-msg', body: payload };
+      if (laptopUploadId) payload.upload_id = laptopUploadId;
+      else if (laptopPhotoFile) built.needsLaptopUpload = true;
       return built;
     } else if (model === 'logodraw') {
       payload.headline = $('mf-logodraw-headline').value;
@@ -37304,6 +37519,34 @@ async function uploadShowcasePhoto() {
     msg('job-msg', 'Photo ready. Write your headline and press Create.', 'ok');
   } catch (e) { msg('job-msg', errText(e), 'err'); }
   finally { $('mf-showcase3d-photo').disabled = false; }
+}
+let laptopUploadId = null;
+let laptopPhotoFile = null;
+$('mf-laptopreveal-photo').addEventListener('change', async () => {
+  const f = $('mf-laptopreveal-photo').files[0];
+  laptopPhotoFile = f || null;
+  laptopUploadId = null;
+  if (!f) return;
+  if (!currentUser) {
+    msg('job-msg', 'Screenshot picked. It uploads when you sign in, and your reveal starts right after.', 'ok');
+    return;
+  }
+  await uploadLaptopPhoto();
+});
+async function uploadLaptopPhoto() {
+  const f = laptopPhotoFile || $('mf-laptopreveal-photo').files[0];
+  if (!f) return;
+  $('mf-laptopreveal-photo').disabled = true;
+  try {
+    spinMsg('job-msg', 'Uploading your screenshot...');
+    const fd = new FormData(); fd.append('file', f);
+    const r = await fetch('/api/templates/upload', { method: 'POST', body: fd });
+    const q = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    laptopUploadId = q.upload_id;
+    msg('job-msg', 'Screenshot ready. Write your words and press Create.', 'ok');
+  } catch (e) { msg('job-msg', errText(e), 'err'); }
+  finally { $('mf-laptopreveal-photo').disabled = false; }
 }
 function buildTitleCard() {
   const t = $('tpl-template').value;
