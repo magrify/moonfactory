@@ -528,7 +528,7 @@ check("q.textContent = errText(e);" in _quote
 check("genBlocked('Model unavailable')" in _quote
       and "function genBlocked(text)" in SRC,
       "a paused lane says so on the button too")
-check("renderDrop(f);\n    syncLaneControlsUI();\n    fetchQuote();" in SRC
+check("renderDrop(f);\n    refreshLaneUI();\n    fetchQuote();" in SRC
       and "startImageB64 = null; $('startimg').value = '';" in SRC,
       "attaching or removing a start image re-quotes")
 _quote_ep = SRC.split("async def quote_job(", 1)[1].split(

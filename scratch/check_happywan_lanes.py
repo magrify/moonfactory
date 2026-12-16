@@ -230,14 +230,14 @@ check(round(est["raw_cost_cents"], 2) == 140.1
       and est["balance_debit_cents"] == 177,
       "happywan_prime 720p 10s estimate drifted "
       "(raw 140.1 / debit 177)")
-# Prime reference-video input bills at 60% on fal but the
-# platform basis charges input seconds at the full output
-# rate (conservative, never below cost).
+# Prime reference video input is 60 percent of output.
+# Raw accounting follows that exact rate while the frozen
+# customer shelf still bills every ordered second.
 est = pricing.per_second_estimate("happywan_prime", "720p", 10, 5.0)
-check(round(est["raw_cost_cents"], 2) == 210.15
+check(round(est["raw_cost_cents"], 2) == 182.1
       and est["balance_debit_cents"] == 265,
-      "happywan_prime reference-video estimate left the "
-      "full-output-rate basis")
+      "happywan_prime reference video estimate left the "
+      "exact input rate or frozen shelf")
 
 # -- spare BeatAPI route: model id, audio switch, driven payload ---------
 
@@ -266,7 +266,8 @@ beat_ns = {
         "BEATAPI_RESOLUTION_MAP"),
     "BEATAPI_AUDIO_MODELS": literal_assign("BEATAPI_AUDIO_MODELS"),
     "BEATAPI_BASE": "https://api.beatapi.io",
-    "jobs": {},
+    "jobs": {}, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
     "_beatapi_media_url": lambda v, kind: (
         "https://media.example/" + kind + ".png"),
     "_beatapi_headers": lambda: {"Authorization": "Bearer pin"},
@@ -346,7 +347,8 @@ import urllib  # noqa: E402
 fal_ns = {
     "FAL_BASE": "https://queue.fal.run",
     "FAL_ENDPOINTS": literal_assign("FAL_ENDPOINTS"),
-    "jobs": {},
+    "jobs": {}, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
     "_fal_headers": lambda: {"Authorization": "Key pin"},
     "_fal_token": lambda job_id: "tok",
     "_submit_failed": _boom,
@@ -399,7 +401,7 @@ check("alibaba/happy-wan/prime/reference-to-video"
 prime_branch = func_src("submit_fal_job")
 check('elif model == "happywan_prime":' in prime_branch
       and "PAYLOAD-UNVERIFIED" in prime_branch
-      and 'model != "happywan_prime"' in prime_branch,
+      and "controls.video_entry(model) is None" in prime_branch,
       "the fal submit lost the happywan_prime branch, its "
       "PAYLOAD-UNVERIFIED mark, or the seed skip")
 

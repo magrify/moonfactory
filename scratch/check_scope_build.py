@@ -60,7 +60,7 @@ check(app.lip_sync_applies("wan2.2", "hello") is True,
       "house lane spoken line plans lip sync")
 
 # --- reference caps ------------------------------------------------------
-check(app.ref_caps_for("seedance") == (30, 10, 10), "Seedance 2.5 caps 30/10/10")
+check(app.ref_caps_for("seedance") == (30, 0, 10), "Seedance 2.5 unpriced reference video stays unsold")
 check(app.ref_caps_for("seedance2") == (9, 3, 3), "Seedance 2.0 caps 9/3/3")
 check(app.ref_caps_for("seedance2_fast") == (9, 3, 3), "Seedance 2.0 Fast caps")
 check(app.ref_caps_for("veo3") == (3, 0, 0), "Veo 3.1 caps 3 images only")
@@ -70,7 +70,7 @@ check(app.ref_caps_for("kling4") == (10, 0, 0),
       "(2026-11-27 catalog audit; the VidLab route's 1/1/0 "
       "surface is displaced)")
 check(app.ref_caps_for("kling3_omni") == (10, 5, 5), "Kling 3.0 Omni caps")
-check(app.ref_caps_for("wan3") == (10, 5, 5), "unverified lanes keep platform cap")
+check(app.ref_caps_for("wan3") == (10, 0, 5), "Wan 3.0 unpriced reference video stays unsold")
 check(app.MODEL_REF_VIDEO_SECONDS_CAP["seedance"] == 30.0,
       "Seedance 2.5 combined reference video cap is 30s")
 check(app.MODEL_REF_VIDEO_SECONDS_CAP["wan_motion"] == 30.0,

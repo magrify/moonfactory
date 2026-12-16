@@ -4189,6 +4189,64 @@ KLING4_4K_ASPECTS = ("9:16", "16:9", "1:1", "21:9", "4:3",
 PIXVERSE_V7_ASPECTS = ("9:16", "16:9", "1:1", "21:9", "4:3",
                        "3:4", "3:2", "2:3")
 PIXVERSE_V7_REFERENCE_ASPECTS = PIXVERSE_V7_ASPECTS + ("auto",)
+# Video wave A shapes (wired route docs, read 2026-12-15).
+# An empty mode has no shape field. The picture or driving
+# clip governs it, the studio hides the picker and shared
+# validation normalizes the job to auto. Kling 4.0 and
+# PixVerse V7 keep their shipped shapes above, exact.
+_ADAPTIVE_ASPECTS = HOUSE_ASPECTS + (
+    "21:9", "4:3", "3:4", "adaptive")
+VIDEO_ASPECTS = {
+    "happywan_prime": {m: _ADAPTIVE_ASPECTS
+                       for m in ("text", "image", "reference")},
+    "flux31_video": {m: HOUSE_ASPECTS + (
+        "21:9", "2:1", "4:3", "3:4", "9:21", "auto")
+        for m in ("text", "image", "reference")},
+    "flux31_video_fast": {m: HOUSE_ASPECTS + (
+        "21:9", "2:1", "4:3", "3:4", "9:21", "auto")
+        for m in ("text", "image", "reference")},
+    "wan_motion": {m: () for m in ("text", "image", "reference")},
+    "seedance2": {m: _ADAPTIVE_ASPECTS
+                  for m in ("text", "image", "reference")},
+    "seedance2_fast": {m: _ADAPTIVE_ASPECTS
+                       for m in ("text", "image", "reference")},
+    "seedance2_mini": {m: _ADAPTIVE_ASPECTS
+                       for m in ("text", "image", "reference")},
+    "seedance25_flash": {"text": _ADAPTIVE_ASPECTS,
+                         "image": HOUSE_ASPECTS,
+                         "reference": _ADAPTIVE_ASPECTS},
+    "seedance25_boost": {m: HOUSE_ASPECTS + (
+        "4:3", "3:4", "adaptive")
+        for m in ("text", "image", "reference")},
+    "seedance10pro_fast": {
+        "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4"),
+        "image": (), "reference": HOUSE_ASPECTS},
+    "seedance10": {
+        "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4"),
+        "image": (), "reference": HOUSE_ASPECTS},
+    "seedance10_pro": {m: HOUSE_ASPECTS + ("21:9", "4:3", "3:4")
+                       for m in ("text", "image", "reference")},
+    "wan25": {"text": HOUSE_ASPECTS,
+              "image": HOUSE_ASPECTS + ("auto",),
+              "reference": HOUSE_ASPECTS},
+    "wan26": {"text": HOUSE_ASPECTS,
+              "image": HOUSE_ASPECTS + ("auto",),
+              "reference": HOUSE_ASPECTS},
+    "wan26_flash": {m: () for m in ("text", "image", "reference")},
+    "wan27": {"text": HOUSE_ASPECTS + ("4:3", "3:4"),
+              "image": (),
+              "reference": HOUSE_ASPECTS + ("4:3", "3:4")},
+}
+
+
+def apply_video_controls(payload, job, params, builder_key):
+    """Apply a migrated lane settings snapshot in one builder."""
+    if controls.video_entry(job["model"]) is None:
+        return payload
+    return controls.apply_controls(
+        payload, "video", job["model"],
+        params.get("controls") or {}, builder_key,
+        segment_index=int(job.get("chain_index") or 0))
 
 
 def aspects_for(model: str, resolution: str = None,
@@ -4209,6 +4267,23 @@ def aspects_for(model: str, resolution: str = None,
         if mode == "text":
             return PIXVERSE_V7_ASPECTS
         return PIXVERSE_V7_REFERENCE_ASPECTS
+    shapes = VIDEO_ASPECTS.get(model)
+    if shapes:
+        if mode and shapes.get(mode):
+            return shapes[mode]
+        # The early gate, and a mode with no shape field,
+        # read the union. Shared validation knows the real
+        # mode and normalizes a fieldless mode to auto.
+        union = []
+        for values in shapes.values():
+            for value in values:
+                if value not in union:
+                    union.append(value)
+        if not union:
+            union = list(HOUSE_ASPECTS)
+        if "auto" not in union:
+            union.append("auto")
+        return tuple(union)
     return HOUSE_ASPECTS
 
 
@@ -8736,7 +8811,7 @@ MODEL_DURATION_BOUNDS = {
     "vidlab2": (5, 15),
     "vidra3": (4, 30),
     "seedance25_boost": (4, 30),
-    "wan27": (3, 15),
+    "wan27": (2, 15),
     "minimax_h3_max": (5, 15),
     "vidu_q3_pro": (3, 15),
     "vidu_q3_turbo": (3, 15),
@@ -8918,7 +8993,13 @@ CHAIN_CONTINUATION_MODELS = tuple(
 # 15 seconds except on the Seedance 2.5 family, whose docs allow
 # 30 seconds combined.
 MODEL_REF_CAPS = {
-    "seedance": (30, 10, 10),
+    # Reference video charges are not exact on the wired
+    # route, so it is not sold. Pictures and audio stay.
+    "seedance": (30, 0, 10),
+    "wan3": (10, 0, 5),
+    # One start picture is the sold input. Advanced media
+    # on the unconfirmed route is not sold.
+    "wan3_prime": (0, 0, 0),
     # HappyWan family (2026-12-08): both editions take up
     # to 50 reference images / 10 reference videos / 10
     # reference audios (Alibaba's documentation, read
@@ -8961,7 +9042,14 @@ MODEL_REF_CAPS = {
     # input caps on the route.
     "seedance25_boost": (30, 10, 10),
     "vidra3": (30, 10, 10),
-    "wan27": (1, 1, 0),
+    # Reference billing is not exact, so references are
+    # not sold. Frames and the basic settings stay.
+    "wan27": (0, 0, 0),
+    "seedance15pro": (0, 0, 0),
+    "seedance10pro_fast": (0, 0, 0),
+    "wan25": (0, 0, 0),
+    "wan26": (0, 0, 0),
+    "wan26_flash": (0, 0, 0),
     "kling_o1": (4, 0, 0),
     "minimax_h3_max": (4, 0, 0),
     "vidu_q3_mix": (4, 0, 0),
@@ -9004,7 +9092,8 @@ MODEL_REF_CAPS = {
     "grok15_unc": (14, 0, 0),
     "minimax_h3_unc": (4, 1, 0),
 }
-MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8}
+MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8,
+                        "seedance25_flash": 20}
 MODEL_REF_VIDEO_SECONDS_CAP = {
     "seedance": 30.0,
     "seedance25_flash": 30.0,
@@ -9021,6 +9110,12 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # PixVerse V7 (2026-12-15): reference videos total at
     # most 30 seconds.
     "pixverse_v7": 30.0,
+    # HappyWan Prime reference clips total 45 seconds.
+    # FLUX uses the first 20 seconds of each of at most
+    # eight references and bills no reference seconds.
+    "happywan_prime": 45.0,
+    "flux31_video": 160.0,
+    "flux31_video_fast": 160.0,
 }
 
 
@@ -9360,6 +9455,27 @@ IMAGE_REFS_ONLY_MODELS = (
     # (reference videos and audios included).
     "kling_o1", "minimax_h3_max", "vidu_q4",
 )
+CHARACTER_REFERENCE_EXCLUDED_MODELS = (
+    "wan22_unc", "wan3_unc", "seedance25_unc", "vidu_q3_unc",
+    "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
+    "seedance2fast_unc", "seedance2mini_unc",
+    "seedance15pro_unc", "ltx23_unc", "ltx23_lora_unc",
+    "wan26_unc", "wan27_unc", "wan_motion", "kling26_motion",
+    "kling3_motion")
+
+
+def character_references_allowed(model: str, end_image=None) -> bool:
+    """Whether saved character pictures may ride as references.
+
+    A lane with no sold reference pictures gets the character
+    as its start picture alone. An end frame job does the
+    same, because frames and references are different modes.
+    """
+    return (not end_image and ref_caps_for(model)[0] > 0
+            and model not in TEXT_IMAGE_ONLY_MODELS
+            and model not in CHARACTER_REFERENCE_EXCLUDED_MODELS)
+
+
 # Clone adaptation (Jack's correction, 2026-11-26): a Clone
 # section clone runs on ANY model the user picks, the house
 # lanes included; the platform adapts what it sends, so the
@@ -9411,6 +9527,7 @@ def editclone_clone_adaptation(model: str) -> str:
     if model in MOTION_MODELS:
         return "motion"
     if model in TEXT_IMAGE_ONLY_MODELS or model == "kling3" \
+            or model in ("wan27", "wan3_prime") \
             or model in START_IMAGE_REQUIRED_MODELS:
         return "start"
     if model in IMAGE_REFS_ONLY_MODELS:
@@ -9475,7 +9592,7 @@ VIDLAB_VIDEO_MODELS = {
     "seedance25_boost": {"slug": "seedance-2.5-boost",
                          "audio": True, "end_image": True,
                          "video_input": "videos",
-                         "audio_inputs": True, "seed": True,
+                         "audio_inputs": True,
                          "rate_variants": {"1080p": "1080p"}},
     "wan25": {"slug": "wan-2.5", "seed": True,
               "rate_variants": {"480p": "480p", "720p": "720p",
@@ -11203,6 +11320,10 @@ def api():
                 # per model choices above. Empty until a lane
                 # is migrated with verified fields.
                 **controls.public_video(m["id"]),
+                **({"aspects": {
+                        mode: list(values) for mode, values
+                        in VIDEO_ASPECTS[m["id"]].items()}}
+                   if m["id"] in VIDEO_ASPECTS else {}),
                 "available": (
                     True if m["id"] in HOUSE_MODEL_PRICING_LANE
                     else not api_lane_state(m["id"], tier_table)["paused"]
@@ -11489,68 +11610,70 @@ def api():
                     missing.append(PENDING_FILE_FIELDS[key])
                 continue
             clean[key] = val
-        if clean.get("model") == "magi2":
-            # MAGI-2 references (2026-11-26): a reference file
-            # rides as a data URL, which no pending record can
-            # hold (the size cap above would refuse the whole
-            # creation), so attached files are dropped from the
-            # parked body and named as missing instead, the
-            # same treatment every other file field gets.
-            # Hosted references (https URLs) park as they are.
-            # The instruction notes are rebuilt in step, so a
-            # note never points at a reference that is gone.
-            for arr_key, note_key in (
-                    ("reference_image_urls", "images"),
-                    ("reference_video_urls", "videos"),
-                    ("reference_audio_urls", "audios")):
-                arr = clean.get(arr_key)
-                if not isinstance(arr, list):
+        # References (2026-11-26, every lane 2026-12-15): a file
+        # rides as a data URL, which no pending record can
+        # hold (the size cap above would refuse the whole
+        # creation), so attached files are dropped from the
+        # parked body and named as missing instead, the
+        # same treatment every other file field gets.
+        # Hosted references (https URLs) park as they are.
+        # The instruction notes are rebuilt in step, so a
+        # note never points at a reference that is gone.
+        for arr_key, note_key in (
+                ("reference_image_urls", "images"),
+                ("reference_video_urls", "videos"),
+                ("reference_audio_urls", "audios")):
+            arr = clean.get(arr_key)
+            if not isinstance(arr, list):
+                continue
+            notes_in = None
+            all_notes = clean.get("reference_notes")
+            if isinstance(all_notes, dict) and isinstance(
+                    all_notes.get(note_key), list):
+                notes_in = all_notes[note_key]
+            kept, kept_notes = [], []
+            for i, item in enumerate(arr):
+                if isinstance(item, str) and \
+                        item.startswith("data:"):
                     continue
-                notes_in = None
-                all_notes = clean.get("reference_notes")
-                if isinstance(all_notes, dict) and isinstance(
-                        all_notes.get(note_key), list):
-                    notes_in = all_notes[note_key]
-                kept, kept_notes = [], []
-                for i, item in enumerate(arr):
-                    if isinstance(item, str) and \
-                            item.startswith("data:"):
-                        continue
-                    kept.append(item)
-                    kept_notes.append(
-                        notes_in[i] if notes_in is not None
-                        and i < len(notes_in) else "")
-                if len(kept) != len(arr):
-                    if "your reference files" not in missing:
-                        missing.append("your reference files")
-                    clean[arr_key] = kept
-                    if isinstance(all_notes, dict):
-                        all_notes[note_key] = kept_notes
-                    sheet = clean.get("character_sheet_video")
-                    if sheet is not None and arr_key == \
-                            "reference_video_urls":
-                        # The sheet flag counts into the
-                        # original video order; a dropped file
-                        # ahead of it shifts it, and a dropped
-                        # sheet clears it.
-                        try:
-                            sheet = int(sheet)
-                            dropped_before = sum(
-                                1 for item in arr[:sheet + 1]
-                                if isinstance(item, str)
-                                and item.startswith("data:"))
-                            if sheet < len(arr) and isinstance(
-                                    arr[sheet], str) and \
-                                    arr[sheet].startswith(
-                                        "data:"):
-                                clean[
-                                    "character_sheet_video"] = None
-                            else:
-                                clean[
-                                    "character_sheet_video"] = \
-                                    sheet - dropped_before
-                        except (TypeError, ValueError):
-                            clean["character_sheet_video"] = None
+                kept.append(item)
+                kept_notes.append(
+                    notes_in[i] if notes_in is not None
+                    and i < len(notes_in) else "")
+            if len(kept) != len(arr):
+                if "your reference files" not in missing:
+                    missing.append("your reference files")
+                clean[arr_key] = kept
+                if arr_key == "reference_video_urls":
+                    # The old total covered a dropped clip.
+                    clean.pop("reference_video_seconds", None)
+                if isinstance(all_notes, dict):
+                    all_notes[note_key] = kept_notes
+                sheet = clean.get("character_sheet_video")
+                if sheet is not None and arr_key == \
+                        "reference_video_urls":
+                    # The sheet flag counts into the
+                    # original video order; a dropped file
+                    # ahead of it shifts it, and a dropped
+                    # sheet clears it.
+                    try:
+                        sheet = int(sheet)
+                        dropped_before = sum(
+                            1 for item in arr[:sheet + 1]
+                            if isinstance(item, str)
+                            and item.startswith("data:"))
+                        if sheet < len(arr) and isinstance(
+                                arr[sheet], str) and \
+                                arr[sheet].startswith(
+                                    "data:"):
+                            clean[
+                                "character_sheet_video"] = None
+                        else:
+                            clean[
+                                "character_sheet_video"] = \
+                                sheet - dropped_before
+                    except (TypeError, ValueError):
+                        clean["character_sheet_video"] = None
         for name in value.get("file_missing") or []:
             if name in PENDING_FILE_FIELDS.values() and name not in missing:
                 missing.append(name)
@@ -12975,12 +13098,15 @@ document.getElementById('go').onclick = async () => {{
         record the Rule 7 numbers on the job."""
         if job.get("settled") or job.get("hold_released"):
             return
-        billed = (
-            float(job.get("bill_generated_seconds")
-                  or job.get("result_duration")
-                  or job.get("duration_seconds") or 0)
-            + float(job.get("reference_video_seconds") or 0.0)
-        )
+        output_seconds = float(
+            job.get("bill_generated_seconds")
+            or job.get("result_duration")
+            or job.get("duration_seconds") or 0)
+        billing = job.get("control_billing")
+        billed = output_seconds + (
+            0.0 if billing
+            and not billing.get("customer_input_seconds")
+            else float(job.get("reference_video_seconds") or 0.0))
         table = rate_table()
         # The job's own picture choice prices the settle,
         # exactly as it priced the quote and the hold.
@@ -13000,8 +13126,6 @@ document.getElementById('go').onclick = async () => {{
             # seconds — never the rate table's worst-case
             # per-second ceiling times the length, which would
             # overstate the cost of every longer clip.
-            output_seconds = billed - float(
-                job.get("reference_video_seconds") or 0.0)
             raw = pricing.flat_clip_raw_cents(
                 job["model"], job["resolution"], output_seconds)
         # A supplier that reports its own settled charge (the task
@@ -13011,7 +13135,14 @@ document.getElementById('go').onclick = async () => {{
         # reported charge when the job carries one; the cap below
         # still binds, so a bad report can never overcharge the
         # account's budget accounting.
+        if billing:
+            # The stored variant prices delivered output and
+            # reference video sent once. It never reads the
+            # current schema or table.
+            raw = pricing.video_billing_settlement(
+                billing, output_seconds)[0]
         if job.get("provider_cost_cents") is not None:
+            # A reported charge already includes the variant.
             raw = float(job["provider_cost_cents"])
         if job.get("lip_sync"):
             # The built-in lip sync stage is part of this job's
@@ -13019,7 +13150,7 @@ document.getElementById('go').onclick = async () => {{
             # the cap): settle its raw cost on the output seconds,
             # never on reference seconds.
             lip_raw, _lip_debit = pricing.lip_sync_costs(
-                billed - float(job.get("reference_video_seconds") or 0.0))
+                output_seconds)
             raw += lip_raw
             job["lipsync_cost_cents"] = round(lip_raw, 2)
         if job.get("clone_in_price"):
@@ -13052,14 +13183,18 @@ document.getElementById('go').onclick = async () => {{
                 # Settle at the Amendment 3 sell rate for the lane,
                 # never above the hold the user saw. The owner
                 # account settles at raw cost (owner exemption).
-                debit = pricing.per_second_balance_debit_cents(
-                    job["model"], job["resolution"], billed, selected_rates,
-                    owner=bool(owner.get("is_owner")),
-                )
+                debit = (
+                    pricing.video_billing_settlement(
+                        billing, output_seconds,
+                        owner=bool(owner.get("is_owner")))[1]
+                    if billing else
+                    pricing.per_second_balance_debit_cents(
+                        job["model"], job["resolution"], billed,
+                        selected_rates,
+                        owner=bool(owner.get("is_owner"))))
                 if job.get("lip_sync"):
                     _lr, lip_debit = pricing.lip_sync_costs(
-                        billed - float(
-                            job.get("reference_video_seconds") or 0.0),
+                        output_seconds,
                         owner=bool(owner.get("is_owner")))
                     debit = int(debit) + pricing.customer_debit_cents(
                         lip_debit)
@@ -14978,7 +15113,13 @@ document.getElementById('go').onclick = async () => {{
             )
         if ref_images or ref_videos or ref_audios:
             mode = "reference"
-        elif start_image:
+        elif start_image or (end_image and (
+                model in ("happywan_prime", "seedance2_fast",
+                          "seedance2_mini")
+                or (model == "seedance2"
+                    and resolution != "480p"))):
+            # Documented last frame only shapes. Other lanes
+            # refuse an end frame with no start below.
             mode = "image"
         else:
             mode = "text"
@@ -15061,6 +15202,63 @@ document.getElementById('go').onclick = async () => {{
                 detail=(f"this model takes up to {cap_images} reference "
                         f"images, {cap_videos} reference videos and "
                         f"{cap_audios} reference audio files"))
+        _entry = controls.video_entry(model)
+        if _entry is not None and model != "wan_motion":
+            # Video wave A strictness. A migrated lane refuses
+            # media and older fields its wired route would
+            # drop, instead of selling a silent narrowing.
+            _legacy = {r.get("legacy")
+                       for r in _entry.get("controls") or ()}
+            if body.get("seed") is not None and "seed" not in _legacy:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no seed")
+            if str(body.get("negative_prompt") or "").strip() \
+                    and "negative_prompt" not in _legacy:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no separate list of things to avoid")
+            if end_image and model in (
+                    "wan3_prime", "seedance15pro",
+                    "seedance10pro_fast", "seedance10", "wan25",
+                    "wan26", "wan26_flash"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no end frame")
+            if end_image and (ref_images or ref_videos or ref_audios):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes frames or references, not both")
+            if end_image and len(plan["segments"]) > 1:
+                raise HTTPException(
+                    status_code=422,
+                    detail="an end frame on this model needs a single clip")
+            if end_image and not start_image and mode != "image":
+                raise HTTPException(
+                    status_code=422,
+                    detail="an end frame on this model needs a start image")
+            if start_image and (ref_images or ref_videos
+                                or ref_audios) \
+                    and not body.get("_character_start"):
+                # A saved character is the one server made mix.
+                # Its first picture also rides as a reference.
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes a start image or references, not both")
+            if model in ("seedance2", "seedance2_fast",
+                         "seedance2_mini") and ref_audios \
+                    and not (ref_images or ref_videos):
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference audio on this model needs a reference image or video too")
+        elif _entry is not None:
+            _legacy = {r.get("legacy")
+                       for r in _entry.get("controls") or ()}
+            if str(body.get("negative_prompt") or "").strip() \
+                    and "negative_prompt" not in _legacy:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no separate list of things to avoid")
         aspect_ratio = body.get("aspect_ratio") or "9:16"
         allowed_aspects = aspects_for(model, resolution, mode)
         if aspect_ratio not in allowed_aspects:
@@ -15068,6 +15266,16 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="aspect_ratio must be one of "
                 + ", ".join(allowed_aspects))
+        if model == "seedance25_flash" and len(plan["segments"]) > 1 \
+                and aspect_ratio not in HOUSE_ASPECTS:
+            # Continuations run the image route, whose sold
+            # shapes are the house three.
+            raise HTTPException(
+                status_code=422,
+                detail="a longer video on this model needs a vertical, wide or square shape")
+        if model in VIDEO_ASPECTS \
+                and not VIDEO_ASPECTS[model].get(mode):
+            aspect_ratio = "auto"
         # Picture and sound choices (2026-12-15). Kling 4.0
         # at 4K documents a sound pick and a picture pick on
         # its wired route. PixVerse V7 documents a sound pick
@@ -15215,6 +15423,11 @@ document.getElementById('go').onclick = async () => {{
             })
         except controls.ControlError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        if picked_controls.get("audio") is False \
+                and (body.get("speech_script") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="turn the model sound on for a spoken line, or clear the line")
         return {
             "duration": plan["segments"][0],
             "requested_duration": duration,
@@ -15289,7 +15502,9 @@ document.getElementById('go').onclick = async () => {{
                 rate_table()["rates"]),
             owner=is_owner(user),
             lip_sync=lip_sync_applies(model, params.get("speech_script")),
-            voice_clone=voice_clone,
+            voice_clone=voice_clone, mode=params.get("mode"),
+            controls=params.get("controls"),
+            segments=params.get("plan_segments"),
         )
         remaining = included_budget_remaining(user)
         ceiling_ok = ceiling_allows(user, est["cap_raw_cents"])
@@ -15352,6 +15567,7 @@ document.getElementById('go').onclick = async () => {{
         (the website's /api/jobs/quote and the customer API's
         /api/v1/quote), so the two can never quote differently
         for the same account and the same inputs."""
+        body.pop("_character_start", None)
         model = body.get("model") or DEFAULT_MODEL
         if model not in MODEL_LABELS:
             raise HTTPException(status_code=422, detail="unknown model")
@@ -15372,6 +15588,23 @@ document.getElementById('go').onclick = async () => {{
                 if image_job["status"] == "done":
                     body["start_image_png_b64"] = base64.b64encode(
                         ensure_image_file(image_job).read_bytes()).decode()
+        if model in PER_SECOND_MODELS and body.get("character_id"):
+            character = _find_character(user, body["character_id"])
+            if not character:
+                raise HTTPException(status_code=404,
+                                    detail="unknown character")
+            images = character.get("images") or []
+            if images and not body.get("start_image_png_b64") \
+                    and images[0].get("b64"):
+                body["start_image_png_b64"] = images[0]["b64"]
+                body["_character_start"] = True
+            if character_references_allowed(
+                    model, body.get("end_image_png_b64")):
+                hosted = [im["fal_url"] for im in images
+                          if im.get("fal_url")]
+                if hosted:
+                    body["reference_image_urls"] = hosted + list(
+                        body.get("reference_image_urls") or [])
         if model in PER_SECOND_MODELS:
             if not is_paid(user):
                 raise HTTPException(status_code=403, detail="model switching is a paid feature")
@@ -15565,10 +15798,10 @@ document.getElementById('go').onclick = async () => {{
                 "resolution": params["resolution"],
                 "aspect_ratio": params["aspect_ratio"],
                 "duration": params["duration"],
-                "audio": True,
             }
             if params["mode"] == "image":
-                payload["start_image_url"] = f"data:image/png;base64,{params['start_image']}"
+                if params["start_image"]:
+                    payload["start_image_url"] = f"data:image/png;base64,{params['start_image']}"
                 if params["end_image"]:
                     payload["end_image_url"] = f"data:image/png;base64,{params['end_image']}"
             elif params["mode"] == "reference":
@@ -15600,8 +15833,9 @@ document.getElementById('go').onclick = async () => {{
         # HappyWan Prime's fal schema has no seed field (see
         # its branch above), so the shared seed addition is
         # skipped for that lane rather than sent blind.
-        if model != "happywan_prime" and model != "flux31_video" and model != "flux31_video_fast" and isinstance(body.get("seed"), int):
+        if controls.video_entry(model) is None and isinstance(body.get("seed"), int):
             payload["seed"] = body["seed"]
+        apply_video_controls(payload, job, params, "fal")
         webhook_url = f"{base}/api/fal/webhook/{job['id']}?token={_fal_token(job['id'])}"
         submit_url = f"{FAL_BASE}/{endpoint}?fal_webhook={urllib.parse.quote(webhook_url, safe='')}"
         try:
@@ -15680,7 +15914,7 @@ document.getElementById('go').onclick = async () => {{
         # only to the models that define one, under the name each
         # defines. Every other model on this supplier either
         # always includes audio or is silent.
-        if model in BEATAPI_AUDIO_MODELS:
+        if model in BEATAPI_AUDIO_MODELS and model != "seedance2":
             payload["generate_audio"] = True
         elif model == "kling3":
             payload["sound"] = True
@@ -15713,8 +15947,9 @@ document.getElementById('go').onclick = async () => {{
                     ]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
-        if isinstance(body.get("seed"), int):
+        if controls.video_entry(model) is None and isinstance(body.get("seed"), int):
             payload["seed"] = body["seed"]
+        apply_video_controls(payload, job, params, "beatapi")
         headers = dict(_beatapi_headers())
         # The job id doubles as the idempotency key: a retried
         # submit within the supplier's window replays the first
@@ -15954,6 +16189,11 @@ document.getElementById('go').onclick = async () => {{
                           "provider_socket_token"):
                 job[field] = None
             job["last_poll"] = 0
+            if job["model"] == "seedance25_flash":
+                # Text and reference start on one route. A
+                # start frame continuation runs the image
+                # route, exactly as pricing snapshots it.
+                job["provider"] = "vidlab"
             job["chain_index"] = idx + 1
             jobs[job["id"]] = job
             submit_api_job(
@@ -16744,11 +16984,13 @@ document.getElementById('go').onclick = async () => {{
                         for u in params["reference_audio_urls"]]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
-        if job["model"] != "kling4" and isinstance(
-                body.get("seed"), int):
+        if job["model"] != "kling4" \
+                and controls.video_entry(job["model"]) is None \
+                and isinstance(body.get("seed"), int):
             # Kling 4.0 documents no seed on this route, so
             # a seed in the body never rides its payload.
             payload["seed"] = body["seed"]
+        apply_video_controls(payload, job, params, "framehush")
         data = _submit_post(job, f"{FRAMEHUSH_BASE}/v1/videos",
                             _api_headers("framehush"), payload)
         task_id = data.get("id") or (data.get("data") or {}).get("id")
@@ -17220,8 +17462,10 @@ document.getElementById('go').onclick = async () => {{
                    "duration": params["duration"],
                    "resolution": resolution,
                    "aspect_ratio": params["aspect_ratio"]}
-            if style == "seedance":
-                inp["generate_audio"] = True
+            if style == "seedance1" and mode == "image":
+                # The first frame governs the shape. The route
+                # lists a shape for text alone.
+                inp.pop("aspect_ratio", None)
             if mode == "image":
                 inp.update(_frames(("first_frame_url",
                                     "last_frame_url")))
@@ -17361,8 +17605,9 @@ document.getElementById('go').onclick = async () => {{
                    "duration": params["duration"],
                    "mode": {"text": "t2v", "image": "i2v",
                             "reference": "r2v"}[mode],
-                   "ratio": params["aspect_ratio"],
                    "resolution": resolution.upper()}
+            if not (model == "wan27" and mode == "image"):
+                inp["ratio"] = params["aspect_ratio"]
             if params.get("start_image"):
                 inp["first_frame_url"] = _m(params["start_image"],
                                              "first-frame")
@@ -17442,6 +17687,7 @@ document.getElementById('go').onclick = async () => {{
                 inp["reference_image_urls"] = _refs()
         else:  # pragma: no cover - the map is closed above
             _submit_failed(job, f"no UnificAlly style for {model}")
+        apply_video_controls(inp, job, params, "unifically")
         data = _submit_post(
             job, f"{UNIFICALLY_BASE}/v1/tasks",
             _api_headers("unifically"),
@@ -18423,10 +18669,15 @@ document.getElementById('go').onclick = async () => {{
                 str(params["resolution"]).lower())
         if not spec.get("no_duration"):
             inp["duration"] = params["duration"]
-        inp["aspect_ratio"] = params["aspect_ratio"]
-        if spec.get("audio"):
+        if model != "wan26_flash" and not (
+                model in ("wan25", "wan26")
+                and params["aspect_ratio"] == "auto"):
+            inp["aspect_ratio"] = params["aspect_ratio"]
+        if spec.get("audio") and "audio" not in (
+                params.get("controls") or {}):
             inp["generate_audio"] = True
-        if spec.get("seed") and isinstance(body.get("seed"), int):
+        if spec.get("seed") and controls.video_entry(model) is None \
+                and isinstance(body.get("seed"), int):
             inp["seed"] = body["seed"]
         if spec.get("text_script") and params.get("speech_script"):
             # VidLab 1.5's Talking Video mode: the spoken line
@@ -18462,6 +18713,16 @@ document.getElementById('go').onclick = async () => {{
                         for u in params["reference_audio_urls"]]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        if model in ("seedance25_flash", "seedance25_boost"):
+            if mode == "image":
+                inp["image_mode"] = "first_frame"
+            elif mode == "reference":
+                inp["image_mode"] = "reference"
+        if model == "seedance25_boost" \
+                and params.get("reference_video_urls"):
+            inp["extra"] = {"video_seconds": float(
+                params.get("reference_video_seconds") or 0)}
+        apply_video_controls(inp, job, params, "vidlab")
         headers = dict(_api_headers("vidlab"))
         # One key per job segment: a chained length's segments
         # are separate generations, and a failed generation
@@ -18786,6 +19047,9 @@ document.getElementById('go').onclick = async () => {{
             owner=is_owner(user),
             lip_sync=lip_sync_applies(model, speech_script),
             voice_clone=(speech_voice == CLONE_VOICE_ID),
+            mode=params.get("mode"),
+            controls=params.get("controls"),
+            segments=params.get("plan_segments"),
         )
         if not ceiling_allows(user, est["cap_raw_cents"]):
             attempt_auto_reload(user, reload_state,
@@ -18923,6 +19187,7 @@ document.getElementById('go').onclick = async () => {{
             "cap_raw_cents": est["cap_raw_cents"],
             "controls": dict(params.get("controls") or {}),
             "controls_version": controls.CONTROLS_VERSION,
+            "control_billing": est.get("control_billing"),
         }
         # NSFW jobs are stamped not public at creation (Jack,
         # 2026-11-18; prompt-judged since 2026-11-23, so only a
@@ -18989,6 +19254,7 @@ document.getElementById('go').onclick = async () => {{
         website wrapper above adds only its session auth, its
         pace limit, and the browser bot check; the API wrapper
         adds its key auth and its own pace limit instead."""
+        body.pop("_character_start", None)
         # The default model is Wan 2.2 for every account (Rule 3,
         # Amendment 2); a bigger model is always an active choice.
         model = body.get("model") or DEFAULT_MODEL
@@ -19208,20 +19474,13 @@ document.getElementById('go').onclick = async () => {{
             if char_images and not start_image:
                 start_image = char_images[0].get("b64")
                 body["start_image_png_b64"] = start_image
+                if start_image:
+                    body["_character_start"] = True
             if model in PER_SECOND_MODELS and char_images:
                 hosted = [im["fal_url"] for im in char_images
                           if im.get("fal_url")]
-                if hosted and model not in TEXT_IMAGE_ONLY_MODELS \
-                        and model not in ("wan22_unc", "wan3_unc",
-                                          "seedance25_unc", "vidu_q3_unc",
-                                          "wan3prime_unc", "wan22_lora_unc",
-                                          "seedance2_unc", "seedance2fast_unc",
-                                          "seedance2mini_unc",
-                                          "seedance15pro_unc", "ltx23_unc",
-                                          "ltx23_lora_unc", "wan26_unc",
-                                          "wan27_unc",
-                                          "wan_motion", "kling26_motion",
-                                          "kling3_motion"):
+                if hosted and character_references_allowed(
+                        model, end_image):
                     existing = body.get("reference_image_urls") or []
                     body["reference_image_urls"] = hosted + list(existing)
                     magi2_char_images = len(hosted)
@@ -20742,11 +21001,20 @@ document.getElementById('go').onclick = async () => {{
             "aspect_ratio": parent.get("aspect_ratio") or "9:16",
             "start_image_png_b64": parent.get("start_image_png_b64"),
             "end_image_png_b64": parent.get("end_image_png_b64"),
+            "controls": dict(parent.get("controls") or {}),
             "retry_of": root_id,
             "challenge_id": body.get("challenge_id"),
             "challenge_nonce": body.get("challenge_nonce"),
             "turnstile_token": body.get("turnstile_token"),
         }
+        if controls.video_entry(new_body["model"]) is not None \
+                and new_body["model"] != "wan_motion" \
+                and any(new_body.get(key) for key in (
+                    "reference_image_urls", "reference_video_urls",
+                    "reference_audio_urls")):
+            # A saved character start already rides in the
+            # references. Reference mode never sent it twice.
+            new_body["start_image_png_b64"] = None
         # A worker-side error earns free retries (Rule 8), capped.
         # The composed body goes to create_job_core directly
         # (2026-11-27 fix): a request._body substitution never
@@ -31648,6 +31916,28 @@ APP_HTML = (
       <input id="magi2-ref-file" type="file" style="display:none">
     </div>
 
+    <div id="lane-refs" style="display:none">
+      <label class="flabel">References</label>
+      <p class="muted">Add references in the order the model should use them. References ride the first clip when a longer video is made in segments.</p>
+      <div id="lane-ref-list"></div>
+      <p>
+        <button class="btn secondary" id="lane-add-image" type="button">Add an image</button>
+        <button class="btn secondary" id="lane-add-video" type="button">Add a video</button>
+        <button class="btn secondary" id="lane-add-audio" type="button">Add an audio clip</button>
+      </p>
+      <div class="row">
+        <div class="grow"><input id="lane-ref-url" type="text" placeholder="or paste a reference link"></div>
+        <select id="lane-ref-url-kind">
+          <option value="image">Image</option>
+          <option value="video">Video</option>
+          <option value="audio">Audio</option>
+        </select>
+        <button class="btn secondary" id="lane-add-url" type="button">Add the link</button>
+      </div>
+      <p class="muted" id="lane-ref-msg"></p>
+      <input id="lane-ref-file" type="file" style="display:none">
+    </div>
+
     <div id="image-opts" style="display:none">
       <div class="row">
         <div class="grow">
@@ -31824,9 +32114,13 @@ APP_HTML = (
           <option value="2">2 segments, about 10 seconds</option>
           <option value="3">3 segments, about 15 seconds</option>
           <option value="4">4 segments, about 20 seconds</option>
+          <option value="5">5 segments, about 25 seconds</option>
           <option value="6">6 segments, about 30 seconds</option>
+          <option value="7">7 segments, about 35 seconds</option>
           <option value="8">8 segments, about 40 seconds</option>
           <option value="9">9 segments, about 45 seconds</option>
+          <option value="10">10 segments, about 50 seconds</option>
+          <option value="11">11 segments, about 55 seconds</option>
           <option value="12">12 segments, about 60 seconds</option>
         </select>
       </div>
@@ -32365,7 +32659,7 @@ APP_HTML = (
       </div>
 
       <div id="house-more">
-        <label>End image (PNG, optional, Production lane, the video steers to this final frame)</label>
+        <label id="endimg-label">End image (PNG, optional, Production lane, the video steers to this final frame)</label>
         <input id="endimg" type="file" accept="image/png">
       </div>
 
@@ -32849,6 +33143,9 @@ const $ = id => document.getElementById(id);
 let cfg = { pow_required: true, pow_difficulty_bits: 18, turnstile_site_key: null };
 let startImageB64 = null;
 let endImageB64 = null;
+let laneRefs = [];
+let laneRefsModel = '';
+let laneRefFileKind = 'image';
 
 async function solvePow() {
   const r = await fetch('/api/challenge'); const c = await r.json();
@@ -33127,13 +33424,13 @@ function spinMsg(id, text) {
 
 // Start image: one reader path for the file input, the drop zone's
 // click, and drag-and-drop, so all three set the same state.
-function readStartFile(f) {  if (!f) { startImageB64 = null; renderDrop(); syncLaneControlsUI(); fetchQuote(); return; }
+function readStartFile(f) {  if (!f) { startImageB64 = null; renderDrop(); refreshLaneUI(); fetchQuote(); return; }
   renderDropLoading();
   const reader = new FileReader();
   reader.onload = () => {
     startImageB64 = String(reader.result).split(',')[1];
     renderDrop(f);
-    syncLaneControlsUI();
+    refreshLaneUI();
     fetchQuote();
     restoredFileArrived('start_image_png_b64', startImageB64);
   };
@@ -33190,7 +33487,7 @@ function renderDrop(f) {
       e.stopPropagation();
       startImageB64 = null; $('startimg').value = '';
       renderDrop();
-      syncLaneControlsUI();
+      refreshLaneUI();
       fetchQuote();
     });
   } else {
@@ -33214,10 +33511,12 @@ $('dropzone').addEventListener('drop', e => {
   readStartFile(f);
 });
 $('endimg').addEventListener('change', e => {
-  const f = e.target.files[0]; if (!f) { endImageB64 = null; return; }
+  const f = e.target.files[0];
+  if (!f) { endImageB64 = null; refreshLaneUI(); fetchQuote(); return; }
   const reader = new FileReader();
   reader.onload = () => {
     endImageB64 = String(reader.result).split(',')[1];
+    refreshLaneUI(); fetchQuote();
     restoredFileArrived('end_image_png_b64', endImageB64);
   };
   reader.readAsDataURL(f);
@@ -33923,6 +34222,7 @@ function restoreCreateForm(d) {
   $('prompt').value = b.prompt || '';
   syncPromptCount();
   if (b.model === 'magi2') restoreMagi2Refs(b);
+  else if (!MOTION_MODELS.includes(b.model)) restoreLaneRefs(b);
   if (b.lane) $('lane').value = b.lane;
   if (b.aspect_ratio) $('aspect').value = b.aspect_ratio;
   if (b.segments) { $('segments').value = String(b.segments); buildSegmentsSeg(); }
@@ -34168,7 +34468,10 @@ async function fetchQuote() {
     want.reference_video_seconds = Number($('motion-seconds').value) || want.duration_seconds;
     want.start_image_png_b64 = startImageB64;
   }
+  if ($('character').value) want.character_id = $('character').value;
   if (want.model === 'magi2') Object.assign(want, magi2QuoteFields());
+  Object.assign(want, laneQuoteFields());
+  const refsKey = laneRefsKey();
   Object.assign(want, laneControlFields());
   want.controls = readControls('video');
   // The old price comes off the button immediately: while the
@@ -34184,6 +34487,7 @@ async function fetchQuote() {
         || Number($('duration').value) !== want.duration_seconds
         || $('resolution').value !== want.resolution
         || $('aspect').value !== want.aspect_ratio
+        || laneRefsKey() !== refsKey
         || controlsKey(readControls('video')) !== controlsKey(want.controls)) return;
     if (r.lane_paused) { q.textContent = 'This model is temporarily unavailable.'; genBlocked('Model unavailable'); return; }
     if (!r.ceiling_ok) { q.textContent = 'The exact price is $' + (r.balance_debit_cents / 100).toFixed(2) + '. This job would exceed the total generation your payments cover.'; genLabel(r.balance_debit_cents); return; }
@@ -34273,6 +34577,7 @@ function renderControls(kind, entry, facts, onChange, keep) {
   box.innerHTML = '';
   const fields = ((entry && entry.control_fields) || []).filter(f =>
     (!f.resolutions || f.resolutions.includes(facts.resolution))
+    && (!f.modes || !facts.mode || f.modes.includes(facts.mode))
     && (!f.sizes || f.sizes.includes(facts.size)));
   for (const f of fields) {
     const id = kind + '-control-' + f.id;
@@ -34325,11 +34630,25 @@ function renderControls(kind, entry, facts, onChange, keep) {
     }
   }
 }
+function laneEntry() {
+  return ((catalogCfg && catalogCfg.models) || [])
+    .find(x => x.id === $('model').value);
+}
+function laneMode() {
+  if (laneRefs.length || MOTION_MODELS.includes($('model').value)) return 'reference';
+  return (startImageB64 || endImageB64) ? 'image' : 'text';
+}
+function refreshLaneUI() {
+  const keep = readControls('video');
+  syncLaneControlsUI();
+  renderVideoControls(keep);
+}
 function renderVideoControls(keep) {
   const entry = ((catalogCfg && catalogCfg.models) || [])
     .find(x => x.id === $('model').value);
   renderControls('video', isHouseModel($('model').value) ? null : entry,
-    { resolution: $('resolution').value }, fetchQuote, keep || {});
+    { resolution: $('resolution').value, mode: laneMode() },
+    fetchQuote, keep || {});
 }
 function renderImageControls(keep) {
   renderControls('image', imageLane(),
@@ -34390,7 +34709,11 @@ function buildSegButtons(box, sel, values, labelFn, onPick) {
   box.classList.toggle('off', !!sel.disabled);
 }
 function buildSegmentsSeg() {
-  buildSegButtons($('segments-seg'), $('segments'), [1, 2, 3, 4, 6, 8, 9, 12],
+  const values = $('model').value === 'wan2.2'
+    ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    : [1, 2, 3, 4, 6, 8, 9, 12];
+  if (!values.includes(Number($('segments').value))) $('segments').value = '1';
+  buildSegButtons($('segments-seg'), $('segments'), values,
     v => (v * 5) + 's', updateHousePrice);
 }
 // The model dropdown is fed from /api/config at runtime (names,
@@ -34754,10 +35077,11 @@ function showDramaForm() {
 // its wider shapes, sound pick and picture pick. PixVerse
 // V7 shows its eight text shapes and its sound pick at every
 // size. A PixVerse start picture governs the shape, so the
-// shape picker hides while one is attached. The studio has
-// no general reference uploader, so the reference only Auto
-// shape rides the config and the API, never a text form that
-// the server would refuse. Shapes come from the config when
+// shape picker hides while one is attached. Migrated lanes
+// read shapes, frames and references from the config. The
+// PixVerse reference only Auto shape still rides the config
+// and the API, because that lane is not in the shared media
+// table yet. Shapes come from the config when
 // it has loaded. Kling picture prices come from the pricing
 // payload, so the labels carry the same customer figures
 // the quote reads. Neither lane documents a seed or a
@@ -34768,7 +35092,38 @@ function syncLaneControlsUI() {
   const pix = !imageMode && m === 'pixverse_v7';
   $('kling4-opts').style.display = four ? '' : 'none';
   $('pixverse-v7-opts').style.display = pix ? '' : 'none';
-  $('detail-opts').style.display = (!imageMode && (m === 'kling4' || pix)) ? 'none' : '';
+  if (laneRefsModel !== m) {
+    laneRefsModel = m; laneRefs = []; endImageB64 = null;
+    if ($('endimg')) $('endimg').value = '';
+    renderLaneRefs();
+  }
+  const entry = laneEntry();
+  const migrated = !!(entry && entry.inputs !== undefined);
+  const inputs = (entry && entry.inputs) || {};
+  $('detail-opts').style.display = (!imageMode && (m === 'kling4' || pix || migrated)) ? 'none' : '';
+  $('lane-refs').style.display = (!imageMode && inputs.references) ? '' : 'none';
+  for (const kind of ['image', 'video', 'audio']) {
+    const on = (inputs.references || []).includes(kind + 's');
+    $('lane-add-' + kind).style.display = on ? '' : 'none';
+    const option = document.querySelector(
+      '#lane-ref-url-kind option[value="' + kind + '"]');
+    if (option) option.hidden = !on;
+  }
+  if (inputs.references && !inputs.references.includes(
+      $('lane-ref-url-kind').value + 's')) {
+    $('lane-ref-url-kind').value = inputs.references[0].slice(0, -1);
+  }
+  if (!imageMode && (inputs.end_frame || m === 'kling4')) {
+    $('house-more').style.display = '';
+    $('endimg-label').textContent = 'End image (PNG, optional, the video steers to this final frame)';
+  } else if (!imageMode && isHouseModel(m)) {
+    const houseEnd = m === 'wan2.2' && $('lane').value === 'production';
+    $('house-more').style.display = houseEnd ? '' : 'none';
+    if (!houseEnd) { endImageB64 = null; $('endimg').value = ''; }
+    $('endimg-label').textContent = 'End image (PNG, optional, Production lane, the video steers to this final frame)';
+  } else if (!imageMode && migrated) {
+    $('house-more').style.display = 'none';
+  }
   if (pix) $('aspect-wrap').style.display = startImageB64 ? 'none' : '';
   const models = (catalogCfg && catalogCfg.models) || [];
   const kling = models.find(x => x.id === 'kling4');
@@ -34780,9 +35135,15 @@ function syncLaneControlsUI() {
       && pixEntry.controls.text && pixEntry.controls.text.aspects)
     || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', '3:2', '2:3'];
   const labels = { '9:16': '9:16 vertical', '16:9': '16:9 wide',
-    '1:1': '1:1 square', auto: 'Auto' };
+    '1:1': '1:1 square', auto: 'Auto', adaptive: 'Adaptive' };
+  const laneAspects = entry && entry.aspects
+    ? entry.aspects[laneMode()] : null;
+  if (laneAspects && !imageMode) {
+    $('aspect-wrap').style.display = laneAspects.length ? '' : 'none';
+  }
   fillSelect($('aspect'),
-    four ? wide : pix ? pixAspects : ['9:16', '16:9', '1:1'],
+    laneAspects || (four ? wide : pix ? pixAspects
+      : ['9:16', '16:9', '1:1']),
     v => labels[v] || v);
   const lane = pricingData && pricingData.api_lanes && pricingData.api_lanes.kling4;
   const prices = lane && lane.dynamic_range_sell_cents_per_second
@@ -34798,14 +35159,180 @@ function laneControlFields() {
   if ($('model').value === 'pixverse_v7') {
     return { native_audio: $('pixverse-v7-audio').value === 'on' };
   }
-  if ($('model').value !== 'kling4') return {};
+  const entry = laneEntry();
   const fields = {};
-  if (endImageB64) fields.end_image_png_b64 = endImageB64;
+  if (endImageB64 && ($('model').value === 'kling4'
+      || (entry && entry.inputs && entry.inputs.end_frame))) {
+    fields.end_image_png_b64 = endImageB64;
+  }
+  if ($('model').value !== 'kling4') return fields;
   if ($('resolution').value === '4K') {
     fields.native_audio = $('kling4-audio').value === 'on';
     fields.dynamic_range = $('kling4-picture').value;
   }
   return fields;
+}
+// Shared ordered references for migrated lanes. Caps and
+// kinds come from the config. The server checks them again
+// and prices reference video from the total seconds.
+function laneRefMsg(text) { $('lane-ref-msg').textContent = text || ''; }
+function renderLaneRefs() {
+  const list = $('lane-ref-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const seen = { image: 0, video: 0, audio: 0 };
+  laneRefs.forEach((r, idx) => {
+    seen[r.kind] += 1;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.textContent = r.kind[0].toUpperCase() + r.kind.slice(1)
+      + ' ' + seen[r.kind] + ' ' + r.name;
+    row.appendChild(name);
+    if (r.kind === 'video') {
+      const secs = document.createElement('input');
+      secs.type = 'number'; secs.min = '0'; secs.step = '0.1';
+      secs.placeholder = 'seconds';
+      secs.setAttribute('aria-label', 'Reference video seconds');
+      secs.value = r.seconds === undefined ? '' : String(r.seconds);
+      secs.oninput = () => { r.seconds = secs.value; fetchQuote(); };
+      row.appendChild(secs);
+    }
+    for (const [label, delta] of [['Move up', -1], ['Move down', 1]]) {
+      const at = idx + delta;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn secondary';
+      btn.textContent = label;
+      btn.disabled = at < 0 || at >= laneRefs.length
+        || laneRefs[at].kind !== r.kind;
+      btn.onclick = () => {
+        const other = laneRefs[at];
+        laneRefs[at] = r; laneRefs[idx] = other;
+        renderLaneRefs(); fetchQuote();
+      };
+      row.appendChild(btn);
+    }
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn secondary';
+    del.textContent = 'Remove';
+    del.onclick = () => {
+      laneRefs.splice(idx, 1); renderLaneRefs();
+      refreshLaneUI(); fetchQuote();
+    };
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+}
+function addLaneRef(kind, value, name, seconds) {
+  const entry = laneEntry();
+  const inputs = (entry && entry.inputs) || {};
+  const plural = kind + 's';
+  if (!(inputs.references || []).includes(plural)) return false;
+  const cap = entry.ref_caps && entry.ref_caps[plural];
+  if (cap !== undefined
+      && laneRefs.filter(r => r.kind === kind).length >= cap) {
+    laneRefMsg('This model takes up to ' + cap + ' ' + kind + ' references.');
+    return false;
+  }
+  if (inputs.reference_total
+      && laneRefs.length >= inputs.reference_total) {
+    laneRefMsg('This model takes up to ' + inputs.reference_total + ' references in total.');
+    return false;
+  }
+  const order = { image: 0, video: 1, audio: 2 };
+  let at = laneRefs.length;
+  for (let i = 0; i < laneRefs.length; i++) {
+    if (order[laneRefs[i].kind] > order[kind]) { at = i; break; }
+  }
+  laneRefs.splice(at, 0, { kind, value, name, seconds: seconds || '' });
+  laneRefMsg('');
+  renderLaneRefs(); refreshLaneUI(); fetchQuote();
+  return true;
+}
+function pickLaneRefFile(kind) {
+  laneRefFileKind = kind;
+  const input = $('lane-ref-file');
+  input.accept = kind === 'image' ? 'image/png,image/jpeg,image/webp'
+    : kind === 'video' ? 'video/mp4,video/webm,video/quicktime'
+    : 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg';
+  input.value = ''; input.click();
+}
+$('lane-add-image').onclick = () => pickLaneRefFile('image');
+$('lane-add-video').onclick = () => pickLaneRefFile('video');
+$('lane-add-audio').onclick = () => pickLaneRefFile('audio');
+$('lane-ref-file').addEventListener('change', async () => {
+  const f = $('lane-ref-file').files[0];
+  if (!f) return;
+  const kind = laneRefFileKind;
+  if (f.size > (kind === 'video' ? 25 : 10) * 1024 * 1024) {
+    laneRefMsg('That file is too large for a reference here. Paste a link instead.');
+    return;
+  }
+  const dataUrl = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result); r.onerror = rej;
+    r.readAsDataURL(f);
+  });
+  let seconds = '';
+  if (kind === 'video') seconds = await magi2VideoSeconds(dataUrl);
+  addLaneRef(kind, String(dataUrl), f.name, seconds);
+});
+$('lane-add-url').onclick = () => {
+  const url = $('lane-ref-url').value.trim();
+  if (!/^https:\/\//i.test(url)) {
+    laneRefMsg('Reference links start with https.'); return;
+  }
+  if (addLaneRef($('lane-ref-url-kind').value, url,
+      url.split('/').pop() || url)) $('lane-ref-url').value = '';
+};
+function laneRefFields() {
+  const entry = laneEntry();
+  if (!entry || !entry.inputs || !entry.inputs.references) return {};
+  const fields = {};
+  for (const kind of ['image', 'video', 'audio']) {
+    const refs = laneRefs.filter(r => r.kind === kind);
+    if (refs.length) fields['reference_' + kind + '_urls'] = refs.map(r => r.value);
+    if (kind === 'video' && refs.length) {
+      fields.reference_video_seconds = refs.reduce(
+        (sum, r) => sum + (Number(r.seconds) || 0), 0);
+    }
+  }
+  return fields;
+}
+function laneQuoteFields() {
+  const fields = laneRefFields();
+  if (laneRefs.some(r => r.kind === 'video'
+      && !(Number(r.seconds) > 0))) {
+    fields.reference_video_seconds = 0;
+  }
+  for (const key of Object.keys(fields)) {
+    if (Array.isArray(fields[key])) {
+      fields[key] = fields[key].map(
+        v => v.startsWith('data:') ? 'data:attached' : v);
+    }
+  }
+  return fields;
+}
+function laneRefsKey() {
+  return JSON.stringify(laneRefs.map(
+    r => [r.kind, r.value.startsWith('data:') ? r.value.length : r.value,
+          r.seconds || '']));
+}
+function restoreLaneRefs(b) {
+  laneRefs = [];
+  for (const kind of ['image', 'video', 'audio']) {
+    for (const value of b['reference_' + kind + '_urls'] || []) {
+      const text = String(value);
+      laneRefs.push({ kind, value: text, seconds: '',
+        name: text.startsWith('data:') ? 'attached file'
+          : (text.split('/').pop() || text) });
+    }
+  }
+  const videos = laneRefs.filter(r => r.kind === 'video');
+  if (videos.length && b.reference_video_seconds) {
+    videos[0].seconds = String(b.reference_video_seconds);
+  }
+  renderLaneRefs();
 }
 function updateModelUI() {
   syncLaneControlsUI();
@@ -34880,6 +35407,7 @@ function updateModelUI() {
       genBlocked('Model unavailable');
     } else fetchQuote();
   } else {
+    buildSegmentsSeg();
     renderVideoControls({});
     syncLaneControlsUI();
   }
@@ -34921,7 +35449,7 @@ $('aspect').addEventListener('change', () => {
 $('speech').addEventListener('change', fetchQuote);
 $('motion-url').addEventListener('change', fetchQuote);
 $('motion-seconds').addEventListener('change', fetchQuote);
-$('lane').addEventListener('change', updateHousePrice);
+$('lane').addEventListener('change', () => { syncLaneControlsUI(); updateHousePrice(); });
 $('segments').addEventListener('change', updateHousePrice);
 // The profile photo in its three places (redesign,
 // 2026-11-24): the header avatar button and the Account
@@ -36164,7 +36692,9 @@ function buildCreate() {
   const neg = $('negative').value.trim();
   const seedRaw = $('seed').value.trim();
   const seedNum = seedRaw === '' ? null : Number(seedRaw);
-  const detailFields = (model === 'kling4' || model === 'pixverse_v7') ? {} : {
+  const migratedLane = !!(((catalogCfg && catalogCfg.models) || [])
+    .find(x => x.id === model) || {}).inputs;
+  const detailFields = (model === 'kling4' || model === 'pixverse_v7' || migratedLane) ? {} : {
     ...(neg ? { negative_prompt: neg } : {}),
     ...(seedNum !== null && Number.isInteger(seedNum) ? { seed: seedNum } : {})
   };
@@ -36179,6 +36709,12 @@ function buildCreate() {
     ? { clone_reference_audio_b64: cloneRefB64,
         clone_reference_text: $('clone-ref-text').value.trim() } : {};
   const magi2Fields = model === 'magi2' ? magi2CreateFields() : {};
+  const laneFields = model === 'magi2' ? {} : laneRefFields();
+  if (laneRefs.some(r => r.kind === 'video'
+      && !(Number(r.seconds) > 0))) {
+    msg('job-msg', 'Add the length in seconds for each video reference.', 'err');
+    return null;
+  }
   if (model === 'magi2' && magi2Fields.reference_video_urls
       && !(magi2Fields.reference_video_seconds > 0)) {
     msg('job-msg', 'Add the length in seconds for each video reference.', 'err');
@@ -36208,7 +36744,7 @@ function buildCreate() {
         aspect_ratio: $('aspect').value,
         duration_seconds: Number($('duration').value), resolution: $('resolution').value,
         controls: readControls('video'),
-        ...startFields, ...camera, ...detailFields, ...motionFields, ...charFields, ...cloneFields, ...magi2Fields, ...laneControlFields() };
+        ...startFields, ...camera, ...detailFields, ...motionFields, ...charFields, ...cloneFields, ...magi2Fields, ...laneFields, ...laneControlFields() };
   return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
     msgId: 'job-msg', body: jobBody };
 }
@@ -38358,7 +38894,7 @@ async function loadCharacters() {
   try { const r = await api('/api/characters'); characterData = r.characters || []; renderCharacters(); }
   catch (e) { /* signed out or free account: the picker stays empty */ }
 }
-$('character').addEventListener('change', updateCharacterUI);
+$('character').addEventListener('change', () => { updateCharacterUI(); fetchQuote(); });
 $('character-toggle').onclick = () => {
   const box = $('character-new');
   box.style.display = box.style.display === 'none' ? '' : 'none';
@@ -38540,7 +39076,7 @@ function setImageMode(on) {
   $('image-opts').style.display = on ? '' : 'none';
   const videoBits = [$('dropzone'),
     $('model').closest('.row'), $('model-note'), document.querySelector('details.more'),
-    $('api-opts'), $('house-price'), $('segments-note'), $('motion-fields')];
+    $('api-opts'), $('house-price'), $('segments-note'), $('motion-fields'), $('lane-refs')];
   for (const el of videoBits) if (el) el.style.display = on ? 'none' : '';
   // The image placeholder belongs to the image form's own
   // prompt box; the video prompt keeps its own placeholder

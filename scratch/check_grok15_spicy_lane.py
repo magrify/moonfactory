@@ -65,6 +65,7 @@ def check(label, cond):
         failures.append(label)
 
 
+import controls  # noqa: E402
 import pricing  # noqa: E402
 
 src = (ROOT / "platform" / "app.py").read_text()
@@ -196,13 +197,14 @@ check("the UnificAlly map carries the grok lane",
 submit_ns = {
     "UNIFICALLY_VIDEO_MODELS": _UA_MAP,
     "UNIFICALLY_BASE": "https://api.unifically.com",
-    "jobs": jobs,
+    "jobs": jobs, "controls": controls,
     "_submit_post": _fake_submit_post,
     "_submit_failed": _boom,
     "_api_headers": lambda provider: {"Authorization": "Bearer pin"},
     "_beatapi_media_url": lambda ref, kind: (
         "https://media.example/" + kind + ".png"),
 }
+exec(fn_source("apply_video_controls"), submit_ns)
 exec(fn_source("submit_unifically_job"), submit_ns)
 submit = submit_ns["submit_unifically_job"]
 

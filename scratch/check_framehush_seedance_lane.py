@@ -157,8 +157,8 @@ check(app.MODEL_DURATION_BOUNDS.get("seedance") == (4, 30),
       "seedance duration bounds drifted from (4, 30)")
 check(app.native_lengths("seedance") == list(range(4, 31)),
       "seedance native lengths are not every whole second 4 to 30")
-check(app.ref_caps_for("seedance") == (30, 10, 10),
-      "seedance reference caps drifted from FrameHush's 30/10/10")
+check(app.ref_caps_for("seedance") == (30, 0, 10),
+      "seedance sells unpriced reference video again")
 audio = app.LANE_AUDIO.get("seedance") or {}
 check(audio.get("native_speech") is True
       and audio.get("native_audio") is True,

@@ -2128,10 +2128,130 @@ def per_second_shelf_cost_cents(model: str, resolution: str, rates=None) -> floa
         + SHELF_POST_COST_CENTS_PER_SECOND
 
 
+# Exact video rate variants (full controls wave A,
+# 2026-12-15). The lane table above keeps one worst case or
+# plain row per lane for menus and the frozen customer shelf.
+# These records price only the shape a job really ordered.
+# Reference media rides the first native segment alone, so a
+# reference rate never prices later chain segments. Customer
+# shelf rates do not move here. The one new customer variant
+# is silent Wan 2.6 Flash, sold at the standard hard minimum.
+_FLUX_PLAIN_CENTS_PER_SECOND = {
+    "flux31_video": {"720p": 12.0, "1080p": 22.0,
+                     "2K": 28.0, "4K": 41.0},
+    "flux31_video_fast": {"720p": 10.0, "1080p": 20.0,
+                          "2K": 26.0, "4K": 39.0},
+}
+_REFERENCE_VIDEO_CENTS_PER_SECOND = {
+    "seedance2": {"720p": 11.8, "1080p": 29.4, "4K": 60.8},
+    "seedance2_fast": {"480p": 2.82, "720p": 5.58},
+    "seedance2_mini": {"480p": 1.1, "720p": 2.3},
+    "seedance25_boost": {"1080p": 16.0},
+}
+_WAN26_FLASH_SILENT_CENTS_PER_SECOND = {"720p": 3.0, "1080p": 4.0}
+_SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
+    "480p": 8.5, "720p": 18.5}
+
+
+def _video_billing_snapshot(model, resolution, mode, controls,
+                            reference_video_seconds, segments,
+                            output_seconds, rates):
+    controls = controls or {}
+    ref = float(reference_video_seconds or 0.0)
+    plan = [float(x) for x in (segments or ()) if float(x) > 0]
+    first = plan[0] if plan else float(output_seconds)
+    def base_rate():
+        return _provider_rate_cents(model, resolution, rates)
+
+    raw_first = raw_rest = raw_input = None
+    customer_input = True
+    sell = None
+    if model in _FLUX_PLAIN_CENTS_PER_SECOND and mode:
+        raw_rest = _FLUX_PLAIN_CENTS_PER_SECOND[model][resolution]
+        raw_first = base_rate() if mode == "reference" else raw_rest
+        raw_input = 0.0
+        customer_input = False
+    elif model == "happywan_prime" and ref > 0:
+        raw_first = raw_rest = base_rate()
+        raw_input = round(raw_rest * 0.6, 10)
+    elif ref > 0 and resolution in (
+            _REFERENCE_VIDEO_CENTS_PER_SECOND.get(model) or {}):
+        raw_first = raw_input = (
+            _REFERENCE_VIDEO_CENTS_PER_SECOND[model][resolution])
+        raw_rest = base_rate()
+    elif model == "seedance25_flash" and (
+            mode == "image" or len(plan) > 1):
+        # Image jobs and chain continuations run the image
+        # route recorded in the app. Its rate was already the
+        # frozen shelf basis, while the lane row carries the
+        # cheaper text and reference route. A chained text or
+        # reference job prices its first segment and reference
+        # video there, then later output on the image route.
+        raw_rest = _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND[resolution]
+        raw_first = raw_rest if mode == "image" else base_rate()
+        raw_input = 0.0 if mode == "image" else base_rate()
+        customer_input = mode != "image"
+    elif model == "wan26_flash" and controls.get("audio") is False:
+        raw_first = raw_rest = (
+            _WAN26_FLASH_SILENT_CENTS_PER_SECOND[resolution])
+        raw_input = 0.0
+        customer_input = False
+        sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                      * FRONTIER_MIN_MARKUP)
+    else:
+        return None
+    if sell is None:
+        sell = frontier_lane(
+            model, resolution, rates)["sell_cents_per_second"]
+    return {
+        "kind": "video_variant",
+        "raw_first_output_cents_per_second": float(raw_first),
+        "raw_output_cents_per_second": float(raw_rest),
+        "raw_input_cents_per_second": float(raw_input),
+        "post_cents_per_second": POST_COST_CENTS_PER_SECOND,
+        "sell_cents_per_second": float(sell),
+        "first_seconds": float(first),
+        "reference_video_seconds": ref,
+        "customer_input_seconds": bool(customer_input),
+        "reported_includes": True,
+    }
+
+
+def video_billing_settlement(snapshot, output_seconds,
+                             owner=False):
+    """Raw and balance debit from a stored video variant.
+
+    Delivered output prices the first segment at its ordered
+    rate and later output at the plain rate. Reference video
+    charges once when at least one segment delivered, because
+    it was sent once. The owner debit is raw. A customer
+    debit reads the sell rate stored at creation, so a later
+    table change cannot reprice the job.
+    """
+    output = max(0.0, float(output_seconds or 0.0))
+    if not snapshot or output <= 0:
+        return 0.0, 0
+    first = min(output, float(snapshot["first_seconds"]))
+    ref = float(snapshot.get("reference_video_seconds") or 0.0)
+    raw = (
+        first * float(snapshot["raw_first_output_cents_per_second"])
+        + (output - first)
+        * float(snapshot["raw_output_cents_per_second"])
+        + ref * float(snapshot["raw_input_cents_per_second"])
+        + output * float(snapshot["post_cents_per_second"]))
+    if owner:
+        return raw, customer_debit_cents(raw)
+    billed = output + (
+        ref if snapshot.get("customer_input_seconds") else 0.0)
+    return raw, customer_debit_cents(
+        float(snapshot["sell_cents_per_second"]) * billed)
+
+
 def per_second_estimate(model: str, resolution: str, output_seconds: float,
                         reference_video_seconds: float = 0.0, rates=None,
                         owner: bool = False, lip_sync: bool = False,
-                        voice_clone: bool = False) -> dict:
+                        voice_clone: bool = False, mode: str = None,
+                        controls: dict = None, segments=None) -> dict:
     """The exact quote for a per-second-lane job (amended Rule 3):
     raw cost, the balance debit at the Amendment 3 sell rate, and
     the hold caps. The included-budget side is untouched by the
@@ -2154,6 +2274,11 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
 
     billed = float(output_seconds) + float(reference_video_seconds)
     flat = flat_clip_cost_cents(model, resolution)
+    billing = None if flat is not None else _video_billing_snapshot(
+        model, resolution, mode, controls,
+        reference_video_seconds, segments, output_seconds, rates)
+    if billing is not None and not billing["customer_input_seconds"]:
+        billed = float(output_seconds)
     if flat is not None:
         # A flat-per-clip lane: raw cost is the per-clip cost
         # plus post on the output seconds (a flat supplier
@@ -2170,6 +2295,9 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
     debit = per_second_balance_debit_cents(
         model, resolution, billed, rates, owner=owner
     )
+    if billing is not None:
+        raw, debit = video_billing_settlement(
+            billing, output_seconds, owner=owner)
     if lip_sync:
         lip_raw, lip_debit = lip_sync_costs(output_seconds, owner=owner)
         raw += lip_raw
@@ -2181,6 +2309,11 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
         sell = _flat_clip_picture(
             model, resolution, output_seconds, rates=rates,
             owner=owner)["sell_cents_per_second"]
+    elif billing is not None:
+        sell = (video_billing_settlement(
+                    billing, output_seconds, owner=True)[0]
+                / billed if owner
+                else billing["sell_cents_per_second"])
     else:
         sell = frontier_lane(
             model, resolution, rates, owner=owner
@@ -2199,6 +2332,9 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
         "cap_raw_cents": raw * HOLD_TOLERANCE,
         "cap_balance_cents": math.ceil(
             max(sell * billed, debit) * HOLD_TOLERANCE),
+        # Private estimate fact for the job record. Quote
+        # surfaces pick customer fields and never serve it.
+        "control_billing": billing,
     }
 
 

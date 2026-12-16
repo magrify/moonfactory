@@ -515,8 +515,8 @@ for want in ('id="pixverse-v7-opts"', 'id="pixverse-v7-audio"',
              "pixEntry.controls.text.aspects",
              "if (pix) $('aspect-wrap').style.display",
              "Object.assign(want, laneControlFields())",
-             "...magi2Fields, ...laneControlFields()",
-             "(model === 'kling4' || model === 'pixverse_v7') ? {}",
+             "...magi2Fields, ...laneFields, ...laneControlFields()",
+             "(model === 'kling4' || model === 'pixverse_v7' || migratedLane) ? {}",
              "$('pixverse-v7-audio').addEventListener"):
     check(want in SRC, f"surface lost {want}")
 block = SRC[SRC.index('id="pixverse-v7-opts"'):

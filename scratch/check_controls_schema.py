@@ -1,8 +1,7 @@
 """Shared model settings plumbing, wave one.
 
 Pure schema drives plus the real shared video validation,
-quote and chain with stubs. No lane is migrated and no new
-paid setting is sold. No network, no generation.
+quote and chain with stubs. No network, no generation.
 
 Run:  modal-venv python scratch/check_controls_schema.py
 """
@@ -48,24 +47,23 @@ def refused(fn):
     return None
 
 
-# -- production schema stays empty ----------------------------------
+# -- production schema and one unmigrated lane ---------------------
 
-check(controls.VIDEO_CONTROLS == {} and controls.IMAGE_CONTROLS == {},
-      "wave one migrated a lane")
-check(controls.validate_schema() is True, "empty schema")
-check(controls.public_video("wan3") == {
+check(controls.IMAGE_CONTROLS == {}, "image lane migrated early")
+check(controls.validate_schema() is True, "production schema")
+check(controls.public_video("veo3") == {
     "controls_version": 1, "control_fields": []}, "public video")
 check(controls.public_image("house") == {
     "controls_version": 1, "control_fields": []}, "public image")
-check(controls.validate_video("wan3", {}) == {}
-      and controls.validate_video("wan3", {"controls": {}}) == {}
-      and controls.validate_video("wan3", {"seed": 7}) == {},
+check(controls.validate_video("veo3", {}) == {}
+      and controls.validate_video("veo3", {"controls": {}}) == {}
+      and controls.validate_video("veo3", {"seed": 7}) == {},
       "unmigrated lane changed")
 check(isinstance(refused(lambda: controls.validate_video(
-          "wan3", {"controls": {"seed": 1}})), controls.ControlError),
+          "veo3", {"controls": {"seed": 1}})), controls.ControlError),
       "unverified setting rode along")
 check(isinstance(refused(lambda: controls.validate_video(
-          "wan3", {"controls": []})), controls.ControlError),
+          "veo3", {"controls": []})), controls.ControlError),
       "settings list accepted")
 
 # -- one fake family covers the schema ------------------------------
@@ -200,11 +198,11 @@ exec(fn_source("_api_job_params"), ns)
 params_for = ns["_api_job_params"]
 p = params_for({"duration_seconds": 5, "resolution": "720p",
                 "aspect_ratio": "16:9", "seed": 9}, "wan3")
-check(p["controls"] == {} and p["controls_version"] == 1
+check(p["controls"] == {"seed": 9} and p["controls_version"] == 1
       and p["aspect_ratio"] == "16:9", f"empty settings params {p}")
 try:
     params_for({"duration_seconds": 5, "resolution": "720p",
-                "controls": {"seed": 1}}, "wan3")
+                "controls": {"unknown": 1}}, "wan3")
     check(False, "create accepted an unverified setting")
 except PinHTTPException as exc:
     check(exc.status_code == 422, "settings refusal status")
@@ -227,7 +225,7 @@ q = ns["_quote_for"]({"plan": "free", "balance_cents": 100000},
                      "wan3", p)
 check("raw_cost_cents" not in q and "cap_cents" not in q
       and set(q["audio"]) == {"native_speech", "native_audio"}
-      and q["controls"] == {} and q["aspect_ratio"] == "16:9",
+      and q["controls"] == {"seed": 9} and q["aspect_ratio"] == "16:9",
       f"quote surface {q}")
 ns["api_lane_state"] = lambda model: {"paused": True}
 paused = ns["_quote_for"]({"plan": "free", "balance_cents": 0},

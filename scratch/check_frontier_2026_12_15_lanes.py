@@ -235,7 +235,8 @@ def _boom(job, msg):
 submit_ns = {
     "UNIFICALLY_VIDEO_MODELS": literal_assign("UNIFICALLY_VIDEO_MODELS"),
     "UNIFICALLY_BASE": "https://api.unifically.com",
-    "jobs": jobs, "_submit_post": _fake_post,
+    "jobs": jobs, "_submit_post": _fake_post, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
     "_submit_failed": _boom,
     "_api_headers": lambda provider: {},
     "_beatapi_media_url": lambda ref, kind: (

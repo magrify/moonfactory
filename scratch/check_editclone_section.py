@@ -508,12 +508,15 @@ adapt = app.editclone_clone_adaptation
 # route takes no reference video, so it clones from frames.
 # Seedance 2.0 Fast joined it the same day: its UnificAlly
 # route takes the full omni reference set.
-for model in ("seedance2_mini", "seedance", "magi2",
-              "seedance25_flash", "wan3", "seedance2_fast"):
+for model in ("seedance2_mini", "magi2",
+              "seedance25_flash", "seedance2_fast"):
     check(adapt(model) == "both",
           f"{model} should clone with both references, got {adapt(model)}")
+# Seedance 2.5 and Wan 3.0 joined frames 2026-12-15.
+# Their wired routes do not price reference video exactly,
+# so a clone sends still frames and never an unpriced clip.
 for model in ("veo3", "veo3_fast", "grok", "grok15",
-              "vidu_q4", "kling_o1", "kling4"):
+              "vidu_q4", "kling_o1", "kling4", "seedance", "wan3"):
     check(adapt(model) == "frames",
           f"{model} should clone from frames, got {adapt(model)}")
 for model in ("veo3_lite", "grok15_lite", "kling3", "wan22_unc",

@@ -4,8 +4,8 @@ One small delta overlay beside the lane tables that already
 own lengths, sizes, prices and submit builders. A lane with
 no entry here behaves as it does today, apart from an empty
 settings list in the served config and an empty settings
-object on a new job. No lane is migrated yet. Later waves
-add one verified family at a time, and a setting is only
+object on a new job. Later waves add one verified family
+at a time, and a setting is only
 sellable when the exact wired route documents it, the
 builder sends it and the price covers it.
 
@@ -31,7 +31,146 @@ CONTROLS_VERSION = 1
 # Lane id to {"controls": (record, ...)}. Records are a tuple
 # with an id in each one, so a duplicate id is a test failure
 # instead of a silent overwrite.
-VIDEO_CONTROLS = {}
+def _seed(builder, maximum=None):
+    record = {
+        "id": "seed", "type": "int", "label": "Seed",
+        "help": "Leave it empty for a fresh result.",
+        "optional": True, "min": 0, "legacy": "seed",
+        "billing": {"kind": "included"},
+        "submit": {"builder": builder, "field": "seed"},
+    }
+    if maximum is not None:
+        record["max"] = maximum
+    return record
+
+
+def _sound(builder, field="generate_audio", variant=False):
+    return {
+        "id": "audio", "type": "toggle", "label": "Model sound",
+        "help": "Turn it off for a silent clip from the model.",
+        "group": "sound", "default": True, "send_default": True,
+        "billing": {"kind": "variant" if variant else "included"},
+        "submit": {"builder": builder, "field": field},
+    }
+
+
+def _negative(builder, maximum):
+    return {
+        "id": "negative_prompt", "type": "text",
+        "label": "Anything to avoid", "optional": True,
+        "max_chars": maximum, "legacy": "negative_prompt",
+        "gate_text": True, "billing": {"kind": "included"},
+        "submit": {"builder": builder, "field": "negative_prompt"},
+    }
+
+
+def _camera_fixed():
+    return {
+        "id": "camera_fixed", "type": "toggle",
+        "label": "Keep the camera still", "group": "camera",
+        "default": False, "send_default": True,
+        "billing": {"kind": "included"},
+        "submit": {"builder": "unifically", "field": "camera_fixed"},
+    }
+
+
+# Video wave A, read from the exact wired routes on
+# 2026-12-15. Inputs name only media the studio may offer
+# and the validator may sell. Counts stay in the lane cap
+# table in the app, so config has one count authority.
+# A lane in this table is strict about the older seed and
+# negative fields. Unpriced media is absent, never a menu
+# item with a guessed price.
+VIDEO_CONTROLS = {
+    "wan3": {"controls": (_seed("framehush"),),
+             "inputs": {"end_frame": True,
+                        "references": ("images", "audios")}},
+    "wan3_prime": {"controls": (), "inputs": {}},
+    "happywan": {"controls": (_seed("framehush"),),
+                 "inputs": {"end_frame": True,
+                            "references": ("images", "videos",
+                                           "audios")}},
+    "happywan_prime": {
+        "controls": (_sound("fal", "audio"),),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "flux31_video": {"controls": (),
+                     "inputs": {"references": ("images", "videos",
+                                               "audios"),
+                                "reference_total": 8}},
+    "flux31_video_fast": {"controls": (),
+                          "inputs": {"references": ("images",
+                                                    "videos",
+                                                    "audios"),
+                                     "reference_total": 8}},
+    "wan_motion": {"controls": (
+        {"id": "adapt_motion", "type": "toggle",
+         "label": "Adapt the motion to the subject",
+         "default": True, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "adapt_motion"}},
+        _seed("fal")), "inputs": {}},
+    "seedance": {"controls": (_seed("framehush"),),
+                 "inputs": {"end_frame": True,
+                            "references": ("images", "audios")}},
+    "seedance2": {
+        "controls": (_sound(("beatapi", "unifically")),
+                     _seed(("beatapi", "unifically"))),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance2_fast": {
+        "controls": (_sound("unifically"), _seed("unifically")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance2_mini": {
+        "controls": (_sound("unifically"), _seed("unifically")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance25_flash": {
+        "controls": (_sound(("unifically", "vidlab")),
+                     _seed(("unifically", "vidlab"), 2147483647)),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios"),
+                   "reference_total": 20}},
+    "seedance25_boost": {
+        "controls": (_sound("vidlab"),),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance15pro": {"controls": (_seed("vidlab"),), "inputs": {}},
+    "seedance10pro_fast": {
+        "controls": (_camera_fixed(), _seed("unifically")),
+        "inputs": {}},
+    "seedance10": {
+        "controls": (_camera_fixed(), _seed("unifically")),
+        "inputs": {}},
+    "seedance10_pro": {
+        "controls": (_camera_fixed(), _seed("unifically")),
+        "inputs": {"end_frame": True}},
+    "wan25": {"controls": (_negative("vidlab", 5000),
+                           _seed("vidlab")), "inputs": {}},
+    "wan26": {"controls": (_negative("vidlab", 5000),
+                           _seed("vidlab")), "inputs": {}},
+    "wan26_flash": {
+        "controls": (_sound("vidlab", variant=True),
+                     _negative("vidlab", 5000), _seed("vidlab")),
+        "inputs": {}},
+    "wan27": {"controls": (
+        _negative("unifically", 500),
+        {"id": "prompt_extend", "type": "toggle",
+         "label": "Let the model expand the prompt",
+         "default": True, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically",
+                    "field": "prompt_extend"}},
+        {"id": "watermark", "type": "toggle",
+         "label": "Model watermark",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically",
+                    "field": "watermark"}},
+        _seed("unifically", 2147483647)),
+        "inputs": {"end_frame": True}},
+}
 IMAGE_CONTROLS = {}
 
 _TYPES = ("toggle", "select", "int", "number", "text")
@@ -105,10 +244,11 @@ def _check_record(record, where):
     _plain_copy(record.get("label"), where)
     if record.get("help") is not None:
         _plain_copy(record["help"], where)
-    # Version one sells no paid setting. A priced add on or a
-    # rate variant lands with its pricing wave and its own
-    # hold and settlement tests, never as data alone.
-    if record.get("billing", {"kind": "included"}) != {"kind": "included"}:
+    # Rates live in pricing, never here. A variant record
+    # only says the pick changes the base rate. Priced add
+    # ons stay unsupported until a lane needs one.
+    if record.get("billing", {"kind": "included"}) not in (
+            {"kind": "included"}, {"kind": "variant"}):
         raise ValueError(f"{where} billing is not supported yet")
     if record.get("legacy") is not None \
             and record["legacy"] not in _LEGACY:
@@ -167,9 +307,15 @@ def _check_record(record, where):
     if submit is not None:
         if not isinstance(submit, dict) \
                 or set(submit) - {"builder", "field", "value_map"} \
-                or not isinstance(submit.get("builder"), str) \
+                or not submit.get("builder") \
                 or not submit.get("field"):
             raise ValueError(f"{where} submit record is not supported")
+        builder = submit["builder"]
+        if not (isinstance(builder, str)
+                or (isinstance(builder, tuple) and builder
+                    and all(isinstance(part, str) and part
+                            for part in builder))):
+            raise ValueError(f"{where} submit builder is not supported")
         field = submit["field"]
         if not (isinstance(field, str)
                 or (isinstance(field, tuple) and field
@@ -188,8 +334,28 @@ def validate_schema(video=None, image=None):
             raise ValueError(f"{kind} settings must be a record")
         for lane, entry in registry.items():
             if not isinstance(entry, dict) \
-                    or set(entry) - {"controls"}:
+                    or set(entry) - {"controls", "inputs"}:
                 raise ValueError(f"{kind} {lane} entry is not supported")
+            inputs = entry.get("inputs")
+            if inputs is not None:
+                if kind != "video" or not isinstance(inputs, dict) \
+                        or set(inputs) - {"end_frame", "references",
+                                          "reference_total"}:
+                    raise ValueError(
+                        f"{kind} {lane} inputs are not supported")
+                refs = inputs.get("references") or ()
+                if not isinstance(refs, tuple) \
+                        or len(set(refs)) != len(refs) \
+                        or not set(refs) <= {"images", "videos",
+                                             "audios"}:
+                    raise ValueError(
+                        f"{kind} {lane} references are not supported")
+                total = inputs.get("reference_total")
+                if total is not None and (
+                        not isinstance(total, int)
+                        or isinstance(total, bool) or total <= 0):
+                    raise ValueError(
+                        f"{kind} {lane} reference total is bad")
             ids = []
             legacies = []
             for record in entry.get("controls") or ():
@@ -230,12 +396,29 @@ def _public_record(record):
 
 
 def _public(kind, lane, registry=None):
-    return {
+    out = {
         "controls_version": CONTROLS_VERSION,
         "control_fields": [
             _public_record(record)
             for record in _records(kind, lane, registry)],
     }
+    entry = _registry(kind, registry).get(lane)
+    if entry is not None and "inputs" in entry:
+        inputs = entry["inputs"] or {}
+        served = {}
+        if inputs.get("end_frame"):
+            served["end_frame"] = True
+        if inputs.get("references"):
+            served["references"] = list(inputs["references"])
+        if inputs.get("reference_total"):
+            served["reference_total"] = inputs["reference_total"]
+        out["inputs"] = served
+    return out
+
+
+def video_entry(lane, registry=None):
+    """The private migrated entry for one video lane, or None."""
+    return _registry("video", registry).get(lane)
 
 
 def public_video(lane, registry=None):
@@ -413,7 +596,19 @@ def apply_controls(payload, kind, lane, values, builder_key,
     """
     records = {record["id"]: record
                for record in _records(kind, lane, registry)}
-    for cid, value in (values or {}).items():
+    effective = dict(values or {})
+    # A job made before its lane was migrated can carry an
+    # empty snapshot into a later chain segment. Unrestricted
+    # defaults the route always took still ride, while a
+    # mode or size default needs the validated snapshot.
+    for record in records.values():
+        if record["id"] not in effective \
+                and record.get("send_default") \
+                and "default" in record \
+                and not any(record.get(key) for key in (
+                    "modes", "resolutions", "sizes")):
+            effective[record["id"]] = record["default"]
+    for cid, value in effective.items():
         record = records.get(cid)
         if record is None:
             raise ValueError(f"{lane} has no setting {cid}")
@@ -425,7 +620,9 @@ def apply_controls(payload, kind, lane, values, builder_key,
         submit = record.get("submit")
         if not submit:
             raise ValueError(f"{lane} {cid} has no submit field")
-        if submit["builder"] != builder_key:
+        builders = submit["builder"]
+        if builder_key not in (
+                (builders,) if isinstance(builders, str) else builders):
             raise ValueError(f"{lane} {cid} belongs to another builder")
         if chain == "increment":
             value = value + segment_index

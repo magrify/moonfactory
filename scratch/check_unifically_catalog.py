@@ -423,7 +423,8 @@ class _FakeMediaResp:
 submit_ns = {
     "UNIFICALLY_VIDEO_MODELS": UA_MAP,
     "UNIFICALLY_BASE": "https://api.unifically.com",
-    "jobs": jobs,
+    "jobs": jobs, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
     "_submit_post": _fake_submit_post,
     "_submit_failed": _boom,
     "_api_headers": lambda provider: {"Authorization": "Bearer <redacted>"},

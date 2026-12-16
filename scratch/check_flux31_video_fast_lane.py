@@ -63,7 +63,8 @@ class R:
     status_code=200; text=""
     def json(self): return {"request_id":"p1","status_url":"s","response_url":"r"}
 ns = {"FAL_BASE":"https://queue.fal.run","FAL_ENDPOINTS":literal_assign("FAL_ENDPOINTS"),
- "jobs":{},"_fal_headers":lambda:{},"_fal_token":lambda i:"t",
+ "jobs":{}, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,"_fal_headers":lambda:{},"_fal_token":lambda i:"t",
  "_submit_failed":lambda j,m:(_ for _ in ()).throw(RuntimeError(m)),"urllib":urllib,
  "requests":SimpleNamespace(post=lambda url,headers=None,json=None,timeout=None: cap.update(url=url,json=json) or R())}
 exec(func_src("fal_endpoint_for"), ns); exec(func_src("submit_fal_job"), ns)

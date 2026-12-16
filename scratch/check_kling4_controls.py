@@ -270,6 +270,8 @@ media = lambda ref, kind: f"https://media.example/{kind}/{ref}"  # noqa: E731
 fh_ns = {"FRAMEHUSH_VIDEO_MODELS": literal_assign("FRAMEHUSH_VIDEO_MODELS"),
          "FRAMEHUSH_BASE": "https://www.framehush.com", "jobs": {},
          "_submit_post": _fake_post, "_submit_failed": _boom,
+         "controls": app.controls,
+         "apply_video_controls": app.apply_video_controls,
          "_api_headers": lambda provider: {},
          "_framehush_media_url": media}
 exec(fn_source("submit_framehush_job"), fh_ns)
@@ -289,6 +291,8 @@ for res in ("720p", "1080p"):
 ua_ns = {"UNIFICALLY_VIDEO_MODELS": literal_assign("UNIFICALLY_VIDEO_MODELS"),
          "UNIFICALLY_BASE": "https://api.unifically.com", "jobs": {},
          "_submit_post": _fake_post, "_submit_failed": _boom,
+         "controls": app.controls,
+         "apply_video_controls": app.apply_video_controls,
          "_api_headers": lambda provider: {},
          "_beatapi_media_url": media,
          "_beatapi_upload": lambda raw, filename, mime="x": "https://m/x",
@@ -340,8 +344,8 @@ check(p["input"]["video_mode"] == "elements"
 
 for want in ('id="kling4-opts"', 'id="kling4-audio"',
              'id="kling4-picture"', "Object.assign(want, laneControlFields())",
-             "...magi2Fields, ...laneControlFields()",
-             "(model === 'kling4' || model === 'pixverse_v7') ? {}",
+             "...magi2Fields, ...laneFields, ...laneControlFields()",
+             "(model === 'kling4' || model === 'pixverse_v7' || migratedLane) ? {}",
              "dynamic_range_sell_cents_per_second",
              '"controls":', "fields.end_image_png_b64 = endImageB64"):
     check(want in SRC, f"surface lost {want}")
