@@ -158,7 +158,14 @@ def store_images(images):
 
 
 ns["_store_character_images"] = store_images
-for name in ("_job_lock", "_worker_claim_locked",
+for _node in TREE.body:
+    if isinstance(_node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id in (
+                "_COMMON_CREATE_FIELDS", "_DRAMA_CREATE_FIELDS")
+            for t in _node.targets):
+        exec(ast.get_source_segment(SRC, _node), ns)
+for name in ("_unknown_create_fields", "_unknown_fields_detail",
+             "_refuse_unknown_fields", "_included_epoch", "_job_lock", "_worker_claim_locked",
              "_account_create_locked", "_running_worker_job",
              "_character_attempt", "_character_attempt_seen",
              "_character_attempt_note", "_character_edit_record",

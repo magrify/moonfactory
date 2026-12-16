@@ -198,6 +198,8 @@ def fresh_namespace():
         "jobs": jobs,
         "meta": {},
         "_list_lock": lambda k: locks.setdefault(k, threading.RLock()),
+        "_job_lock": lambda k: locks.setdefault(
+            ("job", k), threading.RLock()),
         "data_volume": FakeVolume(),
         "FILES_DIR": TMP,
         "_now": lambda: 1_700_000_000.0,
@@ -211,7 +213,8 @@ def fresh_namespace():
         },
     }
     for name in ("_audio_key", "_audio_child_id", "_audio_child_path",
-                 "_audio_kernel_rev", "_queue_audio_child", "_audio_bytes",
+                 "_audio_kernel_rev", "_refresh_open_audio_child",
+                 "_queue_audio_child", "_audio_bytes",
                  "_bed_payload_for_job", "_queue_short_bed_child",
                  "_note_claimable"):
         exec(fn_source(PTREE, name), ns)
@@ -287,7 +290,7 @@ except RuntimeError as exc:
     check("ace exploded" in str(exc),
           "a failed bed child raised without its recorded error")
 
-# A wait that runs out closes the child and raises.
+# A wait that runs out raises for that waiter only.
 ns, jobs, clock, wakes = fresh_namespace()
 try:
     ns["_audio_bytes"]("bed", BED, PARENT, 30)
@@ -295,8 +298,8 @@ try:
 except RuntimeError as exc:
     check("wait ended first" in str(exc),
           "the wait bound raised the wrong error")
-check(jobs[child_id].get("status") == "error",
-      "the wait bound did not close the child")
+check(jobs[child_id].get("status") == "queued",
+      "the wait bound closed a shared child")
 
 # Queueing is idempotent while a child is open, and a failed
 # child is queued fresh by the next request.

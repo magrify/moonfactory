@@ -90,12 +90,14 @@ def count_generation(user, free_job=False):
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
 wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS",
-                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES"}
+                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES",
+                  "_COMMON_CREATE_FIELDS", "_TEMPLATE_CREATE_FIELDS"}
 wanted_funcs = {
     "hf_clean_fields", "_hf_clean_lines", "_hf_clean_points",
     "_hf_clean_words", "_hf_chart_value", "hf_parse_chart_data",
     "hf_kinetic_duration", "hf_story_plan", "hf_explainer_plan",
-    "hf_template_duration",
+    "hf_template_duration", "_unknown_create_fields",
+    "_unknown_fields_detail",
 }
 nodes = []
 for node in TREE.body:

@@ -217,7 +217,8 @@ ns.update({
     "classify_job_output": lambda *a: None,
     "_gallery_feed_finished": lambda *a: None,
 })
-for name in ("_image_params", "_image_reference_cap",
+for name in ("_refuse_unknown_fields",
+             "_image_params", "_image_reference_cap",
              "_image_character", "_image_character_prompt",
              "_image_reference_count", "_image_controls",
              "_dynamic_quote_lock", "_dynamic_quote_key",

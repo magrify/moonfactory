@@ -91,7 +91,8 @@ ns.update({
     "_image_payment": lambda u: {"method": "balance",
                                  "charge_cents": 0},
 })
-for name in ("_find_character", "_image_params",
+for name in ("_refuse_unknown_fields",
+             "_find_character", "_image_params",
              "_image_reference_cap", "_image_character",
              "_image_character_prompt", "_image_reference_count",
              "_image_controls", "quote_image_core",

@@ -97,8 +97,11 @@ ns = {
     "clipping": SimpleNamespace(
         probe_media=forbidden("probe present duration")),
     "FILES_DIR": Path("/nonexistent"),
+    "_CLONE_CREATE_FIELDS": app._CLONE_CREATE_FIELDS,
+    "_unknown_create_fields": app._unknown_create_fields,
+    "_unknown_fields_detail": app._unknown_fields_detail,
 }
-for name in ("_editclone_out_seconds", "_editclone_verdict_probe",
+for name in ("_refuse_unknown_fields", "_editclone_out_seconds", "_editclone_verdict_probe",
              "_editclone_check_verdict", "_editclone_combined_verdict",
              "_editclone_clone_plan",
              "_editclone_materialize_clone"):
@@ -254,6 +257,8 @@ bill_ns = {
     "free_jobs_total": lambda owner: int(owner.get("free_jobs_total") or 0),
     "_user_lock": lambda uid: __import__("contextlib").nullcontext(),
 }
+for name in ("_included_epoch", "_included_epoch_current"):
+    exec(textwrap.dedent(func_src(name)), bill_ns)
 exec(textwrap.dedent(func_src("settle_fal_job")), bill_ns)
 for kind, hold in (("balance", 220), ("included", 110.0)):
     owner = {"id": "u", "balance_cents": 0, "cost_settled_cents": 0.0,

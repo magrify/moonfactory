@@ -88,7 +88,7 @@ ns.update({
         remote=lambda url: (_ for _ in ()).throw(
             AssertionError("agent Clip probed a link"))),
 })
-for name in ("public_job", "_clip_quote_for", "_clean_clip_options",
+for name in ("_refuse_unknown_fields", "public_job", "_clip_quote_for", "_clean_clip_options",
              "_clip_upload_fact", "_clip_options_core",
              "quote_clip_core", "create_clip_core"):
     exec(fn(name), ns)

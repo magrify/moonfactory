@@ -12,6 +12,7 @@ import tempfile
 import textwrap
 import threading
 import time
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -56,6 +57,8 @@ def create_video(user, body):
 store = {}
 server = mcp_server.MoonfactoryMCP(
     {"quote_video": lambda u, b: {
+        "lane_paused": False, "ceiling_ok": True,
+        "balance_debit_cents": 50,
         "payment": {"method": "balance", "charge_cents": 50}},
      "create_video": create_video,
      "create_checks": lambda u, kind: None,
@@ -157,7 +160,7 @@ def credit(owner, charge):
 
 ns = {
     "jobs": jobs, "users": users, "meta": meta, "time": time,
-    "math": math, "pysecrets": secrets,
+    "math": math, "pysecrets": secrets, "uuid": uuid,
     "HTTPException": HTTPException,
     "_user_lock": lambda uid: locks.setdefault(uid, threading.RLock()),
     "_now": lambda: 2_000_000.0, "_period": lambda: "2026-12",
@@ -201,7 +204,9 @@ for node in TREE.body:
     if isinstance(node, ast.Assign) and getattr(
             node.targets[0], "id", "") == "_WORKER_ACCOUNTING_FIELDS":
         exec(ast.get_source_segment(SRC, node), ns)  # noqa: S102
-for name in ("_claim_worker_job", "_save_worker_job",
+for name in ("_included_epoch", "_reset_included_usage",
+             "_included_epoch_current", "_claim_worker_job",
+             "_save_worker_job",
              "_unpublish_clip_children", "_clip_usage",
              "_clip_release_hold", "_clone_refund_if_unsuccessful",
              "_restore_generation_once",

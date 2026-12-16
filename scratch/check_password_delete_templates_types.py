@@ -6,6 +6,7 @@ payment, or spend.
 import ast
 import asyncio
 import sys
+import threading
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
@@ -142,7 +143,11 @@ dns = {"Request": object, "HTTPException": HTTPException,
            (j, (job or {}).get("upload_path"))),
        "stamp_content_hash": lambda j, p: None,
        "FILES_DIR": Path("/tmp"),
-       "data_volume": SimpleNamespace(commit=lambda: None)}
+       "data_volume": SimpleNamespace(commit=lambda: None),
+       "_user_lock": lambda uid: threading.RLock(),
+       "_list_lock": lambda key: threading.RLock(),
+       "meta": {}, "_now": lambda: 2_000_000.0}
+exec(func_src("_note_daily_cap_deletion"), dns)
 exec(func_src("delete_job"), dns)
 refuses(lambda: dns["delete_job"]("live", object(), ""), 409,
         "a running job could be deleted out from under its hold")
@@ -175,7 +180,15 @@ check("`vectorscene`" in docs, "the agent docs lost the new templates")
 
 # -- wrong JSON types refuse plainly before any core work --
 tns = {"HTTPException": HTTPException}
-for name in ("quote_job_core", "create_job_core", "_image_params"):
+for _node in TREE.body:
+    if isinstance(_node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id in (
+                "_COMMON_CREATE_FIELDS", "_VIDEO_CREATE_FIELDS")
+            for t in _node.targets):
+        exec(ast.get_source_segment(SRC, _node), tns)
+for name in ("_unknown_create_fields", "_unknown_fields_detail",
+             "_refuse_unknown_fields", "quote_job_core",
+             "create_job_core", "_image_params"):
     exec(func_src(name), tns)
 refuses(lambda: tns["quote_job_core"]({}, {"model": ["seedance"]}),
         422, "a list model in a quote was not a 422")

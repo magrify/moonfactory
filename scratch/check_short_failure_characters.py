@@ -7,6 +7,7 @@ import ast
 import copy
 import sys
 import threading
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -41,7 +42,7 @@ meta = {"freecount:total": 1}
 index = {"ids": []}
 locks = {}
 ns = {
-    "jobs": jobs, "users": users, "meta": meta,
+    "jobs": jobs, "users": users, "meta": meta, "uuid": uuid,
     "_now": lambda: 2_000_000.0,
     "_period": lambda: "2026-12",
     "_user_job_index": lambda _uid: index,
@@ -55,6 +56,7 @@ ns = {
 }
 exec(compile(ast.Module(body=[
     node(name) for name in (
+        "_reset_included_usage", "_daily_deleted_count",
         "_clip_usage", "_restore_short_generation",
         "_shorts_daily_used", "_public_character",
         "_characters_core")], type_ignores=[]),

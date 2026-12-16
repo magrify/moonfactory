@@ -43,10 +43,12 @@ def check(cond, msg):
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
 wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS",
-                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES"}
+                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES",
+                  "_COMMON_CREATE_FIELDS", "_TEMPLATE_CREATE_FIELDS"}
 wanted_funcs = {"hf_clean_fields", "_hf_clean_lines",
                 "_hf_clean_points", "_hf_clean_words",
-                "_hf_chart_value", "hf_parse_chart_data"}
+                "_hf_chart_value", "hf_parse_chart_data",
+                "_unknown_create_fields", "_unknown_fields_detail"}
 nodes = []
 for node in TREE.body:
     if isinstance(node, ast.Assign) and any(
@@ -80,15 +82,15 @@ def quote_video(user, body):
         raise CoreRefusal(422, "unknown model")
     if "PAUSED" in str(body.get("prompt")):
         return {"model": body.get("model"), "lane_paused": True,
-                "ceiling_ok": False,
+                "ceiling_ok": False, "balance_debit_cents": 0,
                 "payment": {"method": "unavailable"}}
     return {"model": body.get("model"), "lane_paused": False,
-            "ceiling_ok": True,
+            "ceiling_ok": True, "balance_debit_cents": 42,
             "payment": {"method": "balance", "charge_cents": 42}}
 
 
 def quote_image(user, body):
-    return {"price_cents": 7, "ceiling_ok": True, "balance_ok": True}
+    return {"price_cents": 7, "paid_only": True, "ceiling_ok": True, "balance_ok": True}
 
 
 def create(kind):

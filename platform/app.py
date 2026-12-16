@@ -366,6 +366,98 @@ def _user_snapshot(record: dict) -> dict:
     return snap
 
 
+def _included_epoch(record) -> str:
+    """The included budget period a record belongs to.
+
+    Records made before epochs carry none, and none reads as
+    the empty epoch on a job and on usage alike. There is no
+    backfill: a legacy job still refunds a legacy budget, and
+    the first reset moves usage to a named epoch the legacy
+    job can never touch.
+    """
+    return str((record or {}).get("included_epoch") or "")
+
+
+def _reset_included_usage(u: dict) -> dict:
+    """Zero the included budget as a new period, once.
+
+    The counters alone carry no generation id, so a reset
+    also names a fresh epoch. Jobs debited under an older
+    epoch keep every other accounting stamp when they settle
+    or fail, but their included share left with that period
+    and never comes off the new counters.
+    """
+    u["included_seconds"] = 0.0
+    u["included_cost_cents"] = 0.0
+    u["included_epoch"] = uuid.uuid4().hex
+    return u
+
+
+def _included_epoch_current(job: dict, u: dict) -> bool:
+    return _included_epoch(job) == _included_epoch(u)
+
+
+def _daily_deleted_count(user_id: str, kind: str,
+                         day_start: float) -> int:
+    """Today's deleted template or short jobs for one account.
+
+    The daily cap scans surviving records, so a deleted done
+    job would hand its place back. One meta record per account
+    keeps the deleted share for the UTC day it names, and a
+    record for any other day counts nothing.
+    """
+    record = meta.get(f"dailydeleted:{user_id}") or {}
+    if not isinstance(record, dict) \
+            or record.get("day") != day_start:
+        return 0
+    try:
+        return max(0, int(record.get(kind) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _note_daily_cap_deletion(job: dict) -> None:
+    """Keep one deleted job inside today's daily cap.
+
+    Only a template or a short created today in UTC whose
+    generation was never restored counts, exactly the records
+    the surviving scan would have counted. Paid and free jobs
+    alike are noted, because the scan makes no such split and
+    an account can pay later the same day. A job created
+    yesterday touches nothing, so clearing old work can never
+    erase or inflate today. The counter lands before the job
+    record goes: the Dicts offer no transaction across meta
+    and jobs, so a failure between the writes can only count
+    the day strictly, never reopen a spent place.
+    """
+    kind = (job or {}).get("kind")
+    uid = str((job or {}).get("user_id") or "")
+    if kind not in ("template", "short") or not uid \
+            or job.get("generation_restored"):
+        return
+    now = _now()
+    day_start = now - (now % 86400)
+    try:
+        created = float(job.get("created_at") or 0)
+    except (TypeError, ValueError):
+        return
+    if created < day_start:
+        return
+    key = f"dailydeleted:{uid}"
+    with _list_lock(key):
+        record = meta.get(key) or {}
+        if not isinstance(record, dict) \
+                or record.get("day") != day_start:
+            record = {"day": day_start, "template": 0, "short": 0}
+        try:
+            record[kind] = max(0, int(record.get(kind) or 0)) + 1
+        except (TypeError, ValueError):
+            record[kind] = 1
+        record.setdefault("template", 0)
+        record.setdefault("short", 0)
+        meta[key] = record
+
+
 def _merge_characters(base, stored, new):
     """Three-way merge for the one list other containers write.
 
@@ -439,7 +531,28 @@ def _merge_user_record(base: dict, stored: dict, new: dict) -> dict:
                 and isinstance(base.get(key), dict) \
                 and isinstance(stored.get(key), dict):
             usage = _copy.deepcopy(stored[key])
+            # Included counters only compose inside one epoch.
+            # A caller that reset the budget changed the epoch,
+            # so its counters are absolute even where a zero
+            # equals the base zero another writer moved past.
+            # A caller that did not reset cannot land included
+            # changes read before a stored reset or calendar
+            # rollover. Every other usage field merges as before.
+            caller_reset = (_included_epoch(value)
+                            != _included_epoch(base[key]))
+            stored_moved = (
+                _included_epoch(stored[key])
+                != _included_epoch(base[key])
+                or stored[key].get("period")
+                != base[key].get("period"))
             for ukey, uval in value.items():
+                if ukey in ("included_cost_cents",
+                            "included_seconds"):
+                    if caller_reset:
+                        usage[ukey] = _copy.deepcopy(uval)
+                        continue
+                    if stored_moved:
+                        continue
                 if base[key].get(ukey) == uval:
                     continue
                 if isinstance(uval, (int, float)) \
@@ -1023,7 +1136,8 @@ CLIP_STAGES = (
 
 _WORKER_ACCOUNTING_FIELDS = (
     "settled", "hold_released", "hold_kind", "hold_amount",
-    "hold_period", "generation_restored", "generation_counted",
+    "hold_period", "included_epoch", "generation_restored",
+    "generation_counted",
     "clone_charged", "clone_charge_cents", "clone_folded_cents",
     "clone_charge_refunded", "charged_cents")
 
@@ -1214,8 +1328,8 @@ def _clip_usage(user: dict) -> dict:
     period = _period()
     u = user.get("usage") or {}
     if u.get("period") != period:
-        u = {"period": period, "free_jobs": 0, "included_seconds": 0.0,
-             "included_cost_cents": 0.0}
+        u = _reset_included_usage(
+            {"period": period, "free_jobs": 0})
         user["usage"] = u
     return u
 
@@ -1272,7 +1386,8 @@ def _clip_release_hold(job: dict):
                         "%Y-%m", time.gmtime(float(
                             stored.get("created_at") or 0)))
                     u = _clip_usage(owner)
-                    if period == u.get("period"):
+                    if period == u.get("period") \
+                            and _included_epoch_current(stored, u):
                         u["included_cost_cents"] = max(
                             0.0,
                             float(u.get("included_cost_cents") or 0.0)
@@ -7527,52 +7642,104 @@ def _audio_source_path(child_id: str) -> Path:
     return FILES_DIR / "audio_worker" / f"{child_id}.source.wav"
 
 
+def _refresh_open_audio_child(child_id, _wake=True):
+    """Make one open shared audio child claimable again.
+
+    A queued child is restamped with the kernel revision this
+    deployment ships, so an older stamp cannot strand it. A
+    running child is reclaimed only after an hour, long past
+    every audio wait: its claim and any half landed result
+    stamps clear, but its files stay where they are. Fresh
+    running, done, failed, and foreign records are untouched.
+    The record is re-read under its job lock, and the kernel
+    wake runs after that lock is released.
+    """
+    if not child_id:
+        return None
+    child = None
+    with _job_lock(child_id):
+        stored = jobs.get(child_id)
+        if not stored or stored.get("kind") != "audio_stage" \
+                or stored.get("status") not in ("queued", "running"):
+            return None
+        child = stored
+        if child.get("status") == "queued":
+            child["audio_rev"] = _audio_kernel_rev()
+            jobs[child_id] = child
+            _note_claimable(child)
+        else:
+            stamp = None
+            for field in ("claimed_at", "created_at"):
+                try:
+                    value = float(child.get(field))
+                except (TypeError, ValueError, OverflowError):
+                    continue
+                if value > 0:
+                    stamp = value
+                    break
+            if stamp is not None and _now() - stamp >= 3600:
+                child["status"] = "queued"
+                child["audio_rev"] = _audio_kernel_rev()
+                child["error"] = None
+                child["bytes"] = None
+                for field in ("claimed_at", "claim_token_hash",
+                              "internal_error", "wc_fixed",
+                              "wc_result"):
+                    child.pop(field, None)
+                jobs[child_id] = child
+                _note_claimable(child)
+    if _wake:
+        _wake_audio_kernel()
+    return child
+
+
 def _queue_audio_child(stage: str, payload: dict, parent):
     """Queue one audio_stage child for the Kaggle audio
     worker and wake the kernel. Idempotent by the stage
-    inputs: a child already queued or running is rejoined,
-    a finished child whose file stands is left alone, and
-    a failed or fileless child is queued fresh. Never
-    raises: a queueing failure surfaces later as the
-    wait's own failure, where the callers' fallbacks live."""
+    inputs: a child already queued or running is rejoined
+    and refreshed, a finished child whose file stands is
+    left alone, and a failed or fileless child is queued
+    fresh. Never raises: a queueing failure surfaces later
+    as the wait's own failure, where the callers' fallbacks
+    live."""
     try:
         key = _audio_key(stage, payload)
         child_id = _audio_child_id(stage, key)
-        child = jobs.get(child_id)
-        if child and child.get("status") in ("queued", "running"):
-            if child.get("status") == "queued":
-                child["audio_rev"] = _audio_kernel_rev()
+        wake = False
+        with _job_lock(child_id):
+            child = _refresh_open_audio_child(child_id, _wake=False)
+            if child:
+                wake = True
+            else:
+                child = jobs.get(child_id)
+                if child and child.get("status") == "done" \
+                        and _audio_child_path(child_id).exists():
+                    return child
+                child = {
+                    "id": child_id,
+                    "user_id": (parent or {}).get("user_id"),
+                    "worker_job_id": None,
+                    "provider": "kaggle-audio",
+                    "kind": "audio_stage",
+                    "status": "queued",
+                    "error": None,
+                    "bytes": None,
+                    "created_at": _now(),
+                    "charged_cents": 0,
+                    "audio_stage": stage,
+                    "audio_key": key,
+                    "audio_rev": _audio_kernel_rev(),
+                    "audio_parent": (parent or {}).get("id"),
+                    **payload,
+                }
                 jobs[child_id] = child
                 _note_claimable(child)
+                wake = True
+        if wake:
             _wake_audio_kernel()
-            return child
-        if child and child.get("status") == "done" \
-                and _audio_child_path(child_id).exists():
-            return child
-        child = {
-            "id": child_id,
-            "user_id": (parent or {}).get("user_id"),
-            "worker_job_id": None,
-            "provider": "kaggle-audio",
-            "kind": "audio_stage",
-            "status": "queued",
-            "error": None,
-            "bytes": None,
-            "created_at": _now(),
-            "charged_cents": 0,
-            "audio_stage": stage,
-            "audio_key": key,
-            "audio_rev": _audio_kernel_rev(),
-            "audio_parent": (parent or {}).get("id"),
-            **payload,
-        }
-        jobs[child_id] = child
-        _note_claimable(child)
-        _wake_audio_kernel()
         return child
     except Exception:
         return None
-
 
 def _audio_bytes(stage: str, payload: dict, parent,
                  wait_seconds: int) -> bytes:
@@ -7582,10 +7749,11 @@ def _audio_bytes(stage: str, payload: dict, parent,
     hands its file straight back; otherwise the child is
     queued, the kernel woken, and the record polled. A
     failed child raises with its recorded error, and a wait
-    that runs out closes the child (so a kernel never makes
-    audio for nobody) and raises, exactly the clone wait's
-    discipline: every caller fallback that caught the Modal
-    callable's failures catches these the same way."""
+    that runs out raises for this waiter only. The child is
+    shared by its stage inputs, so one wait ending never
+    closes work another waiter still needs: every caller
+    fallback that caught the Modal callable's failures
+    catches these the same way."""
     key = _audio_key(stage, payload)
     child_id = _audio_child_id(stage, key)
     path = _audio_child_path(child_id)
@@ -7615,12 +7783,6 @@ def _audio_bytes(stage: str, payload: dict, parent,
                 child.get("internal_error")
                 or "the audio stage failed")
         time.sleep(10)
-    child = jobs.get(child_id) or {}
-    if child.get("status") in ("queued", "running"):
-        child["status"] = "error"
-        child["error"] = "the audio wait ended first"
-        child["internal_error"] = "the audio wait ended first"
-        jobs[child_id] = child
     raise RuntimeError("the audio wait ended first")
 
 
@@ -7642,8 +7804,9 @@ def _wordcheck_result(stage: str, payload: dict, parent,
     the source wav the kernel works on is served through
     the source endpoint from the audio_worker folder.
     A failed child raises with its recorded error and a
-    wait that runs out closes the child and raises,
-    exactly _audio_bytes' discipline: every caller
+    wait that runs out raises for this waiter only, leaving
+    the shared child open, exactly _audio_bytes' discipline:
+    every caller
     fallback that caught the Modal callable's failures
     (the finishing stages flag "unavailable" and deliver
     untouched) catches these the same way."""
@@ -7695,12 +7858,6 @@ def _wordcheck_result(stage: str, payload: dict, parent,
                 child.get("internal_error")
                 or "the word check stage failed")
         time.sleep(10)
-    child = jobs.get(child_id) or {}
-    if child.get("status") in ("queued", "running"):
-        child["status"] = "error"
-        child["error"] = "the word check wait ended first"
-        child["internal_error"] = "the word check wait ended first"
-        jobs[child_id] = child
     raise RuntimeError("the word check wait ended first")
 
 
@@ -8002,6 +8159,77 @@ _HF_FIELD_LIMITS = {
 }
 
 
+# The top level fields each create and quote really reads
+# (2026-12-16). A typo used to vanish and the job ran with a
+# default nobody picked. Now an unknown field refuses by
+# name before any gate, hold, or charge. The lists are the
+# union each core, its cleaners, the studio builders, retry
+# bodies, and agent requests really send. Bot fields and the
+# attempt key ride every kind. Clip quotes also read a plain
+# duration, so that one field joins the quote list alone.
+_COMMON_CREATE_FIELDS = frozenset((
+    "challenge_id", "challenge_nonce", "turnstile_token",
+    "idempotency_key"))
+_VIDEO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "aspect_ratio", "camera_look", "camera_presets",
+    "camera_speed", "caption_style", "captions",
+    "character_element_ids", "character_id",
+    "character_sheet_video", "clone_reference_audio_b64",
+    "clone_reference_text", "controls", "duration_seconds",
+    "dynamic_range", "effect", "end_image_png_b64", "lane",
+    "lower_third", "lower_third_name", "lower_third_sub",
+    "model", "music_prompt", "native_audio",
+    "negative_prompt", "prompt", "reference_audio_urls",
+    "reference_image_urls", "reference_notes",
+    "reference_video_seconds", "reference_video_urls",
+    "resolution", "retry_of", "seed", "segments",
+    "speech_script", "speech_voice", "start_image_job_id",
+    "start_image_png_b64"))
+_IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "aspect_ratio", "character_element_ids", "character_id",
+    "controls", "image_model", "image_quote_token",
+    "image_size", "negative_prompt", "prompt",
+    "reference_count", "reference_images", "retry_of",
+    "seed", "source_image"))
+_CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "caption_style", "clip_count", "layout", "length",
+    "upload_id", "url"))
+_CLIP_QUOTE_FIELDS = _CLIP_CREATE_FIELDS | {"duration_seconds"}
+_ASSEMBLY_CREATE_FIELDS = _COMMON_CREATE_FIELDS | {"job_ids"}
+_SHORT_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "beat_sync", "caption_style", "clone_reference_audio_b64",
+    "clone_reference_text", "draft_model", "length_seconds",
+    "music", "music_prompt", "script", "split", "style",
+    "topic", "visuals", "voice"))
+_DRAMA_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "captions", "drama_id", "entities", "shots"))
+_CLONE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "character_element_ids", "character_id", "mode", "model",
+    "prompt", "source_job_id"))
+_TEMPLATE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "caption", "cta", "data", "headline", "label", "lines",
+    "points", "script", "stat", "subline", "title", "words",
+    "aspect_ratio", "color", "gif", "mouth_x", "mouth_y",
+    "sfx", "template", "upload_id", "voice"))
+_CLONE_INGEST_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "upload_id", "url"))
+_CLONE_HOOK_FIELDS = _COMMON_CREATE_FIELDS | {"source_job_id"}
+_CLONE_CHARACTER_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "name", "source_job_id"))
+
+
+def _unknown_create_fields(body: dict, allowed) -> list:
+    """The fields a body carries that its core never reads."""
+    if not isinstance(body, dict):
+        return []
+    return sorted((str(key) for key in body
+                   if key not in allowed), key=str)
+
+
+def _unknown_fields_detail(unknown: list) -> str:
+    return "unknown fields " + ", ".join(unknown[:8])
+
+
 def hf_clean_fields(template_id: str, body: dict) -> dict:
     """Validate and trim one template job's words. Raises
     ValueError with a plain message; the create route turns it
@@ -8010,6 +8238,9 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
     spec = HF_TEMPLATES.get(template_id)
     if spec is None:
         raise ValueError("pick one of the templates on the list")
+    unknown = _unknown_create_fields(body, _TEMPLATE_CREATE_FIELDS)
+    if unknown:
+        raise ValueError(_unknown_fields_detail(unknown))
     out = {}
     for field in spec["fields"]:
         if field == "lines":
@@ -11877,7 +12108,16 @@ def sweep_expired_meta() -> int:
                 if float(record.get("expires_at") or 0) < now:
                     del meta[key]
                     removed += 1
-            elif key.startswith("mcpidem:"):
+            elif key.startswith("dailydeleted:"):
+                # The deleted share of a daily cap matters for
+                # its UTC day alone.
+                record = meta.get(key) or {}
+                if float(record.get("day") or 0) \
+                        < now - (now % 86400):
+                    del meta[key]
+                    removed += 1
+            elif key.startswith(("mcpidem:", "createidem:",
+                                   "imageidem:")):
                 record = meta.get(key) or {}
                 if float(record.get("expires") or 0) < now:
                     del meta[key]
@@ -12205,8 +12445,8 @@ def api():
         period = _period()
         u = user.get("usage") or {}
         if u.get("period") != period:
-            u = {"period": period, "free_jobs": 0, "included_seconds": 0.0,
-                 "included_cost_cents": 0.0}
+            u = _reset_included_usage(
+                {"period": period, "free_jobs": 0})
             user["usage"] = u
             save_user(user)
         return u
@@ -15231,9 +15471,10 @@ document.getElementById('go').onclick = async () => {{
                         owner["balance_cents"] = int(owner.get("balance_cents", 0)) + int(hold)
                     elif job.get("hold_kind") == "included":
                         u = usage(owner)
-                        u["included_cost_cents"] = max(
-                            0.0, included_cost_used(owner) - hold
-                        )
+                        if _included_epoch_current(job, u):
+                            u["included_cost_cents"] = max(
+                                0.0, included_cost_used(owner) - hold
+                            )
                         owner["usage"] = u
                     save_user(owner)
             job["hold_released"] = True
@@ -15397,9 +15638,11 @@ document.getElementById('go').onclick = async () => {{
                     refund = hold - settled_raw
                     if refund > 0:
                         u = usage(owner)
-                        u["included_cost_cents"] = max(
-                            0.0, included_cost_used(owner) - refund
-                        )
+                        if _included_epoch_current(job, u):
+                            u["included_cost_cents"] = max(
+                                0.0,
+                                included_cost_used(owner) - refund
+                            )
                         owner["usage"] = u
                     job["budget_cost_cents"] = round(settled_raw, 2)
                 owner["cost_settled_cents"] = (
@@ -17252,14 +17495,15 @@ document.getElementById('go').onclick = async () => {{
                             owner = users.get(f"id:{job['user_id']}")
                             if owner:
                                 u = usage(owner)
-                                u["included_cost_cents"] = max(
-                                    0.0, included_cost_used(owner)
-                                    - per_seg_budget * missing)
-                                u["included_seconds"] = max(
-                                    0.0,
-                                    float(u.get("included_seconds")
-                                          or 0.0)
-                                    - SEGMENT_SECONDS * missing)
+                                if _included_epoch_current(job, u):
+                                    u["included_cost_cents"] = max(
+                                        0.0, included_cost_used(owner)
+                                        - per_seg_budget * missing)
+                                    u["included_seconds"] = max(
+                                        0.0,
+                                        float(u.get("included_seconds")
+                                              or 0.0)
+                                        - SEGMENT_SECONDS * missing)
                                 owner["usage"] = u
                                 save_user(owner)
                             job["included_cost_cents"] = (
@@ -17390,6 +17634,140 @@ document.getElementById('go').onclick = async () => {{
             "drama_state": job.get("drama_state"),
             "queue_position": queue_position,
         }
+
+    def _refuse_unknown_fields(body: dict, allowed) -> None:
+        """A field the core never reads refuses by name.
+
+        Quotes take the same known fields as their creates,
+        so a typo dies at the price, never as a job made
+        with a default nobody picked.
+        """
+        unknown = _unknown_create_fields(body, allowed)
+        if unknown:
+            raise HTTPException(
+                status_code=422,
+                detail=_unknown_fields_detail(unknown))
+
+    def _idempotent_create(user: dict, kind: str, body: dict,
+                           create):
+        """One website or raw API create, when it is named.
+
+        The attempt key is optional. Without one the create
+        runs its exact old path. With one, the claim lands
+        under the account lock before the core starts, so a
+        double click, a lost answer, or a resumed page reads
+        the first job back for seven days instead of making
+        and charging a second one. Fresh bot fields and a
+        fresh image price token are not new work, so they
+        stay out of the fingerprint. Only hashes and the job
+        id are stored. No prompt, file, token, or raw key
+        ever rides the record.
+
+        An answered refusal releases the claim, because the
+        core said plainly that nothing was accepted. A crash
+        mid create keeps an unknown record instead. Work may
+        exist, so the same key tells the customer to check
+        the library rather than quietly making it twice.
+        Agent creates keep their stronger outer claim and
+        call the cores direct. Retry keeps its own claim.
+        """
+        if not isinstance(body, dict):
+            return create()
+        key = body.pop("idempotency_key", None)
+        if key is None:
+            return create()
+        if not isinstance(key, str) or not 8 <= len(key) <= 128:
+            raise HTTPException(
+                status_code=422, detail="bad idempotency key")
+        clean = {name: value for name, value in body.items()
+                 if name not in ("challenge_id", "challenge_nonce",
+                                 "turnstile_token",
+                                 "image_quote_token")}
+        fingerprint = hashlib.sha256(json.dumps(
+            {"kind": kind, "body": clean}, sort_keys=True,
+            separators=(",", ":"), default=str).encode()).hexdigest()
+        store_key = ("createidem:" + user["id"] + ":"
+                     + hashlib.sha256(
+                         (kind + "\0" + key).encode()).hexdigest())
+
+        def replay(record):
+            job = jobs.get(str(record.get("job_id") or ""))
+            if job and job.get("user_id") == user["id"]:
+                return JSONResponse(
+                    {**public_job(job), "job_id": job["id"],
+                     "idempotent_replay": True},
+                    status_code=202)
+            raise HTTPException(
+                status_code=409,
+                detail="that attempt finished but its job is "
+                       "gone. Check your library.")
+
+        with _user_lock(user["id"]):
+            record = meta.get(store_key) or {}
+            if float(record.get("expires") or 0) > _now():
+                if record.get("fingerprint") != fingerprint:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="that attempt was already used "
+                               "for different work. Try again.")
+                if record.get("status") == "done":
+                    return replay(record)
+                raise HTTPException(
+                    status_code=409,
+                    detail="that attempt may still be running. "
+                           "Check your library before trying again.")
+            if kind == "image":
+                # Portraits and sheets named their attempts
+                # before this claim existed. Their old record
+                # still answers first, read with its own old
+                # fingerprint, so a page resumed across the
+                # deploy never buys the same picture twice.
+                old_clean = {
+                    name: value for name, value in body.items()
+                    if name not in ("challenge_id",
+                                    "challenge_nonce",
+                                    "turnstile_token")}
+                old_fingerprint = hashlib.sha256(json.dumps(
+                    old_clean, sort_keys=True,
+                    default=str).encode()).hexdigest()
+                old = meta.get(
+                    "imageidem:" + user["id"] + ":"
+                    + hashlib.sha256(key.encode()).hexdigest()) or {}
+                if float(old.get("expires") or 0) > _now():
+                    if old.get("fingerprint") != old_fingerprint:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="that attempt was already used "
+                                   "for different work. Try again.")
+                    return replay(old)
+            claim = {"fingerprint": fingerprint,
+                     "status": "running", "job_id": None,
+                     "expires": _now() + 7 * 86400}
+            meta[store_key] = claim
+            try:
+                result = create()
+            except HTTPException:
+                try:
+                    del meta[store_key]
+                except Exception:
+                    pass
+                raise
+            except Exception:
+                meta[store_key] = {**claim, "status": "unknown"}
+                raise
+            try:
+                created = (json.loads(result.body)
+                           if isinstance(result, JSONResponse)
+                           else result)
+            except Exception:
+                created = {}
+            job_id = ((created.get("job_id") or created.get("id"))
+                      if isinstance(created, dict) else None)
+            meta[store_key] = {
+                **claim,
+                "status": "done" if job_id else "unknown",
+                "job_id": job_id}
+            return result
 
     def _api_job_params(body: dict, model: str = "",
                         for_quote: bool = False) -> dict:
@@ -18146,6 +18524,7 @@ document.getElementById('go').onclick = async () => {{
         /api/v1/quote), so the two can never quote differently
         for the same account and the same inputs."""
         body.pop("_character_start", None)
+        _refuse_unknown_fields(body, _VIDEO_CREATE_FIELDS)
         for _field in ("model", "lane", "prompt", "music_prompt",
                        "speech_script", "speech_voice",
                        "clone_reference_text", "negative_prompt",
@@ -18996,9 +19375,10 @@ document.getElementById('go').onclick = async () => {{
         if job.get("included_cost_cents") \
                 and not job.get("included_released"):
             u = usage(owner)
-            u["included_cost_cents"] = max(
-                0.0, included_cost_used(owner)
-                - float(job["included_cost_cents"]))
+            if _included_epoch_current(job, u):
+                u["included_cost_cents"] = max(
+                    0.0, included_cost_used(owner)
+                    - float(job["included_cost_cents"]))
             owner["usage"] = u
             job["included_released"] = True
         if job.get("cost_cents") and not job.get("cost_released"):
@@ -19032,12 +19412,13 @@ document.getElementById('go').onclick = async () => {{
                 or job.get("included_seconds")) \
                 and not job.get("included_released"):
             u = usage(owner)
-            u["included_cost_cents"] = max(
-                0.0, included_cost_used(owner)
-                - float(job.get("included_cost_cents") or 0.0))
-            u["included_seconds"] = max(
-                0.0, float(u.get("included_seconds") or 0.0)
-                - float(job.get("included_seconds") or 0.0))
+            if _included_epoch_current(job, u):
+                u["included_cost_cents"] = max(
+                    0.0, included_cost_used(owner)
+                    - float(job.get("included_cost_cents") or 0.0))
+                u["included_seconds"] = max(
+                    0.0, float(u.get("included_seconds") or 0.0)
+                    - float(job.get("included_seconds") or 0.0))
             owner["usage"] = u
             job["included_released"] = True
         if job.get("cost_cents") and not job.get("cost_released"):
@@ -22025,6 +22406,7 @@ document.getElementById('go').onclick = async () => {{
             "reference_audio_urls": params["reference_audio_urls"],
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
+            "included_epoch": _included_epoch(u),
             "cap_raw_cents": est["cap_raw_cents"],
             "quoted_raw_cents": est["raw_cost_cents"],
             "quoted_balance_debit_cents": int(
@@ -22092,8 +22474,10 @@ document.getElementById('go').onclick = async () => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_job_core(
-            user, body, base_url(request), client_ip(request))
+        return _idempotent_create(
+            user, "video", body,
+            lambda: create_job_core(
+                user, body, base_url(request), client_ip(request)))
 
     def _check_video_concurrency(user: dict, noun: str = "videos") -> None:
         """Per-plan concurrency: a user can have several jobs in
@@ -22136,6 +22520,12 @@ document.getElementById('go').onclick = async () => {{
         adds its key auth and its own pace limit instead."""
         body.pop("_character_start", None)
         body.pop("_char_verdict", None)
+        if _trusted_job_fields:
+            # Clone composes this one field itself and stamps
+            # it from the trusted fields. A caller naming it
+            # on a plain job gets the unknown field refusal.
+            body.pop("clone_mode", None)
+        _refuse_unknown_fields(body, _VIDEO_CREATE_FIELDS)
         if _trusted_char_verdict:
             body["_char_verdict"] = _trusted_char_verdict
         for _field in ("model", "lane", "prompt", "music_prompt",
@@ -22865,6 +23255,7 @@ document.getElementById('go').onclick = async () => {{
             "free_tier": is_free_job,
             "included_seconds": used_included,
             "included_cost_cents": used_budget,
+            "included_epoch": _included_epoch(u),
             "cost_cents": job_cost_cents,
             "music_prompt": music_prompt or None,
             "speech_script": speech_script or None,
@@ -23565,8 +23956,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         user = require_api_user(authorization)
         _api_create_account_checks(user, "jobcreate")
         body = await _v1_json_body(request)
-        return create_job_core(
-            user, body, base_url(request), client_ip(request))
+        return _idempotent_create(
+            user, "video", body,
+            lambda: create_job_core(
+                user, body, base_url(request), client_ip(request)))
 
     @web.post("/api/v1/images")
     async def v1_create_image(request: Request,
@@ -23574,7 +23967,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         user = require_api_user(authorization)
         _api_create_account_checks(user, "imagecreate")
         body = await _v1_json_body(request)
-        return create_image_core(user, body, client_ip(request))
+        return _idempotent_create(
+            user, "image", body,
+            lambda: create_image_core(user, body, client_ip(request)))
 
     @web.get("/api/v1/jobs")
     def v1_list_jobs(request: Request,
@@ -23691,6 +24086,457 @@ document.getElementById('login').addEventListener('submit', async event => {{
         base = base_url(request)
         ip = client_ip(request)
 
+        # MCP quote preflight (2026-12-16). The website quote
+        # cores stay display quotes and the only price authority:
+        # they may price a composition before every input exists.
+        # An agent spend token is stricter. These wrappers run
+        # the pure, local refusals create repeats, then name a
+        # refusal on the exact quote instead of minting a token.
+        # Transient pace and concurrency stay in create_checks,
+        # whose rate bucket a quote must never burn. Classifiers,
+        # stock searches, provider allowances, auto reload, and
+        # dispatch also stay in the create cores.
+
+        def _mcp_account_preflight(user):
+            if not user.get("verified"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="verify your email before creating")
+            if user.get("past_due"):
+                raise HTTPException(
+                    status_code=403,
+                    detail="your subscription payment is past due")
+
+        def _mcp_free_preflight(user):
+            if free_jobs_total(user) >= FREE_CLIPS_TOTAL:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"your free clips are used up. The free plan is {FREE_CLIPS_TOTAL} clips in total")
+            if int(meta.get("freecount:total") or 0) \
+                    >= FREE_PLATFORM_TOTAL_CEILING:
+                raise HTTPException(
+                    status_code=503, detail="the free tier is paused")
+
+        def _mcp_video_preflight(user, body):
+            _mcp_account_preflight(user)
+            model = body.get("model") or DEFAULT_MODEL
+            if model not in MODEL_LABELS:
+                raise HTTPException(status_code=422,
+                                    detail="unknown model")
+            lane = body.get("lane") or "draft"
+            if model == DEFAULT_MODEL:
+                if lane not in pricing.MEASURED_COST_CENTS:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="lane must be draft or production")
+                if pricing.lane_paused(lane):
+                    raise HTTPException(
+                        status_code=503,
+                        detail="this lane is paused while its costs are reviewed")
+            prompt = (body.get("prompt") or "").strip()
+            prompt_cap = prompt_max_chars(model)
+            if len(prompt) > prompt_cap or (
+                    not prompt and model != "wan_motion"):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"a prompt of up to {prompt_cap} characters is required")
+            music_prompt = (body.get("music_prompt") or "").strip()
+            if len(music_prompt) > CUSTOM_AUDIO_MAX_CHARS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"music prompt must be {CUSTOM_AUDIO_MAX_CHARS} characters or fewer")
+            if music_prompt and not is_paid(user):
+                raise HTTPException(
+                    status_code=403,
+                    detail="custom audio is a paid feature")
+            speech_script = (body.get("speech_script") or "").strip()
+            if len(speech_script) > SPEECH_SCRIPT_MAX_CHARS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"speech script must be {SPEECH_SCRIPT_MAX_CHARS} characters or fewer")
+            speech_voice = (body.get("speech_voice") or "").strip()
+            if speech_voice and speech_voice not in ALL_SPEECH_VOICES:
+                raise HTTPException(status_code=422,
+                                    detail="unknown speech voice")
+            if speech_voice == CLONE_VOICE_ID:
+                if not speech_script:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="voice cloning needs a spoken line")
+                try:
+                    _decode_clone_reference(
+                        body.get("clone_reference_audio_b64"))
+                except ValueError as exc:
+                    raise HTTPException(status_code=422,
+                                        detail=str(exc))
+            adult_refusal = adult_gate_refusal(
+                user, {"model": model, "lane": lane})
+            if not adult_refusal and model in PER_SECOND_MODELS:
+                adult_refusal = adult_gate_refusal(
+                    user, {"model": model, "lane": model})
+            if adult_refusal:
+                raise HTTPException(status_code=403,
+                                    detail=adult_refusal)
+            _clean_caption_style(body)
+            _clean_lower_third(body)
+            if speech_script and not is_paid(user):
+                raise HTTPException(
+                    status_code=403,
+                    detail="voiceover is a paid feature")
+            try:
+                camera_ids, camera_look = validate_camera_selection(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            effect_id = body.get("effect") or None
+            if effect_id and effect_id not in EFFECTS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"unknown effect: {effect_id}")
+            try:
+                segments = int(body.get("segments")
+                               if body.get("segments") is not None
+                               else 1)
+            except (TypeError, ValueError, OverflowError):
+                raise HTTPException(
+                    status_code=422,
+                    detail="segments must be a whole number")
+            if segments < 1 or segments > MAX_SEGMENTS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"segments must be between 1 and {MAX_SEGMENTS}")
+            aspect = body.get("aspect_ratio") or "9:16"
+            allowed_aspects = aspects_for(
+                model, body.get("resolution") or "720p")
+            if aspect not in allowed_aspects:
+                raise HTTPException(
+                    status_code=422,
+                    detail="aspect_ratio must be one of "
+                           + ", ".join(allowed_aspects))
+            start_image = body.get("start_image_png_b64") or None
+            end_image = body.get("end_image_png_b64") or None
+            if body.get("start_image_job_id") and not start_image:
+                # The shared quote resolved a ready owned frame
+                # into this copy. Anything still absent is the
+                # unknown or unfinished frame create refuses.
+                image_job = jobs.get(body["start_image_job_id"])
+                if not image_job \
+                        or image_job.get("user_id") != user["id"] \
+                        or image_job.get("kind") != "image":
+                    raise HTTPException(status_code=404,
+                                        detail="unknown start image")
+                raise HTTPException(
+                    status_code=409,
+                    detail="that first frame is not finished yet")
+            if body.get("character_id"):
+                character = _find_character(
+                    user, body["character_id"])
+                if not character:
+                    raise HTTPException(status_code=404,
+                                        detail="unknown character")
+                # A stored verdict is a local fact. An unstamped
+                # old character is judged by the create core,
+                # never by a classifier call on a quote.
+                refusal = input_gate_refusal(
+                    {"model": model, "lane": model},
+                    character.get("input_verdict"))
+                if refusal:
+                    raise HTTPException(status_code=400,
+                                        detail=refusal)
+                try:
+                    elements = picked_character_elements(
+                        character,
+                        body.get("character_element_ids"))
+                except ValueError as exc:
+                    raise HTTPException(status_code=422,
+                                        detail=str(exc))
+                for element in elements:
+                    refusal = input_gate_refusal(
+                        {"model": model, "lane": model},
+                        element.get("input_verdict"))
+                    if refusal:
+                        raise HTTPException(status_code=400,
+                                            detail=refusal)
+                if elements and model in PER_SECOND_MODELS:
+                    enforce_prompt_gate(
+                        user, model, ip,
+                        character_element_prompt(prompt, elements))
+                images = character.get("images") or []
+                if images and not start_image \
+                        and model not in TEXT_ONLY_MODELS:
+                    start_image = images[0].get("b64")
+                    if start_image:
+                        body["start_image_png_b64"] = start_image
+                        body["_character_start"] = True
+            try:
+                _validate_image_b64(start_image, "start image")
+                _validate_image_b64(end_image, "end image")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            fun_preset = fun_camera_preset(camera_ids)
+            camera_speed = None
+            if body.get("camera_speed") is not None:
+                try:
+                    camera_speed = float(body["camera_speed"])
+                except (TypeError, ValueError, OverflowError):
+                    raise HTTPException(
+                        status_code=422,
+                        detail="camera_speed must be a number")
+            if fun_preset is not None:
+                _recipe, camera_speed = \
+                    fun_camera.resolve_fun_camera(camera_speed)
+                if model in PER_SECOND_MODELS:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Fun Camera presets run on the Wan 2.2 Production lane")
+                if lane != "production":
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Fun Camera presets run on the Production lane")
+                if segments > 1:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Fun Camera presets render one segment at a time")
+                if end_image:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Fun Camera presets do not take an end image")
+                if not 0.1 <= camera_speed <= 3.0:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="camera speed must be between 0.1 and 3.0")
+            if effect_id:
+                if model in PER_SECOND_MODELS:
+                    raise HTTPException(status_code=422,
+                                        detail="effects run on Wan 2.2")
+                if lane == "draft":
+                    raise HTTPException(
+                        status_code=422,
+                        detail="effects are a paid feature and do not run on the Draft lane")
+                if not start_image:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="effects need a start image. Pick an effect and upload the photo it acts on")
+                if segments > 1:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="effects render one segment at a time")
+                if end_image:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="effects do not take an end image")
+                if camera_ids or camera_look:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="effects do not combine with camera presets")
+                lane = "effects"
+            if model in HOUSE_MODEL_PRICING_LANE:
+                _house_video_guard(body, model)
+            house_shape = {
+                "wan22_uncut": ("nsfw", True, False, False),
+                "ltx25_unc": ("ltx_unc", False, True, True),
+                "hunyuan15": ("hunyuan15", False, False, False),
+            }.get(model)
+            if house_shape:
+                lane, needs_start, refuses_end, one_clip = house_shape
+                if pricing.lane_paused(lane):
+                    raise HTTPException(
+                        status_code=503,
+                        detail="this lane is paused while its costs are reviewed")
+                if effect_id:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Effects run on Wan 2.2. Pick that model for an effect video")
+                if fun_preset is not None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Fun Camera presets run on Wan 2.2. Pick that model for a camera move")
+                if needs_start and not start_image:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="This lane needs a start image. Upload the photo the video starts from")
+                if refuses_end and end_image:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="LTX 2.5 Uncensored does not take an end image")
+                if one_clip and segments > 1:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="LTX 2.5 Uncensored renders one clip per job")
+            if model in PER_SECOND_MODELS:
+                if not is_paid(user):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="model switching is a paid feature")
+                params = _api_job_params(
+                    body, model, for_quote=False)
+                words = controls.gate_text_values(
+                    "video", model, params.get("controls") or {})
+                if words:
+                    enforce_prompt_gate(user, model, ip, *words)
+                if model == "magi2":
+                    notes = body.get("reference_notes")
+                    if isinstance(notes, dict):
+                        enforce_prompt_gate(user, model, ip, *(
+                            note for values in notes.values()
+                            if isinstance(values, list)
+                            for note in values
+                            if isinstance(note, str)))
+                return
+            if end_image and not start_image:
+                raise HTTPException(
+                    status_code=422,
+                    detail="an end image needs a start image")
+            if end_image and lane != "production":
+                raise HTTPException(
+                    status_code=422,
+                    detail="end images run on the Production lane")
+            if lane == "production" and not start_image:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Production needs a start image. Videos from text alone run on the Draft lane")
+            if segments > 1 and not is_paid(user):
+                raise HTTPException(
+                    status_code=403,
+                    detail="longer videos need a payment")
+            if user["plan"] == "free" and not is_paid(user):
+                if lane != "draft":
+                    raise HTTPException(
+                        status_code=403,
+                        detail="the free plan covers the Draft lane only")
+                _mcp_free_preflight(user)
+
+        def _mcp_image_preflight(user, body):
+            _mcp_account_preflight(user)
+            prompt, aspect = _image_params(body)
+            if not body.get("image_model"):
+                _image_controls(body, "house", aspect,
+                                user=user, ip=ip)
+                if user["plan"] == "free" and not is_paid(user):
+                    _mcp_free_preflight(user)
+                return
+            lane_id = str(body["image_model"])
+            lane = pricing.IMAGE_LANES.get(lane_id)
+            if not lane:
+                raise HTTPException(status_code=400,
+                                    detail="unknown image model")
+            if not lane.get("free") and not is_paid(user):
+                raise HTTPException(
+                    status_code=402,
+                    detail="image models need a payment. The built in maker is free")
+            size = str(body.get("image_size") or "")
+            if size not in pricing.image_lane_sizes(lane_id):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"this image model makes {', '.join(pricing.image_lane_sizes(lane_id))} images")
+            prompt, character, elements = _image_character_prompt(
+                body, lane_id, user, prompt)
+            if elements:
+                enforce_prompt_gate(user, lane_id, ip, prompt)
+            _image_controls(body, lane_id, size, user=user, ip=ip)
+            adult_refusal = adult_gate_refusal(
+                user, {"image_model": lane_id, "lane": "image",
+                       "model": lane_id})
+            if adult_refusal:
+                raise HTTPException(status_code=403,
+                                    detail=adult_refusal)
+            if lane.get("free") and user["plan"] == "free" \
+                    and not is_paid(user):
+                _mcp_free_preflight(user)
+            if lane.get("edit"):
+                source = str(body.get("source_image") or "")
+                if (not source.startswith(("data:image/",
+                                            "https://"))
+                        or len(source) > 14_000_000):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="this model edits one image. Add the image you want edited first")
+            reference_images = []
+            if body.get("character_id") \
+                    or body.get("reference_images"):
+                cap = _image_reference_cap(lane_id)
+                if not cap:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="this image model does not take reference pictures")
+                saved = (image_character_pictures(
+                    character, elements) if character else [])
+                raw_refs = body.get("reference_images") or []
+                if not isinstance(raw_refs, list):
+                    raise HTTPException(
+                        status_code=400,
+                        detail="reference pictures must be a list")
+                extra = []
+                for ref in raw_refs:
+                    ref = str(ref or "")
+                    if not ref.startswith("data:image/") \
+                            or len(ref) > 14_000_000:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="a reference picture must be an uploaded image")
+                    extra.append(ref)
+                saved = saved[:max(0, cap - len(extra))]
+                if len(saved) + len(extra) > cap:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=f"up to {cap} reference pictures at a time")
+                for raw in saved:
+                    try:
+                        base64.b64decode(raw)
+                    except (TypeError, ValueError):
+                        raise HTTPException(
+                            status_code=400,
+                            detail="a reference picture must be an uploaded image")
+                reference_images = list(saved) + extra
+            if lane.get("references_required") \
+                    and not reference_images:
+                raise HTTPException(
+                    status_code=400,
+                    detail="this image model works from a reference picture. Add one first")
+
+        def _mcp_blocked(quote, preflight, user, body):
+            quote = dict(quote)
+            quote.pop("mcp_blocked_detail", None)
+            try:
+                preflight(user, body)
+            except HTTPException as exc:
+                quote["mcp_blocked_detail"] = str(exc.detail)
+            return quote
+
+        def _mcp_video_quote(user, body):
+            body = _copy.deepcopy(body)
+            model = body.get("model")
+            model = model if isinstance(model, str) and model \
+                else DEFAULT_MODEL
+            lower_third = _clean_lower_third(body) or {}
+            clone_text = ""
+            if isinstance(body.get("speech_voice"), str) \
+                    and body["speech_voice"].strip() == CLONE_VOICE_ID \
+                    and isinstance(
+                        body.get("clone_reference_text"), str):
+                clone_text = body["clone_reference_text"].strip()[
+                    :CLONE_REFERENCE_TEXT_MAX]
+            enforce_prompt_gate(
+                user, model, ip, body.get("prompt"),
+                body.get("music_prompt"), body.get("speech_script"),
+                clone_text, body.get("negative_prompt"),
+                lower_third.get("name"), lower_third.get("sub"))
+            # The core resolves a ready owned start frame and a
+            # per second character into this copy. The request
+            # the token binds is never changed.
+            quote = quote_job_core(user, body)
+            return _mcp_blocked(
+                quote, _mcp_video_preflight, user, body)
+
+        def _mcp_image_quote(user, body):
+            body = _copy.deepcopy(body)
+            model = body.get("image_model")
+            enforce_prompt_gate(
+                user, model if isinstance(model, str) and model
+                else "image", ip, body.get("prompt"))
+            quote = quote_image_core(user, body)
+            return _mcp_blocked(
+                quote, _mcp_image_preflight, user, body)
+
         def create_checks(user, kind, request=None):
             """Every transient refusal, before a quote is claimed.
 
@@ -23770,8 +24616,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 _update_character_core(user, cid, body, ip),
             "add_character_element": lambda user, cid, body:
                 _add_character_element_core(user, cid, body, ip),
-            "quote_video": quote_job_core,
-            "quote_image": quote_image_core,
+            "quote_video": _mcp_video_quote,
+            "quote_image": _mcp_image_quote,
             "quote_template": lambda user, body: quote_template_core(
                 user, body, ip),
             "create_checks": create_checks,
@@ -24244,6 +25090,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         website's /api/images/quote and the customer API's
         /api/v1/images/quote): same account, same inputs, same
         price."""
+        _refuse_unknown_fields(body, _IMAGE_CREATE_FIELDS)
         prompt, aspect = _image_params(body)
         if body.get("image_model"):
             lane = pricing.IMAGE_LANES.get(str(body["image_model"]))
@@ -24317,52 +25164,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
             ),
         }
 
-    def _create_image_idempotent(create):
-        """One website image attempt, when the page names it.
-
-        Portrait and sheet creates carry a key minted with
-        their quote. The check and core run under the account
-        lock, so a double click, lost response, or resumed
-        page reads the first job back instead of charging a
-        second image. Ordinary creates without a key keep
-        their exact old path.
-        """
-        def locked(user, body, ip):
-            key = body.pop("idempotency_key", None)
-            if key is None:
-                return create(user, body, ip)
-            if not isinstance(key, str) or not 8 <= len(key) <= 128:
-                raise HTTPException(
-                    status_code=422, detail="bad idempotency key")
-            clean = {k: v for k, v in body.items() if k not in (
-                "challenge_id", "challenge_nonce", "turnstile_token")}
-            fingerprint = hashlib.sha256(json.dumps(
-                clean, sort_keys=True, default=str).encode()).hexdigest()
-            store_key = ("imageidem:" + user["id"] + ":"
-                         + hashlib.sha256(key.encode()).hexdigest())
-            with _user_lock(user["id"]):
-                record = meta.get(store_key) or {}
-                if float(record.get("expires") or 0) > _now():
-                    if record.get("fingerprint") != fingerprint:
-                        raise HTTPException(
-                            status_code=409,
-                            detail="that attempt was for a different image")
-                    job = jobs.get(str(record.get("job_id") or ""))
-                    if job and job.get("user_id") == user["id"]:
-                        return {"job_id": job["id"], "id": job["id"],
-                                "status": job.get("status"),
-                                "idempotent_replay": True}
-                result = create(user, body, ip)
-                created = (json.loads(result.body)
-                           if isinstance(result, JSONResponse) else result)
-                job_id = (created or {}).get("job_id") \
-                    or (created or {}).get("id")
-                if job_id:
-                    meta[store_key] = {
-                        "fingerprint": fingerprint, "job_id": job_id,
-                        "expires": _now() + 7 * 86400}
-                return result
-        return locked
 
     @web.post("/api/images")
     async def create_image(request: Request, mf_session: str = Cookie(default="")):
@@ -24376,7 +25177,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_image_core(user, body, client_ip(request))
+        return _idempotent_create(
+            user, "image", body,
+            lambda: create_image_core(user, body, client_ip(request)))
 
     def create_image_core(user: dict, body: dict, ip: str):
         """The one image creation path behind both create
@@ -24387,6 +25190,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         here, exactly as they do for a website image. The
         website wrapper above adds only its session auth, its
         pace limit, and the browser bot check."""
+        _refuse_unknown_fields(body, _IMAGE_CREATE_FIELDS)
         prompt, aspect = _image_params(body)
         picked_controls = {}
         # The illegal-content gate (Jack, 2026-11-24), before
@@ -24963,6 +25767,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "charged_cents": charged,
             "free_tier": is_free_job,
             "included_cost_cents": used_budget,
+            "included_epoch": _included_epoch(u),
             "cost_cents": job_cost_cents,
             "music_prompt": None,
             "plan_at_job": user["plan"],
@@ -24978,8 +25783,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return JSONResponse(
             {**public_job(job), "quote": pricing.image_quote(owner=is_owner(user))},
             status_code=202)
-    create_image_core = _account_create_locked(
-        _create_image_idempotent(create_image_core))
+    create_image_core = _account_create_locked(create_image_core)
 
     @web.post("/api/jobs/{job_id}/regenerate")
     async def regenerate(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -25008,6 +25812,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if other.get("free_retry"):
                     free_retries += 1
         body = await request.json()
+        _refuse_unknown_fields(body, _COMMON_CREATE_FIELDS)
         new_body = {
             "lane": parent["lane"],
             # Recompose from the original prompt and the stored
@@ -25100,20 +25905,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
         if not bot_check_ok(new_body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        result = create_job_core(
-            user, new_body, base_url(request), client_ip(request))
-        created = json.loads(result.body)
-        if parent["status"] == "error" and free_retries < MAX_FREE_RETRIES:
-            child = jobs.get(created["id"])
-            if child and child.get("charged_cents"):
-                user = users.get(f"id:{user['id']}")
-                user["balance_cents"] = user.get("balance_cents", 0) + child["charged_cents"]
-                child["charged_cents"] = 0
-                child["free_retry"] = True
-                save_user(user)
-                jobs[child["id"]] = child
-                created["charged_cents"] = 0
-        return created
+
+        def _create():
+            nonlocal user
+            # The free retry refund rides inside the claim, so
+            # a lost answer can never refund a second child.
+            # Retry sends no key and keeps its own claim.
+            result = create_job_core(
+                user, new_body, base_url(request), client_ip(request))
+            created = json.loads(result.body)
+            if parent["status"] == "error" and free_retries < MAX_FREE_RETRIES:
+                child = jobs.get(created["id"])
+                if child and child.get("charged_cents"):
+                    user = users.get(f"id:{user['id']}")
+                    user["balance_cents"] = user.get("balance_cents", 0) + child["charged_cents"]
+                    child["charged_cents"] = 0
+                    child["free_retry"] = True
+                    save_user(user)
+                    jobs[child["id"]] = child
+                    created["charged_cents"] = 0
+            return created
+        return _idempotent_create(
+            user, f"regenerate:{job_id}", body, _create)
 
     def _idempotent_retry(create):
         """One retry create until its child itself fails.
@@ -26653,8 +27466,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                   if job.get("kind") == "image"
                                   else f"{job_id}.mp4"))
         write_job_tombstone(job)
-        del jobs[job_id]
-        _unindex_job(user["id"], job_id)
+        # The record goes under the account lock, read fresh.
+        # Drama settlement and child work above already ran
+        # outside it. A duplicate delete that waited here finds
+        # no record and counts nothing. The fresh record says
+        # whether today's template or short cap keeps this
+        # place, and that counter lands before the record goes
+        # (see _note_daily_cap_deletion). Account lock first,
+        # list locks inside, the order every create already uses.
+        with _user_lock(user["id"]):
+            fresh = jobs.get(job_id)
+            if not fresh or fresh.get("user_id") != user["id"]:
+                raise HTTPException(
+                    status_code=404, detail="unknown job")
+            _note_daily_cap_deletion(fresh)
+            del jobs[job_id]
+            _unindex_job(user["id"], job_id)
+            # Cleanup reads the fresh children, but the shared
+            # upload call above stands: another job may still
+            # ride that source file.
+            job = {**fresh, "upload_path": job.get("upload_path")}
         _gallery_cache_clear(job_id)
         # Every derivative on the shared manifest goes with
         # the record (fix, 2026-11-27,
@@ -26798,6 +27629,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         and exact picks ride the signed quote. Create checks
         the live record again through the website core.
         """
+        _refuse_unknown_fields(body, _CLIP_QUOTE_FIELDS)
         if _rate_limited("clipquote", user["id"], 30):
             raise HTTPException(
                 status_code=429, detail="too many quotes, slow down")
@@ -26846,6 +27678,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
     async def quote_clip(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
         body = await request.json()
+        _refuse_unknown_fields(body, _CLIP_QUOTE_FIELDS)
         if body.get("url"):
             try:
                 clipping.validate_fetch_url(body["url"])
@@ -26979,7 +27812,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_clip_core(user, body, client_ip(request))
+        return _idempotent_create(
+            user, "clip", body,
+            lambda: create_clip_core(user, body, client_ip(request)))
 
     def create_clip_core(user: dict, body: dict, ip: str,
                          upload_only: bool = False):
@@ -26990,6 +27825,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         below the website wrapper runs here. The website
         wrapper adds only its session auth, its pace limit,
         and the browser bot check."""
+        _refuse_unknown_fields(body, _CLIP_CREATE_FIELDS)
         # The free claim lands at the charge step, after every
         # validation, through the shared atomic reserve.
         free_clip = user["plan"] == "free" and not is_paid(user)
@@ -27120,6 +27956,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "hold_period": u.get("period") or _period(),
+            "included_epoch": _included_epoch(u),
             "plan_at_job": user["plan"],
             "free_tier": free_clip,
             "music_prompt": None,
@@ -27285,52 +28122,56 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="bot check failed")
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
-        upload_path = None
-        source_url = None
-        source_title = ""
-        duration = 0.0
-        if body.get("upload_id"):
-            rec = meta.get(f"ecupload:{body['upload_id']}")
-            if not rec or rec.get("user_id") != user["id"]:
-                raise HTTPException(status_code=404, detail="unknown upload")
-            upload_path = rec["path"]
-            duration = float(rec["duration"])
-            source_title = rec.get("filename") or ""
-        elif body.get("url"):
-            try:
-                source_url = clipping.validate_ingest_url(body["url"])
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
-            try:
-                info = _editclone_probe_any(source_url)
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
-            except Exception:
-                raise HTTPException(status_code=502,
-                                    detail=clipping.LINK_DEAD_MESSAGE)
-            duration = float(info.get("duration") or 0)
-            source_title = info.get("title") or ""
-            if duration > EDITCLONE_MAX_SOURCE_SECONDS:
-                raise HTTPException(status_code=422, detail="this video is longer than the Clone limit of 10 minutes")
-        else:
-            raise HTTPException(status_code=422, detail="paste a link or upload a file")
-        # The illegal-content gate reads the source title, the
-        # only words an ingest carries (the clip path's rule).
-        enforce_prompt_gate(
-            user, "editclone", client_ip(request), source_title)
-        job = _editclone_new_job(
-            user, request,
-            kind="edit_source",
-            prompt=source_title or source_url or "Uploaded video",
-            user_prompt=source_title or source_url or "Uploaded video",
-            ec_action="ingest",
-            source_url=source_url,
-            upload_path=upload_path,
-            source_title=source_title,
-            duration_seconds=round(duration, 2),
-        )
-        process_editclone_job.spawn(job["id"])
-        return JSONResponse(public_job(job), status_code=202)
+        _refuse_unknown_fields(body, _CLONE_INGEST_FIELDS)
+
+        def _create():
+            upload_path = None
+            source_url = None
+            source_title = ""
+            duration = 0.0
+            if body.get("upload_id"):
+                rec = meta.get(f"ecupload:{body['upload_id']}")
+                if not rec or rec.get("user_id") != user["id"]:
+                    raise HTTPException(status_code=404, detail="unknown upload")
+                upload_path = rec["path"]
+                duration = float(rec["duration"])
+                source_title = rec.get("filename") or ""
+            elif body.get("url"):
+                try:
+                    source_url = clipping.validate_ingest_url(body["url"])
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail=str(exc))
+                try:
+                    info = _editclone_probe_any(source_url)
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail=str(exc))
+                except Exception:
+                    raise HTTPException(status_code=502,
+                                        detail=clipping.LINK_DEAD_MESSAGE)
+                duration = float(info.get("duration") or 0)
+                source_title = info.get("title") or ""
+                if duration > EDITCLONE_MAX_SOURCE_SECONDS:
+                    raise HTTPException(status_code=422, detail="this video is longer than the Clone limit of 10 minutes")
+            else:
+                raise HTTPException(status_code=422, detail="paste a link or upload a file")
+            # The illegal-content gate reads the source title, the
+            # only words an ingest carries (the clip path's rule).
+            enforce_prompt_gate(
+                user, "editclone", client_ip(request), source_title)
+            job = _editclone_new_job(
+                user, request,
+                kind="edit_source",
+                prompt=source_title or source_url or "Uploaded video",
+                user_prompt=source_title or source_url or "Uploaded video",
+                ec_action="ingest",
+                source_url=source_url,
+                upload_path=upload_path,
+                source_title=source_title,
+                duration_seconds=round(duration, 2),
+            )
+            process_editclone_job.spawn(job["id"])
+            return JSONResponse(public_job(job), status_code=202)
+        return _idempotent_create(user, "clone_ingest", body, _create)
 
     @web.post("/api/editclone/hook")
     async def create_editclone_hook(request: Request, mf_session: str = Cookie(default="")):
@@ -27342,21 +28183,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
         body = await request.json()
-        src = _editclone_source_job(user, body.get("source_job_id"))
-        title = src.get("source_title") or src.get("prompt") or "video"
-        job = _editclone_new_job(
-            user, request,
-            kind="hook_clip",
-            prompt=f"Hook of {title}"[:300],
-            user_prompt=f"Hook of {title}"[:300],
-            hook="Opening hook",
-            ec_action="hook",
-            clip_parent=src["id"],
-            source_job_id=src["id"],
-            source_title=src.get("source_title") or "",
-        )
-        process_editclone_job.spawn(job["id"])
-        return JSONResponse(public_job(job), status_code=202)
+        _refuse_unknown_fields(body, _CLONE_HOOK_FIELDS)
+
+        def _create():
+            src = _editclone_source_job(user, body.get("source_job_id"))
+            title = src.get("source_title") or src.get("prompt") or "video"
+            job = _editclone_new_job(
+                user, request,
+                kind="hook_clip",
+                prompt=f"Hook of {title}"[:300],
+                user_prompt=f"Hook of {title}"[:300],
+                hook="Opening hook",
+                ec_action="hook",
+                clip_parent=src["id"],
+                source_job_id=src["id"],
+                source_title=src.get("source_title") or "",
+            )
+            process_editclone_job.spawn(job["id"])
+            return JSONResponse(public_job(job), status_code=202)
+        return _idempotent_create(user, "clone_hook", body, _create)
 
     @web.post("/api/editclone/character")
     async def create_editclone_character(request: Request, mf_session: str = Cookie(default="")):
@@ -27368,31 +28213,36 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="characters are a paid feature")
         body = await request.json()
-        name = (body.get("name") or "").strip()[:60]
-        if not name:
-            raise HTTPException(status_code=422, detail="a character needs a name")
-        # The character name is user text the choke-point
-        # gate call does not see (security fix, 2026-11-27,
-        # suspension-not-enforced-on-all-create-paths): gate
-        # it here, before the job is built.
-        enforce_prompt_gate(
-            user, "editclone", client_ip(request), name)
-        if len(user.get("characters") or []) >= MAX_CHARACTERS:
-            raise HTTPException(
-                status_code=422,
-                detail=f"an account holds up to {MAX_CHARACTERS} characters")
-        src = _editclone_source_job(user, body.get("source_job_id"))
-        job = _editclone_new_job(
-            user, request,
-            kind="ec_character",
-            prompt=name,
-            user_prompt=name,
-            ec_action="character",
-            character_name=name,
-            source_job_id=src["id"],
-        )
-        process_editclone_job.spawn(job["id"])
-        return JSONResponse(public_job(job), status_code=202)
+        _refuse_unknown_fields(body, _CLONE_CHARACTER_FIELDS)
+
+        def _create():
+            name = (body.get("name") or "").strip()[:60]
+            if not name:
+                raise HTTPException(status_code=422, detail="a character needs a name")
+            # The character name is user text the choke-point
+            # gate call does not see (security fix, 2026-11-27,
+            # suspension-not-enforced-on-all-create-paths): gate
+            # it here, before the job is built.
+            enforce_prompt_gate(
+                user, "editclone", client_ip(request), name)
+            if len(user.get("characters") or []) >= MAX_CHARACTERS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"an account holds up to {MAX_CHARACTERS} characters")
+            src = _editclone_source_job(user, body.get("source_job_id"))
+            job = _editclone_new_job(
+                user, request,
+                kind="ec_character",
+                prompt=name,
+                user_prompt=name,
+                ec_action="character",
+                character_name=name,
+                source_job_id=src["id"],
+            )
+            process_editclone_job.spawn(job["id"])
+            return JSONResponse(public_job(job), status_code=202)
+        return _idempotent_create(
+            user, "clone_character", body, _create)
 
     def _host_image_url(data: bytes):
         """One image at a public URL on this app's own host
@@ -27604,6 +28454,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         will really be sent are checked here. Missing verdicts
         are judged only during materialization.
         """
+        _refuse_unknown_fields(body, _CLONE_CREATE_FIELDS)
         model = body.get("model") or EDITCLONE_CLONE_MODEL
         if model not in PER_SECOND_MODELS \
                 and model not in HOUSE_MODEL_PRICING_LANE:
@@ -28291,18 +29142,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
         if not bot_check_ok(check_body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        _editclone_preflight_clone(user, plan, client_ip(request))
-        new_body, char_verdict = _editclone_materialize_clone(
-            user, plan)
-        for key in ("challenge_id", "challenge_nonce", "turnstile_token"):
-            if body.get(key):
-                new_body[key] = body[key]
-        return create_job_core(
-            user, new_body, base_url(request), client_ip(request),
-            _trusted_job_fields={
-                "editclone_source_id": plan["source"]["id"],
-                "clone_mode": plan.get("clone_mode")},
-            _trusted_char_verdict=char_verdict)
+
+        def _create():
+            # Media work starts only inside the claim. The raw
+            # request names the attempt, so a resumed page
+            # reads the first clone back before anything is
+            # fetched, judged, trimmed, or hosted again.
+            _editclone_preflight_clone(user, plan, client_ip(request))
+            new_body, char_verdict = _editclone_materialize_clone(
+                user, plan)
+            for key in ("challenge_id", "challenge_nonce", "turnstile_token"):
+                if body.get(key):
+                    new_body[key] = body[key]
+            return create_job_core(
+                user, new_body, base_url(request), client_ip(request),
+                _trusted_job_fields={
+                    "editclone_source_id": plan["source"]["id"],
+                    "clone_mode": plan.get("clone_mode")},
+                _trusted_char_verdict=char_verdict)
+        return _idempotent_create(user, "clone", body, _create)
 
     # -- template lane (HyperFrames on Kaggle) ----------------------------
     # Free motion graphics: title cards, captions over a clip, stat
@@ -28516,12 +29374,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def _hf_daily_used(user: dict) -> int:
         # The index finds today's templates. Their records say
         # whether a failure already gave the generation back.
-        day_start = _now() - (_now() % 86400)
+        now = _now()
+        day_start = now - (now % 86400)
         ent = _user_job_index(user["id"])
         ids = [e[0] for e in (ent.get("ids") or [])
                if e[2] == "template" and e[1] >= day_start]
         return sum(1 for job in _dict_get_many(jobs, ids)
-                   if job and not job.get("generation_restored"))
+                   if job and not job.get("generation_restored")) \
+            + _daily_deleted_count(user["id"], "template", day_start)
 
     def _restore_template_generation(job: dict) -> bool:
         """Give one failed template generation back, once.
@@ -28813,7 +29673,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_template_core(user, body, client_ip(request))
+        return _idempotent_create(
+            user, "template", body,
+            lambda: create_template_core(
+                user, body, client_ip(request)))
 
     def create_template_core(user: dict, body: dict, ip: str):
         """The one template creation path behind every create
@@ -29075,6 +29938,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 voice_path = (_audio_child_path(child_id)
                               if child_id else None)
                 if not voice_path or not Path(voice_path).exists():
+                    if child and child.get("status") in (
+                            "queued", "running"):
+                        _refresh_open_audio_child(child_id)
                     continue
             if (cand.get("hf_fields") or {}).get("voice"):
                 if "voiced-explainer-v1" not in x_hf_capabilities:
@@ -29108,6 +29974,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     continue
                 if any(not _audio_child_path(x).exists()
                        for x in child_ids):
+                    for x, child in zip(child_ids, children):
+                        if child and child.get("status") in (
+                                "queued", "running") and not \
+                                _audio_child_path(x).exists():
+                            _refresh_open_audio_child(x)
                     continue
             job = cand
             break
@@ -29830,11 +30701,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
             release = round(included * missing, 4)
             second_release = round(seconds * missing, 4)
             u = usage(user)
-            u["included_cost_cents"] = max(
-                0.0, included_cost_used(user) - release)
-            u["included_seconds"] = max(
-                0.0, float(u.get("included_seconds") or 0.0)
-                - second_release)
+            if _included_epoch_current(job, u):
+                u["included_cost_cents"] = max(
+                    0.0, included_cost_used(user) - release)
+                u["included_seconds"] = max(
+                    0.0, float(u.get("included_seconds") or 0.0)
+                    - second_release)
             user["usage"] = u
             job["included_cost_cents"] = round(
                 included - release, 4)
@@ -30338,12 +31210,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def _shorts_daily_used(user: dict) -> int:
         # The index finds today's shorts. Their records say
         # whether a failure already gave the generation back.
-        day_start = _now() - (_now() % 86400)
+        now = _now()
+        day_start = now - (now % 86400)
         ent = _user_job_index(user["id"])
         ids = [e[0] for e in (ent.get("ids") or [])
                if e[2] == "short" and e[1] >= day_start]
         return sum(1 for job in _dict_get_many(jobs, ids)
-                   if job and not job.get("generation_restored"))
+                   if job and not job.get("generation_restored")) \
+            + _daily_deleted_count(user["id"], "short", day_start)
 
     @web.get("/api/shorts/config")
     def shorts_config(request: Request, mf_session: str = Cookie(default="")):
@@ -30426,6 +31300,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         excluded, and fileless clips refuse. Each finished
         file resolves the way a download resolves it, and the
         words the movie will carry cross the prompt gate."""
+        _refuse_unknown_fields(body, _ASSEMBLY_CREATE_FIELDS)
         if not user["verified"]:
             raise HTTPException(
                 status_code=403, detail="verify your email before creating")
@@ -30568,8 +31443,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        job = create_assembly_core(user, body, client_ip(request))
-        return JSONResponse(public_job(job), status_code=202)
+        return _idempotent_create(
+            user, "assembly", body,
+            lambda: JSONResponse(
+                public_job(create_assembly_core(
+                    user, body, client_ip(request))),
+                status_code=202))
 
     @web.post("/api/shorts")
     async def create_short(request: Request, mf_session: str = Cookie(default="")):
@@ -30583,7 +31462,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_short_core(user, body, client_ip(request))
+        return _idempotent_create(
+            user, "short", body,
+            lambda: create_short_core(user, body, client_ip(request)))
 
     def _clean_short_request(user: dict, body: dict, ip: str,
                              script_only: bool = False) -> dict:
@@ -30591,6 +31472,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         keep topic writing and cloning. Agents send a finished
         script, so their quote knows the exact words and picks
         before approval. Content gates run in both paths."""
+        _refuse_unknown_fields(body, _SHORT_CREATE_FIELDS)
         if script_only and any(
                 body.get(field) not in (None, "")
                 for field in ("topic", "draft_model",
@@ -31952,6 +32834,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         plan twice or check one balance and hold it twice.
         The wrapper keeps only session, pace, and bot work.
         """
+        _refuse_unknown_fields(body, _DRAMA_CREATE_FIELDS)
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if user.get("past_due"):
@@ -32089,6 +32972,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "reference_audio_urls": [],
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
+            "included_epoch": _included_epoch(user.get("usage")),
             "cap_raw_cents": est["cap_raw_cents"],
             "quoted_raw_cents": est["raw_cost_cents"],
             "quoted_balance_debit_cents": int(
@@ -32139,8 +33023,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         if not bot_check_ok(body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        return create_drama_core(
-            user, body, client_ip(request), base_url(request))
+        return _idempotent_create(
+            user, "drama", body,
+            lambda: create_drama_core(
+                user, body, client_ip(request), base_url(request)))
 
     @web.get("/api/drama/{job_id}")
     def get_drama(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -33530,8 +34416,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 user["plan_paid_through"] = through \
                     + pricing.CREATOR_MONTH_SECONDS
                 u = user.get("usage") or {}
-                u["included_seconds"] = 0.0
-                u["included_cost_cents"] = 0.0
+                _reset_included_usage(u)
                 user["usage"] = u
                 if paid_via == "card":
                     add_net_paid(user,
@@ -34002,8 +34887,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     # 2026-11-27): it turns autopay on.
                     arm_autopay_on_payment(user)
                     u = user.get("usage") or {}
-                    u["included_seconds"] = 0.0
-                    u["included_cost_cents"] = 0.0
+                    _reset_included_usage(u)
                     user["usage"] = u
                     # The money itself is counted on invoice.paid,
                     # which fires for the first subscription payment
@@ -34093,8 +34977,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 user = users.get(key)
                 if user and user.get("stripe_customer_id") == customer:
                     u = user.get("usage") or {}
-                    u["included_seconds"] = 0.0
-                    u["included_cost_cents"] = 0.0
+                    _reset_included_usage(u)
                     user["usage"] = u
                     user["past_due"] = False
                     # A paid invoice is a successful payment
@@ -34668,8 +35551,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # ends, now at the new stamp.
             user["plan_ends_at"] = user["plan_paid_through"]
         u = user.get("usage") or {}
-        u["included_seconds"] = 0.0
-        u["included_cost_cents"] = 0.0
+        _reset_included_usage(u)
         user["usage"] = u
 
     def _nowpayments_create_invoice(user, kind, amount_cents,
@@ -37375,6 +38257,13 @@ nothing.</p>
 maker takes aspect_ratio. Saved characters and picked elements can
 ride image models that take reference pictures.</p>
 
+<h2>Safe retries</h2>
+<p>A video or image create may carry idempotency_key. Use a fresh
+key for each attempt. Keep it between 8 and 128 characters. The
+same key with the same body replays the current job for 7 days.
+It makes and charges nothing twice. The same key with a different
+body returns 409. An unknown field returns 422 and names the field.</p>
+
 <h2>Read your jobs</h2>
 <pre>GET /api/v1/jobs
 GET /api/v1/jobs/{job_id}
@@ -37399,6 +38288,8 @@ names both totals. next_offset names the next page.</p>
 <li>401 means the key is missing, unknown, or revoked.</li>
 <li>402 means your balance or your paid in total cannot cover the job.</li>
 <li>403 means a rule refused the job.</li>
+<li>409 means an attempt key was used for different work or may
+still be running.</li>
 <li>422 means the request is wrong.</li>
 <li>429 means you are calling too fast. Slow down and try again.</li>
 <li>503 means the model is unavailable right now.</li>
@@ -39051,6 +39942,8 @@ async function botFieldsOnSubmit(containerId) {
   });
 }
 async function api(path, opts) {
+  const attempt = await mfCreateAttempt(path, opts);
+  if (attempt) opts = attempt.opts;
   let r;
   try { r = await fetch(path, opts); }
   catch (e) { throw new Error(ERR_OFFLINE); }
@@ -39077,7 +39970,113 @@ async function api(path, opts) {
         && typeof openAuthPanel === 'function') openAuthPanel();
     throw new Error(httpErrText(r.status, body));
   }
+  if (attempt) attempt.clear();
   return body;
+}
+// One named attempt for every create this page starts
+// (2026-12-16). The key is remembered against a digest of
+// the exact work, never the work itself, so a lost answer,
+// a reload, or a second tap sends the same key and the
+// server reads the first job back. Success forgets the
+// mapping, so making the same thing again on purpose is a
+// fresh attempt. Fresh bot fields and a fresh image price
+// token are not new work. Quotes, uploads, drafts, and
+// retry keep their own paths. These helpers live inside
+// this block because the library page is sliced from it.
+const MF_CREATE_PATHS = ['/api/jobs', '/api/images', '/api/clips',
+  '/api/templates', '/api/shorts', '/api/assemblies', '/api/drama',
+  '/api/editclone/ingest', '/api/editclone/hook',
+  '/api/editclone/character', '/api/editclone/clone',
+  '/api/characters'];
+function mfCreateScope(path) {
+  const clean = String(path || '').split('?')[0];
+  if (MF_CREATE_PATHS.includes(clean)) return clean;
+  const parts = clean.split('/');
+  if (parts.length === 5 && parts[1] === 'api'
+      && parts[2] === 'jobs' && parts[3]
+      && parts[4] === 'regenerate') return clean;
+  return '';
+}
+function mfRandomAttemptKey() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); }
+  catch (e) { /* plain random below */ }
+  return 'mf-' + Date.now().toString(36) + '-'
+    + Math.random().toString(16).slice(2)
+    + Math.random().toString(16).slice(2);
+}
+function mfCanonical(value) {
+  if (Array.isArray(value)) return value.map(mfCanonical);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      if (value[key] !== undefined) out[key] = mfCanonical(value[key]);
+    }
+    return out;
+  }
+  return value;
+}
+function mfAttemptStore() {
+  let map = {};
+  try { map = JSON.parse(localStorage.getItem('mf-create-attempts') || '{}') || {}; }
+  catch (e) { map = {}; }
+  if (!map || typeof map !== 'object' || Array.isArray(map)) map = {};
+  const now = Date.now();
+  for (const digest of Object.keys(map)) {
+    const entry = map[digest];
+    if (!entry || typeof entry.key !== 'string'
+        || !(entry.expires > now)) delete map[digest];
+  }
+  return map;
+}
+function mfAttemptSave(map) {
+  try { localStorage.setItem('mf-create-attempts', JSON.stringify(map)); }
+  catch (e) { /* the key still rides this one call */ }
+}
+async function mfCreateAttempt(path, opts) {
+  if (!opts || String(opts.method || 'GET').toUpperCase() !== 'POST'
+      || typeof opts.body !== 'string') return null;
+  const scope = mfCreateScope(path);
+  if (!scope) return null;
+  let body;
+  try { body = JSON.parse(opts.body); } catch (e) { return null; }
+  if (!body || typeof body !== 'object' || Array.isArray(body)
+      || body.idempotency_key) return null;
+  const clean = { ...body };
+  for (const key of ['challenge_id', 'challenge_nonce',
+                     'turnstile_token', 'image_quote_token']) {
+    delete clean[key];
+  }
+  let digest = '';
+  try {
+    const hash = await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode(scope + String.fromCharCode(0)
+        + JSON.stringify(mfCanonical(clean))));
+    digest = [...new Uint8Array(hash)]
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { digest = ''; }
+  if (!digest) {
+    // No digest route in this browser. A one off key still
+    // names this call. It just cannot be found again later.
+    return { opts: { ...opts, body: JSON.stringify(
+      { ...body, idempotency_key: mfRandomAttemptKey() }) },
+      clear() {} };
+  }
+  const map = mfAttemptStore();
+  if (!map[digest]) {
+    map[digest] = { key: mfRandomAttemptKey(),
+      expires: Date.now() + 7 * 86400 * 1000 };
+  }
+  mfAttemptSave(map);
+  const key = map[digest].key;
+  return { opts: { ...opts, body: JSON.stringify(
+      { ...body, idempotency_key: key }) },
+    clear() {
+      const fresh = mfAttemptStore();
+      if (fresh[digest] && fresh[digest].key === key) {
+        delete fresh[digest];
+        mfAttemptSave(fresh);
+      }
+    } };
 }
 // One error voice for the whole studio (2026-11-28, Jack's
 // site-wide fix): a caught error is never printed raw. The
@@ -43639,6 +44638,7 @@ $('ec-library-grid').onclick = e => {
 // a remove of its own. The empty zone markup is captured
 // from the served HTML, so the words live in one place.
 const EC_FILE_DROP_HTML = $('ec-file-drop').innerHTML;
+let ecUploadCache = null;
 const EC_CHAR_DROP_HTML = $('ec-char-drop').innerHTML;
 function ecRenderFileDrop() {
   ecUpdateAdd();
@@ -43722,15 +44722,23 @@ $('ec-add').onclick = async () => {
     const url = $('ec-url').value.trim();
     const libId = $('ec-library').value;
     if (file) {
-      spinMsg('ec-msg', 'Uploading your file...');
-      const fd = new FormData(); fd.append('file', file);
-      const r = await fetch('/api/editclone/upload', { method: 'POST', body: fd });
-      const q = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(httpErrText(r.status, q));
+      // The landed upload stays with this picked file. A lost
+      // ingest answer sends the same upload and the same
+      // attempt key again, never a second copy of the file.
+      const fileKey = [file.name, file.size, file.lastModified,
+        file.type].join('|');
+      if (!ecUploadCache || ecUploadCache.fileKey !== fileKey) {
+        spinMsg('ec-msg', 'Uploading your file...');
+        const fd = new FormData(); fd.append('file', file);
+        const r = await fetch('/api/editclone/upload', { method: 'POST', body: fd });
+        const q = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(httpErrText(r.status, q));
+        ecUploadCache = { fileKey, uploadId: q.upload_id };
+      }
       msg('ec-msg', 'Working on the bot check...');
       const bot = await botFields('botcheck4');
       const job = await api('/api/editclone/ingest', { method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ upload_id: q.upload_id, ...bot }) });
+        body: JSON.stringify({ upload_id: ecUploadCache.uploadId, ...bot }) });
       ecSetSource(job);
       msg('ec-msg', 'Getting your video...', '');
       ecPollJob(job.id, (j) => {

@@ -155,70 +155,191 @@ def read_quote_token(secret: str, token) -> dict:
 # so the web app supplies house_video_terms, which reads the same
 # lane, rail, and price helpers the create core reads.
 
+def _valid_cents(value) -> bool:
+    return (isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value)) and value >= 0)
+
+
+def _valid_number(value) -> bool:
+    return (isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
+def _unavailable(detail="this model is unavailable right now"):
+    return {"balance_cents": 0, "spendable": False, "detail": detail}
+
+
+def _blocked_terms(quote, terms):
+    """A local MCP preflight refusal keeps the exact price the
+    shared core named, but it can never mint a spend token."""
+    if not isinstance(quote, dict) \
+            or "mcp_blocked_detail" not in quote:
+        return terms
+    detail = quote.get("mcp_blocked_detail")
+    if not isinstance(detail, str) or not detail.strip():
+        return _unavailable()
+    return {"balance_cents": terms["balance_cents"],
+            "spendable": False, "detail": detail}
+
+
 def video_terms(service, user, body, quote) -> dict:
+    if not isinstance(body, dict) or not isinstance(quote, dict):
+        return _unavailable()
     if "job_price_cents" in quote:
-        return service["house_video_terms"](user, body, quote)
-    if quote.get("lane_paused"):
-        return {"balance_cents": 0, "spendable": False,
-                "detail": "this model is paused right now"}
-    if quote.get("ceiling_ok") is False:
-        return {"balance_cents": 0, "spendable": False,
-                "detail": "this job would pass what the account has "
-                          "paid in. Top up first"}
-    payment = quote.get("payment") or {}
+        prices = quote.get("job_price_cents")
+        if not isinstance(prices, dict) or not prices or any(
+                not isinstance(lane, str) or not _valid_cents(cents)
+                for lane, cents in prices.items()):
+            return _unavailable()
+        try:
+            terms = service["house_video_terms"](user, body, quote)
+        except Exception:
+            return _unavailable()
+        if not isinstance(terms, dict) or set(terms) != {
+                "balance_cents", "spendable", "detail"} \
+                or not _valid_cents(terms.get("balance_cents")) \
+                or not isinstance(terms.get("spendable"), bool) \
+                or not isinstance(terms.get("detail"), str):
+            return _unavailable()
+        return _blocked_terms(quote, dict(terms))
+    payment = quote.get("payment")
+    debit = quote.get("balance_debit_cents")
+    if not isinstance(payment, dict) or not _valid_cents(debit) \
+            or not isinstance(quote.get("lane_paused"), bool) \
+            or not isinstance(quote.get("ceiling_ok"), bool):
+        return _unavailable()
     method = payment.get("method")
+    if quote["lane_paused"] is True:
+        if method != "unavailable" or set(payment) != {"method"} \
+                or debit != 0 or quote["ceiling_ok"] is not False:
+            return _unavailable()
+        return _blocked_terms(quote, _unavailable(
+            "this model is paused right now"))
     if method == "included":
-        return {"balance_cents": 0, "spendable": True,
-                "detail": "the included budget covers this job, so "
-                          "the balance charge is 0 cents"}
-    if method == "balance":
-        return {"balance_cents": payment.get("charge_cents", 0),
-                "spendable": True, "detail": ""}
-    if method == "insufficient":
-        return {"balance_cents": payment.get("charge_cents", 0),
-                "spendable": False,
-                "detail": "the balance cannot cover this job. "
-                          "Top up first"}
-    return {"balance_cents": 0, "spendable": False,
-            "detail": "this model is unavailable right now"}
+        if set(payment) != {"method", "included_debit_cents",
+                            "included_budget_remaining_cents"} \
+                or not _valid_cents(
+                    payment.get("included_debit_cents")) \
+                or not _valid_cents(payment.get(
+                    "included_budget_remaining_cents")):
+            return _unavailable()
+        cents = 0
+        detail = ("the included budget covers this job, so "
+                  "the balance charge is 0 cents")
+        spendable = True
+    elif method in ("balance", "insufficient"):
+        charge = payment.get("charge_cents")
+        if not _valid_cents(charge) or charge != debit or set(
+                payment) != ({"method", "charge_cents"}
+                             if method == "balance" else
+                             {"method", "charge_cents",
+                              "balance_cents"}) or (
+                method == "insufficient" and not _valid_number(
+                    payment.get("balance_cents"))):
+            return _unavailable()
+        cents = charge
+        spendable = method == "balance"
+        detail = ("" if spendable else
+                  "the balance cannot cover this job. Top up first")
+    else:
+        return _unavailable()
+    if quote["ceiling_ok"] is not True:
+        spendable = False
+        detail = ("this job would pass what the account has "
+                  "paid in. Top up first")
+    return _blocked_terms(quote, {
+        "balance_cents": cents, "spendable": spendable,
+        "detail": detail})
 
 
 def image_terms(service, user, body, quote) -> dict:
-    owner = bool(service.get("is_owner", lambda u: False)(user))
-    payment = quote.get("payment")
-    if isinstance(payment, dict):
-        # The built in image maker names its rail outright.
+    if not isinstance(body, dict) or not isinstance(quote, dict) \
+            or not _valid_cents(quote.get("price_cents")) \
+            or not isinstance(quote.get("ceiling_ok"), bool):
+        return _unavailable("this image model is unavailable right now")
+    price = quote["price_cents"]
+    if "payment" in quote:
+        # The built in maker, in the exact rails _image_payment
+        # can name. A missing or widened rail fails closed.
+        payment = quote.get("payment")
+        if not isinstance(payment, dict):
+            return _unavailable(
+                "this image model is unavailable right now")
         method = payment.get("method")
-        if method in ("free", "included"):
-            if quote.get("ceiling_ok") is False and method != "free":
-                return {"balance_cents": 0, "spendable": False,
-                        "detail": "this image would pass what the "
-                                  "account has paid in. Top up first"}
-            return {"balance_cents": 0, "spendable": True,
-                    "detail": ("this image spends one of the "
-                               "account's free generations"
-                               if method == "free" else
-                               "the included budget covers this "
-                               "image, so the balance charge is "
-                               "0 cents")}
-        if method == "balance":
-            return {"balance_cents": payment.get("charge_cents", 0),
-                    "spendable": quote.get("ceiling_ok") is not False,
-                    "detail": ""}
-        return {"balance_cents": payment.get("charge_cents", 0),
-                "spendable": False,
-                "detail": "the balance cannot cover this image. "
-                          "Top up first"}
-    cents = quote.get("price_cents", 0)
-    if quote.get("ceiling_ok") is False and not owner:
-        return {"balance_cents": cents, "spendable": False,
-                "detail": "this image would pass what the account "
-                          "has paid in. Top up first"}
-    if quote.get("balance_ok") is False and not owner and cents:
-        return {"balance_cents": cents, "spendable": False,
-                "detail": "the balance cannot cover this image. "
-                          "Top up first"}
-    return {"balance_cents": cents, "spendable": True, "detail": ""}
+        if method == "free":
+            if set(payment) != {"method"}:
+                return _unavailable(
+                    "this image model is unavailable right now")
+            terms = {"balance_cents": 0,
+                     "spendable": quote["ceiling_ok"] is True,
+                     "detail": ("this image spends one of the "
+                                "account's free generations"
+                                if quote["ceiling_ok"] else
+                                "the free tier is paused")}
+        elif method == "included":
+            if set(payment) != {"method", "included_debit_cents"} \
+                    or not _valid_cents(
+                        payment.get("included_debit_cents")):
+                return _unavailable(
+                    "this image model is unavailable right now")
+            terms = {"balance_cents": 0,
+                     "spendable": quote["ceiling_ok"] is True,
+                     "detail": ("the included budget covers this "
+                                "image, so the balance charge is "
+                                "0 cents" if quote["ceiling_ok"] else
+                                "this image would pass what the "
+                                "account has paid in. Top up first")}
+        elif method in ("balance", "insufficient"):
+            charge = payment.get("charge_cents")
+            if not _valid_cents(charge) or charge != price or set(
+                    payment) != ({"method", "charge_cents"}
+                                 if method == "balance" else
+                                 {"method", "charge_cents",
+                                  "balance_cents"}) or (
+                    method == "insufficient"
+                    and not _valid_number(
+                        payment.get("balance_cents"))):
+                return _unavailable(
+                    "this image model is unavailable right now")
+            terms = {
+                "balance_cents": charge,
+                "spendable": (method == "balance"
+                              and quote["ceiling_ok"] is True),
+                "detail": ("" if method == "balance"
+                           and quote["ceiling_ok"] else
+                           "this image would pass what the "
+                           "account has paid in. Top up first"
+                           if not quote["ceiling_ok"] else
+                           "the balance cannot cover this image. "
+                           "Top up first")}
+        else:
+            return _unavailable(
+                "this image model is unavailable right now")
+        return _blocked_terms(quote, terms)
+    # The shelf has no payment object. Both account facts must
+    # be real booleans and true, apart from the owner account
+    # the create core never ceiling or balance blocks.
+    if not isinstance(quote.get("balance_ok"), bool) \
+            or not isinstance(quote.get("paid_only"), bool):
+        return _unavailable("this image model is unavailable right now")
+    try:
+        owner = bool(service.get("is_owner", lambda u: False)(user))
+    except Exception:
+        return _unavailable("this image model is unavailable right now")
+    if quote["ceiling_ok"] is not True and not owner:
+        return _blocked_terms(quote, {
+            "balance_cents": price, "spendable": False,
+            "detail": "this image would pass what the account "
+                      "has paid in. Top up first"})
+    if quote["balance_ok"] is not True and not owner:
+        return _blocked_terms(quote, {
+            "balance_cents": price, "spendable": False,
+            "detail": "the balance cannot cover this image. "
+                      "Top up first"})
+    return _blocked_terms(quote, {
+        "balance_cents": price, "spendable": True, "detail": ""})
 
 
 def template_terms(quote) -> dict:
@@ -1000,6 +1121,14 @@ class MoonfactoryMCP:
             # the account lock: a moved price, rail, or balance
             # fact refuses instead of charging past the approval.
             quote, terms = self._quote(user, kind, request)
+            blocked = (quote.get("mcp_blocked_detail")
+                       if isinstance(quote, dict) else None)
+            if isinstance(blocked, str) and blocked.strip():
+                # State moved into a local refusal between the
+                # quote and this create. Name that refusal, and
+                # write neither record below.
+                raise ToolError(
+                    "nothing was created. " + blocked, status=409)
             if _digest(quote) != claims.get("quote") \
                     or not terms["spendable"] \
                     or float(terms["balance_cents"]) != float(
@@ -1752,6 +1881,18 @@ class MoonfactoryMCP:
     def call_tool(self, user, name, args):
         if not isinstance(args, dict):
             raise InvalidParams("arguments must be an object")
+        # Every published schema says no extra properties.
+        # The server means it too, read from that one schema
+        # so the lists can never drift. Inner job fields are
+        # checked by the shared cores that really read them.
+        properties = (_TOOL_PROPERTIES.get(name)
+                      if isinstance(name, str) else None)
+        if properties is not None:
+            unknown = sorted(str(key) for key in args
+                             if key not in properties)
+            if unknown:
+                raise InvalidParams(
+                    "unknown fields " + ", ".join(unknown[:8]))
         service = self.service
         if name == "list_models":
             catalog = _core_call(service["catalog"], user)
@@ -2660,3 +2801,6 @@ TOOLS = [
 ]
 
 TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)
+_TOOL_PROPERTIES = {
+    tool["name"]: frozenset(tool["inputSchema"]["properties"])
+    for tool in TOOLS}

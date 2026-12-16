@@ -54,6 +54,8 @@ REQ = {"prompt": "a moon", "nested": {"n": 1}}
 def make_server(store, checks, creates, extra=None):
     service = {
         "quote_video": lambda u, b: {
+            "lane_paused": False, "ceiling_ok": True,
+            "balance_debit_cents": 50,
             "payment": {"method": "balance", "charge_cents": 50}},
         "create_video": lambda u, b: (
             creates.append(b) or {"id": f"job{len(creates)}",
@@ -342,7 +344,13 @@ ns = {
     "jobs": jobs, "meta": meta, "users": users, "json": json,
     "hashlib": hashlib, "functools": functools,
     "pysecrets": secrets, "HTTPException": HTTPException,
-    "JSONResponse": type("JSONResponse", (), {}),
+    "JSONResponse": type("JSONResponse", (), {
+        "__init__": lambda self, content, status_code=200: (
+            setattr(self, "content", content),
+            setattr(self, "status_code", status_code),
+            setattr(self, "body", json.dumps(content).encode()))[0]}),
+    "public_job": lambda job: {"id": job["id"],
+                               "status": job.get("status")},
     "_TEMPLATE_CLAIM_LOCK": threading.Lock(),
     "_RETRY_CLAIM_SECONDS": 900,
     "_user_lock": lambda uid: locks.setdefault(uid, threading.RLock()),
@@ -365,7 +373,7 @@ ns = {
 }
 for name in ("_template_claim_locked", "_account_create_locked",
              "_retry_child", "_claim_retry", "_finish_retry",
-             "create_checks", "_create_image_idempotent",
+             "create_checks", "_idempotent_create",
              "_save_character_core"):
     exec(textwrap.dedent(func_src(name)), ns)  # noqa: S102
 
@@ -434,15 +442,23 @@ check(ns["_claim_retry"](jobs["p1"])[1], "errored child cannot retry")
 
 # Portrait or sheet image key replays one job, mismatch refuses.
 body = {"prompt": "sheet", "idempotency_key": "attempt-123"}
-first = ns["_create_image_idempotent"](image_core)({"id": "u"}, dict(body), "x")
-again = ns["_create_image_idempotent"](image_core)(
-    {"id": "u"}, {**body, "turnstile_token": "fresh"}, "x")
-check(first["job_id"] == again["job_id"] == "img1"
-      and again["idempotent_replay"] and len(image_creates) == 1,
+
+
+def image_attempt(sent):
+    return ns["_idempotent_create"](
+        {"id": "u"}, "image", sent,
+        lambda: image_core({"id": "u"}, sent, "x"))
+
+
+first = image_attempt(dict(body))
+again = image_attempt({**body, "turnstile_token": "fresh"})
+check(first["job_id"] == again.content["job_id"] == "img1"
+      and again.content["idempotent_replay"]
+      and len(image_creates) == 1,
       "image attempt created twice")
-check(refused(lambda: ns["_create_image_idempotent"](image_core)(
-    {"id": "u"}, {"prompt": "other", "idempotency_key": "attempt-123"},
-    "x")).status_code == 409, "image key mismatch was accepted")
+check(refused(lambda: image_attempt(
+    {"prompt": "other", "idempotency_key": "attempt-123"}
+    )).status_code == 409, "image key mismatch was accepted")
 
 # Character save attempt returns the first character.
 account = {"id": "u", "characters": []}
@@ -453,7 +469,7 @@ check(one == two and len(account["characters"]) == 1,
       "character saved twice")
 
 for frag in ("create_job_core = _account_create_locked(create_job_core)",
-             "_create_image_idempotent(create_image_core))",
+             "create_image_core = _account_create_locked(create_image_core)",
              "create_clip_core = _account_create_locked(create_clip_core)",
              "create_clone_core = _account_create_locked(create_clone_core)",
              "create_template_core = _account_create_locked(create_template_core)",

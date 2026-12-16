@@ -81,12 +81,15 @@ wanted = {"CUSTOM_AUDIO_MAX_CHARS", "DEFAULT_SPEECH_VOICE",
           "SPEECH_VOICES", "SPEECH_VOICE_LABELS", "CLONE_VOICE_ID",
           "ALL_SPEECH_VOICES", "CLONE_REFERENCE_TEXT_MAX",
           "SHORTS_DAILY_CAP_PAID", "SHORTS_STAGES",
-          "SHORTS_MUSIC_STYLES", "SHORTS_CUSTOM_MUSIC"}
+          "SHORTS_MUSIC_STYLES", "SHORTS_CUSTOM_MUSIC",
+          "_COMMON_CREATE_FIELDS", "_SHORT_CREATE_FIELDS"}
 nodes = [node for node in TREE.body
          if isinstance(node, ast.Assign) and any(
              isinstance(t, ast.Name) and t.id in wanted
              for t in node.targets)]
-for name in ("_clean_short_request", "_short_options_core",
+for name in ("_unknown_create_fields", "_unknown_fields_detail",
+             "_refuse_unknown_fields", "_clean_short_request",
+             "_short_options_core",
              "quote_short_core", "create_short_core"):
     nodes.append(next(node for node in ast.walk(TREE)
                       if isinstance(node, ast.FunctionDef)

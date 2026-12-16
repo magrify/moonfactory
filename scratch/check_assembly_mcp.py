@@ -73,7 +73,14 @@ for node in TREE.body:
             isinstance(t, ast.Name) and t.id.startswith("ASSEMBLY_")
             for t in node.targets):
         nodes.append(node)
-for name in ("assembly_pick_refusal", "_assembly_source_hidden",
+    if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id in (
+                "_COMMON_CREATE_FIELDS", "_ASSEMBLY_CREATE_FIELDS")
+            for t in node.targets):
+        nodes.append(node)
+for name in ("_unknown_create_fields", "_unknown_fields_detail",
+             "_refuse_unknown_fields", "assembly_pick_refusal",
+             "_assembly_source_hidden",
              "_assembly_plan", "quote_assembly_core",
              "create_assembly_core"):
     nodes.append(next(node for node in ast.walk(TREE)

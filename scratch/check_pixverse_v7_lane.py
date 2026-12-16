@@ -354,6 +354,7 @@ def _passed_prompt_gate(*args):
 
 
 create_ns["enforce_prompt_gate"] = _passed_prompt_gate
+exec(fn_source("_refuse_unknown_fields"), create_ns)
 exec(fn_source("create_job_core"), create_ns)
 for mode, extra in MODES.items():
     for chars, want in ((20000, RuntimeError),

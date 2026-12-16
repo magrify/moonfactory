@@ -555,7 +555,8 @@ for core in ("_api_catalog", "_shared_balance_view", "quote_job_core",
 check("store=meta" in wiring, "idempotency is not in the shared store")
 check('@web.post("/mcp")' in SRC and '@web.get("/mcp")' in SRC,
       "the /mcp routes moved")
-check('key.startswith("mcpidem:")' in func_src("sweep_expired_meta"),
+check('"mcpidem:"' in func_src("sweep_expired_meta")
+      and '"createidem:"' in func_src("sweep_expired_meta"),
       "idempotency records never expire")
 terms = func_src("_mcp_house_video_terms")
 for helper in ("pricing.MEASURED_COST_CENTS", "ceiling_allows",

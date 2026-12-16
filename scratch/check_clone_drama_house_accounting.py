@@ -207,7 +207,8 @@ drama_ns = {
     "API_POLL_PROVIDERS": {"kie"},
     "DRAMA_SHOT_LIFETIME_ATTEMPTS": 6,
 }
-for name in ("release_hold", "settle_fal_job", "_drama_child_ids",
+for name in ("_included_epoch", "_included_epoch_current",
+             "release_hold", "settle_fal_job", "_drama_child_ids",
              "_drama_note_provider_cost", "_drama_record_child_cost",
              "_drama_provider_poll", "_drama_late_pollable",
              "_drama_reconcile_child", "_drama_reconcile_shots",
@@ -320,6 +321,7 @@ delete_ns.update({
     "_gallery_cache_clear": lambda job_id: None,
     "data_volume": SimpleNamespace(commit=lambda: None),
 })
+exec(func_src("_note_daily_cap_deletion"), delete_ns)
 exec(func_src("_delete_own_child_jobs"), delete_ns)
 exec(textwrap.dedent(func_src("delete_job")), delete_ns)
 
@@ -405,7 +407,9 @@ house_ns = {
     "included_cost_used": lambda owner: owner["usage"]["included_cost_cents"],
     "save_user": lambda owner: None,
 }
-for name in ("_restore_generation_once", "_restore_house_generation", "_restore_house_image",
+for name in ("_included_epoch", "_included_epoch_current",
+             "_restore_generation_once", "_restore_house_generation",
+             "_restore_house_image",
              "_restore_house_video"):
     exec(textwrap.dedent(func_src(name)), house_ns)
 

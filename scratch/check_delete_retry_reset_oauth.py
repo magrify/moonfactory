@@ -175,7 +175,20 @@ rns = {
     "create_job_core": lambda u, b, base, ip: created(b),
     "MAX_FREE_RETRIES": 0, "users": {}, "save_user": lambda u: None,
     "Request": object, "Cookie": lambda default="": default,
+    "meta": {}, "hashlib": hashlib, "_now": lambda: 99.0,
+    "_user_lock": lambda uid: threading.RLock(),
+    "public_job": lambda job: {"id": job["id"]},
+    "JSONResponse": type("JSONResponse", (), {}),
 }
+for _node in TREE.body:
+    if isinstance(_node, ast.Assign) and any(
+            isinstance(t, ast.Name)
+            and t.id == "_COMMON_CREATE_FIELDS"
+            for t in _node.targets):
+        exec(ast.get_source_segment(SRC, _node), rns)
+for _name in ("_unknown_create_fields", "_unknown_fields_detail",
+              "_refuse_unknown_fields", "_idempotent_create"):
+    exec(func_src(_name), rns)
 exec(func_src("regenerate"), rns)
 asyncio.run(rns["regenerate"]("vid1", Req(), ""))
 check(base64.b64decode(captured["clone_reference_audio_b64"])

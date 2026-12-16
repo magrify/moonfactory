@@ -184,11 +184,11 @@ check("return quote_image_core(user, body)" in func_src("quote_image"),
 check("return quote_image_core(user, body)" in func_src("v1_quote_image"),
       "the API image quote does not call the shared core")
 
-check("return create_job_core(" in func_src("create_job"),
+check("lambda: create_job_core(" in func_src("create_job"),
       "the website create does not call the shared create core")
 check("create_job_core(" in func_src("v1_create_job"),
       "the API create does not call the shared create core")
-check("return create_image_core(user, body, client_ip(request))"
+check("lambda: create_image_core(user, body, client_ip(request))"
       in func_src("create_image"),
       "the website image create does not call the shared core")
 check("create_image_core(user, body, client_ip(request))"

@@ -36,7 +36,8 @@ ns = {
 nodes = [next(node for node in ast.walk(TREE)
               if isinstance(node, ast.FunctionDef)
               and node.name == name)
-         for name in ("_hf_daily_used", "_restore_template_generation")]
+         for name in ("_daily_deleted_count", "_hf_daily_used",
+                      "_restore_template_generation")]
 exec(compile(ast.Module(body=nodes, type_ignores=[]),
              "template failure restore", "exec"), ns)
 

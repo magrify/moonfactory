@@ -197,7 +197,11 @@ ns = {
     "_editclone_reference_frame_verdict": lambda src, secs, model: {
         "score": 0.0, "flagged": False},
     "save_user": lambda user: None,
+    "_CLONE_CREATE_FIELDS": app._CLONE_CREATE_FIELDS,
+    "_unknown_create_fields": app._unknown_create_fields,
+    "_unknown_fields_detail": app._unknown_fields_detail,
 }
+exec(textwrap.dedent(func_src("_refuse_unknown_fields")), ns)
 exec(textwrap.dedent(func_src("_editclone_out_seconds")), ns)
 exec(textwrap.dedent(func_src("_editclone_combined_verdict")), ns)
 exec(textwrap.dedent(func_src("_editclone_clone_plan")), ns)

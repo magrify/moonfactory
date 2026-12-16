@@ -119,7 +119,8 @@ ns.update({
     "_find_character": lambda u, i: None,
     "free_jobs_total": lambda u: int(u.get("free_jobs_total") or 0),
 })
-for name in ("model_lowest_sell_rate", "model_price_tier", "config",
+for name in ("_refuse_unknown_fields",
+             "model_lowest_sell_rate", "model_price_tier", "config",
              "_house_video_guard", "public_job", "_api_job_params",
              "_quote_for", "_image_params", "_image_reference_cap",
              "_image_character", "_image_character_prompt",

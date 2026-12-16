@@ -250,7 +250,11 @@ for wrapper, core in (("create_short", "create_short_core"),
                       ("create_template", "create_template_core"),
                       ("create_image", "create_image_core")):
     check(func_src(core), f"{core} is missing")
-    check(f"return {core}(user, body, client_ip(request))"
+    # The endpoint claim wraps the core. The parsed body
+    # still goes to that core direct, never a wrapper.
+    check(f"{core}(user, body, client_ip(request))"
+          in func_src(wrapper)
+          or f"{core}(\n                user, body, client_ip(request))"
           in func_src(wrapper),
           f"{wrapper} no longer delegates to {core} with the "
           "parsed request body")

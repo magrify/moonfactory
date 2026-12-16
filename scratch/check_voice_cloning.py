@@ -97,9 +97,9 @@ for bad in ("", "not base64!!", base64.b64encode(b"\x00" * 32).decode()):
 
 # Create paths: validation against the full set, the clone
 # branch, and the store under the job id on all three paths.
-check(SRC.count("not in ALL_SPEECH_VOICES") == 2,
-      "expected ALL_SPEECH_VOICES validation in create_job "
-      "and shorts create")
+check(SRC.count("not in ALL_SPEECH_VOICES") == 3,
+      "expected ALL_SPEECH_VOICES validation in create_job, "
+      "the MCP video preflight, and shorts create")
 check(SRC.count("_store_clone_reference(job, clone_reference,") == 3,
       "reference store is not wired on all three create paths")
 check('detail="voice cloning needs a spoken line"' in SRC,

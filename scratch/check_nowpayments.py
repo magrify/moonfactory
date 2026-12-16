@@ -29,6 +29,7 @@ import hmac
 import json
 import os
 import sys
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -495,6 +496,7 @@ def fake_refresh_sub(user):
 
 
 handler_ns = {
+    "uuid": uuid,
     "os": os, "json": json, "Request": object,
     "HTTPException": HTTPException, "web": WebStub(),
     "nowpayments_signature_ok": sig_ok,
@@ -506,6 +508,7 @@ handler_ns = {
     "save_user": save_user,
     "_np_refresh_sub_balance": fake_refresh_sub,
 }
+exec(fn("_reset_included_usage"), handler_ns)
 exec(fn("_grant_creator_paid_month"), handler_ns)
 exec(ipn_src, handler_ns)
 ipn = handler_ns["nowpayments_ipn"]
@@ -632,6 +635,7 @@ sub_users = {"id:u-sub": {"id": "u-sub", "plan": "free",
 sub_calls = {"net_paid": []}
 resolver = {"found": None}
 sub_ns = {
+    "uuid": uuid,
     "os": os, "json": json, "Request": object,
     "HTTPException": HTTPException, "web": WebStub(),
     "nowpayments_signature_ok": sig_ok,
@@ -643,6 +647,7 @@ sub_ns = {
     "_np_find_recurring_subpartner":
         lambda eid: resolver["found"],
 }
+exec(fn("_reset_included_usage"), sub_ns)
 exec(fn("_grant_creator_paid_month"), sub_ns)
 exec(fn("nowpayments_subscription_ipn"), sub_ns)
 sub_ipn = sub_ns["nowpayments_subscription_ipn"]
@@ -744,6 +749,7 @@ def fake_charge(user, amount_cents, card_ok=True):
 
 
 settle_ns = {
+    "uuid": uuid,
     "pricing": pricing, "meta": settle_meta,
     "_now": lambda: NOW_BOX["t"],
     "_plan_renewal_charge": fake_charge,
@@ -752,6 +758,7 @@ settle_ns = {
     "_record_stripe_credit": lambda *a, **k: None,
     "save_user": lambda u: None,
 }
+exec(fn("_reset_included_usage"), settle_ns)
 exec(fn("settle_plan_renewal"), settle_ns)
 settle = settle_ns["settle_plan_renewal"]
 

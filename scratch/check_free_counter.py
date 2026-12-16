@@ -28,6 +28,7 @@ import ast
 import re
 import sys
 import time
+import uuid
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -61,8 +62,8 @@ check(m and m.group(1) == "5", "the free lifetime limit is 5")
 FREE_LIMIT = 5
 
 # --- behavior: the extracted counter defs ---------------------------------------
-ns = {"users": {}, "meta": {}, "time": time}
-for name in ("_period", "save_user", "usage",
+ns = {"users": {}, "meta": {}, "time": time, "uuid": uuid}
+for name in ("_period", "_reset_included_usage", "save_user", "usage",
              "free_jobs_total", "count_generation"):
     src = func_src(name)
     check(bool(src), f"{name} exists in app.py")
