@@ -68,7 +68,7 @@ check(pair == ["flux31_image", "flux31_image_fast"],
       "exactly the quality and Fast lanes carry the Flux "
       "3.1 name")
 
-ASPECTS = ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3")
+ASPECTS = ("auto", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2")
 for lane_id, tier_name, endpoint, raws, tier, marks, charges in (
         ("flux31_image", "Flux 3.1",
          "blackforestlabs/flux-3.1/text-to-image",
@@ -127,7 +127,7 @@ for lane_id, tier_name, endpoint, raws, tier, marks, charges in (
                   f"{lane_id} shaped size {shaped} does not "
                   "ride its tier's price")
     check(pricing.IMAGE_ASPECTS[lane_id] == ASPECTS,
-          f"{lane_id} aspect set drifted from the standard six")
+          f"{lane_id} aspect set drifted")
     check(pricing.image_size_label(lane_id, "1K")
           == "1024 x 1024"
           and pricing.image_size_label(lane_id, "4K")

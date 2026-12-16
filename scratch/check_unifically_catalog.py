@@ -54,6 +54,7 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "platform"))
 
 import app  # noqa: E402
+import controls  # noqa: E402
 import pricing  # noqa: E402
 
 failures = []
@@ -659,8 +660,8 @@ IMG_SWAPS = {
     "seedream50_flash": ("bytedance/seedream-5.0-flash",
                          {"1K": 1.62, "1.5K": 1.62, "2K": 1.62}),
     "flux3_klein": ("black-forest-labs/flux-3-image-klein",
-                    {"0.6MP": 0.8, "1MP": 1.07, "2MP": 1.07,
-                     "4MP": 1.61}),
+                    {"0.6MP": 0.72, "1MP": 0.81, "2MP": 0.99,
+                     "4MP": 1.34}),
 }
 for lane_id, (endpoint, base_raw) in IMG_SWAPS.items():
     lane = pricing.IMAGE_LANES[lane_id]
@@ -748,7 +749,7 @@ def _fake_img_post(job, url, headers, payload):
 
 
 img_ns = {
-    "pricing": pricing,
+    "pricing": pricing, "controls": controls,
     "UNIFICALLY_BASE": "https://api.unifically.com",
     "jobs": jobs,
     "_submit_post": _fake_img_post,

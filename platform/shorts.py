@@ -816,7 +816,8 @@ def pexels_search_videos(query: str, api_key: str, per_page: int = 6) -> list:
     return out
 
 
-def pexels_search_photos(query: str, api_key: str, per_page: int = 6) -> list:
+def pexels_search_photos(query: str, api_key: str, per_page: int = 6,
+                         orientation: str = None, size: str = None) -> list:
     """Search Pexels photos for one description (the image
     picker's Stock image lane). Returns candidates in the
     same shape pexels_search_videos returns: the download
@@ -824,9 +825,12 @@ def pexels_search_photos(query: str, api_key: str, per_page: int = 6) -> list:
     then the original), the photographer's name, and the
     Pexels page, the credit trail the API terms ask us to
     keep. An empty list means no photo matched."""
-    url = PEXELS_API_BASE + "/search?" + urllib.parse.urlencode({
-        "query": query, "per_page": per_page,
-    })
+    params = {"query": query, "per_page": per_page}
+    if orientation:
+        params["orientation"] = orientation
+    if size:
+        params["size"] = size
+    url = PEXELS_API_BASE + "/search?" + urllib.parse.urlencode(params)
     data = _get_json(url, headers={"Authorization": api_key})
     out = []
     for photo in data.get("photos") or []:

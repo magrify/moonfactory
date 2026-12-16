@@ -49,12 +49,11 @@ def refused(fn):
 
 # -- production schema and one unmigrated lane ---------------------
 
-check(controls.IMAGE_CONTROLS == {}, "image lane migrated early")
+check(len(controls.IMAGE_CONTROLS) >= 34, "image lanes")
 check(controls.validate_schema() is True, "production schema")
 check(controls.public_video("kling4") == {
     "controls_version": 1, "control_fields": []}, "public video")
-check(controls.public_image("house") == {
-    "controls_version": 1, "control_fields": []}, "public image")
+check(controls.public_image("house")["control_fields"][0]["id"] == "seed", "public image")
 check(controls.validate_video("veo3", {}) == {}
       and controls.validate_video("veo3", {"controls": {}}) == {}
       and controls.validate_video("veo3", {"seed": 7}) == {},

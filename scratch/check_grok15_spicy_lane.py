@@ -342,7 +342,7 @@ def _fake_img_submit_post(job, url, headers, payload):
 
 
 img_ns = {
-    "pricing": pricing,
+    "pricing": pricing, "controls": controls,
     "UNIFICALLY_BASE": "https://api.unifically.com",
     "jobs": jobs,
     "_submit_post": _fake_img_submit_post,

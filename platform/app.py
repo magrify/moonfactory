@@ -11573,7 +11573,10 @@ def api():
                  "free": bool(lane.get("free")),
                  "picker_order": lane.get("picker_order"),
                  "edit": bool(lane.get("edit")),
-                 "references": bool(lane.get("references")),
+                 "references": bool(
+                     lane.get("references") or (
+                         (controls.image_entry(mid) or {}).get(
+                             "inputs") or {}).get("references")),
                  "references_required": bool(
                      lane.get("references_required")),
                  "picker_class": image_picker_class(mid),
@@ -13702,6 +13705,9 @@ document.getElementById('go').onclick = async () => {{
                 w, h = size.split("x", 1)
                 form = {"prompt": (None, prompt),
                         "width": (None, w), "height": (None, h)}
+                if (job.get("controls") or {}).get("seed") is not None:
+                    form["seed"] = (
+                        None, str(job["controls"]["seed"]))
                 if source_image:
                     # Klein edits as well as generates: the
                     # same multipart form carries the source
@@ -13808,7 +13814,9 @@ document.getElementById('go').onclick = async () => {{
         job["route"] = "kaggle"
         job["status"] = "queued"
         job["worker_job_id"] = None
-        job["seed"] = pysecrets.randbelow(1_000_000_000)
+        job["seed"] = (job.get("controls") or {}).get("seed")
+        if not isinstance(job["seed"], int):
+            job["seed"] = pysecrets.randbelow(1_000_000_000)
         job["charged_cents"] = 0
         job["cost_cents"] = 0.0
         job["included_cost_cents"] = 0
@@ -13961,7 +13969,9 @@ document.getElementById('go').onclick = async () => {{
         try:
             resp = requests.post(
                 lane["endpoint"], headers=headers,
-                json={"prompt": prompt, "negative_prompt": ""},
+                json={"prompt": prompt,
+                      "negative_prompt": (job.get("controls") or {}).get(
+                          "negative_prompt", "")},
                 timeout=180)
         except Exception:
             raise RuntimeError("ovhcloud image submit failed")
@@ -14001,8 +14011,8 @@ document.getElementById('go').onclick = async () => {{
         provider = lane["provider"]
         endpoint = lane["endpoint"]
         size = job.get("image_size") or ""
-        if reference_images and provider != "vidlab" and not (
-                provider == "unifically" and lane.get("references")):
+        if reference_images and provider not in (
+                "vidlab", "beatapi", "unifically"):
             # Only routes whose branch sends reference pictures
             # may carry them (VidLab, and UnificAlly lanes that
             # declare references); a lane on another route that
@@ -14035,6 +14045,9 @@ document.getElementById('go').onclick = async () => {{
                 w, h = size.split("x", 1)
                 payload["image_size"] = {"width": int(w),
                                          "height": int(h)}
+            controls.apply_controls(
+                payload, "image", job["image_model"],
+                job.get("controls") or {}, "fal")
             resp = requests.post(
                 f"https://queue.fal.run/{endpoint}",
                 headers=_fal_headers(),
@@ -14073,6 +14086,13 @@ document.getElementById('go').onclick = async () => {{
                 beat_body["resolution"] = tier
                 if aspect:
                     beat_body["aspect_ratio"] = aspect
+            if reference_images:
+                beat_body["images"] = [
+                    _beatapi_media_url(ref, "edit-source")
+                    for ref in reference_images]
+            controls.apply_controls(
+                beat_body, "image", job["image_model"],
+                job.get("controls") or {}, "beatapi")
             resp = requests.post(
                 f"{BEATAPI_BASE}/v1/images/tasks",
                 headers=headers,
@@ -14161,11 +14181,15 @@ document.getElementById('go').onclick = async () => {{
             headers = dict(_api_headers("vidlab"))
             headers["Idempotency-Key"] = job["id"]
             tier, _, aspect = size.partition("-")
-            image_input = {"prompt": prompt, "n": 1}
+            if aspect == "follow":
+                aspect = ""
+            image_input = {"prompt": prompt}
+            if job["image_model"] != "ugc_image1":
+                image_input["n"] = 1
             if lane.get("edit"):
                 image_input["images"] = [_beatapi_media_url(
                     source_image, "edit-source")]
-            elif lane.get("references") and reference_images:
+            elif reference_images:
                 # Reference pictures (2026-11-27): the model's
                 # images input carries every reference, the
                 # character's pictures first and the user's
@@ -14188,6 +14212,9 @@ document.getElementById('go').onclick = async () => {{
                 image_input["resolution"] = tier.lower()
                 if aspect:
                     image_input["aspect_ratio"] = aspect
+            controls.apply_controls(
+                image_input, "image", job["image_model"],
+                job.get("controls") or {}, "vidlab")
             data = _submit_post(
                 job, f"{VIDLAB_BASE}/v1/generations",
                 headers, {"model": endpoint, "input": image_input})
@@ -14230,8 +14257,9 @@ document.getElementById('go').onclick = async () => {{
             # until a funded job proves them.
             _tier, _, aspect = size.partition("-")
             ua_style = lane.get("ua_style") or "grok"
-            image_input = {"prompt": prompt,
-                           "aspect_ratio": aspect or "1:1"}
+            image_input = {"prompt": prompt}
+            if job["image_model"] not in ("seedream45", "seedream40"):
+                image_input["aspect_ratio"] = aspect or "1:1"
             if ua_style == "grok":
                 image_input["enable_nsfw"] = bool(
                     lane.get("uncensored"))
@@ -14262,11 +14290,13 @@ document.getElementById('go').onclick = async () => {{
                     lane["ua_reference_mode"]
                 image_input["image_url"] = _beatapi_media_url(
                     reference_images[0], "edit-source")
-            if lane.get("references") and reference_images \
-                    and ua_style != "kling_refimg":
+            if reference_images and ua_style != "kling_refimg":
                 image_input["image_urls"] = [
                     _beatapi_media_url(ref, "edit-source")
                     for ref in reference_images]
+            controls.apply_controls(
+                image_input, "image", job["image_model"],
+                job.get("controls") or {}, "unifically")
             data = _submit_post(
                 job, f"{UNIFICALLY_BASE}/v1/tasks",
                 _api_headers("unifically"),
@@ -14328,8 +14358,10 @@ document.getElementById('go').onclick = async () => {{
             tier, _, aspect = size.partition("-")
             payload = {"prompt": prompt, "batch_size": 1,
                        "resolution": tier,
-                       "aspect_ratio": aspect or "1:1",
-                       "enhance_prompt": False}
+                       "aspect_ratio": aspect or "1:1"}
+            controls.apply_controls(
+                payload, "image", job["image_model"],
+                job.get("controls") or {}, "higgsfield")
             data = _submit_post(
                 job, f"{HIGGSFIELD_BASE}/{endpoint}",
                 _api_headers("higgsfield"), payload)
@@ -20659,10 +20691,13 @@ document.getElementById('go').onclick = async () => {{
 
     def _image_params(body: dict):
         prompt = (body.get("prompt") or "").strip()
-        if not prompt or len(prompt) > IMAGE_PROMPT_MAX_CHARS:
+        entry = controls.image_entry(
+            str(body.get("image_model") or "house")) or {}
+        cap = entry.get("prompt_max") or IMAGE_PROMPT_MAX_CHARS
+        if not prompt or len(prompt) > cap:
             raise HTTPException(
                 status_code=422,
-                detail=f"an image prompt of up to {IMAGE_PROMPT_MAX_CHARS} characters is required")
+                detail=f"an image prompt of up to {cap} characters is required")
         aspect = body.get("aspect_ratio") or "9:16"
         if aspect not in HOUSE_ASPECTS:
             raise HTTPException(
@@ -20670,20 +20705,102 @@ document.getElementById('go').onclick = async () => {{
                 detail="aspect_ratio must be one of " + ", ".join(HOUSE_ASPECTS))
         return prompt, aspect
 
+    def _image_reference_cap(lane_id: str) -> int:
+        entry = controls.image_entry(lane_id)
+        if entry is not None:
+            return int((entry.get("inputs") or {}).get("references") or 0)
+        lane = pricing.IMAGE_LANES.get(lane_id) or {}
+        return 4 if lane.get("references") else 0
+
+    def _image_reference_count(body: dict, lane_id: str,
+                               account: dict = None) -> int:
+        refs = body.get("reference_images")
+        if refs is not None and not isinstance(refs, list):
+            raise HTTPException(
+                status_code=422,
+                detail="reference pictures must be a list")
+        stated = body.get("reference_count")
+        if stated is not None and (
+                not isinstance(stated, int) or isinstance(stated, bool)
+                or stated < 0):
+            raise HTTPException(
+                status_code=422,
+                detail="that picture count could not be read")
+        if refs is not None and stated is not None and stated != len(refs):
+            raise HTTPException(
+                status_code=422,
+                detail="those pictures disagree. Add them again")
+        count = len(refs) if refs is not None else int(stated or 0)
+        if body.get("character_id") and account is not None:
+            character = _find_character(
+                account, str(body["character_id"]))
+            if not character:
+                raise HTTPException(
+                    status_code=404, detail="unknown character")
+            count += sum(1 for im in character.get("images") or []
+                         if im.get("b64"))
+        cap = _image_reference_cap(lane_id)
+        if count > cap:
+            raise HTTPException(
+                status_code=422,
+                detail=("this image model does not take reference pictures"
+                        if not cap else
+                        f"this model takes up to {cap} reference pictures"))
+        return count
+
     def _image_controls(body: dict, lane_id: str, size=None,
-                        user: dict = None, ip: str = "") -> dict:
-        """Shared scalar settings for one image lane. Empty
-        today. A quote and a create read the same validator,
-        and words typed into a text setting pass the content
-        gate on create, before any charge."""
+                        user: dict = None, ip: str = "",
+                        account: dict = None) -> dict:
+        """Shared scalar settings for one image lane. A quote
+        and a create read the same validator, and words typed
+        into a text setting pass the content gate on create,
+        before any charge."""
+        if user is not None and body.get("reference_count") \
+                and body.get("reference_images") is None:
+            raise HTTPException(
+                status_code=422,
+                detail="add the pictures themselves first")
+        count = _image_reference_count(body, lane_id, account or user)
+        entry = controls.image_entry(lane_id)
+        if entry is not None:
+            legacy = {r.get("legacy")
+                      for r in entry.get("controls") or ()}
+            if body.get("seed") is not None and "seed" not in legacy:
+                raise HTTPException(
+                    status_code=422, detail="this model takes no seed")
+            if str(body.get("negative_prompt") or "").strip() \
+                    and "negative_prompt" not in legacy:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no separate list of things to avoid")
+            lane = pricing.IMAGE_LANES.get(lane_id) or {}
+            if body.get("source_image") and not lane.get("edit"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model does not take that picture")
+            if str(size or "").endswith("-follow") and not count:
+                raise HTTPException(
+                    status_code=422,
+                    detail="add a picture for this shape first")
         try:
             picked = controls.validate_image(lane_id, body, {
                 "size": size,
                 "has_source": bool(body.get("source_image")),
-                "has_references": bool(body.get("reference_images")),
+                "has_references": bool(count),
+                "reference_count": count,
             })
         except controls.ControlError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        if lane_id == "ugc_image1" and picked.get("mode") and not count:
+            raise HTTPException(
+                status_code=422,
+                detail="add a picture to edit first")
+        if lane_id == "flux3_klein_base" \
+                and picked.get("negative_prompt") \
+                and picked.get("guidance", 3.5) <= 1:
+            raise HTTPException(
+                status_code=422,
+                detail="raise prompt strength above one to use things to avoid")
         words = controls.gate_text_values("image", lane_id, picked)
         if user is not None and words:
             enforce_prompt_gate(user, lane_id, ip, *words)
@@ -20729,16 +20846,20 @@ document.getElementById('go').onclick = async () => {{
             if size not in lane["raw_cents"]:
                 raise HTTPException(status_code=400, detail="pick a size this model makes")
             picked_controls = _image_controls(
-                body, str(body["image_model"]), size)
+                body, str(body["image_model"]), size, account=user)
+            ref_count = _image_reference_count(
+                body, str(body["image_model"]), user)
             raw, debit = pricing.image_lane_price(
-                str(body["image_model"]), size, owner=is_owner(user))
+                str(body["image_model"]), size, owner=is_owner(user),
+                reference_count=ref_count)
             # The quote names the exact integer cents creation
             # will charge, through the one shared rounding path
             # (Jack, 2026-11-23): the displayed price and the
             # charge cannot disagree, and a customer's fractional
             # 1.25x figure rounds up, never a cent short.
             charge = pricing.image_lane_charge_cents(
-                str(body["image_model"]), size, owner=is_owner(user))
+                str(body["image_model"]), size, owner=is_owner(user),
+                reference_count=ref_count)
             return {
                 "price_cents": charge,
                 "controls": picked_controls,
@@ -20750,7 +20871,7 @@ document.getElementById('go').onclick = async () => {{
             }
         return {
             **pricing.image_quote(owner=is_owner(user)),
-            "controls": _image_controls(body, "house", aspect),
+            "controls": _image_controls(body, "house", aspect, account=user),
             "controls_version": controls.CONTROLS_VERSION,
             "payment": _image_payment(user),
             "ceiling_ok": (
@@ -20910,13 +21031,17 @@ document.getElementById('go').onclick = async () => {{
                 if pexels_key:
                     stock_sources.append(
                         (shorts.pexels_search_photos, pexels_key))
+                if picked_controls:
+                    # Picked filters are documented on the first
+                    # source only. Never fall through and ignore them.
+                    stock_sources = stock_sources[:1]
                 unsplash_key = shorts._env_value("UNSPLASH_ACCESS_KEY")
-                if unsplash_key:
+                if unsplash_key and not picked_controls:
                     stock_sources.append(
                         (shorts.unsplash_search_photos,
                          unsplash_key))
                 pixabay_key = shorts._env_value("PIXABAY_API_KEY")
-                if pixabay_key:
+                if pixabay_key and not picked_controls:
                     stock_sources.append(
                         (shorts.pixabay_search_photos,
                          pixabay_key))
@@ -20929,7 +21054,10 @@ document.getElementById('go').onclick = async () => {{
                 for search_photos, source_key in stock_sources:
                     try:
                         found_here = search_photos(
-                            prompt, source_key)
+                            prompt, source_key,
+                            **({"orientation": picked_controls.get("orientation"),
+                                "size": picked_controls.get("minimum_size")}
+                               if picked_controls else {}))
                     except Exception:
                         continue
                     stock_searched = True
@@ -20987,7 +21115,7 @@ document.getElementById('go').onclick = async () => {{
                 # below with the edit source, by the same
                 # classifier and the same gate, and the price
                 # stays the lane's per image price.
-                if not lane.get("references"):
+                if not _image_reference_cap(lane_id):
                     raise HTTPException(
                         status_code=400,
                         detail="this image model does not take reference pictures")
@@ -21013,10 +21141,11 @@ document.getElementById('go').onclick = async () => {{
                             status_code=400,
                             detail="a reference picture must be an uploaded image")
                     extra_refs.append(ref)
-                if len(reference_b64) + len(extra_refs) > 4:
+                cap = _image_reference_cap(lane_id)
+                if len(reference_b64) + len(extra_refs) > cap:
                     raise HTTPException(
                         status_code=400,
-                        detail="up to 4 reference pictures at a time")
+                        detail=f"up to {cap} reference pictures at a time")
                 for raw in reference_b64:
                     data = base64.b64decode(raw)
                     mime = "image/png" if data.startswith(
@@ -21055,7 +21184,8 @@ document.getElementById('go').onclick = async () => {{
             if refusal:
                 raise HTTPException(status_code=400, detail=refusal)
             raw, debit = pricing.image_lane_price(
-                lane_id, size, owner=is_owner(user))
+                lane_id, size, owner=is_owner(user),
+                reference_count=len(reference_images))
             reload_state = {}
             if not is_owner(user) and not ceiling_allows(user, raw):
                 attempt_auto_reload(user, reload_state)
@@ -21069,7 +21199,8 @@ document.getElementById('go').onclick = async () => {{
             # next whole cent, never a cent short; the owner
             # pays the provider's raw price untouched.
             charge = pricing.image_lane_charge_cents(
-                lane_id, size, owner=is_owner(user))
+                lane_id, size, owner=is_owner(user),
+                reference_count=len(reference_images))
             # The owner never balance blocks (Jack, 2026-11-17):
             # no reload attempt and no refusal; the charge below
             # is taken from his balance whatever it holds.
@@ -21276,7 +21407,7 @@ document.getElementById('go').onclick = async () => {{
             "lane": "image",
             "model": None,
             "prompt": prompt,
-            "seed": body.get("seed"),
+            "seed": picked_controls.get("seed"),
             "user_prompt": prompt,
             "camera_presets": [],
             "camera_preset_names": [],
@@ -21543,7 +21674,8 @@ document.getElementById('go').onclick = async () => {{
                     raise HTTPException(
                         status_code=422,
                         detail="the picture this edit started from was not kept, so it cannot be retried. Make it again with the picture")
-                if lane.get("references") \
+                if (_image_reference_cap(parent["image_model"])
+                        or lane.get("references")) \
                         and parent.get("has_source_image"):
                     # Reference pictures are not kept on the
                     # record either (see create_image_core), so
@@ -21559,6 +21691,7 @@ document.getElementById('go').onclick = async () => {{
                     "image_size": parent.get("image_size"),
                     "aspect_ratio": parent.get("aspect_ratio")
                     or "9:16",
+                    "controls": dict(parent.get("controls") or {}),
                     **bot,
                 }
                 # The composed body goes to the creation core
@@ -21585,7 +21718,7 @@ document.getElementById('go').onclick = async () => {{
             new_body = {
                 "prompt": parent.get("prompt"),
                 "aspect_ratio": parent.get("aspect_ratio") or "9:16",
-                "seed": parent.get("seed"),
+                "controls": dict(parent.get("controls") or {}),
                 "retry_of": root_id,
                 **bot,
             }
@@ -32368,10 +32501,10 @@ APP_HTML = (
         <p id="image-help-msg"></p>
       </div>
       <div id="image-ref-wrap" style="display:none">
-        <label class="flabel" for="image-ref-file">Reference picture (PNG or JPEG)</label>
+        <label class="flabel" for="image-ref-file" id="image-ref-label">Reference pictures</label>
         <input id="image-ref-file" type="file" accept="image/png,image/jpeg">
         <div id="image-ref-preview"></div>
-        <p class="muted">This model works from a picture: your new image is made from the person or subject in your reference picture, following the prompt.</p>
+        <p class="muted" id="image-ref-note"></p>
       </div>
       <div id="image-edit-wrap" style="display:none">
         <label class="flabel" for="image-edit-file">Image to edit (PNG or JPEG)</label>
@@ -39297,6 +39430,7 @@ $('character-train').onclick = async () => {
 let imageMode = false;
 let editSourceDataUrl = null;
 let imageRefDataUrl = null;
+let imageRefDataUrls = [];
 function imageLane() {
   return (cfg.image_models || []).find(m => m.id === $('image-model').value);
 }
@@ -39379,8 +39513,16 @@ function buildImageSizes() {
   // A reference-mode lane (Kling 2.1 Image) has no
   // text-to-image surface: its reference picture input
   // shows only for it.
+  const refCap = lane && lane.inputs ? lane.inputs.references : null;
   $('image-ref-wrap').style.display =
-    (lane && lane.references_required) ? '' : 'none';
+    (lane && (lane.references_required || refCap)) ? '' : 'none';
+  $('image-ref-file').multiple = !!refCap;
+  imageRefDataUrls = imageRefDataUrls.slice(0, refCap || 1);
+  imageRefDataUrl = imageRefDataUrls[0] || null;
+  $('image-ref-note').textContent = refCap
+    ? 'Add up to ' + refCap + ' pictures if you want the model to work from them.'
+    : 'This model works from your reference picture, following the prompt.';
+  $('image-gen-prompt').maxLength = (lane && lane.prompt_max_chars) || 1000;
   // The generation lanes carry their own prompt box in the
   // image form; an edit lane shows its instruction box in
   // the edit wrap instead, never both.
@@ -39415,6 +39557,7 @@ async function refreshImageQuote() {
     ? { prompt: promptText || 'image', aspect_ratio: $('image-size').value }
     : { prompt: promptText || 'image', image_model: lane.id, image_size: $('image-size').value };
   body.controls = readControls('image');
+  if (lane.inputs && lane.inputs.references) body.reference_count = imageRefDataUrls.length;
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
@@ -39476,17 +39619,22 @@ $('image-edit-file').addEventListener('change', async () => {
   } catch (e) { msg('job-msg', 'That image could not be read.', 'err'); }
 });
 $('image-ref-file').addEventListener('change', async () => {
-  const f = $('image-ref-file').files[0];
-  imageRefDataUrl = null;
+  const lane = imageLane();
+  const cap = lane && lane.inputs && lane.inputs.references ? lane.inputs.references : 1;
+  const files = [...$('image-ref-file').files].slice(0, cap);
+  imageRefDataUrls = []; imageRefDataUrl = null;
   $('image-ref-preview').innerHTML = '';
-  if (!f) return;
   try {
-    imageRefDataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-    const img = document.createElement('img');
-    img.src = imageRefDataUrl;
-    img.style.maxWidth = '100%'; img.style.borderRadius = '12px';
-    img.alt = 'The reference picture';
-    $('image-ref-preview').appendChild(img);
+    for (const f of files) {
+      const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+      imageRefDataUrls.push(url);
+      const img = document.createElement('img');
+      img.src = url; img.style.maxWidth = '100%'; img.style.borderRadius = '12px';
+      img.alt = 'A reference picture';
+      $('image-ref-preview').appendChild(img);
+    }
+    imageRefDataUrl = imageRefDataUrls[0] || null;
+    refreshImageQuote();
   } catch (e) { msg('job-msg', 'That image could not be read.', 'err'); }
 });
 function buildImage() {
@@ -39502,6 +39650,7 @@ function buildImage() {
   body.controls = readControls('image');
   if (lane.edit) body.source_image = editSourceDataUrl;
   if (lane.references_required) body.reference_images = [imageRefDataUrl];
+  else if (lane.inputs && lane.inputs.references && imageRefDataUrls.length) body.reference_images = imageRefDataUrls;
   return { kind: 'image', msgId: 'job-msg', body };
 }
 async function fireImage(d) {

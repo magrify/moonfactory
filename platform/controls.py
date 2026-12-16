@@ -145,6 +145,30 @@ def _preset():
             "submit": {"builder": "spicyapi", "field": "preset"}}
 
 
+def _format(builder, values):
+    return {"id": "file_format", "type": "select",
+            "label": "File format", "optional": True,
+            "options": tuple((v, v.upper()) for v in values),
+            "billing": {"kind": "included"},
+            "submit": {"builder": builder, "field": "output_format"}}
+
+
+def _steps(builder, maximum=50):
+    return {"id": "steps", "type": "int", "label": "Steps",
+            "help": "Leave it empty for the model choice.",
+            "optional": True, "min": 1, "max": maximum,
+            "billing": {"kind": "included"},
+            "submit": {"builder": builder, "field": "steps"}}
+
+
+def _enhance(builder, field="enhance_prompt"):
+    return {"id": "improve_prompt", "type": "toggle",
+            "label": "Let the model improve the prompt",
+            "default": False, "send_default": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": builder, "field": field}}
+
+
 # Video wave A, read from the exact wired routes on
 # 2026-12-15. Inputs name only media the studio may offer
 # and the validator may sell. Counts stay in the lane cap
@@ -493,7 +517,99 @@ VIDEO_CONTROLS = {
     "grok15_unc": {"controls": (_sound("unifically", "audio"),),
                    "inputs": {"references": ("images",)}},
 }
-IMAGE_CONTROLS = {}
+# Image wave A, exact wired routes read 2026-12-15.
+# Count, layers, documents, video inputs, masks, boxes,
+# exact pixels and modes with incomplete fields, prices
+# or one file delivery are absent. Reference caps name
+# only pictures this platform can classify, price and send.
+IMAGE_CONTROLS = {
+    "nano_banana_21": {"controls": (_format("beatapi", ("png", "jpeg")),),
+                       "inputs": {"references": 14}, "prompt_max": 5000},
+    "nano_banana_3": {"controls": (), "inputs": {}},
+    "nano_banana_pro": {"controls": (), "inputs": {"references": 14},
+                        "prompt_max": 20000},
+    "nano_banana_2": {"controls": (), "inputs": {}},
+    "gpt_image_26": {"controls": (), "inputs": {}},
+    "gpt_image_26_sunburst": {"controls": (), "inputs": {}},
+    "soul2": {"controls": (
+        {"id": "seed", "type": "int", "label": "Seed",
+         "help": "Leave it empty for a fresh result.",
+         "optional": True, "min": 1, "max": 1000000, "legacy": "seed",
+         "billing": {"kind": "included"},
+         "submit": {"builder": "higgsfield", "field": "seed"}},
+        _enhance("higgsfield")), "inputs": {}},
+    "nano_banana": {"controls": (), "inputs": {}},
+    "nano_banana2_lite": {"controls": (), "inputs": {}},
+    "seedream55": {"controls": (), "inputs": {"references": 10},
+                   "prompt_max": 5000},
+    "seedream5pro": {"controls": (), "inputs": {"references": 8},
+                     "prompt_max": 20000},
+    "seedream50_lite": {"controls": (), "inputs": {}},
+    "seedream50_flash": {
+        "controls": (_format("unifically", ("jpeg", "jpg", "png")),),
+        "inputs": {"references": 10}},
+    "seedream45": {"controls": (_format("unifically", ("jpeg", "jpg")),),
+                   "inputs": {"references": 14}, "prompt_max": 6000},
+    "seedream40": {"controls": (_format("unifically", ("jpeg", "jpg")),),
+                   "inputs": {"references": 14}, "prompt_max": 6000},
+    "gpt_image2": {"controls": (), "inputs": {"references": 16},
+                   "prompt_max": 20000},
+    "gpt_image25_flare": {"controls": (), "inputs": {"references": 16},
+                          "prompt_max": 20000},
+    "gpt_image25_sunburst": {"controls": (), "inputs": {"references": 16},
+                             "prompt_max": 20000},
+    "flux2_pro": {"controls": (_seed("vidlab"),),
+                  "inputs": {"references": 8}, "prompt_max": 20000},
+    "flux2_flex": {"controls": (_seed("vidlab"),),
+                   "inputs": {"references": 8}, "prompt_max": 20000},
+    "flux2_max": {"controls": (_seed("vidlab"),),
+                  "inputs": {"references": 8}, "prompt_max": 20000},
+    "flux3_image": {"controls": (), "inputs": {}},
+    "flux31_image": {"controls": (
+        _format("fal", ("jpeg", "png")),
+        _enhance("fal", "enable_prompt_expansion")), "inputs": {}},
+    "flux31_image_fast": {"controls": (
+        _format("fal", ("jpeg", "png")),
+        _enhance("fal", "enable_prompt_expansion")), "inputs": {}},
+    "flux3_klein": {"controls": (_steps("unifically"),
+                                 _seed("unifically")),
+                    "inputs": {"references": 4}},
+    "flux_kontext_pro": {"controls": (_seed("vidlab"),), "inputs": {},
+                         "prompt_max": 20000},
+    "flux3_klein_base": {"controls": (
+        _negative("unifically", 1000), _steps("unifically"),
+        {"id": "guidance", "type": "number", "label": "Prompt strength",
+         "help": "Leave it empty for the model choice.",
+         "optional": True, "min": 1, "max": 20,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically", "field": "guidance"}},
+        _seed("unifically")), "inputs": {"references": 4}},
+    "flux2_klein9b": {"controls": (_seed("unifically"),), "inputs": {}},
+    "flux2_klein4b": {"controls": (_seed("cloudflare"),), "inputs": {}},
+    "flux1_schnell": {"controls": (), "inputs": {}},
+    "stock": {"controls": (
+        {"id": "orientation", "type": "select", "label": "Shape",
+         "optional": True,
+         "options": (("landscape", "Wide"), ("portrait", "Tall"),
+                     ("square", "Square")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "stock", "field": "orientation"}},
+        {"id": "minimum_size", "type": "select",
+         "label": "Smallest photo size", "optional": True,
+         "options": (("large", "Large"), ("medium", "Medium"),
+                     ("small", "Small")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "stock", "field": "size"}}),
+        "inputs": {}},
+    "sdxl_ovh": {"controls": (_negative("ovhcloud", 1000),), "inputs": {}},
+    "ugc_image1": {"controls": (
+        {"id": "mode", "type": "select", "label": "Picture mode",
+         "optional": True, "options": (("edit", "Edit your pictures"),),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "vidlab", "field": ("extra", "mode")}},),
+        "inputs": {"references": 15}, "prompt_max": 2000},
+    "house": {"controls": (_seed("house", 999999999),), "inputs": {}},
+}
 
 _TYPES = ("toggle", "select", "int", "number", "text")
 _GROUPS = ("main", "sound", "camera", "details")
@@ -656,20 +772,31 @@ def validate_schema(video=None, image=None):
             raise ValueError(f"{kind} settings must be a record")
         for lane, entry in registry.items():
             if not isinstance(entry, dict) \
-                    or set(entry) - {"controls", "inputs"}:
+                    or set(entry) - {"controls", "inputs", "prompt_max"}:
                 raise ValueError(f"{kind} {lane} entry is not supported")
+            prompt_max = entry.get("prompt_max")
+            if prompt_max is not None and (
+                    kind != "image" or not isinstance(prompt_max, int)
+                    or isinstance(prompt_max, bool) or prompt_max <= 0):
+                raise ValueError(f"{kind} {lane} prompt cap is bad")
             inputs = entry.get("inputs")
             if inputs is not None:
-                if kind != "video" or not isinstance(inputs, dict) \
-                        or set(inputs) - {"end_frame", "references",
-                                          "reference_total"}:
+                allowed = ({"references"} if kind == "image" else
+                           {"end_frame", "references", "reference_total"})
+                if not isinstance(inputs, dict) or set(inputs) - allowed:
                     raise ValueError(
                         f"{kind} {lane} inputs are not supported")
-                refs = inputs.get("references") or ()
-                if not isinstance(refs, tuple) \
-                        or len(set(refs)) != len(refs) \
-                        or not set(refs) <= {"images", "videos",
-                                             "audios"}:
+                refs = inputs.get("references")
+                if kind == "image":
+                    if refs is not None and (
+                            not isinstance(refs, int)
+                            or isinstance(refs, bool) or refs <= 0):
+                        raise ValueError(
+                            f"{kind} {lane} references are not supported")
+                elif not isinstance(refs or (), tuple) \
+                        or len(set(refs or ())) != len(refs or ()) \
+                        or not set(refs or ()) <= {"images", "videos",
+                                                   "audios"}:
                     raise ValueError(
                         f"{kind} {lane} references are not supported")
                 total = inputs.get("reference_total")
@@ -731,16 +858,24 @@ def _public(kind, lane, registry=None):
         if inputs.get("end_frame"):
             served["end_frame"] = True
         if inputs.get("references"):
-            served["references"] = list(inputs["references"])
+            served["references"] = (inputs["references"] if kind == "image"
+                                    else list(inputs["references"]))
         if inputs.get("reference_total"):
             served["reference_total"] = inputs["reference_total"]
         out["inputs"] = served
+    if entry is not None and entry.get("prompt_max"):
+        out["prompt_max_chars"] = entry["prompt_max"]
     return out
 
 
 def video_entry(lane, registry=None):
     """The private migrated entry for one video lane, or None."""
     return _registry("video", registry).get(lane)
+
+
+def image_entry(lane, registry=None):
+    """The private migrated entry for one image lane, or None."""
+    return _registry("image", registry).get(lane)
 
 
 def public_video(lane, registry=None):

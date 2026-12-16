@@ -136,7 +136,7 @@ check('elif provider == "higgsfield":' in submit_src,
 check('"resolution": tier' in submit_src
       and '"aspect_ratio": aspect or "1:1"' in submit_src
       and '"batch_size": 1' in submit_src
-      and '"enhance_prompt": False' in submit_src,
+      and 'controls.apply_controls(' in submit_src,
       "the Higgsfield image submit no longer sends the "
       "documented Soul V2 body")
 check('job["provider_status_url"] = status_url' in submit_src,

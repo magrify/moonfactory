@@ -180,7 +180,7 @@ check("await api('/api/assemblies'" in html
       "step 4 does not post its picks to the assembly endpoint")
 
 core = func_src("create_image_core")
-check('lane.get("references")' in core,
+check('_image_reference_cap(lane_id)' in core,
       "image creation does not gate references on the lane flag")
 check("_find_character" in core,
       "image creation does not resolve the character server side")
@@ -191,7 +191,6 @@ check("input_gate_refusal" in core,
       "reference pictures skip the input gate")
 submit = func_src("_submit_provider_image")
 check("reference_images" in submit
-      and 'lane.get("references")' in submit
       and 'image_input["images"]' in submit,
       "the VidLab submit does not carry the reference pictures")
 check("this image route takes no reference pictures" in submit,

@@ -2610,7 +2610,7 @@ def image_price_cents(owner: bool = False) -> int:
 IMAGE_LANES = {
     "nano_banana_21": {
         "label": "Nano Banana 2.1 · $", "provider": "beatapi",
-        "endpoint": "google/nano-banana-2.1",
+        "endpoint": "nano-banana-2.1",
         "raw_cents": {"1K": 1.6, "2K": 1.8, "4K": 3.5},
     },
     "nano_banana_3": {
@@ -2678,7 +2678,7 @@ IMAGE_LANES = {
     },
     "nano_banana_2": {
         "label": "Nano Banana 2 · $", "provider": "beatapi",
-        "endpoint": "google/nano-banana-2",
+        "endpoint": "nano-banana-2",
         "raw_cents": {"1K": 2.0, "2K": 3.5, "4K": 4.0},
     },
     "gpt_image_26": {
@@ -2952,7 +2952,7 @@ IMAGE_LANES = {
     },
     "nano_banana": {
         "label": "Nano Banana · $", "provider": "beatapi",
-        "endpoint": "google/nano-banana",
+        "endpoint": "nano-banana",
         # Rerouted to BeatAPI (route audit follow-up,
         # 2026-11-27): BeatAPI's offers price the original
         # Nano Banana at $0.015 flat per image, half VidLab's
@@ -2981,8 +2981,8 @@ IMAGE_LANES = {
         # follows the cost down (the owner's ruling,
         # 2026-11-27: image prices follow cost).
         "label": "Seedream 5.5 · $", "provider": "beatapi",
-        "endpoint": "bytedance/seedream-5.5",
-        "raw_cents": {"1K": 1.4, "1.5K": 1.4, "2K": 2.4},
+        "endpoint": "seedream-5.5",
+        "raw_cents": {"1K": 1.49, "1.5K": 1.49, "2K": 2.64},
     },
     "seedream5pro": {
         # The moderated Seedream 5.0 Pro (uncensored build
@@ -2995,8 +2995,9 @@ IMAGE_LANES = {
     "seedream50_lite": {
         "label": "Seedream 5.0 Lite · $$$", "provider": "vidlab",
         "endpoint": "seedream-5.0-lite",
-        # 4k only, $0.04 per image.
-        "raw_cents": {"4K": 4.0},
+        # Current route table, 2026-12-15. 2K, 3K and 4K
+        # are each $0.03 for one image.
+        "raw_cents": {"2K": 3.0, "3K": 3.0, "4K": 3.0},
     },
     "seedream50_flash": {
         # Rerouted to UnificAlly (2026-11-27 catalog audit):
@@ -3145,8 +3146,8 @@ IMAGE_LANES = {
         "endpoint": "black-forest-labs/flux-3-image-klein",
         "ua_style": "mp",
         "references": True,
-        "raw_cents": {"0.6MP": 0.8, "1MP": 1.07, "2MP": 1.07,
-                      "4MP": 1.61},
+        "raw_cents": {"0.6MP": 0.72, "1MP": 0.81, "2MP": 0.99,
+                      "4MP": 1.34},
     },
     "flux_kontext_pro": {
         "label": "Flux Kontext Pro · $$$", "provider": "vidlab",
@@ -3456,8 +3457,8 @@ IMAGE_LANES = {
         "endpoint": "black-forest-labs/flux-3-image-klein-base",
         "ua_style": "mp",
         "references": True,
-        "raw_cents": {"0.6MP": 2.95, "1MP": 3.75,
-                      "2MP": 5.63, "4MP": 7.78},
+        "raw_cents": {"0.6MP": 1.34, "1MP": 1.88,
+                      "2MP": 4.02, "4MP": 5.90},
     },
     "flux2_klein9b": {
         # FLUX.2 Klein 9B, text-to-image only in this
@@ -3750,7 +3751,7 @@ IMAGE_SIZE_LABELS = {
 IMAGE_ASPECTS = {
     "nano_banana_21": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
                        "4:5", "5:4", "21:9", "4:1", "1:4", "8:1",
-                       "1:8"),
+                       "1:8", "auto"),
     # Nano Banana 3 on BeatAPI (2026-12-09): BeatAPI's own
     # page for the model publishes the same aspect set as
     # its 2.1 page (14 presets plus auto; the square and
@@ -3765,7 +3766,8 @@ IMAGE_ASPECTS = {
     # Nano Banana Pro rerouted to VidLab 2026-11-23: VidLab
     # publishes only these six non-square ratios for the
     # model, so the lane's set narrows from BeatAPI's nine.
-    "nano_banana_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "nano_banana_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+                        "follow"),
     "seedream5pro_unc": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
                          "4:5", "5:4", "21:9", "9:21", "2:1", "1:2",
                          "3:1", "1:3"),
@@ -3773,16 +3775,15 @@ IMAGE_ASPECTS = {
     # model publishes the same seven aspect ratios (1:1 plus
     # these six), except Seedream 5.5, which adds 21:9, 2:1
     # and 1:2. The edit lane takes no aspects.
-    "ugc_image1": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "ugc_image1": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
     "nano_banana": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "nano_banana2_lite": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "seedream55": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
-                   "21:9", "2:1", "1:2"),
+                   "21:9", "auto"),
     "seedream5pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "seedream50_lite": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "seedream50_flash": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "seedream45": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "seedream40": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "seedream50_flash": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+                         "21:9"),
     "gpt_image2": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "gpt_image25_flare": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "gpt_image25_sunburst": ("16:9", "9:16", "4:3", "3:4", "3:2",
@@ -3797,9 +3798,10 @@ IMAGE_ASPECTS = {
     "flux3_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     # FLUX 3.1 on fal takes these ratios in its aspect_ratio
     # enum (fal's schema, read 2026-12-04); the standard set.
-    "flux31_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "flux31_image_fast": ("16:9", "9:16", "4:3", "3:4", "3:2",
-                          "2:3"),
+    "flux31_image": ("auto", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4",
+                      "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2"),
+    "flux31_image_fast": ("auto", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4",
+                      "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2"),
     "flux3_klein": ("21:9", "16:9", "4:3", "1:1", "3:4",
                     "9:16", "9:21"),
     "flux3_klein_base": ("21:9", "16:9", "4:3", "1:1", "3:4",
@@ -3880,6 +3882,12 @@ def image_size_label(lane_id: str, size: str) -> str:
     labels = IMAGE_SIZE_LABELS.get(lane_id) or {}
     if size in labels:
         return labels[size]
+    if size.endswith("-auto"):
+        return "Auto shape · " + size[:-5]
+    if size.endswith("-follow"):
+        tier = size[:-7]
+        return "Follow your picture" + ("" if tier == "square"
+                                        else " · " + tier)
     if "-" in size and ":" in size:  # a tier-aspect key
         tier, aspect = size.split("-", 1)
         return f"{aspect} · {tier}"
@@ -3888,9 +3896,29 @@ def image_size_label(lane_id: str, size: str) -> str:
     return size
 
 
-def image_lane_price(model: str, size: str, owner: bool = False):
+# Exact reference pricing read 2026-12-15. A surcharge is
+# raw cents for each picture. A rate table replaces the text
+# tier when any picture rides. Lanes absent here include
+# their sold pictures in the one image price.
+IMAGE_REFERENCE_SURCHARGE_CENTS = {"seedream55": 0.57}
+IMAGE_REFERENCE_RAW_CENTS = {
+    "flux3_klein": {"0.6MP": 0.80, "1MP": 1.07, "2MP": 1.07,
+                    "4MP": 1.61},
+    "flux3_klein_base": {"0.6MP": 2.95, "1MP": 3.75, "2MP": 5.63,
+                         "4MP": 7.78},
+}
+
+
+def image_lane_price(model: str, size: str, owner: bool = False,
+                     reference_count: int = 0):
     """(raw provider cost, customer debit) in cents per image."""
     raw = float(IMAGE_LANES[model]["raw_cents"][size])
+    if reference_count:
+        table = IMAGE_REFERENCE_RAW_CENTS.get(model)
+        if table:
+            raw = float(table[size.partition("-")[0]])
+        raw += (IMAGE_REFERENCE_SURCHARGE_CENTS.get(model, 0.0)
+                * int(reference_count))
     if owner and IMAGE_LANES[model]["provider"] == "kaggle-comfy":
         # A lane on the house Kaggle worker (Krea 2 Verite)
         # costs the platform $0 on free compute, so the
@@ -3902,7 +3930,8 @@ def image_lane_price(model: str, size: str, owner: bool = False):
 
 
 def image_lane_charge_cents(model: str, size: str,
-                            owner: bool = False) -> int:
+                            owner: bool = False,
+                            reference_count: int = 0) -> int:
     """The final integer cents one shelf image debits, through
     the one shared rounding path (Jack, 2026-11-23): the image
     quote endpoint returns this figure and image creation
@@ -3912,7 +3941,8 @@ def image_lane_charge_cents(model: str, size: str,
     the owner pays the provider's raw price exactly as
     image_lane_price returns it (whole cents on every lane,
     so his rounding is the identity it has always been)."""
-    _raw, debit = image_lane_price(model, size, owner=owner)
+    _raw, debit = image_lane_price(
+        model, size, owner=owner, reference_count=reference_count)
     if owner:
         return int(round(debit))
     return customer_debit_cents(debit)
