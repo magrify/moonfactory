@@ -50,8 +50,15 @@ check(abs((with_ref["raw_cost_cents"] - plain_ref["raw_cost_cents"]) - 50.0) < 1
       "lip sync prices output seconds only, not reference seconds")
 
 # --- lip sync trigger ---------------------------------------------------
-check(app.lip_sync_applies("wan3", "hello there") is True,
+check(app.lip_sync_applies("hailuo23", "hello there") is True,
       "spoken line on a non-speech lane plans lip sync")
+# Wan 3.0 was this check's non-speech example from 2026-11-17 until the
+# 2026-12-02 capability pass corrected it against maker documentation:
+# native dialogue in the same pass, quoted dialogue lip-synced. The rule
+# never changed, the lane moved class. Pin fixed 2026-12-15.
+check(app.lip_sync_applies("wan3", "hello there") is False,
+      "Wan 3.0 speaks natively since the 2026-12-02 capability pass, "
+      "so no lip sync stage runs")
 check(app.lip_sync_applies("seedance", "hello there") is False,
       "speech-native lane needs no lip sync stage")
 check(app.lip_sync_applies("wan3", "") is False,
