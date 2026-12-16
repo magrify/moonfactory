@@ -1086,6 +1086,9 @@ class MoonfactoryMCP:
             view["file_url_note"] = (
                 "Download with the same API key. The address "
                 "alone opens nothing.")
+            if view.get("has_gif"):
+                view["gif_url"] = (
+                    f"{self.base_url}/api/v1/jobs/{job_id}/gif")
         return view
 
     # -- deterministic planning tools --

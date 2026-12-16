@@ -101,7 +101,10 @@ code or text is used.
 
 Request bodies match https://moonfactory.app/api-docs. Catalog
 controls name model fields. Unsupported picks refuse plainly.
-API key clients can download `GET /api/v1/jobs/{id}/file`.
+API key clients can download `GET /api/v1/jobs/{id}/file`. A finished
+template job with `has_gif` also carries `gif_url`, and
+`GET /api/v1/jobs/{id}/gif` downloads its GIF with the same key.
+The CLI writes it with `job JOB_ID --download-gif clip.gif`.
 ChatGPT gets a library link. Its OAuth token works only at `/mcp`.
 
 Saved characters ride video and image requests by

@@ -224,7 +224,7 @@ check("_r2_mirror" in serve and "_r2_presign_get" in serve
       and "RedirectResponse" in serve and "FileResponse" in serve,
       "_serve_file redirects to R2 and falls back to FileResponse")
 
-for route in ("job_file_core", "job_gif", "job_poster", "job_thumb",
+for route in ("job_file_core", "job_gif_core", "job_poster", "job_thumb",
               "gallery_file", "gallery_poster", "gallery_thumb",
               "profile_photo"):
     check("_serve_file(" in func_src(route),

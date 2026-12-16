@@ -318,7 +318,8 @@ def finish_consent(store, user_id, request_id, allowed,
         # Dead grants leave the index. Live ones never do.
         # Keeping only the newest fifty left older grants
         # working, invisible, and impossible to disconnect.
-        _repair_user_index(store, user_id, current)
+        _repair_user_index(store, user_id, current,
+                           str(oauth_epoch or ""))
         code = secrets.token_urlsafe(32)
         store["mcpoauth:code:" + _digest(code)] = {
             **request,
@@ -337,7 +338,7 @@ def _grant(store, grant_id, current):
     return grant
 
 
-def _live_user_grants(store, user_id, current):
+def _live_user_grants(store, user_id, current, oauth_epoch=None):
     """Every live grant one account holds, index or not.
 
     The old index kept fifty ids, so a grant pushed out of it
@@ -363,14 +364,17 @@ def _live_user_grants(store, user_id, current):
     grants = []
     for grant_id in dict.fromkeys(ids):
         grant = _grant(store, grant_id, current)
-        if grant and grant.get("user_id") == str(user_id):
+        if grant and grant.get("user_id") == str(user_id) \
+                and (oauth_epoch is None
+                     or str(grant.get("oauth_epoch") or "")
+                     == str(oauth_epoch)):
             grants.append(grant)
     return sorted(grants,
                   key=lambda g: float(g.get("created_at") or 0))
 
 
-def _repair_user_index(store, user_id, current):
-    grants = _live_user_grants(store, user_id, current)
+def _repair_user_index(store, user_id, current, oauth_epoch=None):
+    grants = _live_user_grants(store, user_id, current, oauth_epoch)
     store["mcpoauth:user:" + str(user_id)] = [
         grant["id"] for grant in grants]
     return grants
@@ -523,10 +527,14 @@ def revoke_token(store, params, now=None):
                 return
 
 
-def list_connections(store, user_id, now=None):
+def list_connections(store, user_id, now=None, oauth_epoch=None):
+    """Live connections only. A grant minted under an older
+    account epoch already fails every token check, so listing
+    it showed a connection that no longer works."""
     current = _now(now)
     with _LOCK:
-        grants = _repair_user_index(store, user_id, current)
+        grants = _repair_user_index(store, user_id, current,
+                                    oauth_epoch)
     return [{
         "id": grant["id"],
         "client_name": grant.get("client_name") or "ChatGPT",

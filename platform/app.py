@@ -14067,6 +14067,7 @@ def api():
         user.pop("pw_cleared_by_social_merge", None)
         user["session_epoch"] = uuid.uuid4().hex
         user["oauth_epoch"] = uuid.uuid4().hex
+        user["pwreset_epoch"] = uuid.uuid4().hex
         save_user(user)
         resp = JSONResponse({"status": "ok"})
         resp.set_cookie(
@@ -14096,7 +14097,8 @@ def api():
             token = pysecrets.token_urlsafe(32)
             token_hash = hashlib.sha256(token.encode()).hexdigest()
             meta[f"pwreset:{token_hash}"] = {
-                "user_id": user["id"], "expires": _now() + 3600}
+                "user_id": user["id"], "expires": _now() + 3600,
+                "pwreset_epoch": str(user.get("pwreset_epoch") or "")}
             link = (f"{base_url(request)}/api/auth/password-reset"
                     f"?token={token}")
             _send_email(
@@ -14169,6 +14171,16 @@ document.getElementById('go').onclick = async () => {{
         user = users.get(f"id:{record['user_id']}")
         if not user:
             raise HTTPException(status_code=400, detail="account not found")
+        # One spent link kills its siblings. Links carry the
+        # account reset epoch they were minted under, and a
+        # successful reset rotates it below. A link minted
+        # before epochs existed carries none, which matches
+        # only until the first reset stamps one.
+        if str(record.get("pwreset_epoch") or "") \
+                != str(user.get("pwreset_epoch") or ""):
+            raise HTTPException(
+                status_code=400,
+                detail="this reset link is invalid or expired")
         meta[f"pwreset:{token_hash}"] = {
             "user_id": record["user_id"], "expires": 0}
         user["pw"] = _hash_password(new_password)
@@ -14176,6 +14188,7 @@ document.getElementById('go').onclick = async () => {{
         user.pop("pw_cleared_by_social_merge", None)
         user["session_epoch"] = uuid.uuid4().hex
         user["oauth_epoch"] = uuid.uuid4().hex
+        user["pwreset_epoch"] = uuid.uuid4().hex
         save_user(user)
         # Sessions and OAuth were not enough. A key minted
         # before the reset is a standing way back in, so the
@@ -23366,7 +23379,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                              mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
         return {"connections": mcp_oauth.list_connections(
-            meta, user["id"])}
+            meta, user["id"],
+            oauth_epoch=str(user.get("oauth_epoch") or ""))}
 
     @web.delete("/api/me/mcp-connections/{grant_id}")
     def delete_mcp_connection(grant_id: str, request: Request,
@@ -23436,6 +23450,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 status_code=401, detail="sign in to Moonfactory again")
         return user
 
+    async def _v1_json_body(request: Request) -> dict:
+        """The customer API body, or a plain refusal. Broken
+        JSON and JSON that is not an object used to reach the
+        cores and answer 500."""
+        try:
+            body = await request.json()
+        except Exception:
+            raise HTTPException(status_code=422,
+                                detail="send valid JSON")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422,
+                                detail="send a JSON object")
+        return body
+
     def _api_create_account_checks(user: dict, bucket: str,
                                    limit: int = 10):
         """The account checks the website's create wrappers run,
@@ -23484,14 +23512,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
     async def v1_quote(request: Request,
                        authorization: str = Header(default="")):
         user = require_api_user(authorization)
-        body = await request.json()
+        body = await _v1_json_body(request)
         return quote_job_core(user, body)
 
     @web.post("/api/v1/images/quote")
     async def v1_quote_image(request: Request,
                              authorization: str = Header(default="")):
         user = require_api_user(authorization)
-        body = await request.json()
+        body = await _v1_json_body(request)
         return quote_image_core(user, body)
 
     @web.post("/api/v1/jobs")
@@ -23499,7 +23527,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             authorization: str = Header(default="")):
         user = require_api_user(authorization)
         _api_create_account_checks(user, "jobcreate")
-        body = await request.json()
+        body = await _v1_json_body(request)
         return create_job_core(
             user, body, base_url(request), client_ip(request))
 
@@ -23508,7 +23536,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                               authorization: str = Header(default="")):
         user = require_api_user(authorization)
         _api_create_account_checks(user, "imagecreate")
-        body = await request.json()
+        body = await _v1_json_body(request)
         return create_image_core(user, body, client_ip(request))
 
     @web.get("/api/v1/jobs")
@@ -23529,6 +23557,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def v1_job_file(job_id: str, authorization: str = Header(default="")):
         user = require_api_user(authorization)
         return job_file_core(user, job_id)
+
+    @web.get("/api/v1/jobs/{job_id}/gif")
+    def v1_job_gif(job_id: str, authorization: str = Header(default="")):
+        user = require_api_user(authorization)
+        return job_gif_core(user, job_id)
 
     # -- remote MCP (2026-12-15) -------------------------------------------
     # The agent surface: Streamable HTTP JSON-RPC at /mcp, the
@@ -26437,6 +26470,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
         A job whose render predates the option, or whose GIF
         never landed, answers a plain 404."""
         user = require_user(request, mf_session)
+        return job_gif_core(user, job_id)
+
+    def job_gif_core(user: dict, job_id: str):
+        """The one GIF read behind the website and the customer
+        API. A template could ask for a GIF through agents,
+        but only the website could hand it back."""
         job = jobs.get(job_id)
         if not job or job.get("user_id") != user["id"]:
             raise HTTPException(status_code=404, detail="unknown job")
@@ -37271,9 +37310,12 @@ ride image models that take reference pictures.</p>
 <h2>Read your jobs</h2>
 <pre>GET /api/v1/jobs
 GET /api/v1/jobs/{job_id}
-GET /api/v1/jobs/{job_id}/file</pre>
+GET /api/v1/jobs/{job_id}/file
+GET /api/v1/jobs/{job_id}/gif</pre>
 <p>Jobs carry status, model, prompt, and charge. Poll every few
-seconds. Download when done. Failed jobs carry a plain error.
+seconds. Download when done. A template job that asked for a GIF
+carries has_gif, and its GIF downloads from the gif address.
+Failed jobs carry a plain error.
 The list opens on your newest videos and images. Add section
 videos or images with an offset to read older work. The answer
 names both totals. next_offset names the next page.</p>

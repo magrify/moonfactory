@@ -338,7 +338,7 @@ class Client:
     def upload_character(self, path):
         return self._upload(path, "/api/v1/characters/upload")
 
-    def download(self, job_id, path):
+    def download(self, job_id, path, what="file"):
         """Stream one finished file to disk (2026-12-16).
 
         A long video is never held whole in memory. Bytes land
@@ -349,7 +349,8 @@ class Client:
         """
         request = urllib.request.Request(
             self.base + "/api/v1/jobs/"
-            + urllib.parse.quote(str(job_id), safe="") + "/file",
+            + urllib.parse.quote(str(job_id), safe="")
+            + ("/gif" if what == "gif" else "/file"),
             method="GET",
             headers={"Authorization": f"Bearer {self.api_key}",
                      "Accept": "*/*"})
@@ -401,6 +402,8 @@ class Client:
                 _drop(part)
                 raise CliError(
                     f"the download did not finish: {exc}")
+        if what == "gif":
+            return {"downloaded_gif": path, "gif_bytes": total}
         return {"downloaded": path, "bytes": total}
 
 
@@ -563,8 +566,12 @@ def run(args, client, ask=input, interactive=None):
     if args.command == "job":
         job = client.call("get_job", {"job_id": args.job_id})
         if args.download:
-            return {**job, **client.download(args.job_id,
-                                             args.download)}
+            job = {**job, **client.download(args.job_id,
+                                            args.download)}
+        if getattr(args, "download_gif", None):
+            job = {**job, **client.download(args.job_id,
+                                            args.download_gif,
+                                            "gif")}
         return job
     if args.command in ("quote", "create"):
         body = _request_body(args)
@@ -798,6 +805,9 @@ def build_parser():
     job.add_argument("job_id")
     job.add_argument("--download", default=None,
                      help="write the finished file here")
+    job.add_argument("--download-gif", default=None,
+                     help="write the template GIF here, when "
+                          "the job has one")
 
     for name, help_text in (
             ("quote", "exact price, charges nothing"),
