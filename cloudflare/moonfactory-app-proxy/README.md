@@ -37,3 +37,15 @@ can stay.
 
 `node test-worker.mjs` simulates the Worker locally with the
 origin fetch stubbed. No network.
+
+## Edge cache
+
+Public surfaces that are the same for every visitor cache at
+the edge for a minute (static files for a day): the studio
+shell, library and gallery shells, pricing and info pages,
+and the config, effects and camera preset payloads. Their
+cookies are stripped before the origin call. The pricing
+payload caches only with no cookie, because a session can
+see different prices. Account, job, media, checkout, webhook
+and worker traffic never caches. A deploy is visible within
+a minute.

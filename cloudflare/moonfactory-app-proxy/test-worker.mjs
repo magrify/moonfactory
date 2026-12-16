@@ -64,5 +64,45 @@ resp = await worker.fetch(new Request("https://www.moonfactory.app/pricing"));
 check(resp.status === 301 && resp.headers.get("Location") === "https://moonfactory.app/pricing" && seen === null,
   "www 301s to apex, origin never called");
 
+// Edge cache: public surfaces cache, account surfaces never do.
+const store = new Map();
+globalThis.caches = { default: {
+  match: async (k) => store.get(k.url)?.clone(),
+  put: async (k, r) => store.set(k.url, r),
+} };
+originResponse = () => new Response("shell", { status: 200 });
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/?prompt=hi", {
+  headers: { Cookie: "mf_session=secret", Authorization: "Bearer x" } }));
+check(seen && !seen.init.headers.get("Cookie") &&
+  !seen.init.headers.get("Authorization") &&
+  seen.target.endsWith(".modal.run/"),
+  "studio shell reaches origin with no account headers or query");
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/"));
+check(seen === null && (await resp.text()) === "shell",
+  "second studio load is served from the edge, origin never called");
+
+originResponse = () => new Response("prices", { status: 200 });
+seen = null;
+await worker.fetch(new Request("https://moonfactory.app/api/pricing", {
+  headers: { Cookie: "mf_session=secret" } }));
+check(seen && seen.init.headers.get("Cookie") === "mf_session=secret",
+  "signed in pricing always reaches the origin with its cookie");
+check(![...store.keys()].some((k) => k.includes("/api/pricing")),
+  "signed in pricing is never cached");
+
+for (const path of ["/api/me", "/api/jobs", "/api/jobs?recent=1",
+                    "/api/config?x=1", "/gallery/abc/file"]) {
+  seen = null;
+  await worker.fetch(new Request("https://moonfactory.app" + path));
+  check(seen !== null, path + " is never edge cached");
+}
+originResponse = () => new Response("x", {
+  status: 200, headers: { "Set-Cookie": "a=b" } });
+await worker.fetch(new Request("https://moonfactory.app/api/config"));
+check(![...store.keys()].some((k) => k.includes("/api/config")),
+  "a Set-Cookie response is never cached");
+
 if (failures) process.exit(1);
 console.log("test-worker: all checks pass");

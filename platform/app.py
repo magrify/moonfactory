@@ -10301,6 +10301,27 @@ def _now() -> float:
     return time.time()
 
 
+# Startup payload cache (2026-12-15): config and pricing
+# rebuilt every model entry on every call, on the one
+# container every visitor shares. Both are pure functions
+# of the rate table above (pricing also of whether the
+# session is the owner), so they are held for the same
+# minute. Quotes and charges never read these copies:
+# they price live on every call.
+_startup_cache = {}
+STARTUP_CACHE_SECONDS = 60
+
+def _startup_cached(key):
+    hit = _startup_cache.get(key)
+    if hit and time.time() - hit[0] < STARTUP_CACHE_SECONDS:
+        return hit[1]
+    return None
+
+def _startup_store(key, data):
+    _startup_cache[key] = (time.time(), data)
+    return data
+
+
 def _period() -> str:
     return time.strftime("%Y-%m", time.gmtime())
 
@@ -10915,7 +10936,6 @@ def api():
     # call, so the staleness rule is untouched.
     _rate_table_cache = {"at": 0.0, "table": None}
     RATE_TABLE_CACHE_SECONDS = 60
-
     def rate_table() -> dict:
         """The live provider rate table (design s.6): seeded from
         pricing.py's verified rates, refreshed on a schedule by the
@@ -11408,6 +11428,9 @@ def api():
 
     @web.get("/api/config")
     def config():
+        cached = _startup_cached("config")
+        if cached is not None:
+            return cached
         tier_table = rate_table()
         # Menu order (Jack, 2026-11-17): the studio dropdown
         # renders the models in config order. Variants of the
@@ -11499,7 +11522,7 @@ def api():
                 MODELS,
                 lambda mid: model_lowest_sell_rate(mid, tier_table))
         ]
-        return {
+        return _startup_store("config", {
             "turnstile_site_key": os.environ.get("TURNSTILE_SITE_KEY") or None,
             # Social sign in (2026-11-25): the studio renders a
             # provider button only for a provider whose
@@ -11599,7 +11622,7 @@ def api():
             # OpenRouter models, llm_providers.py) is internal
             # plumbing: it is not served here. Customers pick video
             # models, never text models (Jack, 2026-11-17).
-        }
+        })
 
     @web.get("/api/pricing")
     def get_pricing(request: Request, mf_session: str = Cookie(default="")):
@@ -11609,6 +11632,9 @@ def api():
         # session is resolved optionally, never required, here.
         session_user = current_user(request, mf_session)
         owner = is_owner(session_user)
+        cached = _startup_cached(("pricing", owner))
+        if cached is not None:
+            return cached
         data = pricing.public_pricing(owner=owner)
         table = rate_table()
         lanes = {}
@@ -11672,7 +11698,7 @@ def api():
                 lambda mid: model_lowest_sell_rate(mid, table))
         ]
         data["default_model"] = DEFAULT_MODEL
-        return data
+        return _startup_store(("pricing", owner), data)
 
     @web.get("/api/effects")
     def effects_list():
@@ -37683,7 +37709,7 @@ async function loadJobs() {
     else ibox.innerHTML = '<p class="muted">No images yet.</p>';
     $('videos-more').innerHTML = viewAllHtml(r.total_videos || 0, parts.videos.length);
     $('images-more').innerHTML = viewAllHtml(r.total_images || 0, parts.images.length);
-    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 10000);
+    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 5000);
     announceJobStates(r.jobs);
     renderClipResults(r.jobs);
   } catch (e) { /* signed out */ }
@@ -40122,7 +40148,7 @@ def _library_html() -> str:
     const ibox = $('image-jobs');
     if (parts.images.length) renderJobCards(ibox, parts.images);
     else ibox.innerHTML = '<p class="muted">No images yet.</p>';
-    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 10000);
+    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 5000);
     announceJobStates(r.jobs);
   } catch (e) {
     $('jobs').innerHTML = '<p class="muted">Sign in to see your library.</p>';
