@@ -66,7 +66,7 @@ import threading
 import time
 
 SERVER_NAME = "moonfactory"
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.3.0"
 SUPPORTED_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 QUOTE_TOKEN_TTL_SECONDS = 15 * 60
 IDEMPOTENCY_TTL_SECONDS = 7 * 24 * 3600
@@ -246,6 +246,27 @@ def template_terms(quote) -> dict:
                    "counts one generation and one of today's "
                    "paid template jobs"),
     }
+
+
+def assembly_terms(quote) -> dict:
+    """Assembly's exact account cost, read only from the
+    shared quote core. It finishes clips already paid for,
+    so the website takes no balance cents and no generation
+    count. Anything else fails closed."""
+    payment = quote.get("payment") or {}
+    if quote.get("balance_cents") != 0 \
+            or payment.get("charge_cents") != 0 \
+            or payment.get("method") != "finishing" \
+            or quote.get("generation_count") != 0:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "assembly is unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "assembly cannot run right now")}
+    return {"balance_cents": 0, "spendable": True,
+            "detail": ("the balance charge is 0 cents. This "
+                       "finishing step counts no generation")}
 
 
 # -- agent workflows --------------------------------------------------------
@@ -569,8 +590,9 @@ def _checkpoints(quote_state, assembly=True):
     if assembly:
         points.append({
             "id": "assembly", "state": "not_included",
-            "detail": "Planned clips are separate jobs. This tool "
-                      "does not stitch, edit, or render a film."})
+            "detail": "Planned clips are separate jobs. Once "
+                      "they finish, quote_assembly can put your "
+                      "own clips together in order."})
     return points
 
 
@@ -631,6 +653,13 @@ class MoonfactoryMCP:
                                 "right now", status=503)
             quote = _core_call(core, user, body)
             terms = template_terms(quote)
+        elif kind == "assembly":
+            core = self.service.get("quote_assembly")
+            if not core:
+                raise ToolError("assembly quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = assembly_terms(quote)
         else:
             raise InvalidParams(f"unknown job kind: {kind}")
         return quote, terms
@@ -665,6 +694,11 @@ class MoonfactoryMCP:
                 "approval, render with this token, confirm_spend "
                 "true, max_cents, and a fresh idempotency key."
                 if kind == "template" else
+                "Show 0 cents and no generation count. After "
+                "clear approval, create with this token, "
+                "confirm_spend true, max_cents, and a fresh "
+                "idempotency key."
+                if kind == "assembly" else
                 "Show the exact cents. After clear approval, "
                 "create with this token, confirm_spend true, "
                 "max_cents, and a fresh idempotency key.")
@@ -1188,6 +1222,26 @@ class MoonfactoryMCP:
             request["upload_id"] = upload_id
         return request
 
+    def _assembly_request(self, args):
+        allowed = {"job_ids", "quote_token", "confirm_spend",
+                   "max_cents", "idempotency_key"}
+        if set(args) - allowed:
+            raise InvalidParams(
+                "send only job_ids. URLs, paths, and file data "
+                "are never accepted")
+        ids = args.get("job_ids")
+        if not isinstance(ids, list) or not ids or len(ids) > 64:
+            raise InvalidParams(
+                "job_ids must be your finished clip ids, in order")
+        clean = []
+        for value in ids:
+            if not isinstance(value, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,128}", value.strip()):
+                raise InvalidParams(
+                    "every job id must be one Moonfactory job id")
+            clean.append(value.strip())
+        return {"job_ids": clean}
+
     def _explainer_spec(self, user, args):
         template_id, spec, cleaned, _upload = self._clean_template(args)
         scenes = []
@@ -1376,6 +1430,13 @@ class MoonfactoryMCP:
             return self._approved_create(
                 user, args, "template", "template",
                 self._template_request(args))
+        if name == "quote_assembly":
+            return self._quoted(user, "assembly", "assembly",
+                                self._assembly_request(args))
+        if name == "create_assembly":
+            return self._approved_create(
+                user, args, "assembly", "assembly",
+                self._assembly_request(args))
         if name in ("create_video", "create_image"):
             kind = name.split("_", 1)[1]
             request = args.get("request")
@@ -1672,6 +1733,16 @@ _RENDER_TEMPLATE_INPUTS = {
 }
 
 
+_ASSEMBLY_INPUTS = {
+    "job_ids": {
+        "type": "array", "minItems": 2, "maxItems": 12,
+        "items": {"type": "string", "maxLength": 128},
+        "description": ("Two to twelve of your own finished "
+                        "Moonfactory video job ids, in movie "
+                        "order. Never a URL, path, or file data.")},
+}
+
+
 TOOLS = [
     _tool("list_models", "List models",
           "The real Moonfactory catalog for this account, with each "
@@ -1733,6 +1804,21 @@ TOOLS = [
           "job.",
           {**_RENDER_TEMPLATE_INPUTS, **_APPROVAL},
           ["template", "fields", *_APPROVAL],
+          destructive=True, idempotent=True),
+    _tool("quote_assembly", "Quote putting clips together",
+          "Check two to twelve of your own finished clips, in "
+          "order. 0 cents and no generation count. Charges "
+          "nothing and creates nothing.",
+          _ASSEMBLY_INPUTS, ["job_ids"],
+          read_only=True, idempotent=True),
+    _tool("create_assembly", "Put clips together",
+          "CREATES A REAL MOVIE JOB. The balance charge is 0 "
+          "cents and it counts no generation. Queues the exact "
+          "quoted clips only with the fresh quote token, the "
+          "user's explicit approval, their cents ceiling, and "
+          "an idempotency key.",
+          {**_ASSEMBLY_INPUTS, **_APPROVAL},
+          ["job_ids", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("get_job", "Get a job",
           "One of the account's own jobs, with status and the "

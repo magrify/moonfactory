@@ -22022,6 +22022,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         ip = client_ip(request)
 
         def create_checks(user, kind):
+            if kind == "assembly":
+                # create_assembly_core owns its tighter pace and
+                # the same account refusals. A second bucket
+                # would make agents differ from the website.
+                return
             _api_create_account_checks(user, {
                 "video": "jobcreate",
                 "image": "imagecreate",
@@ -22037,6 +22042,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         def create_template(user, body):
             return _mcp_unwrap(create_template_core(user, body, ip))
 
+        def create_assembly(user, body):
+            return public_job(create_assembly_core(user, body, ip))
+
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
             "balance": _shared_balance_view,
@@ -22048,6 +22056,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "create_video": create_video,
             "create_image": create_image,
             "create_template": create_template,
+            "quote_assembly": lambda user, body: quote_assembly_core(
+                user, body, ip),
+            "create_assembly": create_assembly,
             "get_job": get_job_core,
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
@@ -27669,25 +27680,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return True
         return False
 
-    def create_assembly_core(user: dict, body: dict, ip: str):
-        """Put them together (Jack, 2026-11-27): the one
-        assembly creation path behind the website endpoint
-        and the retry rebuild. The user picks two or more of
-        their own finished video jobs, in their order; the
-        picks are validated against the live records (another
-        account's job reads as unknown, an unfinished one
-        refuses plainly, one clip alone refuses plainly: a
-        movie is more than one clip), each source's finished
-        file is resolved the way a download resolves it, and
-        the assembly job itself carries no charge and no free
-        count: it is a finishing step on clips already paid
-        for, the treatment chained and drama assembly get.
-        The finished movie is a normal library job, and a
-        movie built from a gallery-hidden clip is stamped so
-        it stays hidden."""
-        if _rate_limited("assemble", user["id"], 6):
-            raise HTTPException(
-                status_code=429, detail="too many jobs, slow down")
+    def _assembly_plan(user: dict, body: dict, ip: str):
+        """The one assembly validation path. Quote and create
+        read the same live records, in the user's order.
+        Another account's job reads as unknown. Unfinished,
+        excluded, and fileless clips refuse. Each finished
+        file resolves the way a download resolves it, and the
+        words the movie will carry cross the prompt gate."""
         if not user["verified"]:
             raise HTTPException(
                 status_code=403, detail="verify your email before creating")
@@ -27731,8 +27730,54 @@ document.getElementById('login').addEventListener('submit', async event => {{
         prompt = (f"Movie put together from {len(sources)} clips.\n"
                   + "\n".join(lines))[:8000]
         # The illegal-content gate, on the words the movie
-        # will carry, before the job exists.
+        # will carry, before a quote token or the job exists.
         enforce_prompt_gate(user, "assembly", ip, prompt)
+        return ids, sources, prompt
+
+    def quote_assembly_core(user: dict, body: dict, ip: str) -> dict:
+        """The real quote for putting finished clips together.
+
+        Assembly carries no charge and no free count on the
+        website, and agents get that exact accounting, never
+        an invented price. Stable clip facts ride the signed
+        quote. Create validates the live records again."""
+        if _rate_limited("assemblyquote", user["id"], 30):
+            raise HTTPException(
+                status_code=429, detail="too many quotes, slow down")
+        ids, sources, prompt = _assembly_plan(user, body, ip)
+        return {
+            "job_ids": ids,
+            "clip_count": len(ids),
+            "clips": [{
+                "job_id": src["id"],
+                "kind": src.get("kind") or "generation",
+                "aspect_ratio": src.get("aspect_ratio"),
+            } for src in sources],
+            "prompt": prompt,
+            "aspect_ratio": sources[0].get("aspect_ratio") or "9:16",
+            "assembly_from_hidden": any(
+                _assembly_source_hidden(src) for src in sources),
+            "input_flagged": any(
+                bool(src.get("input_flagged")) for src in sources),
+            "price_cents": 0,
+            "balance_cents": 0,
+            "payment": {"method": "finishing", "charge_cents": 0},
+            "generation_count": 0,
+            "spendable": True,
+            "detail": "",
+        }
+
+    def create_assembly_core(user: dict, body: dict, ip: str):
+        """Put them together (Jack, 2026-11-27): the one
+        assembly creation path behind the website, retry,
+        MCP, and CLI. The assembly job carries no charge and
+        no free count. It is a finishing step on clips already
+        paid for. The movie is a normal library job, and a
+        movie built from a gallery-hidden clip stays hidden."""
+        if _rate_limited("assemble", user["id"], 6):
+            raise HTTPException(
+                status_code=429, detail="too many jobs, slow down")
+        ids, sources, prompt = _assembly_plan(user, body, ip)
         job_id = pysecrets.token_hex(8)
         job = {
             "id": job_id,

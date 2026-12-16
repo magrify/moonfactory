@@ -36,6 +36,8 @@ annotations.
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
 | `quote_template` | Quote a studio template. Uploads use an owned id | No |
 | `render_template` | Queue the exact quoted studio template with approval | 0 cents, one generation |
+| `quote_assembly` | Check two to twelve of your finished clips, in order | No |
+| `create_assembly` | Put the exact quoted clips together with approval | 0 cents, no generation |
 | `get_job` / `list_jobs` | Your own jobs and status | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
@@ -60,8 +62,10 @@ name their limits.
   scene spendable. Blocked scenes have no token or price. Quotes
   reserve nothing. Creates quote again.
 - There is no batch execute. There is no shared hold or refund.
-  Create one approved job at a time. Requote refusals. Clips stay
-  separate. Nothing stitches them.
+  Create one approved job at a time. Requote refusals. Once clips
+  finish, `quote_assembly` and `create_assembly` can put your own
+  clips together in order. Assembly takes job ids only. It costs
+  0 cents and counts no generation.
 - `breakdown_reference` uses supplied shot words. It can add your
   own job record through `source_job_id`. It never reads a file or
   link. No shots returns a blank template. A `remake_subject` plans
@@ -194,6 +198,8 @@ python3 cli/moonfactory.py plan reverse-prompt --description "A red boat at dawn
 python3 cli/moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"aspect_ratio":"16:9","sfx":"subtle"}'
 python3 cli/moonfactory.py template render --template explainer --fields-file fields.json
 python3 cli/moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
+python3 cli/moonfactory.py assembly quote JOB_ID JOB_ID
+python3 cli/moonfactory.py assembly create JOB_ID JOB_ID
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats

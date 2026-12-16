@@ -172,7 +172,8 @@ tools = body["result"]["tools"]
 check({t["name"] for t in tools} == {
     "list_models", "get_model", "get_balance", "quote_video",
     "quote_image", "create_video", "create_image",
-    "quote_template", "render_template", "get_job",
+    "quote_template", "render_template", "quote_assembly",
+    "create_assembly", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
     "explainer_spec", "reverse_prompt"}, "the tool list moved")
@@ -180,14 +181,18 @@ for tool in tools:
     check(tool["inputSchema"]["type"] == "object"
           and "annotations" in tool and tool["description"],
           f"{tool['name']} lacks schema, annotations, or words")
-spenders = [t for t in tools if t["name"].startswith(("create", "execute"))]
+creators = [t for t in tools
+            if t["name"].startswith(("create", "execute"))]
 check(all(t["annotations"]["destructiveHint"]
           and not t["annotations"]["readOnlyHint"]
-          and "SPENDS MONEY" in t["description"]
+          and ("SPENDS MONEY" in t["description"]
+               or (t["name"] == "create_assembly"
+                   and "0 " in t["description"]
+                   and "no generation" in t["description"]))
           and {"quote_token", "confirm_spend", "max_cents",
                "idempotency_key"}
-          <= set(t["inputSchema"]["required"]) for t in spenders),
-      "a spending tool is not marked and approval gated")
+          <= set(t["inputSchema"]["required"]) for t in creators),
+      "a creating tool is not marked and approval gated")
 check(rpc(U1, "nope")[1]["error"]["code"] == -32601,
       "an unknown method is not -32601")
 check(call(U1, "nope")[1]["error"]["code"] == -32602,

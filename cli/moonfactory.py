@@ -25,13 +25,16 @@ from the customer API with the same key.
     moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"sfx":"subtle"}'
     moonfactory.py template render --template explainer --fields-file fields.json
     moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
+    moonfactory.py assembly quote JOB_ID JOB_ID
+    moonfactory.py assembly create JOB_ID JOB_ID
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
 the create command's approval shape. There is no batch run.
 
 Template renders cost 0 balance cents and one generation. They
-still quote first and need the same clear approval.
+still quote first and need the same clear approval. Assembly
+finishes your own clips for 0 cents and no generation count.
 
 Spend safety: create and workflows run always quote first and
 print the exact cents. Interactively they ask before creating.
@@ -308,6 +311,13 @@ def run(args, client, ask=input, interactive=None):
             return quoted
         return client.call("render_template", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "assembly":
+        inputs = {"job_ids": list(args.job_ids)}
+        quoted = client.call("quote_assembly", inputs)
+        if args.assembly_command == "quote":
+            return quoted
+        return client.call("create_assembly", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "workflows":
         if args.workflow_command == "list":
             return client.call("list_workflows")
@@ -430,6 +440,20 @@ def build_parser():
         command.add_argument("--upload-id", default=None,
                              help="an owned template upload id")
         if name == "render":
+            _spend_flags(command)
+
+    assembly = sub.add_parser(
+        "assembly", help="put your finished clips together")
+    assemblies = assembly.add_subparsers(
+        dest="assembly_command", required=True)
+    for name, help_text in (
+            ("quote", "check clips, creates nothing"),
+            ("create", "quote, ask, then queue one movie")):
+        command = assemblies.add_parser(name, help=help_text)
+        command.add_argument(
+            "job_ids", nargs="+",
+            help="your finished clip ids, in movie order")
+        if name == "create":
             _spend_flags(command)
 
     workflows = sub.add_parser("workflows", help="agent workflows")

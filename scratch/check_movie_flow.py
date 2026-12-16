@@ -239,11 +239,16 @@ check(r is not None and r[0] == 422,
 
 check('"/api/assemblies"' in SRC, "the assembly endpoint is missing")
 acore = func_src("create_assembly_core")
-check("assembly_pick_refusal" in acore,
+aplan = func_src("_assembly_plan")
+check("_assembly_plan(user, body, ip)" in acore
+      and "_assembly_plan(user, body, ip)"
+      in func_src("quote_assembly_core"),
+      "assembly quote and create do not share validation")
+check("assembly_pick_refusal" in aplan,
       "assembly creation does not run the pick rules")
-check("ensure_processed" in acore,
+check("ensure_processed" in aplan,
       "assembly creation does not resolve the sources' finished files")
-check("enforce_prompt_gate" in acore,
+check("enforce_prompt_gate" in aplan,
       "assembly creation skips the illegal-content gate")
 check('"assembly_sources": ids' in acore,
       "the picks are not stored in the order given")
