@@ -131,9 +131,9 @@ check("reference caps are (14, 0, 0)",
 check("lane declares native speech and audio",
       '"grok15_unc": {"native_speech": True, "native_audio": True,'
       in src)
-check("studio picker offers the three resolutions",
-      "grok15_unc: { durations: LENGTHS, resolutions: "
-      "['480p', '720p', '1080p'] }," in src)
+check("config picker offers the three resolutions",
+      list(rates) == ["480p", "720p", "1080p"]
+      and "MODEL_OPTS" not in src)
 check("submit dispatch reaches UnificAlly",
       'elif provider == "unifically":\n'
       '            submit_unifically_job(job, body, params, prompt)'

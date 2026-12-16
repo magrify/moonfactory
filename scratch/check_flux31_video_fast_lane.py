@@ -44,8 +44,7 @@ check(app.native_lengths(mid) == list(range(5,21)), "lengths")
 check(app.ref_caps_for(mid) == (8,8,8) and app.MODEL_REF_TOTAL_CAPS.get(mid) == 8, "caps")
 au = app.LANE_AUDIO.get(mid) or {}
 check(au.get("native_speech") is True and au.get("native_audio") is True, "audio")
-opts = SRC.split("const MODEL_OPTS = {")[1].split("};")[0]
-check("flux31_video_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '2K', '4K'] }" in opts, "MODEL_OPTS")
+check(app.offered_resolutions(mid, pricing.PROVIDER_RATES_CENTS_PER_SECOND) == ["720p", "1080p", "2K", "4K"] and "MODEL_OPTS" not in SRC, "config size menu")
 for res in rates_exp:
     lane = pricing.frontier_lane(mid, res, rates)
     check(lane["cost_cents_per_second"] == costs[res], f"{res} cost {lane}")

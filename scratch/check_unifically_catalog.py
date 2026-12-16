@@ -529,9 +529,11 @@ check(app.offered_resolutions(
     "omni12 offered video sizes")
 check(pricing.frontier_lane("omni12", "360p")
       ["sell_cents_per_second"] == 2.5, "omni12 360p price")
-check("omni12: { durations: LENGTHS, resolutions: "
-      "['360p', '720p', '1080p', '4K'] }" in SRC,
-      "omni12 size picker")
+check(app.offered_resolutions(
+          "omni12", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+      == ["360p", "720p", "1080p", "4K"]
+      and "MODEL_OPTS" not in SRC,
+      "omni12 config size menu")
 
 # Omni 1.2 4K (2026-12-14): the supplier enum is "4k", the
 # tier makes only 5 to 15 second native clips, and first and

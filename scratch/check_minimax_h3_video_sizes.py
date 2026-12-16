@@ -41,8 +41,10 @@ check(pricing.frontier_lane(mid, "2K")["sell_cents_per_second"] == 6.375,
       "2K price")
 check(pricing.frontier_lane(mid, "4K")["sell_cents_per_second"] == 12.625,
       "4K price")
-check("minimax_h3_unc: { durations: LENGTHS, resolutions: "
-      "['480p', '720p', '1080p', '2K', '4K'] }" in SRC, "size picker")
+check(app.offered_resolutions(
+          mid, pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+      == ["480p", "720p", "1080p", "2K", "4K"]
+      and "MODEL_OPTS" not in SRC, "config size menu")
 
 sent = {}
 ns = {

@@ -3713,7 +3713,6 @@ def image_lane_charge_cents(model: str, size: str,
 def image_quote(owner: bool = False) -> dict:
     return {
         "price_cents": image_price_cents(owner),
-        "measured_cost_cents": IMAGE_MEASURED_COST_CENTS,
     }
 
 

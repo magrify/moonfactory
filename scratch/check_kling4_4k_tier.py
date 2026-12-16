@@ -143,10 +143,10 @@ check(est_owner["balance_debit_cents"] == 221,
 
 # -- the studio offers the tier ------------------------------------------
 
-check("kling4:" in SRC
-      and "resolutions: ['720p', '1080p', '4K']" in SRC.split(
-          "kling4: { durations:")[1].split("},")[0],
-      "studio MODEL_OPTS lost the kling4 4K resolution")
+check(app.offered_resolutions(
+          "kling4", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+      == ["720p", "1080p", "4K"] and "MODEL_OPTS" not in SRC,
+      "config lost the kling4 4K resolution")
 
 if failures:
     print("FAIL check_kling4_4k_tier")

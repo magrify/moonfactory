@@ -187,11 +187,10 @@ check('("grok_unc", "image")' not in submit
       and '("grok_unc", "reference")' not in submit,
       "submit_kie_job gained an image or reference slug for "
       "grok_unc (spicy does not survive image inputs)")
-model_opts = SRC.split("const MODEL_OPTS = {")[1].split("};")[0]
-check("grok_unc:" in model_opts
-      and "resolutions: ['480p', '720p']"
-      in model_opts.split("grok_unc:")[1].split("},")[0],
-      "studio MODEL_OPTS lost the grok_unc entry")
+check(app.offered_resolutions(
+          "grok_unc", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+      == ["480p", "720p"] and "MODEL_OPTS" not in SRC,
+      "config lost the grok_unc size menu")
 
 if failures:
     print(f"FAIL ({len(failures)})")

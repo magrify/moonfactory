@@ -91,8 +91,8 @@ for res, sell, owner in (("480p", 7.0, 5.51),
           f"kling45_preview {res} owner price")
     check(app.provider_for("kling45_preview", res) == "unifically",
           f"kling45_preview {res} route")
-check("kling45_preview: { durations: LENGTHS, resolutions: "
-      "['480p', '1080p'] }" in SRC, "kling45_preview size picker")
+check(app.offered_resolutions("kling45_preview", RATES)
+      == ["480p", "1080p"], "kling45_preview config size menu")
 
 # -- Vidu Q4 and Veo 3.1 Lite tiers -------------------------------
 
@@ -115,9 +115,9 @@ for res, sell, owner in (("2K", 19.125, 15.21),
     check(pricing.frontier_lane("vidu_q4", res, owner=True)
           ["sell_cents_per_second"] == owner,
           f"vidu_q4 {res} owner price")
-check("vidu_q4: { durations: LENGTHS, resolutions: "
-      "['480p', '720p', '1080p', '2K', '4K'] }" in SRC,
-      "vidu_q4 size picker")
+check(app.offered_resolutions("vidu_q4", RATES)
+      == ["480p", "720p", "1080p", "2K", "4K"],
+      "vidu_q4 config size menu")
 
 check(RATES["veo3_lite"] == {"720p": 3.75, "1080p": 4.375,
                              "4K": 18.75}, "veo3_lite ceilings")
@@ -141,8 +141,8 @@ for seconds in (4, 6, 8):
     check(est["balance_debit_cents"] == 95
           and own["balance_debit_cents"] == 76,
           f"veo3_lite 4K {seconds}s flat debits")
-check("veo3_lite: { durations: LENGTHS, resolutions: "
-      "['720p', '1080p', '4K'] }" in SRC, "veo3_lite size picker")
+check(app.offered_resolutions("veo3_lite", RATES)
+      == ["720p", "1080p", "4K"], "veo3_lite config size menu")
 
 # -- real shared validation ---------------------------------------
 

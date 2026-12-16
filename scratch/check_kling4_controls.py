@@ -215,7 +215,7 @@ for name, sell, owner, raw, debit, cap_raw, cap_bal in PICTURES:
     q = ns["_quote_for"]({"plan": "free", "balance_cents": 100000},
                          "kling4", p)
     check(q["balance_debit_cents"] == debit
-          and q["cap_cents"] == cap_raw
+          and "cap_cents" not in q and "raw_cost_cents" not in q
           and round(ceilings[-1], 2) == cap_raw
           and q["dynamic_range"] == name
           and q["native_audio"] is False,

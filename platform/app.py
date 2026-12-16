@@ -55,6 +55,7 @@ import modal
 
 sys.path.insert(0, "/platform")
 import pricing  # noqa: E402
+import controls  # noqa: E402
 import clipping  # noqa: E402
 import fun_camera  # noqa: E402
 import llm_providers  # noqa: E402
@@ -564,6 +565,7 @@ image = (
                  "onnxruntime==1.32.0", "numpy==2.5.5",
                  "pillow==13.0.0")
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
+    .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
     .add_local_file(
         str(Path(__file__).parent.parent
             / "worker-kaggle" / "hf_worker_kernel.py"),
@@ -652,6 +654,7 @@ clip_image = (
         "deno install --allow-scripts=npm:canvas --frozen",
     )
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
+    .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
     .add_local_file(
         str(Path(__file__).parent.parent
             / "worker-kaggle" / "comfy_worker_kernel.py"),
@@ -11196,6 +11199,10 @@ def api():
                 # per size or per mode. Prices ride the pricing
                 # payload, never this one.
                 "controls": model_controls(m["id"]),
+                # Shared scalar settings beside the shipped
+                # per model choices above. Empty until a lane
+                # is migrated with verified fields.
+                **controls.public_video(m["id"]),
                 "available": (
                     True if m["id"] in HOUSE_MODEL_PRICING_LANE
                     else not api_lane_state(m["id"], tier_table)["paused"]
@@ -11269,6 +11276,7 @@ def api():
                  # with the free image lanes (Jack, 2026-11-20).
                  "picker_class": image_picker_class("house"),
                  "price_cents": image_picker_price_cents("house"),
+                 **controls.public_image("house"),
                  "uncensored": False},
             ] + [
                 {"id": mid, "label": image_lane_name(mid),
@@ -11286,6 +11294,7 @@ def api():
                      lane.get("references_required")),
                  "picker_class": image_picker_class(mid),
                  "price_cents": image_picker_price_cents(mid),
+                 **controls.public_image(mid),
                  "uncensored": bool(lane.get("uncensored"))}
                 for mid, lane in pricing.IMAGE_LANES.items()
             ],
@@ -15188,6 +15197,24 @@ document.getElementById('go').onclick = async () => {{
                     status_code=422,
                     detail="one clip on this model bills at most 90 seconds including reference video",
                 )
+        # Shared scalar settings, validated once here so a
+        # quote and a create can never disagree. No lane
+        # carries one yet, so this is an empty object today
+        # and a setting nobody verified refuses plainly
+        # instead of riding along and being dropped.
+        try:
+            picked_controls = controls.validate_video(model, body, {
+                "resolution": resolution, "mode": mode,
+                "duration": duration,
+                "segments": len(plan["segments"]),
+                "chained": len(plan["segments"]) > 1,
+                "has_start": bool(start_image),
+                "has_end": bool(end_image),
+                "has_references": bool(
+                    ref_images or ref_videos or ref_audios),
+            })
+        except controls.ControlError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
         return {
             "duration": plan["segments"][0],
             "requested_duration": duration,
@@ -15210,6 +15237,8 @@ document.getElementById('go').onclick = async () => {{
             "end_image": end_image,
             "native_audio": native_audio,
             "dynamic_range": dynamic_range,
+            "controls": picked_controls,
+            "controls_version": controls.CONTROLS_VERSION,
         }
 
     def _quote_for(user: dict, model: str, params: dict,
@@ -15237,12 +15266,13 @@ document.getElementById('go').onclick = async () => {{
                 "duration_seconds": params["requested_duration"],
                 "resolution": params["resolution"],
                 "billed_seconds": float(params["generated_seconds"]),
-                "raw_cost_cents": 0.0,
                 "balance_debit_cents": 0,
-                "cap_cents": 0.0,
                 "lane_paused": True,
                 "ceiling_ok": False,
-                "audio": lane_audio(model),
+                "audio": {
+                    "native_speech": lane_audio(model)["native_speech"],
+                    "native_audio": lane_audio(model)["native_audio"],
+                },
                 "payment": {"method": "unavailable"},
             }
         # The estimate prices the GENERATED seconds: every
@@ -15299,12 +15329,15 @@ document.getElementById('go').onclick = async () => {{
             "native_audio": params.get("native_audio", True),
             "dynamic_range": params.get("dynamic_range") or "standard",
             "billed_seconds": est["billed_seconds"],
-            "raw_cost_cents": round(est["raw_cost_cents"], 2),
             "balance_debit_cents": est["balance_debit_cents"],
-            "cap_cents": round(est["cap_raw_cents"], 2),
             "lane_paused": state["paused"],
             "ceiling_ok": ceiling_ok,
-            "audio": lane_audio(model),
+            "audio": {
+                "native_speech": lane_audio(model)["native_speech"],
+                "native_audio": lane_audio(model)["native_audio"],
+            },
+            "controls": params.get("controls") or {},
+            "controls_version": controls.CONTROLS_VERSION,
             "payment": payment,
         }
 
@@ -15908,6 +15941,12 @@ document.getElementById('go').onclick = async () => {{
                 "end_image": None,
                 "native_audio": job.get("native_audio", True),
                 "dynamic_range": job.get("dynamic_range") or "standard",
+                # The priced settings snapshot rides every
+                # segment. A builder applies each setting
+                # chain rule by segment when a lane migrates.
+                "controls": dict(job.get("controls") or {}),
+                "controls_version": job.get("controls_version")
+                or controls.CONTROLS_VERSION,
             }
             for field in ("provider_task_id", "provider_request_id",
                           "provider_status_url",
@@ -15918,7 +15957,9 @@ document.getElementById('go').onclick = async () => {{
             job["chain_index"] = idx + 1
             jobs[job["id"]] = job
             submit_api_job(
-                job, {"seed": job.get("chain_seed")}, params,
+                job, {"seed": job.get("chain_seed"),
+                      "controls": dict(job.get("controls") or {})},
+                params,
                 job["prompt"], job.get("base_url") or "")
         except HTTPException:
             # _submit_failed already ran the failure path (a
@@ -18700,6 +18741,13 @@ document.getElementById('go').onclick = async () => {{
         if adult_refusal:
             raise HTTPException(status_code=403, detail=adult_refusal)
         params = _api_job_params(body, model)
+        # Words a user typed into a text setting pass the
+        # same content gate as the prompt, before any hold.
+        control_words = controls.gate_text_values(
+            "video", model, params.get("controls") or {})
+        if control_words:
+            enforce_prompt_gate(
+                user, model, created_ip, *control_words)
         # The input classifier (Jack, 2026-11-24): the start
         # and end frames ride as base64 in the body and
         # reference pictures carried as data URLs (a drama
@@ -18873,6 +18921,8 @@ document.getElementById('go').onclick = async () => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "cap_raw_cents": est["cap_raw_cents"],
+            "controls": dict(params.get("controls") or {}),
+            "controls_version": controls.CONTROLS_VERSION,
         }
         # NSFW jobs are stamped not public at creation (Jack,
         # 2026-11-18; prompt-judged since 2026-11-23, so only a
@@ -20009,6 +20059,25 @@ document.getElementById('go').onclick = async () => {{
                 detail="aspect_ratio must be one of " + ", ".join(HOUSE_ASPECTS))
         return prompt, aspect
 
+    def _image_controls(body: dict, lane_id: str, size=None,
+                        user: dict = None, ip: str = "") -> dict:
+        """Shared scalar settings for one image lane. Empty
+        today. A quote and a create read the same validator,
+        and words typed into a text setting pass the content
+        gate on create, before any charge."""
+        try:
+            picked = controls.validate_image(lane_id, body, {
+                "size": size,
+                "has_source": bool(body.get("source_image")),
+                "has_references": bool(body.get("reference_images")),
+            })
+        except controls.ControlError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        words = controls.gate_text_values("image", lane_id, picked)
+        if user is not None and words:
+            enforce_prompt_gate(user, lane_id, ip, *words)
+        return picked
+
     def _image_payment(user: dict) -> dict:
         """Which rail an image job would pay from, before anything
         runs, mirroring the video lanes' order: free ceilings for
@@ -20040,7 +20109,7 @@ document.getElementById('go').onclick = async () => {{
         website's /api/images/quote and the customer API's
         /api/v1/images/quote): same account, same inputs, same
         price."""
-        _image_params(body)
+        _prompt, aspect = _image_params(body)
         if body.get("image_model"):
             lane = pricing.IMAGE_LANES.get(str(body["image_model"]))
             if not lane:
@@ -20048,6 +20117,8 @@ document.getElementById('go').onclick = async () => {{
             size = str(body.get("image_size") or "")
             if size not in lane["raw_cents"]:
                 raise HTTPException(status_code=400, detail="pick a size this model makes")
+            picked_controls = _image_controls(
+                body, str(body["image_model"]), size)
             raw, debit = pricing.image_lane_price(
                 str(body["image_model"]), size, owner=is_owner(user))
             # The quote names the exact integer cents creation
@@ -20059,7 +20130,8 @@ document.getElementById('go').onclick = async () => {{
                 str(body["image_model"]), size, owner=is_owner(user))
             return {
                 "price_cents": charge,
-                "raw_cost_cents": raw,
+                "controls": picked_controls,
+                "controls_version": controls.CONTROLS_VERSION,
                 "paid_only": not bool(lane.get("free")),
                 "ceiling_ok": (
                     True if is_owner(user) else ceiling_allows(user, raw)),
@@ -20067,6 +20139,8 @@ document.getElementById('go').onclick = async () => {{
             }
         return {
             **pricing.image_quote(owner=is_owner(user)),
+            "controls": _image_controls(body, "house", aspect),
+            "controls_version": controls.CONTROLS_VERSION,
             "payment": _image_payment(user),
             "ceiling_ok": (
                 True if not is_paid(user) and user["plan"] == "free"
@@ -20098,11 +20172,15 @@ document.getElementById('go').onclick = async () => {{
         website wrapper above adds only its session auth, its
         pace limit, and the browser bot check."""
         prompt, aspect = _image_params(body)
+        picked_controls = {}
         # The illegal-content gate (Jack, 2026-11-24), before
         # any lane pick, search, hold, or submit below.
         enforce_prompt_gate(
             user, str(body.get("image_model") or "image"),
             ip, prompt)
+        if not body.get("image_model"):
+            picked_controls = _image_controls(
+                body, "house", aspect, user=user, ip=ip)
         if body.get("image_model"):
             # The curated image shelf: provider image models,
             # paid accounts only, charged per image at submit
@@ -20136,6 +20214,8 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=400,
                     detail=f"this image model makes {', '.join(lane['raw_cents'])} images")
+            picked_controls = _image_controls(
+                body, lane_id, size, user=user, ip=ip)
             # The 18+ gate (Jack, 2026-11-24): an uncensored
             # image lane refuses an account without the one
             # time confirmation, here before the free count,
@@ -20400,6 +20480,8 @@ document.getElementById('go').onclick = async () => {{
                 "created_at": _now(), "last_poll": 0,
                 "created_ip": ip,
                 "image_raw_cents": raw, "image_charge_cents": charge,
+                "controls": dict(picked_controls),
+                "controls_version": controls.CONTROLS_VERSION,
                 "error": None,
                 # Whether the user supplied the source image an
                 # edit lane works from (the image itself is not
@@ -20601,6 +20683,8 @@ document.getElementById('go').onclick = async () => {{
             "retry_of": body.get("retry_of"),
             "last_poll": 0,
             "aspect_ratio": aspect,
+            "controls": dict(picked_controls),
+            "controls_version": controls.CONTROLS_VERSION,
         }
         jobs[job["id"]] = job
         _index_job(job)
@@ -22116,7 +22200,8 @@ document.getElementById('go').onclick = async () => {{
         else:
             method = "insufficient"
         return {
-            **q,
+            **{key: value for key, value in q.items()
+               if key != "worst_case_cost_cents"},
             "duration_seconds": round(float(duration_seconds), 2),
             "method": method,
             "ceiling_ok": ceiling_allows(user, q["worst_case_cost_cents"]),
@@ -25839,7 +25924,6 @@ document.getElementById('go').onclick = async () => {{
             "price_cents": price["charge_cents"],
             "method": price["method"],
             "retake_price_cents": retake["charge_cents"],
-            "raw_cost_cents": round(est["raw_cost_cents"], 2),
             "seconds": total,
         }
 
@@ -31717,6 +31801,7 @@ APP_HTML = (
         <p id="image-edit-help-msg"></p>
         <div id="image-edit-preview"></div>
       </div>
+      <div id="image-control-fields"></div>
       <p class="muted" id="image-shelf-note"></p>
       <div id="image-result-wrap" style="display:none">
         <img id="image-result" style="max-width:100%;border-radius:12px" alt="Your image">
@@ -32403,6 +32488,7 @@ APP_HTML = (
       <label>Seed (optional)</label>
       <input id="seed" type="number" min="0" step="1" placeholder="Random">
       </div>
+      <div id="video-control-fields"></div>
     </details>
 
     <div id="api-opts" style="display:none"><p class="under" id="quote"></p></div>
@@ -33772,6 +33858,7 @@ function restoreCreateForm(d) {
     }
     if (b.image_size) $('image-size').value = b.image_size;
     if (b.aspect_ratio) $('image-size').value = b.aspect_ratio;
+    renderImageControls(b.controls || {});
     // A restored edit creation's instruction goes back into
     // the edit form's own box; every other image creation
     // restores into the image form's own prompt box.
@@ -33845,6 +33932,7 @@ function restoreCreateForm(d) {
   if (b.aspect_ratio) $('aspect').value = b.aspect_ratio;
   if (b.native_audio !== undefined) { $('kling4-audio').value = b.native_audio ? 'on' : 'off'; $('pixverse-v7-audio').value = b.native_audio ? 'on' : 'off'; }
   if (b.dynamic_range) $('kling4-picture').value = b.dynamic_range;
+  renderVideoControls(b.controls || {});
   $('music').value = b.music_prompt || '';
   $('speech').value = b.speech_script || '';
   if (b.speech_voice) { $('speech-voice').value = b.speech_voice; syncCloneOpts(); }
@@ -34082,6 +34170,7 @@ async function fetchQuote() {
   }
   if (want.model === 'magi2') Object.assign(want, magi2QuoteFields());
   Object.assign(want, laneControlFields());
+  want.controls = readControls('video');
   // The old price comes off the button immediately: while the
   // new quote is in flight the button never shows a price that
   // belongs to another model, length, or resolution.
@@ -34093,7 +34182,9 @@ async function fetchQuote() {
     if (seq !== quoteSeq) return;
     if ($('model').value !== want.model
         || Number($('duration').value) !== want.duration_seconds
-        || $('resolution').value !== want.resolution) return;
+        || $('resolution').value !== want.resolution
+        || $('aspect').value !== want.aspect_ratio
+        || controlsKey(readControls('video')) !== controlsKey(want.controls)) return;
     if (r.lane_paused) { q.textContent = 'This model is temporarily unavailable.'; genBlocked('Model unavailable'); return; }
     if (!r.ceiling_ok) { q.textContent = 'The exact price is $' + (r.balance_debit_cents / 100).toFixed(2) + '. This job would exceed the total generation your payments cover.'; genLabel(r.balance_debit_cents); return; }
     const p = r.payment || {};
@@ -34151,69 +34242,99 @@ async function fetchQuote() {
 const LENGTHS = [1, 5, 10, 15, 30, 45, 60, 90, 120];
 const LEN_LABEL = { 1: '1s', 5: '5s', 10: '10s', 15: '15s', 30: '30s', 45: '45s', 60: '1m', 90: '1.5m', 120: '2m' };
 const LEN_WORDS = { 1: '1 second', 5: '5 seconds', 10: '10 seconds', 15: '15 seconds', 30: '30 seconds', 45: '45 seconds', 60: '1 minute', 90: '1.5 minutes', 120: '2 minutes' };
-// Per-model resolution choices, mirroring what the server
-// accepts for each model (it validates again on quote and
-// create, so this only keeps the form honest).
-const MODEL_OPTS = {
-  wan3: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  wan3_prime: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  happywan: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  happywan_prime: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  flux31_video: { durations: LENGTHS, resolutions: ['720p', '1080p', '2K', '4K'] },
-  flux31_video_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '2K', '4K'] },
-  seedance: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  veo3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  veo3_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  kling3: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  kling4: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  kling4_flash: { durations: LENGTHS, resolutions: ['720p'] },
-  kling45_preview: { durations: LENGTHS, resolutions: ['480p', '1080p'] },
-  kling3_omni: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  seedance2: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '4K'] },
-  seedance2_fast: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  seedance2_mini: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  veo3_lite: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  omni12: { durations: LENGTHS, resolutions: ['360p', '720p', '1080p', '4K'] },
-  omni11: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  hailuo23: { durations: LENGTHS, resolutions: ['720p'] },
-  minimax_h3: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  grok: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  grok15: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  grok15_lite: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  luma_ray32: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  ltx25: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  ltx25_fast: { durations: LENGTHS, resolutions: ['720p', '1080p', '4K'] },
-  happyhorse: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  pika22: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  vidu_q2: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  vidu_q3: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  vidu_q4: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K', '4K'] },
-  seedance25_flash: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  pixverse_v6: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  pixverse_v7: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K'] },
-  runway_gen45: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  wan22_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  wan3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  minimax_h3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p', '2K', '4K'] },
-  seedance25_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  vidu_q3_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  wan26_unc: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  wan27_unc: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  wan3pro_unc: { durations: LENGTHS, resolutions: ['1080p', '2K', '4K'] },
-  wan3prime_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  wan22_lora_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  seedance2_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  seedance2fast_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  seedance2mini_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  seedance15pro_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  ltx23_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  ltx23_lora_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  grok_unc: { durations: LENGTHS, resolutions: ['480p', '720p'] },
-  grok15_unc: { durations: LENGTHS, resolutions: ['480p', '720p', '1080p'] },
-  wan_motion: { durations: LENGTHS, resolutions: ['720p'] },
-  kling26_motion: { durations: LENGTHS, resolutions: ['720p', '1080p'] },
-  kling3_motion: { durations: LENGTHS, resolutions: ['720p', '1080p'] }
-};
+// Shared model settings. The config is the only menu
+// authority. No lane carries a shared field yet, so this
+// renders nothing today. A later lane gets real labels and
+// inputs here, and its quote and create read the same
+// values. Schema words always land as text, never markup.
+function controlsKey(values) {
+  return JSON.stringify(Object.keys(values || {}).sort()
+    .map(k => [k, values[k]]));
+}
+function readControls(kind) {
+  const out = {};
+  const box = $(kind + '-control-fields');
+  if (!box) return out;
+  for (const el of box.querySelectorAll('[data-control-id]')) {
+    const id = el.dataset.controlId;
+    const type = el.dataset.controlType;
+    if (type === 'toggle') out[id] = el.checked;
+    else if (type === 'select') {
+      if (el.value !== '') out[id] = JSON.parse(decodeURIComponent(el.value));
+    } else if (type === 'int' || type === 'number') {
+      if (el.value.trim() !== '') out[id] = Number(el.value);
+    } else if (el.value.trim()) out[id] = el.value.trim();
+  }
+  return out;
+}
+function renderControls(kind, entry, facts, onChange, keep) {
+  const box = $(kind + '-control-fields');
+  if (!box) return;
+  box.innerHTML = '';
+  const fields = ((entry && entry.control_fields) || []).filter(f =>
+    (!f.resolutions || f.resolutions.includes(facts.resolution))
+    && (!f.sizes || f.sizes.includes(facts.size)));
+  for (const f of fields) {
+    const id = kind + '-control-' + f.id;
+    const label = document.createElement('label');
+    label.className = 'flabel';
+    label.htmlFor = id;
+    label.textContent = f.label;
+    box.appendChild(label);
+    let el;
+    const held = keep && Object.prototype.hasOwnProperty.call(keep, f.id)
+      ? keep[f.id] : undefined;
+    if (f.type === 'select') {
+      el = document.createElement('select');
+      if (f.optional) el.appendChild(document.createElement('option'));
+      for (const o of f.options || []) {
+        const option = document.createElement('option');
+        option.value = encodeURIComponent(JSON.stringify(o.value));
+        option.textContent = o.label;
+        el.appendChild(option);
+      }
+      const wanted = held !== undefined ? held : f.default;
+      if (wanted !== undefined) {
+        const encoded = encodeURIComponent(JSON.stringify(wanted));
+        if ([...el.options].some(o => o.value === encoded)) el.value = encoded;
+      }
+    } else {
+      el = document.createElement('input');
+      el.type = f.type === 'toggle' ? 'checkbox'
+        : (f.type === 'int' || f.type === 'number') ? 'number' : 'text';
+      if (f.min !== undefined) el.min = f.min;
+      if (f.max !== undefined) el.max = f.max;
+      if (f.step !== undefined) el.step = f.step;
+      else if (f.type === 'int') el.step = 1;
+      if (f.max_chars) el.maxLength = f.max_chars;
+      if (f.type === 'toggle') el.checked = !!(held !== undefined ? held : f.default);
+      else if (held !== undefined) el.value = held;
+    }
+    el.id = id;
+    el.dataset.controlId = f.id;
+    el.dataset.controlType = f.type;
+    el.addEventListener('change', onChange);
+    box.appendChild(el);
+    if (f.help) {
+      const help = document.createElement('p');
+      help.className = 'muted';
+      help.id = id + '-help';
+      help.textContent = f.help;
+      el.setAttribute('aria-describedby', help.id);
+      box.appendChild(help);
+    }
+  }
+}
+function renderVideoControls(keep) {
+  const entry = ((catalogCfg && catalogCfg.models) || [])
+    .find(x => x.id === $('model').value);
+  renderControls('video', isHouseModel($('model').value) ? null : entry,
+    { resolution: $('resolution').value }, fetchQuote, keep || {});
+}
+function renderImageControls(keep) {
+  renderControls('image', imageLane(),
+    { size: $('image-size').value }, refreshImageQuote, keep || {});
+}
 // Motion transfer models (the server's MOTION_MODELS): the
 // subject image performs the motion from one reference
 // video, and the result follows that video's length. They
@@ -34742,25 +34863,24 @@ function updateModelUI() {
     }
   }
   if (api) {
-    const opts = MODEL_OPTS[m];
-    if (opts) {
-      const entry = ((catalogCfg && catalogCfg.models) || []).find(x => x.id === m);
-      const durs = (entry && entry.lengths && entry.lengths.length) ? entry.lengths : opts.durations;
-      fillSelect($('duration'), durs, v => LEN_WORDS[v] || (v + ' seconds'));
-      buildSegButtons($('duration-seg'), $('duration'), durs, v => LEN_LABEL[v] || (v + 's'), fetchQuote);
-      const lane = pricingData ? (pricingData.api_lanes || {})[m] : null;
-      // The config's resolutions are the sizes the server
-      // will actually accept at published rates; the pricing
-      // payload and the built in table only fill in when the
-      // config carries none.
-      const res = (entry && entry.resolutions && entry.resolutions.length)
-        ? entry.resolutions
-        : lane ? Object.keys(lane.balance_debit_cents_per_second) : opts.resolutions;
-      fillSelect($('resolution'), res.length ? res : opts.resolutions, v => resLabel(v));
-    }
+    // Lengths and sizes come from the config for every per
+    // second lane. A lane the config cannot price clears
+    // both menus and says so, never keeping another lane
+    // choices on screen.
+    const entry = ((catalogCfg && catalogCfg.models) || []).find(x => x.id === m);
+    const durs = (entry && entry.lengths) || [];
+    const res = (entry && entry.resolutions) || [];
+    fillSelect($('duration'), durs, v => LEN_WORDS[v] || (v + ' seconds'));
+    buildSegButtons($('duration-seg'), $('duration'), durs, v => LEN_LABEL[v] || (v + 's'), fetchQuote);
+    fillSelect($('resolution'), res, v => resLabel(v));
     syncLaneControlsUI();
-    fetchQuote();
+    renderVideoControls({});
+    if (!durs.length || !res.length) {
+      $('quote').textContent = 'This model is temporarily unavailable.';
+      genBlocked('Model unavailable');
+    } else fetchQuote();
   } else {
+    renderVideoControls({});
     syncLaneControlsUI();
   }
   // Voice note (voice picker, 2026-11-18): on a speech native
@@ -34788,7 +34908,7 @@ $('mf-chart-file').addEventListener('change', () => {
   reader.readAsText(f);
 });
 $('duration').addEventListener('change', fetchQuote);
-$('resolution').addEventListener('change', () => { syncLaneControlsUI(); fetchQuote(); });
+$('resolution').addEventListener('change', () => { const keep = readControls('video'); syncLaneControlsUI(); renderVideoControls(keep); fetchQuote(); });
 $('kling4-audio').addEventListener('change', fetchQuote);
 $('pixverse-v7-audio').addEventListener('change', fetchQuote);
 $('kling4-picture').addEventListener('change', fetchQuote);
@@ -36087,6 +36207,7 @@ function buildCreate() {
         lower_third_sub: $('lower-third-sub').value.trim(),
         aspect_ratio: $('aspect').value,
         duration_seconds: Number($('duration').value), resolution: $('resolution').value,
+        controls: readControls('video'),
         ...startFields, ...camera, ...detailFields, ...motionFields, ...charFields, ...cloneFields, ...magi2Fields, ...laneControlFields() };
   return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
     msgId: 'job-msg', body: jobBody };
@@ -38359,6 +38480,7 @@ function buildImageSizes() {
   // image form; an edit lane shows its instruction box in
   // the edit wrap instead, never both.
   $('image-gen-prompt-wrap').style.display = isEdit ? 'none' : '';
+  renderImageControls({});
   refreshImageQuote();
 }
 async function refreshImageQuote() {
@@ -38387,6 +38509,7 @@ async function refreshImageQuote() {
   const body = lane.id === 'house'
     ? { prompt: promptText || 'image', aspect_ratio: $('image-size').value }
     : { prompt: promptText || 'image', image_model: lane.id, image_size: $('image-size').value };
+  body.controls = readControls('image');
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
@@ -38431,7 +38554,7 @@ function setImageMode(on) {
 $('mode-video').onclick = () => setImageMode(false);
 $('mode-image').onclick = () => setImageMode(true);
 $('image-model').addEventListener('change', buildImageSizes);
-$('image-size').addEventListener('change', refreshImageQuote);
+$('image-size').addEventListener('change', () => { renderImageControls(readControls('image')); refreshImageQuote(); });
 $('image-edit-file').addEventListener('change', async () => {
   const f = $('image-edit-file').files[0];
   editSourceDataUrl = null;
@@ -38471,6 +38594,7 @@ function buildImage() {
   const body = lane.id === 'house'
     ? { prompt: promptText, aspect_ratio: $('image-size').value }
     : { prompt: promptText, image_model: lane.id, image_size: $('image-size').value };
+  body.controls = readControls('image');
   if (lane.edit) body.source_image = editSourceDataUrl;
   if (lane.references_required) body.reference_images = [imageRefDataUrl];
   return { kind: 'image', msgId: 'job-msg', body };

@@ -179,10 +179,10 @@ for mid, exp in EXPECT.items():
     check(audio.get("native_speech") is True
           and audio.get("native_audio") is True,
           f"{mid} is not flagged native speech + audio")
-    model_opts = SRC.split("const MODEL_OPTS = {")[1].split("};")[0]
-    check(f"{mid}: {{ durations: LENGTHS, resolutions: "
-          "['480p', '720p', '1080p'] }" in model_opts,
-          f"studio MODEL_OPTS lost the {mid} entry")
+    check(app.offered_resolutions(
+              mid, pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+          == ["480p", "720p", "1080p"] and "MODEL_OPTS" not in SRC,
+          f"config lost the {mid} size menu")
 
     # -- pricing picture -------------------------------------------------
     for res in exp["rates"]:

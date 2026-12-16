@@ -156,11 +156,10 @@ for token in ('("kling4_flash", "text"): '
 check('"kling4_flash"' in submit and 'inp["sound"] = True' in submit,
       "submit_kie_job lost the Kling family sound selection for "
       "kling4_flash")
-model_opts = SRC.split("const MODEL_OPTS = {")[1].split("};")[0]
-check("kling4_flash:" in model_opts
-      and "resolutions: ['720p']" in model_opts.split("kling4_flash:")[1]
-      .split("},")[0],
-      "studio MODEL_OPTS lost the kling4_flash entry")
+check(app.offered_resolutions(
+          "kling4_flash", pricing.PROVIDER_RATES_CENTS_PER_SECOND)
+      == ["720p"] and "MODEL_OPTS" not in SRC,
+      "config lost the kling4_flash size menu")
 
 if failures:
     print(f"FAIL ({len(failures)})")

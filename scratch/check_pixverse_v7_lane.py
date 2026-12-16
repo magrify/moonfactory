@@ -87,8 +87,9 @@ for res, sell, owner in (("480p", 4.625, 3.61),
     check(pricing.frontier_lane(MID, res, owner=True)
           ["sell_cents_per_second"] == owner, f"{res} owner price")
     check(app.provider_for(MID, res) == "kie", f"{res} route")
-check("pixverse_v7: { durations: LENGTHS, resolutions: "
-      "['480p', '720p', '1080p', '2K'] }" in SRC, "size picker")
+check(app.offered_resolutions(MID, RATES)
+      == ["480p", "720p", "1080p", "2K"]
+      and "MODEL_OPTS" not in SRC, "config size menu")
 
 # -- real shared validation -----------------------------------------
 
@@ -329,7 +330,8 @@ for sound in (True, False):
         {"plan": "free", "balance_cents": 100000}, MID, p))
 check(quotes[0]["balance_debit_cents"]
       == quotes[1]["balance_debit_cents"] == 90
-      and quotes[0]["raw_cost_cents"] == quotes[1]["raw_cost_cents"]
+      and "raw_cost_cents" not in quotes[0]
+      and "raw_cost_cents" not in quotes[1]
       and quotes[1]["native_audio"] is False
       and quotes[1]["aspect_ratio"] == "3:2",
       f"sound off quote moved the price {quotes}")
@@ -474,6 +476,7 @@ check(p["input"]["generate_audio_switch"] is False
 chain = {}
 chain_ns = {
     "jobs": {}, "HTTPException": _PinHTTPException,
+    "controls": app.controls,
     "_chain_segment_file": lambda job, idx, url: "seg",
     "_chain_last_frame": lambda job, idx, path: "frame",
     "submit_api_job": lambda job, body, params, prompt, base: (
@@ -490,7 +493,8 @@ chain_ns["_chain_segment_done"](
      "prompt": "a test prompt", "base_url": ""}, "result")
 check(chain["native_audio"] is False and chain["mode"] == "image"
       and chain["duration"] == 45
-      and chain["start_image"] == "frame",
+      and chain["start_image"] == "frame"
+      and chain["controls"] == {},
       f"chain segment lost the sound pick {chain}")
 p = drive(**{k: chain[k] for k in (
     "duration", "resolution", "aspect_ratio", "mode",
