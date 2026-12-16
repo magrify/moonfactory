@@ -519,6 +519,95 @@ try:
 except Exception as exc:  # noqa: BLE001
     check(False, f"the thumbnails-only click proof runs: {exc}")
 
+# -- the whole library script boots (2026-12-16) -------------------------
+# The library boot called renderCryptoBilling, a studio billing
+# function the sliced library script does not carry. The
+# ReferenceError landed after /api/config and before /api/me,
+# jobs, and characters, so every library section stayed on
+# Loading... Run the real served script in node against a stub
+# DOM and fixture answers, and require every boot read.
+
+lib_script = LIB.rsplit("<script>\n", 1)[1].rsplit("</script>", 1)[0]
+boot_harness = """
+function makeEl() {
+  return { style: {}, dataset: {}, children: [], files: [],
+    value: '', textContent: '', innerHTML: '', disabled: false,
+    hidden: false,
+    classList: { add() {}, remove() {}, toggle() {},
+      contains: () => false },
+    appendChild(c) { this.children.push(c); return c; },
+    append(...c) { this.children.push(...c); },
+    replaceChildren(...c) { this.children = c; },
+    addEventListener() {}, removeEventListener() {},
+    setAttribute() {}, getAttribute: () => null,
+    querySelector: () => makeEl(), querySelectorAll: () => [],
+    closest: () => null, focus() {}, click() {}, remove() {} };
+}
+const __els = {};
+global.document = {
+  getElementById: id => __els[id] || (__els[id] = makeEl()),
+  createElement: () => makeEl(), querySelector: () => makeEl(),
+  querySelectorAll: () => [], addEventListener() {},
+  body: makeEl(), documentElement: makeEl(), cookie: '' };
+global.window = global;
+global.addEventListener = () => {};
+global.location = { search: '', href: '', pathname: '/library' };
+global.navigator = { userAgent: 'node' };
+global.sessionStorage = { getItem: () => null, setItem() {},
+  removeItem() {} };
+global.localStorage = global.sessionStorage;
+global.__calls = [];
+global.fetch = async path => {
+  __calls.push(path);
+  let body = {};
+  if (path === '/api/config') body = { pow_required: false };
+  else if (path === '/api/me') body = { is_owner: true };
+  else if (path === '/api/jobs') body = { jobs: [] };
+  else if (path === '/api/characters')
+    body = { characters: [], paid_customer: true, voices: [] };
+  return { ok: true, status: 200, json: async () => body };
+};
+global.confirm = () => false;
+global.alert = () => {};
+let __bootError = null;
+process.on('unhandledRejection', e => { __bootError = e; });
+""" + lib_script + """
+setTimeout(() => {
+  const want = ['/api/config', '/api/me', '/api/jobs',
+    '/api/characters'];
+  if (__bootError) {
+    console.error('library boot failed', __bootError); process.exit(1);
+  }
+  if (JSON.stringify(__calls) !== JSON.stringify(want)) {
+    console.error('library boot reads', __calls); process.exit(1);
+  }
+  if (!__els.jobs.innerHTML.includes('No videos yet')
+      || !__els['image-jobs'].innerHTML.includes('No images yet')
+      || !__els['character-cards'].innerHTML
+        .includes('No characters yet')) {
+    console.error('library sections stayed loading');
+    process.exit(1);
+  }
+  console.log('library boot ok');
+}, 500);
+"""
+check("renderCryptoBilling" not in LIB
+      and "function renderCryptoBilling" in HTML,
+      "the library carries a studio billing call, or the studio "
+      "lost its billing renderer")
+with tempfile.NamedTemporaryFile("w", suffix=".js",
+                                 delete=False) as fh:
+    fh.write(boot_harness)
+    boot_path = fh.name
+try:
+    out = subprocess.run(["node", boot_path], capture_output=True,
+                         text=True, timeout=60)
+    check(out.returncode == 0,
+          f"the library boot proof disagrees: "
+          f"{out.stderr.strip() or out.stdout.strip()}")
+except Exception as exc:  # noqa: BLE001
+    check(False, f"the library boot proof runs: {exc}")
+
 if failures:
     print("FAIL")
     for f in failures:

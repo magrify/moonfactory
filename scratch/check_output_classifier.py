@@ -179,6 +179,7 @@ try:
     img = tmp / "j1.png"
     img.write_bytes(b"\x89PNG fake")
     rec = {"id": "j1", "kind": "image"}
+    app.jobs["j1"] = dict(rec)
     app.classify_job_output(rec, img)
     check(rec.get("output_nsfw_score") == 0.12
           and rec.get("output_flagged") is False
@@ -186,7 +187,8 @@ try:
           == app.OUTPUT_CLASSIFIER_ID
           and rec.get("output_classified_at"),
           "clean image verdict was not stamped")
-    check(app.jobs.get("j1") is rec,
+    check((app.jobs.get("j1") or {}).get("output_nsfw_score")
+          == 0.12,
           "the stamped record was not saved")
 
     # A stamped job is never rescored.

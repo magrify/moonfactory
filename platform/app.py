@@ -909,6 +909,84 @@ def _save_worker_job(job: dict) -> bool:
         return True
 
 
+def _save_job_stamps(job: dict, fields, removals=(),
+                     keep_existing=()) -> bool:
+    """Merge finishing stamps onto the stored job, safely.
+
+    Hashing, classification, and the other finishing stages
+    can run for minutes on a copy read before they started.
+    Writing that whole copy back could erase a delivery,
+    settlement, refund, or newer stamp another path landed
+    meanwhile. Only the named stamp fields move, onto a fresh
+    stored record under the account lock. A delivered job may
+    still gain its hash, verdict, or duration. An errored or
+    refunded job that never delivered refuses late stamps,
+    and a deleted job is never resurrected. A job not stored
+    yet (a new Clip child) keeps the stamps in memory for
+    its caller to store. Fields named in keep_existing keep
+    a value the stored record already carries.
+    """
+    job_id = str((job or {}).get("id") or "")
+    if not job_id:
+        return False
+    uid = str(job.get("user_id") or "")
+    with _user_lock(uid):
+        stored = jobs.get(job_id)
+        if not stored:
+            return False
+        if stored is job:
+            jobs[job_id] = job
+            return True
+        if uid and stored.get("user_id") != uid:
+            return False
+        if stored.get("status") != "done" and (
+                stored.get("status") == "error"
+                or stored.get("hold_released")
+                or stored.get("image_refunded")
+                or stored.get("generation_restored")):
+            for field in ("status", "error", "stage",
+                          *_WORKER_ACCOUNTING_FIELDS,
+                          "image_refunded"):
+                if field in stored:
+                    job[field] = stored[field]
+            return False
+        fields = list(fields)
+        classifier = [f for f in fields
+                      if f.startswith("output_")]
+        if classifier and stored.get(
+                "output_nsfw_score") is not None:
+            # Another container judged the file first. Its
+            # verdict stands, and this copy takes it back.
+            for field in ("output_nsfw_score", "output_flagged",
+                          "output_classifier",
+                          "output_classified_at",
+                          "output_classifier_attempts"):
+                if field in stored:
+                    job[field] = stored[field]
+            job.pop("output_classifier_error", None)
+            fields = [f for f in fields if f not in classifier]
+            removals = tuple(f for f in removals
+                             if not f.startswith("output_"))
+            if not fields and not removals:
+                return False
+        for field in fields:
+            if field not in job:
+                continue
+            if field in keep_existing \
+                    and stored.get(field) is not None:
+                job[field] = stored[field]
+                continue
+            if field == "output_classifier_attempts":
+                job[field] = max(
+                    int(job.get(field) or 0),
+                    int(stored.get(field) or 0))
+            stored[field] = job[field]
+        for field in removals:
+            stored.pop(field, None)
+        jobs[job_id] = stored
+        return True
+
+
 def _unpublish_clip_children(job: dict, clip_ids) -> None:
     """Take partial clips back out of the library.
 
@@ -2209,7 +2287,7 @@ def stamp_content_hash(job: dict, path) -> None:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 digest.update(chunk)
         job["content_sha256"] = digest.hexdigest()
-        jobs[job["id"]] = job
+        _save_job_stamps(job, ("content_sha256",))
     except Exception as exc:  # noqa: BLE001
         print(f"content hash failed for job {job.get('id')}: {exc}")
 
@@ -2394,7 +2472,9 @@ def _stamp_job_duration(job: dict, path=None) -> None:
         if info.get("duration"):
             job["duration_seconds"] = round(
                 float(info["duration"]), 2)
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("duration_seconds",),
+                keep_existing=("duration_seconds",))
     except Exception:  # noqa: BLE001
         pass
 
@@ -2416,6 +2496,20 @@ def classify_job_output(job: dict, path=None) -> None:
     permanently unavailable model is not retried on every read;
     a later success clears the error stamp."""
     try:
+        stored = jobs.get(job.get("id")) or {}
+        if stored.get("output_nsfw_score") is not None:
+            for field in ("output_nsfw_score", "output_flagged",
+                          "output_classifier",
+                          "output_classified_at",
+                          "output_classifier_attempts"):
+                if field in stored:
+                    job[field] = stored[field]
+            job.pop("output_classifier_error", None)
+            return
+        if stored.get("output_classifier_attempts") is not None:
+            job["output_classifier_attempts"] = max(
+                int(job.get("output_classifier_attempts") or 0),
+                int(stored.get("output_classifier_attempts") or 0))
         if job.get("output_nsfw_score") is not None:
             return
         if int(job.get("output_classifier_attempts") or 0) \
@@ -2442,7 +2536,11 @@ def classify_job_output(job: dict, path=None) -> None:
         # verdict (perf pass, 2026-11-24), best-effort: the
         # thumb routes derive it lazily if this did not land.
         ensure_gallery_thumb(job, p)
-        jobs[job["id"]] = job
+        _save_job_stamps(
+            job,
+            ("output_nsfw_score", "output_flagged",
+             "output_classifier", "output_classified_at"),
+            removals=("output_classifier_error",))
     except Exception as exc:  # noqa: BLE001
         try:
             job["output_classifier_attempts"] = int(
@@ -2450,7 +2548,11 @@ def classify_job_output(job: dict, path=None) -> None:
             job["output_classifier"] = OUTPUT_CLASSIFIER_ID
             job["output_classified_at"] = _now()
             job["output_classifier_error"] = str(exc)[:300]
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job,
+                ("output_classifier_attempts",
+                 "output_classifier", "output_classified_at",
+                 "output_classifier_error"))
         except Exception:  # noqa: BLE001
             pass
         print(f"output classifier failed for job "
@@ -3815,10 +3917,17 @@ def _short_word_check(job: dict, out_path: Path):
         job["word_check_listen_at"] = \
             result.get("listen_at") or []
         job["word_check_wrong"] = result.get("wrong") or []
-        jobs[job["id"]] = job
+        _save_job_stamps(
+            job, ("word_check_status", "word_check_listen_at",
+                  "word_check_wrong"),
+            keep_existing=("word_check_status",
+                           "word_check_listen_at",
+                           "word_check_wrong"))
     except Exception:
         job["word_check_status"] = "unavailable"
-        jobs[job["id"]] = job
+        _save_job_stamps(
+            job, ("word_check_status",),
+            keep_existing=("word_check_status",))
     finally:
         for path in (audio_path, fixed_path, swapped_path):
             try:
@@ -4176,7 +4285,7 @@ def _short_custom_bed_for_job(job: dict):
         return bed_file
     except Exception:
         job["music_fallback"] = True
-        jobs[job["id"]] = job
+        _save_job_stamps(job, ("music_fallback",))
         return BED_PATH if BED_PATH.exists() else None
 
 
@@ -4215,7 +4324,7 @@ def _short_bed_for_job(job: dict):
         return bed_file
     except Exception:
         job["music_fallback"] = True
-        jobs[job["id"]] = job
+        _save_job_stamps(job, ("music_fallback",))
         return BED_PATH if BED_PATH.exists() else None
 
 
@@ -25004,7 +25113,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if voice_file.exists():
             if job.get("voiceover_status") != "ready":
                 job["voiceover_status"] = "ready"
-                jobs[job["id"]] = job
+                _save_job_stamps(job, ("voiceover_status",))
             return voice_file
         if job.get("speech_voice") == CLONE_VOICE_ID:
             # Voice cloning (2026-11-21): the cloned voice comes
@@ -25025,11 +25134,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 except Exception:
                     pass
                 job["voiceover_status"] = "ready"
-                jobs[job["id"]] = job
+                _save_job_stamps(job, ("voiceover_status",))
                 return voice_file
             job["voiceover_status"] = "unavailable"
             job["audio_fallback"] = True
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("voiceover_status", "audio_fallback"))
             return None
         try:
             data = _audio_bytes(
@@ -25041,12 +25151,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
             voice_file.parent.mkdir(parents=True, exist_ok=True)
             voice_file.write_bytes(data)
             job["voiceover_status"] = "ready"
-            jobs[job["id"]] = job
+            _save_job_stamps(job, ("voiceover_status",))
             return voice_file
         except Exception:
             job["voiceover_status"] = "unavailable"
             job["audio_fallback"] = True
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("voiceover_status", "audio_fallback"))
             return None
 
     def _word_check_for_job(job: dict, out_path: Path):
@@ -25119,10 +25230,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
             job["word_check_listen_at"] = \
                 result.get("listen_at") or []
             job["word_check_wrong"] = result.get("wrong") or []
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("word_check_status",
+                      "word_check_listen_at", "word_check_wrong"),
+                keep_existing=("word_check_status",
+                               "word_check_listen_at",
+                               "word_check_wrong"))
         except Exception:
             job["word_check_status"] = "unavailable"
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("word_check_status",),
+                keep_existing=("word_check_status",))
         finally:
             for path in (audio_path, fixed_path, swapped_path):
                 try:
@@ -25168,7 +25286,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             or job.get("voiceover_status") in ("ready", "native")
         if want_captions and not has_speech:
             job["captions_status"] = "no_speech"
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("captions_status",),
+                keep_existing=("captions_status",))
             if not lower_third:
                 return
         audio_path = FILES_DIR / f"{job['id']}.captions.wav"
@@ -25192,7 +25312,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                          if str(w.get("word", "")).strip()]
                 if not words:
                     job["captions_status"] = "no_speech"
-                    jobs[job["id"]] = job
+                    _save_job_stamps(
+                        job, ("captions_status",),
+                        keep_existing=("captions_status",))
                     if not lower_third:
                         return
             proc = subprocess.run(
@@ -25227,13 +25349,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 job["captions_status"] = "applied"
             if lower_third:
                 job["lower_third_status"] = "applied"
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("captions_status", "lower_third_status"),
+                keep_existing=("captions_status",
+                               "lower_third_status"))
         except Exception:
             if want_captions and not job.get("captions_status"):
                 job["captions_status"] = "unavailable"
             if lower_third:
                 job["lower_third_status"] = "unavailable"
-            jobs[job["id"]] = job
+            _save_job_stamps(
+                job, ("captions_status", "lower_third_status"),
+                keep_existing=("captions_status",
+                               "lower_third_status"))
         finally:
             for path in (audio_path, ass_path, burned_path):
                 try:
@@ -25263,7 +25391,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return bed_file
         except Exception:
             job["audio_fallback"] = True
-            jobs[job["id"]] = job
+            _save_job_stamps(job, ("audio_fallback",))
             return BED_PATH if BED_PATH.exists() else None
 
     def _chain_concat(job: dict) -> Path:
@@ -45122,7 +45250,6 @@ def _library_html() -> str:
         _CHARACTERS_LIBRARY_JS,
         """(async () => {
   try { cfg = await api('/api/config'); } catch (e) {}
-  renderCryptoBilling();
   try { const u = await api('/api/me'); if (u.is_owner) botExempt = true; } catch (e) {}
   renderBotChecks();
   window.addEventListener('load', renderBotChecks);

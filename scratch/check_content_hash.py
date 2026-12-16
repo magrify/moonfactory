@@ -40,6 +40,7 @@ import hashlib
 import json
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from nacl.public import PrivateKey, SealedBox
@@ -109,8 +110,16 @@ fake_tombstones = {}
 fake_holds = {}
 fake_users = {}
 
+_locks = {}
+_save_stamps = exec_func("_save_job_stamps", {
+    "jobs": fake_jobs,
+    "_user_lock": lambda u: _locks.setdefault(u, threading.RLock()),
+    "_WORKER_ACCOUNTING_FIELDS": ("settled", "hold_released",
+                                  "generation_restored"),
+})
 stamp = exec_func("stamp_content_hash", {
     "hashlib": hashlib, "Path": Path, "jobs": fake_jobs,
+    "_save_job_stamps": _save_stamps,
 })
 write_tombstone = exec_func("write_job_tombstone", {
     "tombstones": fake_tombstones,
