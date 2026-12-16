@@ -15,9 +15,9 @@ model). These checks pin the wired state:
   from Higgsfield's own model pages 2026-11-28);
 - the price shape is the standing one: the owner pays the raw
   provider cost, a customer pays raw x FRONTIER_MIN_MARKUP
-  rounded up through the shared charge path -- which lands
-  at 1 cent at both tiers, the recorded reality of whole-cent
-  pricing at these rates, not a pricing choice;
+  billed exact on the sub-cent ledger since 2026-12-15,
+  0.4 and 0.7125 cents, because whole-cent rounding lost
+  to Higgsfield on this cell alone;
 - the lane is a clean paid text to image lane at the $ tier,
   shaped over Higgsfield's six non-square ratios;
 - image submits dispatch it through the Higgsfield branch
@@ -116,9 +116,9 @@ for size, raw in (("720p", 0.32), ("1080p", 0.57)):
           f"soul2 owner price at {size} is not the raw "
           "provider cost")
 check([pricing.image_lane_charge_cents("soul2", s)
-       for s in ("720p", "1080p")] == [1, 1],
-      "soul2 customer charge is not the x1.25 round-up "
-      "(1 / 1 cents at these sub-cent rates)")
+       for s in ("720p", "1080p")] == [0.4, 0.7125],
+      "soul2 customer charge is not exact x1.25 "
+      "(0.4 / 0.7125 cents, 2026-12-15)")
 
 # --- the credential ------------------------------------------------------
 check(app.PROVIDER_KEY_ENV.get("higgsfield") == "HIGGSFIELD_API_KEY",

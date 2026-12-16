@@ -75,7 +75,7 @@ def est(m,r,out,ref=0,mode="text",ctl=None,owner=False):
 for m,r,ctl,raw in [("kling3","720p",{"audio":True},50.45),("kling3","720p",{"audio":False},33.65),("kling3","4K",{"audio":False},168.05),("kling3_omni","1080p",{"audio":False},50.45),("kling3_omni","4K",{},189.05),("kling26_pro","1080p",{"audio":False},31.55)]:
     e=est(m,r,5,ctl=ctl); check(round(e["raw_cost_cents"],2)==raw and e["balance_debit_cents"]>e["raw_cost_cents"],f"billing {m} {r} {e}")
     if ctl.get("audio") is False and r!="4K": check(e["sell_cents_per_second"]>=(e["raw_cost_cents"]/5)*1.25,f"silent profit {m}")
-check(est("kling3","720p",5,ctl={"audio":True})["sell_cents_per_second"]==11.792,"frozen kling3 shelf")
+check(est("kling3","720p",5,ctl={"audio":True})["sell_cents_per_second"]==10.485,"kling3 720 sound cheapest non-losing 2026-12-15")
 e=est("omni11","4K",5,15,"reference"); check(e["billed_seconds"]==5 and round(e["raw_cost_cents"],2)==90.05 and e["sell_cents_per_second"]==22.625,f"omni11 input {e}")
 check(est("kling26_pro","1080p",5,ctl={"audio":False},owner=True)["balance_debit_cents"]==32,"owner raw")
 check(pricing.video_billing_settlement(e["control_billing"],0)==(0.0,0),"failed variant")

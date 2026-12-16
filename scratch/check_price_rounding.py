@@ -92,10 +92,17 @@ for lane_id, lane in pricing.IMAGE_LANES.items():
                 lane_id, size, owner=owner)
             charge = pricing.image_lane_charge_cents(
                 lane_id, size, owner=owner)
-            check(isinstance(charge, int),
+            exact = lane_id in pricing.EXACT_IMAGE_LANES
+            check(exact or isinstance(charge, int),
                   f"image {lane_id} {size} owner={owner}: "
                   "charge is not whole cents")
-            if owner:
+            if exact:
+                # Soul 2.0 only, 2026-12-15: the losing
+                # rounding cell bills exact. Every other
+                # image cell keeps whole cents below.
+                check(charge == pricing.exact_cents(debit),
+                      f"image {lane_id} {size}: exact charge moved")
+            elif owner:
                 check(charge == int(round(debit)),
                       f"image {lane_id} {size} owner: charge "
                       "moved off the raw price")

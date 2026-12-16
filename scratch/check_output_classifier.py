@@ -607,8 +607,7 @@ check(_api.index("input_gate_refusal")
       "the api-job input refusal lands after the hold")
 _img = func_src("create_image_core")
 check(_img.index("input_gate_refusal")
-      < _img.index('user["balance_cents"] = '
-                   'int(user.get("balance_cents", 0)) - charge'),
+      < _img.index("pricing.debit_balance_exact(user, charge)"),
       "the image input refusal lands after the charge")
 _job = func_src("create_job_core")
 _house_refusal = _job.index(

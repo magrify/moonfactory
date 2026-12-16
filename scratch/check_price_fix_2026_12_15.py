@@ -1,0 +1,84 @@
+"""Price fix checks, 2026-12-15. If we beat them, do not cut.
+
+Exact sub-cent billing only for Soul 2.0, the losing rounding
+cell. Kling 3.0 720p sound text and image at the cheapest
+non-losing figure. Every other image charge keeps the old
+whole-cent formula, and the Dec 10 winning video cells keep
+their exact sell rates.
+"""
+import math
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+import pricing  # noqa: E402
+
+failures = []
+def check(cond, msg):
+    if not cond:
+        failures.append(msg)
+
+# Soul exact, customer and owner.
+check(pricing.image_lane_charge_cents("soul2", "720p") == 0.4, "soul 720")
+check(pricing.image_lane_charge_cents("soul2", "1080p") == 0.7125, "soul 1080")
+check(pricing.image_lane_charge_cents("soul2", "720p", owner=True) == 0.32, "soul owner")
+check(0.4 < 0.615, "soul 720 does not beat Higgsfield figure")
+
+# Ledger: fraction survives whole-cent moves, refund exact.
+u = {"balance_cents": 500}
+pricing.debit_balance_exact(u, 0.4)
+check(pricing.balance_total_cents(u) == 499.6, f"ledger debit {u}")
+u["balance_cents"] = int(u["balance_cents"]) - 59  # old whole-cent charge
+check(pricing.balance_total_cents(u) == 440.6, f"fraction lost {u}")
+pricing.credit_balance_exact(u, 0.4)
+check(pricing.balance_total_cents(u) == 441, f"ledger refund {u}")
+check(isinstance(pricing.balance_total_cents({"balance_cents": 5}), int),
+      "old record not int")
+
+# No winning image cell cut: all non-exact charges equal the
+# pre-fix whole-cent formula.
+for lane_id, lane in pricing.IMAGE_LANES.items():
+    if lane_id in pricing.EXACT_IMAGE_LANES:
+        continue
+    for size in lane["raw_cents"]:
+        _raw, debit = pricing.image_lane_price(lane_id, size)
+        check(pricing.image_lane_charge_cents(lane_id, size)
+              == pricing.customer_debit_cents(debit),
+              f"image cell moved {lane_id} {size}")
+
+# Dec 10 winning video cells, exact sell rates before this fix.
+WINNING = {
+    ("wan3", "720p"): 8.0, ("wan3", "1080p"): 17.0,
+    ("kling4", "720p"): 4.625, ("kling4", "1080p"): 5.5,
+}
+for (m, r), sell in WINNING.items():
+    got = pricing.frontier_lane(m, r)["sell_cents_per_second"]
+    check(got == sell, f"winning cell moved {m} {r}: {got} != {sell}")
+
+# Kling 3.0 720p sound: text/image cheapest non-losing,
+# reference and silent unchanged.
+for mode in ("text", "image"):
+    e = pricing.per_second_estimate("kling3", "720p", 5, mode=mode,
+                                    controls={"audio": True})
+    check(e["sell_cents_per_second"] == 10.485, f"kling3 {mode} {e}")
+    check(e["balance_debit_cents"] == 53, f"kling3 debit {mode}")
+    check(e["sell_cents_per_second"] * (1 - pricing.STRIPE_PCT) >= 10.18 - 1e-9,
+          "kling3 below cost plus Stripe percentage")
+ref = pricing.per_second_estimate("kling3", "720p", 5, mode="reference",
+                                  controls={"audio": True})
+check(ref["sell_cents_per_second"] == 11.792, "kling3 reference moved")
+silent = pricing.per_second_estimate("kling3", "720p", 5, mode="text",
+                                     controls={"audio": False})
+check(silent["sell_cents_per_second"] == 8.525, "kling3 silent moved")
+
+# App wiring pins.
+SRC = (ROOT / "platform" / "app.py").read_text()
+for needle in ("pricing.debit_balance_exact(user, charge)",
+               "pricing.credit_balance_exact(owner, charge)",
+               '"balance_subcent_units"'):
+    check(needle in SRC, f"app missing {needle}")
+
+if failures:
+    print("FAIL"); [print(" -", f) for f in failures]; sys.exit(1)
+print("PASS price fix 2026-12-15")

@@ -240,7 +240,7 @@ check('{"image_model": lane_id, "lane": "image",' in image_src
       and "adult_gate_refusal(" in image_src,
       "the image create runs the 18+ gate on the shelf probe")
 check(image_src.index("adult_gate_refusal")
-      < image_src.index('user["balance_cents"] = int('),
+      < image_src.index("pricing.debit_balance_exact(user, charge)"),
       "the image gate lands before the charge")
 
 confirm_src = func_src("adult_confirm") or ""

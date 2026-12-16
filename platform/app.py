@@ -233,7 +233,8 @@ def api_key_touch(store, full_key: str, now=None) -> None:
 import copy as _copy
 
 _USER_DELTA_FIELDS = (
-    "balance_cents", "net_paid_cents", "cost_settled_cents",
+    "balance_cents", "balance_subcent_units", "net_paid_cents",
+    "cost_settled_cents",
     "free_jobs_total")
 _USER_LOCKS: dict = {}
 _USER_LOCKS_GUARD = threading.Lock()
@@ -263,9 +264,9 @@ def _merge_user_record(base: dict, stored: dict, new: dict) -> dict:
             continue  # the caller never changed it; committed wins
         if key in _USER_DELTA_FIELDS \
                 and isinstance(value, (int, float)) \
-                and isinstance(base.get(key), (int, float)) \
-                and isinstance(stored.get(key), (int, float)):
-            merged[key] = stored[key] + (value - base[key])
+                and isinstance(base.get(key, 0), (int, float)) \
+                and isinstance(stored.get(key, 0), (int, float)):
+            merged[key] = stored.get(key, 0) + (value - base.get(key, 0))
         elif key == "usage" and isinstance(value, dict) \
                 and isinstance(base.get(key), dict) \
                 and isinstance(stored.get(key), dict):
@@ -11153,7 +11154,7 @@ def api():
                     and user.get("plan_paid_through"))),
             "plan_cancelling": bool(user.get("plan_cancelling")),
             "plan_ends_at": user.get("plan_ends_at"),
-            "balance_cents": user.get("balance_cents", 0),
+            "balance_cents": pricing.balance_total_cents(user),
             "has_password": bool(user.get("pw")),
             "has_saved_card": bool(user.get("stripe_customer_id")
                                    and user.get("stripe_payment_method_id")),
@@ -14496,10 +14497,9 @@ document.getElementById('go').onclick = async () => {{
         in full: the customer pays only for a delivered image."""
         if not job.get("image_refunded"):
             owner = users.get(f"id:{job['user_id']}")
-            charge = int(job.get("image_charge_cents") or 0)
+            charge = float(job.get("image_charge_cents") or 0)
             if owner and charge:
-                owner["balance_cents"] = (
-                    int(owner.get("balance_cents", 0)) + charge)
+                pricing.credit_balance_exact(owner, charge)
                 save_user(owner)
             job["image_refunded"] = True
         job["status"] = "error"
@@ -20977,7 +20977,7 @@ document.getElementById('go').onclick = async () => {{
                 "paid_only": not bool(lane.get("free")),
                 "ceiling_ok": (
                     True if is_owner(user) else ceiling_allows(user, raw)),
-                "balance_ok": int(user.get("balance_cents", 0)) >= charge,
+                "balance_ok": pricing.balance_total_cents(user) >= charge,
             }
         return {
             **pricing.image_quote(owner=is_owner(user)),
@@ -21317,10 +21317,10 @@ document.getElementById('go').onclick = async () => {{
             # no reload attempt and no refusal; the charge below
             # is taken from his balance whatever it holds.
             if not is_owner(user):
-                if int(user.get("balance_cents", 0)) < charge:
+                if pricing.balance_total_cents(user) < charge:
                     attempt_auto_reload(user, reload_state,
-                                        needed_cents=charge)
-                if int(user.get("balance_cents", 0)) < charge:
+                                        needed_cents=pricing.customer_debit_cents(charge))
+                if pricing.balance_total_cents(user) < charge:
                     raise HTTPException(
                         status_code=402,
                         detail=reload_fail_detail(reload_state, "your balance is too low for this image. Top up first"))
@@ -21348,7 +21348,7 @@ document.getElementById('go').onclick = async () => {{
                     source_image or reference_images),
             }
             stamp_input_verdict(job, input_verdict)
-            user["balance_cents"] = int(user.get("balance_cents", 0)) - charge
+            pricing.debit_balance_exact(user, charge)
             save_user(user)
             jobs[job_id] = job
             _index_job(job)
@@ -27364,8 +27364,8 @@ document.getElementById('go').onclick = async () => {{
             lane = pricing.IMAGE_LANES.get(
                 job.get("image_model") or "") or {}
             model_label = lane.get("label") or HOUSE_IMAGE_LABEL
-            cost_cents = int(job.get("image_charge_cents")
-                             or job.get("charged_cents") or 0)
+            cost_cents = float(job.get("image_charge_cents")
+                               or job.get("charged_cents") or 0)
         else:
             model_label = (
                 "Clip" if job.get("kind") in ("clip_job", "clip_output")
@@ -39699,7 +39699,7 @@ async function refreshImageQuote() {
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
-    btn.textContent = 'Make image · $' + (q.price_cents / 100).toFixed(2);
+    btn.textContent = 'Make image · $' + (q.price_cents / 100).toFixed(q.price_cents < 1 ? 4 : 2);
     $('image-shelf-note').textContent = lane.id === 'house'
       ? 'Made by Moonfactory itself, at the size picked.'
       : lane.free

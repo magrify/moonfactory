@@ -2011,6 +2011,59 @@ def customer_debit_cents(amount: float) -> int:
     return int(math.ceil(float(amount) - 1e-9))
 
 
+# Exact sub-cent ledger (Jack, 2026-12-15). Whole-cent
+# rounding above stays the rule for every cell Moonfactory
+# already wins: if we beat Higgsfield, we do not cut. Exact
+# billing exists only for named losing rounding cells
+# (EXACT_IMAGE_LANES, Soul 2.0), where a 0.4 cent image
+# rounded to 1 cent lost to Higgsfield's 0.615 cent figure.
+# Balance keeps its whole cents in balance_cents and the
+# remainder in balance_subcent_units, 10000 units per cent,
+# so every existing whole-cent top up, hold and charge
+# preserves the fraction untouched.
+SUBCENT_UNITS_PER_CENT = 10000
+EXACT_IMAGE_LANES = frozenset({"soul2"})
+
+
+def exact_cents(amount: float) -> float:
+    """An exact debit, rounded up only to the ledger unit."""
+    import math
+
+    units = math.ceil(float(amount) * SUBCENT_UNITS_PER_CENT - 1e-6)
+    return units / SUBCENT_UNITS_PER_CENT
+
+
+def balance_total_cents(user: dict):
+    """Whole balance plus its sub-cent remainder. An int when
+    no fraction exists, so old records read exactly as before."""
+    units = int(user.get("balance_subcent_units") or 0)
+    whole = int(user.get("balance_cents", 0))
+    return whole if not units else whole + units / SUBCENT_UNITS_PER_CENT
+
+
+def _set_balance_units(user: dict, total_units: int) -> None:
+    whole, units = divmod(int(total_units), SUBCENT_UNITS_PER_CENT)
+    user["balance_cents"] = whole
+    user["balance_subcent_units"] = units
+
+
+def _balance_units(user: dict) -> int:
+    return (int(user.get("balance_cents", 0)) * SUBCENT_UNITS_PER_CENT
+            + int(user.get("balance_subcent_units") or 0))
+
+
+def debit_balance_exact(user: dict, amount_cents) -> None:
+    """Take an exact or whole-cent charge from balance."""
+    units = round(float(amount_cents) * SUBCENT_UNITS_PER_CENT)
+    _set_balance_units(user, _balance_units(user) - units)
+
+
+def credit_balance_exact(user: dict, amount_cents) -> None:
+    """Return an exact or whole-cent charge to balance."""
+    units = round(float(amount_cents) * SUBCENT_UNITS_PER_CENT)
+    _set_balance_units(user, _balance_units(user) + units)
+
+
 def per_second_balance_debit_cents(model: str, resolution: str,
                                    billed_seconds: float, rates=None,
                                    owner: bool = False) -> int:
@@ -2229,6 +2282,21 @@ def _video_billing_snapshot(model, resolution, mode, controls,
             sell = _ceil3(
                 (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
                 * FRONTIER_MIN_MARKUP)
+        elif (model == "kling3" and resolution == "720p"
+              and not is_silent and mode in ("text", "image")):
+            # Losing cell (Jack, 2026-12-15). Text and image
+            # jobs really run the 10.08c/s route, not the
+            # 11.35c/s reference route the shelf row carries.
+            # Current public pay as you go checks found no
+            # verified sound route under Higgsfield's 9.833c/s
+            # monthly figure, so this sells at the cheapest
+            # non-losing figure, cost grossed up by the Stripe
+            # percentage fee only. Reference jobs keep the
+            # shelf rate their route really costs. Silent and
+            # every winning cell stay exactly as they were.
+            sell = _ceil3(
+                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                / (1 - STRIPE_PCT))
     elif model == "kling26_pro" and controls.get("audio") is False:
         raw_first = raw_rest = 6.3
         raw_input = 0.0
@@ -3978,6 +4046,12 @@ def image_lane_charge_cents(model: str, size: str,
     _raw, debit = image_lane_price(
         model, size, owner=owner, reference_count=reference_count,
         picked=picked)
+    if model in EXACT_IMAGE_LANES:
+        # Soul 2.0 only. Customer 0.4c at 720p and 0.7125c
+        # at 1080p, owner raw 0.32c and 0.57c. The 1.25x
+        # customer figure still clears Stripe fees on a
+        # prepaid balance. No winning image cell moves.
+        return exact_cents(debit)
     if owner:
         return int(round(debit))
     return customer_debit_cents(debit)
