@@ -38,10 +38,8 @@ assert plan["points"][0][0] == 4.65
 assert round(plan["points"][1][1] - plan["points"][1][0], 2) == 5.65
 assert plan["duration"] == round(plan["final_start"] + 1.6, 2)
 page = m.build_hf_composition("explainer", voiced)
-for index in range(3):
-    assert f'src="voice-{index}.wav"' in page
-assert 'data-start="0.25"' in page
-assert 'src="sfx.wav"' in page
+assert page.count('src="voice.wav"') == 1
+assert 'src="sfx.wav"' not in page
 sfx = m.hf_sfx_plan("explainer", voiced)
 assert sfx["duration"] == plan["duration"]
 assert sfx["cues"][1]["at"] == plan["points"][0][0] + 0.08
@@ -66,13 +64,37 @@ quote = func_src("quote_template_core")
 assert '"voiceover"' in create and "voice_child_ids" in create
 assert "_restore_template_generation" in create
 assert "probe_audio" in claim and "voice_durations" in claim
-assert 'payload["voice_files"]' in claim
+assert 'payload["voice_plan"]' in claim
 assert 'not fields.get("voice")' in quote
 assert "index: int = 0" in func_src("hf_job_voice")
-assert 'job.get("voice_files")' in WORKER
+assert 'job.get("voice_plan")' in WORKER
 assert 'params={"index": index}' in WORKER
 assert 'id="mf-expl-voice"' in APP
 assert "payload.voice = $('mf-expl-voice').checked;" in APP
 assert "voice true" in (ROOT / "platform" / "mcp_server.py").read_text()
+
+assert "voiced-explainer-v1" in claim and "voiced-explainer-v1" in WORKER
+assert "VOICED_TEMPLATE_POLL_LIMIT_SECONDS = 7200" in APP
+# Synthetic local WAVs prove the one-track mix, with no Kokoro.
+import math, subprocess, tempfile, wave
+tree = ast.parse(WORKER)
+fn = next(n for n in tree.body if getattr(n, "name", "") == "write_voice_wav")
+ns = {"math": math, "subprocess": subprocess}
+exec(compile(ast.Module([fn], []), "worker", "exec"), ns)
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td); files = []
+    for i in range(2):
+        f = td / f"{i}.wav"; files.append(f)
+        with wave.open(str(f), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
+            w.writeframes(b"\x00\x10" * 12000)
+    out = ns["write_voice_wav"](
+        {"duration": 2.0, "segments": [
+            {"index": 0, "start": .25, "duration": .5},
+            {"index": 1, "start": 1.0, "duration": .5}]},
+        files, None, td / "voice.wav")
+    with wave.open(str(out)) as w:
+        assert w.getnchannels() == 2
+        assert abs(w.getnframes() / w.getframerate() - 2) < .05
 
 print("PASS check_voiced_explainer")

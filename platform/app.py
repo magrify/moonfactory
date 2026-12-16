@@ -6321,6 +6321,7 @@ TRAINING_POLL_LIMIT_SECONDS = 3600
 # hour covers all three with room to spare; past it the job fails
 # clean (the lane is free, so there is nothing to refund).
 TEMPLATE_POLL_LIMIT_SECONDS = 3600
+VOICED_TEMPLATE_POLL_LIMIT_SECONDS = 7200
 # ---------------------------------------------------------------------------
 # Template lane: HyperFrames compositions rendered on Kaggle
 # (Jack, 2026-11-17). HyperFrames (github.com/heygen-com/hyperframes,
@@ -6774,6 +6775,10 @@ def _queue_audio_child(stage: str, payload: dict, parent):
         child_id = _audio_child_id(stage, key)
         child = jobs.get(child_id)
         if child and child.get("status") in ("queued", "running"):
+            if child.get("status") == "queued":
+                child["audio_rev"] = _audio_kernel_rev()
+                jobs[child_id] = child
+                _note_claimable(child)
             _wake_audio_kernel()
             return child
         if child and child.get("status") == "done" \
@@ -7691,7 +7696,7 @@ def hf_template_duration(template_id: str, fields: dict,
     if template_id in HF_EXPLAINER_TEMPLATES:
         return hf_explainer_plan(template_id, fields)["duration"]
     if template_id == "captions":
-        return source_duration
+        return max(1.0, min(60.0, float(source_duration or 0)))
     if template_id == "presenter":
         # A placeholder from the script's length (about 150
         # spoken words a minute); the claim path replaces it
@@ -8340,18 +8345,12 @@ def _hf_explainer_page(template_id: str, fields: dict) -> str:
     audio = ""
     if isinstance(voice, (list, tuple)) \
             and len(voice) == len(points) + 1:
-        starts = [0.25] + [start + 0.25
-                           for start, _end in plan["points"]]
-        audio = "\n".join(
-            f'      <audio id="voice-{i}" class="clip" '
-            f'data-start="{start:g}" '
-            f'data-duration="{float(voice[i]):g}" '
-            f'data-track-index="{20 + i}" '
-            f'src="voice-{i}.wav"></audio>'
-            for i, start in enumerate(starts))
+        audio = (f'      <audio id="voice" class="clip" data-start="0" '
+                 f'data-duration="{duration:g}" data-track-index="20" '
+                 f'src="voice.wav"></audio>')
     return _hf_page(duration, accent, "\n".join(parts),
                     "\n".join(timeline), width=width, height=height,
-                    sfx=bool(hf_sfx_plan(template_id, fields)),
+                    sfx=bool(hf_sfx_plan(template_id, fields)) and not audio,
                     audio_clips=audio)
 
 
@@ -15695,11 +15694,14 @@ document.getElementById('go').onclick = async () => {{
             if job.get("kind") == "template" and \
                     job["status"] in ("queued", "running") and \
                     _now() - float(job.get("created_at") or _now()) \
-                    > TEMPLATE_POLL_LIMIT_SECONDS:
+                    > (VOICED_TEMPLATE_POLL_LIMIT_SECONDS
+                       if (job.get("hf_fields") or {}).get("voice")
+                       else TEMPLATE_POLL_LIMIT_SECONDS):
                 job["status"] = "error"
                 job["error"] = "the free render took too long, nothing was charged"
                 job["internal_error"] = (
                     "template job passed its poll time limit")
+                _restore_template_generation(job)
                 jobs[job["id"]] = job
             elif job.get("kind") == "template" and \
                     job["status"] == "queued":
@@ -17588,7 +17590,9 @@ document.getElementById('go').onclick = async () => {{
     def _poll_limit_for(job: dict):
         """The bounded poll lifetime for a job's family."""
         if job.get("provider") == "hyperframes":
-            return TEMPLATE_POLL_LIMIT_SECONDS
+            return (VOICED_TEMPLATE_POLL_LIMIT_SECONDS
+                    if (job.get("hf_fields") or {}).get("voice")
+                    else TEMPLATE_POLL_LIMIT_SECONDS)
         if job.get("kind") == "image":
             return IMAGE_POLL_LIMIT_SECONDS
         if job.get("provider") in URL_RESULT_PROVIDERS:
@@ -17627,6 +17631,12 @@ document.getElementById('go').onclick = async () => {{
         if job.get("provider") in URL_RESULT_PROVIDERS:
             job["provider_error"] = "provider job passed its poll time limit"
             fail_fal_job(job)
+            return
+        if job.get("kind") == "template":
+            job["status"] = "error"
+            job["error"] = "the free render took too long, nothing was charged"
+            _restore_template_generation(job)
+            jobs[job["id"]] = job
             return
         # House worker video job: the worker never reported back.
         job["status"] = "error"
@@ -25915,7 +25925,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         rec = meta.get(f"templateupload:{upload_id}")
         if (not rec or rec.get("user_id") != user["id"]
                 or rec.get("kind") != kinds[template_id]
-                or not Path(str(rec.get("path") or "")).exists()):
+                or not Path(str(rec.get("path") or "")).exists()
+                or (kinds[template_id] == "video" and not (
+                    0 < float(rec.get("duration") or 0) <= 60))):
             raise HTTPException(
                 status_code=422,
                 detail="that upload could not be found")
@@ -25958,6 +25970,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
         enforce_prompt_gate(
             user, "template", ip,
             *[v for v in fields.values() if isinstance(v, str)])
+        if upload_rec and upload_rec.get("kind") == "image":
+            if _rate_limited("templatequoteimage", user["id"], 30):
+                raise HTTPException(status_code=429,
+                                    detail="too many quotes, slow down")
+            import base64 as _b64_quote
+            verdict = classify_input_images(b64_images=[
+                _b64_quote.b64encode(
+                    Path(upload_rec["path"]).read_bytes()).decode()])
+            refusal = (presenter_input_refusal(verdict)
+                       if template_id == "presenter" else
+                       input_gate_refusal(
+                           {"model": "hyperframes", "lane": "template"},
+                           verdict))
+            if refusal:
+                raise HTTPException(status_code=422, detail=refusal)
         spec = HF_TEMPLATES[template_id]
         paid = is_paid(user)
         free_used = free_jobs_total(user)
@@ -26344,7 +26371,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
     @web.get("/api/worker/hf/jobs/next")
     def hf_next_job(x_api_key: str = Header(default=""),
-                    x_claim_bind: str = Header(default="")):
+                    x_claim_bind: str = Header(default=""),
+                    x_hf_capabilities: str = Header(default="")):
         if not _hf_worker_ok(x_api_key):
             raise HTTPException(status_code=401, detail="bad worker key")
         meta["hf:heartbeat"] = _now()
@@ -26378,7 +26406,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if not voice_path or not Path(voice_path).exists():
                     continue
             if (cand.get("hf_fields") or {}).get("voice"):
+                if "voiced-explainer-v1" not in x_hf_capabilities:
+                    continue
                 child_ids = cand.get("voice_child_ids") or []
+                fields = cand.get("hf_fields") or {}
+                texts = [fields.get("headline") or ""] + [
+                    x for x in
+                    (fields.get("points") or "").split("\n") if x.strip()][:4]
+                if len(child_ids) != len(texts) or any(
+                        not jobs.get(x) or (
+                            (jobs.get(x) or {}).get("status") == "done"
+                            and not _audio_child_path(x).exists())
+                        for x in child_ids):
+                    children = [_queue_audio_child(
+                        "voiceover",
+                        {"text": t, "voice": DEFAULT_SPEECH_VOICE}, cand)
+                        for t in texts]
+                    child_ids = [c["id"] for c in children if c]
+                    cand["voice_child_ids"] = child_ids
+                    jobs[cand["id"]] = cand
                 children = [jobs.get(x) for x in child_ids]
                 if not child_ids or any(
                         child and child.get("status") == "error"
@@ -26403,8 +26449,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     round(float(clipping.probe_audio(
                         _audio_child_path(child_id))["duration"]), 2)
                     for child_id in job.get("voice_child_ids") or []]
-                if not claim_fields["voice_durations"]:
+                if not claim_fields["voice_durations"] or any(
+                        not 0.2 <= x <= 30
+                        for x in claim_fields["voice_durations"]):
                     raise ValueError("no voiceover")
+                if hf_template_duration(
+                        job["template"], claim_fields) > 75:
+                    raise ValueError("voiceover too long")
             except Exception:
                 job["status"] = "error"
                 job["stage"] = "Could not make it"
@@ -26439,8 +26490,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
             payload["gif"] = True
         sfx_plan = hf_sfx_plan(job["template"], claim_fields)
         if claim_fields.get("voice_durations"):
-            payload["voice_files"] = list(range(
-                len(claim_fields["voice_durations"])))
+            plan = hf_explainer_plan(job["template"], claim_fields)
+            starts = [0.25] + [x + 0.25 for x, _ in plan["points"]]
+            payload["voice_plan"] = {
+                "duration": plan["duration"],
+                "segments": [
+                    {"index": i, "start": starts[i],
+                     "duration": claim_fields["voice_durations"][i]}
+                    for i in range(len(starts))]}
         if sfx_plan:
             # The worker synthesizes this fixed cue plan as
             # sfx.wav before rendering. No customer file, path,

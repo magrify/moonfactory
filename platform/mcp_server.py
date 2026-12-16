@@ -1159,6 +1159,11 @@ class MoonfactoryMCP:
         fields = args.get("fields")
         if not isinstance(fields, dict) or not fields:
             raise InvalidParams("fields must be a non empty object")
+        bad = {"url", "file_url", "path", "file", "bytes", "base64",
+               "data_url", "local_path"}
+        if bad & (set(args) | set(fields)):
+            raise InvalidParams(
+                "upload first and send only its upload_id")
         if fields.get("upload_id"):
             raise InvalidParams(
                 "put upload_id beside fields, not inside them")

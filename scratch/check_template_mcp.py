@@ -126,7 +126,7 @@ studio = {
     "save_user": lambda user: None,
     "_hf_maybe_trigger": lambda: triggers.append(True),
     "public_job": lambda job: copy.deepcopy(job),
-    "Path": Path,
+    "Path": Path, "_rate_limited": lambda *a, **k: False,
     "classify_input_images": lambda b64_images=None: {"ok": True},
     "input_gate_refusal": lambda job, verdict: None,
     "presenter_input_refusal": lambda verdict: None,

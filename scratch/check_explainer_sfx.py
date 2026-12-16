@@ -194,6 +194,6 @@ for bad in (
 assert not Path("/tmp/never-written.wav").exists()
 assert not re.search(r"requests\.|urllib|subprocess",
                      WORKER.split("def write_sfx_wav")[1]
-                     .split("def render_job")[0])
+                     .split("def write_voice_wav")[0])
 
 print("explainer and sound effects checks pass")
