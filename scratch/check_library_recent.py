@@ -134,8 +134,9 @@ check(all(j["id"] not in ("other", "child") for j in recent["jobs"]),
 full = run_list_jobs(big, {})
 check(len(full["jobs"]) == 15,
       "the full list no longer returns every owned job")
-check("recent" not in full and "total_videos" not in full,
-      "the full list response changed shape")
+check("recent" not in full and full.get("total_videos") == 8
+      and full.get("total_images") == 7,
+      "the full list does not carry its section totals")
 check(full["jobs"][0]["created_at"] >= full["jobs"][-1]["created_at"],
       "the full list is not most recent first")
 
@@ -150,7 +151,7 @@ lj = func_src("list_jobs")
 ljc = func_src("list_jobs_core")
 check('request.query_params.get("recent") == "1"' in lj
       and 'keep = 3 if recent else 50' in ljc
-      and ljc.count('[:keep]') == 2,
+      and "video_ids[:keep] + image_ids[:keep]" in ljc,
       "list_jobs does not cut the recent payload per kind")
 
 # -- the served homepage builders, run in node ----------------------------
@@ -229,7 +230,7 @@ check('@web.get("/library"' in SRC
       "the /library route does not serve the library page")
 
 LIB = app.LIBRARY_HTML
-lib_load = LIB[LIB.index("async function loadJobs() {"):]
+lib_load = LIB[LIB.index("// Library pages past"):]
 lib_load = lib_load[:lib_load.index("async function jobBoxClick")]
 check("api('/api/jobs')" in lib_load and "recent" not in lib_load,
       "the library page does not read the full list")
@@ -249,7 +250,7 @@ def page_block(html, start, end):
 check(page_block(HTML, "function jobCardEl(j) {",
                  "function renderClipResults")
       == page_block(LIB, "function jobCardEl(j) {",
-                    "async function loadJobs"),
+                    "// Library pages past"),
       "the library page's card builder differs from the studio's")
 check(page_block(HTML, "async function jobBoxClick(e) {",
                  "$('jobs').addEventListener('click', jobBoxClick);")
@@ -610,6 +611,131 @@ try:
           f"{out.stderr.strip() or out.stdout.strip()}")
 except Exception as exc:  # noqa: BLE001
     check(False, f"the library boot proof runs: {exc}")
+
+
+# -- library pages past fifty (2026-12-16) -------------------------------
+
+many = make_jobs("u1", videos=120, images=55)
+many["other"] = {"id": "other", "user_id": "u2", "kind": "generation",
+                 "status": "done", "created_at": 99999}
+many["child"] = {"id": "child", "user_id": "u1", "kind": "generation",
+                 "status": "done", "created_at": 99998,
+                 "short_parent": "v0"}
+first = run_list_jobs(many, {})
+check(len([j for j in first["jobs"] if j["kind"] != "image"]) == 50
+      and len([j for j in first["jobs"] if j["kind"] == "image"]) == 50
+      and first["total_videos"] == 120
+      and first["total_images"] == 55,
+      "the first library page or its totals are wrong")
+pages = []
+for off in (0, 50, 100):
+    page = run_list_jobs(many, {"section": "videos",
+                                "offset": str(off)})
+    check(page.get("section") == "videos"
+          and page.get("offset") == off
+          and all(j["kind"] != "image" for j in page["jobs"]),
+          f"video page at {off} carries the wrong section")
+    pages += [j["id"] for j in page["jobs"]]
+check(pages == [f"v{i}" for i in range(119, -1, -1)],
+      "video pages do not reach every video once, newest first")
+tail = run_list_jobs(many, {"section": "images", "offset": "50"})
+check([j["id"] for j in tail["jobs"]]
+      == [f"im{i}" for i in range(4, -1, -1)]
+      and tail["total_images"] == 55,
+      "the last image page is wrong")
+check(run_list_jobs(many, {"section": "videos",
+                           "offset": "999"})["jobs"] == []
+      and len(run_list_jobs(many, {"section": "videos",
+                                   "offset": "junk"})["jobs"]) == 50
+      and len(run_list_jobs(many, {"section": "videos",
+                                   "offset": "-5"})["jobs"]) == 50,
+      "a past the end or bad offset does not answer safely")
+check(len(run_list_jobs(many, {"recent": "1", "section": "videos",
+                               "offset": "50"})["jobs"]) == 6,
+      "recent mode pages instead of keeping three and three")
+check(all(j["id"] not in ("other", "child") for j in
+          run_list_jobs(many, {"section": "videos",
+                               "offset": "100"})["jobs"]),
+      "a later page leaks another user or a child job")
+check('section=request.query_params.get("section")'
+      in func_src("v1_list_jobs"),
+      "the customer API list cannot page the same library")
+
+# The served library pager itself, in node: first page, both
+# later video pages with a duplicate overlap, a poll that
+# keeps open pages, and a clean reload that drops them.
+pager_src = LIB[LIB.index("// Library pages past"):]
+pager_src = pager_src[:pager_src.index("async function jobBoxClick")]
+pager_harness = """
+const boxes = {};
+function box(id) { return boxes[id] || (boxes[id] =
+  { children: [], innerHTML: '', jobs: [],
+    appendChild(c) { this.children.push(c); } }); }
+const $ = id => box(id);
+const document = { createElement: () => ({}) };
+function splitJobs(jobs) { return {
+  videos: jobs.filter(j => j.kind !== 'image'),
+  images: jobs.filter(j => j.kind === 'image') }; }
+function renderJobCards(b, jobs) { b.jobs = jobs; b.children = []; }
+function announceJobStates() {}
+const mk = (p, a, b, kind) => Array.from({length: b - a},
+  (_, i) => ({ id: p + (a + i), kind, status: 'done' }));
+const calls = [];
+async function api(path) {
+  calls.push(path);
+  if (path === '/api/jobs') return {
+    jobs: mk('v', 0, 50, 'generation').concat(mk('i', 0, 50, 'image')),
+    total_videos: 119, total_images: 50 };
+  if (path.endsWith('offset=50')) return {
+    jobs: mk('v', 49, 99, 'generation'),
+    total_videos: 119, total_images: 50 };
+  if (path.endsWith('offset=100')) return {
+    jobs: mk('v', 99, 119, 'generation'),
+    total_videos: 119, total_images: 50 };
+  throw new Error('bad path ' + path);
+}
+""" + pager_src + """
+(async () => {
+  await loadJobs();
+  if (box('jobs').jobs.length !== 50
+      || box('jobs').children.length !== 1
+      || box('jobs').children[0].textContent !== 'Show more videos'
+      || box('image-jobs').children.length !== 0) {
+    console.error('first page buttons wrong'); process.exit(1); }
+  await box('jobs').children[0].onclick();
+  if (box('jobs').jobs.length !== 99) {
+    console.error('overlap not deduped', box('jobs').jobs.length);
+    process.exit(1); }
+  await box('jobs').children[0].onclick();
+  if (box('jobs').jobs.length !== 119
+      || box('jobs').children.length !== 0
+      || new Set(box('jobs').jobs.map(j => j.id)).size !== 119) {
+    console.error('last page wrong'); process.exit(1); }
+  await loadJobs(true);
+  if (box('jobs').jobs.length !== 119) {
+    console.error('a poll wiped open pages'); process.exit(1); }
+  await loadJobs();
+  if (box('jobs').jobs.length !== 50) {
+    console.error('a clean reload kept old pages'); process.exit(1); }
+  if (JSON.stringify(calls.slice(1, 3)) !== JSON.stringify([
+      '/api/jobs?section=videos&offset=50',
+      '/api/jobs?section=videos&offset=100'])) {
+    console.error('page calls', calls); process.exit(1); }
+  console.log('library pager ok');
+})().catch(e => { console.error(e); process.exit(1); });
+"""
+with tempfile.NamedTemporaryFile("w", suffix=".js",
+                                 delete=False) as fh:
+    fh.write(pager_harness)
+    pager_path = fh.name
+try:
+    out = subprocess.run(["node", pager_path], capture_output=True,
+                         text=True, timeout=60)
+    check(out.returncode == 0,
+          "the library pager proof disagrees: "
+          f"{out.stderr.strip() or out.stdout.strip()}")
+except Exception as exc:  # noqa: BLE001
+    check(False, f"the library pager proof runs: {exc}")
 
 if failures:
     print("FAIL")

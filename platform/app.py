@@ -22707,9 +22707,12 @@ document.getElementById('go').onclick = async () => {{
     def list_jobs(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
         return list_jobs_core(
-            user, request.query_params.get("recent") == "1")
+            user, request.query_params.get("recent") == "1",
+            section=request.query_params.get("section"),
+            offset=request.query_params.get("offset") or 0)
 
-    def list_jobs_core(user: dict, recent: bool) -> dict:
+    def list_jobs_core(user: dict, recent: bool, section=None,
+                       offset=0) -> dict:
         """The one job list behind both list surfaces (the
         website's /api/jobs and the customer API's /api/v1/jobs):
         the caller's own jobs only, in the website's own shape."""
@@ -22745,10 +22748,27 @@ document.getElementById('go').onclick = async () => {{
         # than its images saw those images in the studio and
         # "No images yet" in the library they were saved to.
         keep = 3 if recent else 50
-        picked_ids = [e[0] for e in entries
-                      if e[2] != "image"][:keep]
-        picked_ids += [e[0] for e in entries
-                       if e[2] == "image"][:keep]
+        video_ids = [e[0] for e in entries if e[2] != "image"]
+        image_ids = [e[0] for e in entries if e[2] == "image"]
+        # Library pages past the first fifty (2026-12-16): the
+        # full list stopped at fifty a section, so older work
+        # was saved but unreachable. One section at a time
+        # pages from the same index, fifty a page, and the
+        # totals ride along so the page knows when more is
+        # really there. Recent mode never pages.
+        if recent or section not in ("videos", "images"):
+            section = None
+        try:
+            offset = max(0, int(offset))
+        except (TypeError, ValueError):
+            offset = 0
+        if section == "videos":
+            picked_ids = video_ids[offset:offset + keep]
+        elif section == "images":
+            picked_ids = image_ids[offset:offset + keep]
+        else:
+            offset = 0
+            picked_ids = video_ids[:keep] + image_ids[:keep]
         picked = _indexed_records(user["id"], picked_ids)
         picked.sort(key=lambda j: j["created_at"], reverse=True)
         active_records = _indexed_active_records(user["id"])
@@ -22794,7 +22814,11 @@ document.getElementById('go').onclick = async () => {{
             return {"jobs": views, "recent": True,
                     "total_videos": total_videos,
                     "total_images": total_images}
-        return {"jobs": views}
+        out = {"jobs": views, "total_videos": total_videos,
+               "total_images": total_images}
+        if section:
+            out.update({"section": section, "offset": offset})
+        return out
 
     @web.get("/api/jobs/{job_id}")
     def get_job(job_id: str, request: Request,
@@ -23250,9 +23274,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return create_image_core(user, body, client_ip(request))
 
     @web.get("/api/v1/jobs")
-    def v1_list_jobs(authorization: str = Header(default="")):
+    def v1_list_jobs(request: Request,
+                     authorization: str = Header(default="")):
         user = require_api_user(authorization)
-        return list_jobs_core(user, False)
+        return list_jobs_core(
+            user, False,
+            section=request.query_params.get("section"),
+            offset=request.query_params.get("offset") or 0)
 
     @web.get("/api/v1/jobs/{job_id}")
     def v1_get_job(job_id: str, authorization: str = Header(default="")):
@@ -45392,17 +45420,79 @@ def _library_html() -> str:
               "\nfunction jobCardEl"),
         block("function jobCardEl(j) {",
               "\nfunction renderClipResults"),
-        """async function loadJobs() {
+        """// Library pages past the first fifty a section. Each
+// section keeps its own shown list and next offset, so
+// showing more videos never refetches images. A poll for a
+// running job refreshes the first page and keeps the older
+// pages already open. Any other reload, a delete or retry
+// included, starts clean so gone work never comes back.
+let libState = { videos: [], images: [], totalVideos: 0,
+  totalImages: 0, offsets: { videos: 0, images: 0 } };
+let libLoadingMore = false;
+function libFresh(fresh, old, keepOld) {
+  if (!keepOld) return fresh;
+  const ids = new Set(fresh.map(j => j.id));
+  return fresh.concat(old.filter(j => !ids.has(j.id)));
+}
+function renderLibrarySection(section) {
+  const box = section === 'videos' ? $('jobs') : $('image-jobs');
+  const jobs = libState[section];
+  const total = section === 'videos'
+    ? libState.totalVideos : libState.totalImages;
+  if (!jobs.length) {
+    box.innerHTML = '<p class="muted">No ' + section + ' yet.</p>';
+    return;
+  }
+  renderJobCards(box, jobs);
+  if (jobs.length < total) {
+    const b = document.createElement('button');
+    b.className = 'btn secondary';
+    b.textContent = 'Show more ' + section;
+    b.onclick = () => loadMoreJobs(section, b);
+    box.appendChild(b);
+  }
+}
+async function loadMoreJobs(section, btn) {
+  if (libLoadingMore) return;
+  libLoadingMore = true;
+  btn.disabled = true;
+  try {
+    const r = await api('/api/jobs?section=' + section
+      + '&offset=' + libState.offsets[section]);
+    libState.offsets[section] += r.jobs.length;
+    const ids = new Set(libState[section].map(j => j.id));
+    libState[section] = libState[section].concat(
+      r.jobs.filter(j => !ids.has(j.id)));
+    libState.totalVideos = r.total_videos || 0;
+    libState.totalImages = r.total_images || 0;
+    if (!r.jobs.length) {
+      if (section === 'videos') libState.totalVideos = libState.videos.length;
+      else libState.totalImages = libState.images.length;
+    }
+    renderLibrarySection(section);
+  } catch (e) { btn.disabled = false; }
+  libLoadingMore = false;
+}
+async function loadJobs(keepPages) {
   try {
     const r = await api('/api/jobs');
     const parts = splitJobs(r.jobs);
-    const vbox = $('jobs');
-    if (parts.videos.length) renderJobCards(vbox, parts.videos);
-    else vbox.innerHTML = '<p class="muted">No videos yet.</p>';
-    const ibox = $('image-jobs');
-    if (parts.images.length) renderJobCards(ibox, parts.images);
-    else ibox.innerHTML = '<p class="muted">No images yet.</p>';
-    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(loadJobs, 5000);
+    const old = libState;
+    libState = {
+      videos: libFresh(parts.videos, old.videos, keepPages),
+      images: libFresh(parts.images, old.images, keepPages),
+      totalVideos: r.total_videos || parts.videos.length,
+      totalImages: r.total_images || parts.images.length,
+      offsets: {
+        videos: keepPages
+          ? Math.max(old.offsets.videos, parts.videos.length)
+          : parts.videos.length,
+        images: keepPages
+          ? Math.max(old.offsets.images, parts.images.length)
+          : parts.images.length } };
+    renderLibrarySection('videos');
+    renderLibrarySection('images');
+    if (r.jobs.some(j => j.status === 'queued' || j.status === 'running')) setTimeout(() => loadJobs(true), 5000);
     announceJobStates(r.jobs);
   } catch (e) {
     $('jobs').innerHTML = '<p class="muted">Sign in to see your library.</p>';
