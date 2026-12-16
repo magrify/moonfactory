@@ -88,6 +88,7 @@ ns = {
     "_editclone_hosted_source": forbidden("host source"),
     "_editclone_char_image_url": forbidden("host character"),
     "_editclone_source_frame_urls": forbidden("grab frames"),
+    "_editclone_reference_frame_verdict": forbidden("judge source frames"),
     "_editclone_character_b64": forbidden("fetch character"),
     "_editclone_reference_source_url": forbidden("trim source"),
     "_editclone_element_image_url": forbidden("host element"),
@@ -162,9 +163,15 @@ ns.update({
     "classify_input_images": lambda **kw: {
         "score": 0.0, "flagged": False},
     "save_user": lambda u: seen.append("saved"),
+    "_editclone_reference_frame_verdict": lambda src, secs, model: (
+        seen.append(("source frames", secs, model))
+        or {"score": 0.0, "flagged": False}),
 })
 body, verdict = ns["_editclone_materialize_clone"](user, plan)
-check(seen[0] == "saved" and (40.0, 15.0) in seen,
+check(seen[0] == "saved"
+      and ("source frames", 15.0, "seedance2_mini") in seen
+      and seen.index(("source frames", 15.0, "seedance2_mini"))
+      < seen.index((40.0, 15.0)),
       "materializer did not judge missing verdicts and trim to quote")
 check(body["reference_video_urls"] == ["https://files.example/trim.mp4"]
       and body["reference_image_urls"] == [
@@ -243,6 +250,9 @@ bill_ns = {
     "usage": lambda owner: owner["usage"],
     "included_cost_used": lambda owner: owner["usage"]["included_cost_cents"],
     "save_user": lambda owner: None,
+    "meta": {},
+    "free_jobs_total": lambda owner: int(owner.get("free_jobs_total") or 0),
+    "_user_lock": lambda uid: __import__("contextlib").nullcontext(),
 }
 exec(textwrap.dedent(func_src("settle_fal_job")), bill_ns)
 for kind, hold in (("balance", 220), ("included", 110.0)):
@@ -269,7 +279,8 @@ for kind, hold in (("balance", 220), ("included", 110.0)):
               "included settlement exceeded quoted debit")
 
 # House failure and partial restore every rail once.
-for name in ("_restore_house_video", "_settle_comfy_partial"):
+for name in ("_restore_free_house_generation",
+             "_restore_house_video", "_settle_comfy_partial"):
     exec(textwrap.dedent(func_src(name)), bill_ns)
 owner = {"id": "u", "balance_cents": 0, "cost_settled_cents": 80.0,
          "usage": {"included_cost_cents": 40.0,
@@ -340,7 +351,7 @@ check(all(x in preflight for x in (
       and create.index("_editclone_preflight_clone")
       < create.index("_editclone_materialize_clone"),
       "Clone media prepares before word adult or in flight checks")
-frames = func_src("_editclone_source_frame_urls")
+frames = func_src("_editclone_judged_source_frames")
 check("_editclone_verdict_probe(model)" in frames
       and '"editclone"' not in frames,
       "source frames are not judged for the actual picked lane")

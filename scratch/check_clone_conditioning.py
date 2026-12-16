@@ -194,6 +194,8 @@ ns = {
         lambda element: "https://files.example/element.png"),
     "classify_input_images": lambda **kwargs: {
         "score": 0.0, "flagged": False},
+    "_editclone_reference_frame_verdict": lambda src, secs, model: {
+        "score": 0.0, "flagged": False},
     "save_user": lambda user: None,
 }
 exec(textwrap.dedent(func_src("_editclone_out_seconds")), ns)

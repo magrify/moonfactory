@@ -249,7 +249,8 @@ check('parent.get("drama_id")' not in block or True, "block read")
 check('"kind": "drama"' in block, "the parent kind is drama")
 check('"kind": "drama_shot"' in block, "the child kind is drama_shot")
 check("_drama_hold_rails" in block, "the parent holds through the rails")
-check("settle_fal_job(job, user)" in block,
+check("settle_fal_job(job)" in block
+      and "settle_fal_job(job, user)" not in block,
       "the parent settles through the shared settle")
 check("build_prompt_pack" in block, "shots build from prompt packs")
 

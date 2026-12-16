@@ -128,10 +128,13 @@ check("cf source fetch streams under a byte cap",
 seg = None
 for node in ast.walk(tree):
     if isinstance(node, ast.FunctionDef) \
-            and node.name == "_editclone_source_frame_urls":
-        seg = ast.get_source_segment(APP, node)
+            and node.name in ("_editclone_judged_source_frames",
+                          "_editclone_source_frame_urls"):
+        seg = (seg or "") + ast.get_source_segment(APP, node)
 check("editclone frames are classified before hosting",
       "classify_input_images" in seg
-      and "input_gate_refusal" in seg)
+      and "input_gate_refusal" in seg
+      and seg.index("classify_input_images")
+      < seg.index("_fal_upload_bytes"))
 
 print("check_ssrf_media: all pins hold")

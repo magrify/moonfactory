@@ -572,7 +572,8 @@ check("MODEL_REF_VIDEO_SECONDS_CAP" in body_fn,
       "the clone body does not cap the reference seconds by the lane table")
 check("_find_character" in body_fn,
       "the clone body does not resolve the character from the store")
-frames_fn = func_src("_editclone_source_frame_urls")
+frames_fn = (func_src("_editclone_judged_source_frames")
+             + func_src("_editclone_source_frame_urls"))
 check("grab_frames" in frames_fn and "EDITCLONE_FRAME_FRACTIONS" in frames_fn,
       "the frames branch does not grab the source frames it sends")
 check("_fal_upload_bytes" in frames_fn,

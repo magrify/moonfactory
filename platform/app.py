@@ -14375,10 +14375,15 @@ document.getElementById('go').onclick = async () => {{
         record the Rule 7 numbers on the job."""
         if job.get("settled") or job.get("hold_released"):
             return
-        output_seconds = float(
-            job.get("bill_generated_seconds")
-            or job.get("result_duration")
-            or job.get("duration_seconds") or 0)
+        # Zero is a real billed length. A Drama episode with
+        # no finished shots stamps it before settling, and
+        # it must never fall back to the ordered length.
+        output_seconds = float(next(
+            value for value in (
+                job.get("bill_generated_seconds"),
+                job.get("result_duration"),
+                job.get("duration_seconds"), 0)
+            if value is not None))
         billing = job.get("control_billing")
         billed = output_seconds + (
             0.0 if billing
@@ -17896,6 +17901,55 @@ document.getElementById('go').onclick = async () => {{
             job["status"] = "running"
             jobs[job["id"]] = job
 
+    def _restore_free_house_generation(job: dict) -> bool:
+        """Give one failed free house generation back, once.
+
+        Free house video and image jobs claim one of the
+        shared five and one platform free slot before the
+        worker runs. A worker error, a dead worker bound, or
+        a retry of an older failed record must return both.
+        The stored stamp is checked under the account lock,
+        so duplicate failure handling cannot return either
+        count twice. Paid house jobs keep their existing
+        money restores and are not changed here.
+        """
+        if (not job or not job.get("free_tier")
+                or job.get("status") != "error"
+                or job.get("kind") not in (None, "image")
+                or job.get("generation_restored")):
+            return False
+        uid = str(job.get("user_id") or "")
+        job_id = str(job.get("id") or "")
+        if not uid or not job_id:
+            return False
+        with _user_lock(uid):
+            stored = jobs.get(job_id) or {}
+            if stored.get("generation_restored"):
+                job["generation_restored"] = True
+                return False
+            if stored and (stored.get("user_id") != uid
+                           or not stored.get("free_tier")
+                           or stored.get("kind") not in (None, "image")
+                           or stored.get("status") == "done"):
+                return False
+            owner = users.get(f"id:{uid}")
+            if not owner:
+                return False
+            u = usage(owner)
+            u["free_jobs"] = max(
+                0, int(u.get("free_jobs") or 0) - 1)
+            owner["free_jobs_total"] = max(
+                0, free_jobs_total(owner) - 1)
+            owner["usage"] = u
+            meta["freecount:total"] = max(
+                0, int(meta.get("freecount:total") or 0) - 1)
+            save_user(owner)
+            job["generation_restored"] = True
+            if stored:
+                stored["generation_restored"] = True
+                jobs[job_id] = stored
+            return True
+
     def _restore_house_image(job: dict):
         """Rule 8 restore for a failed house (worker) image job:
         the balance charge returns, the included-budget debit
@@ -17903,7 +17957,9 @@ document.getElementById('go').onclick = async () => {{
         off the account's ceiling total. Shared by the worker
         error path in mirror_image_status and the stale-job
         path in _fail_stale_job; the per-leg flags keep it
-        idempotent."""
+        idempotent. A free job also gets its generation and
+        platform free slot back."""
+        _restore_free_house_generation(job)
         owner = users.get(f"id:{job['user_id']}")
         if not owner:
             return
@@ -17928,13 +17984,16 @@ document.getElementById('go').onclick = async () => {{
         save_user(owner)
 
     def _restore_house_video(job: dict) -> None:
-        """Restore every paid house video leg once.
+        """Restore every house video leg once.
 
         Balance, included budget cost and seconds, and the
-        dispatch time settled cost all return. The per leg
-        flags make worker failure, stale failure, and a later
-        read agree without restoring twice.
+        dispatch time settled cost all return. A free job
+        also gets its generation and platform free slot
+        back. The per leg flags make worker failure, stale
+        failure, and a later read agree without restoring
+        twice.
         """
+        _restore_free_house_generation(job)
         owner = users.get(f"id:{job['user_id']}")
         if not owner:
             return
@@ -20683,7 +20742,8 @@ document.getElementById('go').onclick = async () => {{
                        clone_reference=None, clone_reference_text: str = "",
                        created_ip: str = "",
                        _trusted_no_auto_reload: bool = False,
-                       _trusted_job_fields: dict = None):
+                       _trusted_job_fields: dict = None,
+                       _trusted_already_counted: bool = False):
         """Quote -> hold -> submit, per design s.3. Any failure at or
         before submission leaves an error job with the clean public
         message and the hold fully released: no charge, nothing
@@ -20903,13 +20963,15 @@ document.getElementById('go').onclick = async () => {{
         if job_is_nsfw(job):
             job["gallery_public"] = False
         stamp_input_verdict(job, input_verdict)
-        if char_verdict and char_verdict.get("flagged") \
+        if char_verdict and (char_verdict.get("flagged")
+                             or char_verdict.get("error")) \
                 and not job.get("input_flagged"):
-            # A flagged character's verdict stamps the job
-            # too (security fix, 2026-11-27): its hosted
-            # references are remote URLs the classifier call
-            # above could not judge, so without this the job
-            # would carry no flag from its character input.
+            # A flagged or unjudged trusted verdict stamps
+            # the job too. Clone character, element, and
+            # source frame pictures can ride as hosted
+            # references the classifier call above could not
+            # judge, so without this the job would lose the
+            # verdict materialization already earned.
             stamp_input_verdict(job, char_verdict)
         if speech_voice == CLONE_VOICE_ID:
             # Voice cloning (fold, Jack 2026-11-23): the clone
@@ -20931,8 +20993,11 @@ document.getElementById('go').onclick = async () => {{
                                clone_reference_text)
         # API lane videos count toward the 5 free too (the
         # free counter rule, 2026-11-20), at the same
-        # acceptance point as the hold commit above.
-        count_generation(user)
+        # acceptance point as the hold commit above. The
+        # one trusted exception is a Drama shot retake. Its
+        # episode counted once when the parent was created.
+        if not _trusted_already_counted:
+            count_generation(user)
         save_user(user)
         submit_api_job(job, body, params, prompt, base)
         return JSONResponse(public_job(job), status_code=202)
@@ -21540,6 +21605,11 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(status_code=503, detail="the free tier is paused")
             is_free_job = True
             free_reserved = True
+            # The atomic claim returned the committed record.
+            # Its usage replaces the copy read before the lock,
+            # so the commit below cannot put the period count
+            # back where it was.
+            u = usage(user)
         else:
             # Paid path (Amendment 3): a Creator subscription, or a
             # pay-per-video account that has paid in. The Amendment 2
@@ -21741,6 +21811,14 @@ document.getElementById('go').onclick = async () => {{
         if job_is_nsfw(job):
             job["gallery_public"] = False
         stamp_input_verdict(job, input_verdict)
+        trusted_verdict = body.get("_char_verdict")
+        if trusted_verdict and (trusted_verdict.get("flagged")
+                                or trusted_verdict.get("error")) \
+                and not job.get("input_flagged"):
+            # House Clone source frames do not ride the job
+            # body. Their trusted verdict still stamps the
+            # record, exactly as it does on a per second lane.
+            stamp_input_verdict(job, trusted_verdict)
         if clone_folded:
             # The clone price rode inside the creation charge
             # (see the price fold above): the voice stage's
@@ -23616,6 +23694,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=404, detail="unknown job")
         if parent["status"] not in ("done", "error"):
             raise HTTPException(status_code=409, detail="job is still running")
+        if _restore_free_house_generation(parent):
+            # An older free failure gives its slot back once,
+            # before this retry claims its own.
+            user = users.get(f"id:{user['id']}") or user
         root_id = parent.get("retry_of") or parent["id"]
         children = 0
         free_retries = 0
@@ -23839,6 +23921,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return created
 
         if kind == "image":
+            if _restore_free_house_generation(parent):
+                user = users.get(f"id:{user['id']}") or user
             if parent.get("image_model"):
                 lane = pricing.IMAGE_LANES.get(
                     parent["image_model"]) or {}
@@ -25081,6 +25165,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
             for cid in child_ids:
                 child = jobs.get(cid)
                 if child:
+                    if child.get("kind") != "drama_retake" \
+                            and child.get("status") in (
+                                "queued", "running"):
+                        child = mirror_status(child)
+                    if child.get("status") == "done" \
+                            and not child.get("settled") \
+                            and child.get("hold_kind") == "drama":
+                        # A normal shot is cost only. Its parent
+                        # already settled the finished episode.
+                        settle_fal_job(child)
+                    else:
+                        # A retake carries its own paid hold.
+                        # Deletion never polls or settles it, so
+                        # a running or landed but unsettled
+                        # retake cannot charge during deletion.
+                        # Its unsettled hold returns instead.
+                        release_hold(child)
                     if child.get("status") == "done" \
                             and not child.get("content_sha256"):
                         stamp_content_hash(
@@ -25918,6 +26019,58 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     return url
         return None
 
+    def _editclone_judged_source_frames(
+            src: dict, duration: float, model: str):
+        """Judged stills from the exact source span a lane gets.
+
+        The opening frame plus a spread across that span are
+        grabbed locally and judged before any frame or video
+        is hosted. The actual picked lane decides, exactly
+        like the character and element pictures. A flagged
+        or unjudged set refuses on a regular lane and only
+        stamps on an uncensored lane.
+        """
+        work = Path(tempfile.mkdtemp(prefix="ec-frames-", dir="/data"))
+        try:
+            frames = clipping.grab_frames(
+                FILES_DIR / f"{src['id']}.mp4", work, "frame",
+                duration, fractions=EDITCLONE_FRAME_FRACTIONS)
+            pictured = [(fp.name, fp.read_bytes()) for fp in frames]
+            if not pictured or not all(blob for _name, blob in pictured):
+                raise ValueError("source frames unavailable")
+            verdict = classify_input_images(
+                b64_images=[base64.b64encode(blob).decode()
+                            for _name, blob in pictured]) or {
+                                "score": None,
+                                "error": "source frames unavailable"}
+            refusal = input_gate_refusal(
+                _editclone_verdict_probe(model), verdict)
+            if refusal:
+                raise HTTPException(
+                    status_code=400, detail=refusal)
+            return pictured, verdict
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="that video could not be prepared for cloning, try again")
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def _editclone_reference_frame_verdict(
+            src: dict, duration: float, model: str):
+        """The frame verdict for a source video sent whole.
+
+        Both and motion lanes pass their quoted reference
+        seconds, so only the opening span they receive is
+        judged. House Wan Animate passes the full source
+        length because the worker receives the full file.
+        No frame is hosted or sent on these paths.
+        """
+        return _editclone_judged_source_frames(
+            src, duration, model)[1]
+
     def _editclone_source_frame_urls(
             src: dict, duration: float, model: str):
         """Still frames from the source at a public URL each:
@@ -25928,34 +26081,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
         Returns the addresses and the frame verdict, so a
         flagged set an uncensored lane may use still stamps
         the created job."""
-        work = Path(tempfile.mkdtemp(prefix="ec-frames-", dir="/data"))
+        pictured, verdict = _editclone_judged_source_frames(
+            src, duration, model)
         try:
-            frames = clipping.grab_frames(
-                FILES_DIR / f"{src['id']}.mp4", work, "frame",
-                duration, fractions=EDITCLONE_FRAME_FRACTIONS)
-            # Judged before they are hosted (security fix,
-            # 2026-11-27, input-classifier-character-
-            # laundering): the frames' bytes are in hand
-            # here. The actual picked lane decides, exactly
-            # like the character and element pictures: a
-            # flagged or unjudged set refuses on a regular
-            # lane and only stamps on an uncensored lane.
-            blobs = [fp.read_bytes() for fp in frames]
-            verdict = classify_input_images(
-                b64_images=[base64.b64encode(b).decode()
-                            for b in blobs])
-            refusal = input_gate_refusal(
-                _editclone_verdict_probe(model), verdict)
-            if refusal:
-                raise HTTPException(
-                    status_code=400, detail=refusal)
             # Hosted on this app's own host (clone hosting
             # fix, 2026-11-28): the frames persist beside the
             # source on the volume and ride the same token
             # route as the source video; fal storage is the
             # per-frame fallback it always was.
             rels = []
-            for i, blob in enumerate(blobs):
+            for i, (_name, blob) in enumerate(pictured):
                 rel = f"{src['id']}.ecframe{i}.jpg"
                 dest = FILES_DIR / rel
                 if not dest.exists():
@@ -25966,7 +26101,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             except Exception:
                 pass
             urls = []
-            for fp, blob, rel in zip(frames, blobs, rels):
+            for (name, blob), rel in zip(pictured, rels):
                 url = None
                 try:
                     url = _hosted_url_for(rel)
@@ -25974,7 +26109,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     url = None
                 if not url:
                     url = _fal_upload_bytes(
-                        blob, "image/jpeg", fp.name)
+                        blob, "image/jpeg", name)
                 if not url:
                     raise HTTPException(
                         status_code=503,
@@ -25987,8 +26122,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=503,
                 detail="that video could not be prepared for cloning, try again")
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
 
     def _editclone_out_seconds(natives: list, target: float) -> int:
         """The native length at or below the target seconds
@@ -26378,10 +26511,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     detail="that character has no usable picture yet")
             body["start_image_png_b64"] = char_b64
         if body.get("reference_video_urls"):
+            # Both and motion lanes receive the video itself.
+            # Judge frames from the quoted opening span before
+            # it is trimmed or hosted. A regular lane refuses
+            # a flagged or unjudged set. An uncensored lane
+            # carries the verdict onto the job.
+            verdicts.append(_editclone_reference_frame_verdict(
+                plan["source"], float(plan["reference_seconds"]),
+                plan["model"]))
             body["reference_video_urls"] = [
                 _editclone_reference_source_url(
                     plan["source"], plan["duration"],
                     float(plan["reference_seconds"]))]
+        elif plan.get("adaptation") == "animate":
+            # House Wan Animate receives the full source from
+            # the claim bound worker route, so its full length
+            # is judged. Other house lanes take a start image
+            # only and never receive the source video.
+            verdicts.append(_editclone_reference_frame_verdict(
+                plan["source"], plan["duration"], plan["model"]))
         if plan["image_slots"]:
             frame_urls = []
             if any(kind == "frame"
@@ -29532,6 +29680,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "hold_kind": "drama",
             "hold_amount": 0,
             "cap_raw_cents": est["cap_raw_cents"],
+            # The parent quote governs a child created later,
+            # even if the rate table moved between shots.
+            "quoted_raw_cents": parent.get(
+                "drama_shot_quoted_raw_cents",
+                est["raw_cost_cents"]),
+            "quoted_balance_debit_cents": int(parent.get(
+                "drama_shot_quoted_balance_debit_cents",
+                est["balance_debit_cents"])),
             "kind": "drama_shot",
             "drama_parent": parent["id"],
             "drama_id": rec["id"],
@@ -29564,23 +29720,56 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return job
 
     def _drama_settle_finished(job: dict, rec, user: dict):
-        """Settle a drama parent for the shots that finished:
-        their billed seconds and their reported provider costs,
-        nothing more. Runs when an episode completes, times out,
-        or is deleted mid flight; the parent's single hold covers
-        it and the rest refunds."""
+        """Settle a drama parent for the shots that finished.
+
+        Child records are reconciled first, so a shot that
+        landed after the last driver pass is not lost on a
+        timeout or delete. Each finished shot bills no more
+        than its ordered length. New parents also carry the
+        exact episode and shot quotes from creation, so a
+        longer result, a higher provider report, or a rate
+        move cannot settle above the finished shots quote.
+        No finished shots settles zero and returns the hold.
+        """
         if job.get("settled"):
             return
         shots = (rec or {}).get("shots") or []
+        for shot in shots:
+            child = jobs.get(shot.get("child_job_id") or "")
+            if not child or child.get("drama_parent") != job["id"]:
+                continue
+            if child.get("status") in ("queued", "running"):
+                child = mirror_status(child)
+            if child.get("status") == "done":
+                shot["status"] = "done"
+                shot["billed_seconds"] = child.get("billed_seconds")
+                shot["provider_cost_cents"] = \
+                    child.get("provider_cost_cents")
+        if rec:
+            dramas[rec["id"]] = rec
         done = [s for s in shots if s.get("status") == "done"]
         job["bill_generated_seconds"] = float(sum(
-            float(s.get("billed_seconds") or drama.DRAMA_SHOT_SECONDS)
+            max(0.0, min(
+                float(s.get("billed_seconds")
+                      or drama.DRAMA_SHOT_SECONDS),
+                float(drama.DRAMA_SHOT_SECONDS)))
             for s in done))
         costs = [s.get("provider_cost_cents") for s in done]
         job["provider_cost_cents"] = (
             float(sum(costs))
             if done and all(c is not None for c in costs) else None)
-        settle_fal_job(job, user)
+        full_raw = job.get("drama_quoted_raw_cents")
+        shot_raw = job.get("drama_shot_quoted_raw_cents")
+        if full_raw is not None and shot_raw is not None:
+            job["quoted_raw_cents"] = min(
+                float(full_raw), float(shot_raw) * len(done))
+        full_debit = job.get("drama_quoted_balance_debit_cents")
+        shot_debit = job.get(
+            "drama_shot_quoted_balance_debit_cents")
+        if full_debit is not None and shot_debit is not None:
+            job["quoted_balance_debit_cents"] = min(
+                int(full_debit), int(shot_debit) * len(done))
+        settle_fal_job(job)
 
     def _drama_concat(parent_id: str, paths: list) -> Path:
         """Join the finished shot files into the one episode
@@ -29714,6 +29903,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
         rec = dramas.get(job.get("drama_id") or "")
         user = users.get(f"id:{job['user_id']}")
         if not rec or not user:
+            if user:
+                # A missing episode record has no finished
+                # shots to charge. Settle zero so the parent
+                # hold never strands.
+                _drama_settle_finished(job, rec, user)
+                job = jobs.get(job["id"]) or job
             job["status"] = "error"
             job["error"] = "This episode could not be finished."
             job["stage"] = None
@@ -30003,6 +30198,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         total_seconds = \
             drama.DRAMA_SHOT_COUNT * drama.DRAMA_SHOT_SECONDS
         est = _drama_estimate(user, total_seconds)
+        shot_est = _drama_estimate(user, drama.DRAMA_SHOT_SECONDS)
         hold_kind, hold_amount = _drama_hold_rails(user, est)
         parent = {
             "id": pysecrets.token_hex(8),
@@ -30070,6 +30266,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "cap_raw_cents": est["cap_raw_cents"],
+            "quoted_raw_cents": est["raw_cost_cents"],
+            "quoted_balance_debit_cents": int(
+                est["balance_debit_cents"]),
+            "drama_quoted_raw_cents": est["raw_cost_cents"],
+            "drama_quoted_balance_debit_cents": int(
+                est["balance_debit_cents"]),
+            "drama_shot_quoted_raw_cents":
+                shot_est["raw_cost_cents"],
+            "drama_shot_quoted_balance_debit_cents": int(
+                shot_est["balance_debit_cents"]),
             "kind": "drama",
             "drama_id": rec["id"],
             "drama_state": "making",
@@ -30231,7 +30437,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         resp = create_api_job(
             user, child_body, drama.DRAMA_MODEL_ID,
             base_url(request), pack, "", None, line, "", False,
-            created_ip=client_ip(request))
+            created_ip=client_ip(request),
+            _trusted_already_counted=True)
         child_id = json.loads(resp.body)["id"]
         child = jobs.get(child_id)
         child["drama_parent"] = job["id"]
