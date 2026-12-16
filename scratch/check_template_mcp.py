@@ -3,7 +3,7 @@
 
 The real template catalog, field cleaning, duration, quote core,
 and studio create core are extracted from app.py and run against
-local stores. Pins: all 13 text templates, 0 balance cents, one
+local stores. Pins: all 23 text templates, 0 balance cents, one
 generation count, free slots, paid daily cap, signed approval,
 requote under lock, idempotency, account isolation, and owned
 uploads only. No Modal calls, network, worker, generation, or spend.
@@ -219,12 +219,23 @@ FIELDS = {
                      "subline": "Every model in one place",
                      "points": ["Create", "Clip", "Clone"],
                      "aspect_ratio": "16:9"},
+    "sting": {"headline": "Moonfactory", "subline": "Make it move"},
+    "intro": {"headline": "Moonfactory", "subline": "Welcome"},
+    "outro": {"headline": "Thanks", "subline": "See you soon",
+              "cta": "Start"},
+    "turntable3d": {"headline": "The bottle", "subline": "Every side"},
+    "globe3d": {"headline": "Everywhere", "subline": "One studio"},
+    "citypin3d": {"headline": "Dallas", "subline": "Right here"},
+    "house3d": {"headline": "The house", "subline": "Built up"},
+    "logodraw": {"headline": "Moonfactory"},
+    "particles": {"headline": "Launch", "subline": "It is live"},
+    "vectorscene": {"headline": "Morning", "subline": "A quiet path"},
     "stickman": {"headline": "How it works",
                  "points": ["Start here", "Finish there"],
                  "aspect_ratio": "9:16"},
 }
 check(tuple(FIELDS) == mcp_server.EXPLAINER_TEMPLATES,
-      "the local proof does not cover the exact 13 templates")
+      "the local proof does not cover the exact 23 templates")
 
 # -- approval, isolation, idempotency ---------------------------------------
 
@@ -265,15 +276,20 @@ check(ok(paid, "render_template", approval).get("idempotent_replay")
 
 # -- every remaining text template ------------------------------------------
 
+paid2 = user("paid2", paid=True)
 for index, template_id in enumerate(mcp_server.EXPLAINER_TEMPLATES[1:], 2):
+    # The paid daily cap is 20, so the last templates ride a
+    # second paid account rather than weakening the cap.
+    account = paid if index <= 20 else paid2
     item = {"template": template_id, "fields": FIELDS[template_id]}
-    quote = ok(paid, "quote_template", item)
-    check(quote["quote"]["daily_used"] == index - 1
+    quote = ok(account, "quote_template", item)
+    check(quote["quote"]["daily_used"] == (
+              index - 1 if index <= 20 else index - 21)
           and quote["quote"]["fields"] == {
               k: v for k, v in quote["request"].items()
               if k != "template"},
           f"{template_id} quote drifted from its request")
-    result = ok(paid, "render_template", {
+    result = ok(account, "render_template", {
         **item, "quote_token": quote["quote_token"],
         "confirm_spend": True, "max_cents": 0,
         "idempotency_key": f"template-{index:04d}"})
@@ -282,9 +298,10 @@ for index, template_id in enumerate(mcp_server.EXPLAINER_TEMPLATES[1:], 2):
           == quote["quote"]["duration_seconds"]
           and result["job"]["charged_cents"] == 0,
           f"{template_id} render drifted from its quote")
-check(len(jobs) == 13 and paid["free_jobs_total"] == 13
+check(len(jobs) == 23 and paid["free_jobs_total"] == 20
+      and paid2["free_jobs_total"] == 3
       and paid["balance_cents"] == 500,
-      "the 13 renders charged balance or lost generation counts")
+      "the 23 renders charged balance or lost generation counts")
 laptop = next(job for job in jobs.values()
               if job["template"] == "laptopreveal")
 check(laptop["aspect_ratio"] == "16:9"

@@ -13307,9 +13307,9 @@ def api():
         ip = client_ip(request)
         if _rate_limited("signup", ip, 5):
             raise HTTPException(status_code=429, detail="too many signups, slow down")
-        body = await request.json()
-        email = (body.get("email") or "").strip().lower()
-        password = body.get("password") or ""
+        body = await _v1_json_body(request)
+        email = _body_text(body, "email").strip().lower()
+        password = _body_text(body, "password")
         if "@" not in email or "." not in email.split("@")[-1] or len(email) > 254:
             raise HTTPException(status_code=422, detail="a valid email is required")
         if len(password) < 8:
@@ -13390,8 +13390,11 @@ def api():
         ip = client_ip(request)
         if _rate_limited("login", ip, 10):
             raise HTTPException(status_code=429, detail="too many attempts, slow down")
-        body = await request.json()
-        email = (body.get("email") or "").strip().lower()
+        body = await _v1_json_body(request)
+        email = _body_text(body, "email").strip().lower()
+        password = _body_text(body, "password")
+        if len(email) > 254:
+            raise HTTPException(status_code=401, detail="email or password is wrong")
         # Progressive per-account delay (security fix,
         # 2026-11-27, login-no-botcheck-scrypt): login has no
         # bot-check token channel in the shipped client, so
@@ -13414,13 +13417,12 @@ def api():
                     detail="too many attempts, slow down")
         user = users.get(f"email:{email}")
         if not user:
-            _check_password(body.get("password") or "",
-                            _DUMMY_PW_HASH)
+            _check_password(password, _DUMMY_PW_HASH)
             meta[fail_key] = {
                 "count": int(fails.get("count") or 0) + 1,
                 "last": _now()}
             raise HTTPException(status_code=401, detail="email or password is wrong")
-        if not _check_password(body.get("password") or "", user["pw"]):
+        if not _check_password(password, user["pw"]):
             meta[fail_key] = {
                 "count": int(fails.get("count") or 0) + 1,
                 "last": _now()}
@@ -13481,7 +13483,7 @@ def api():
         ip = client_ip(request)
         if _rate_limited("oauth-park", ip, 5):
             raise HTTPException(status_code=429, detail="too many attempts, slow down")
-        body = await request.json()
+        body = await _v1_json_body(request)
         pending = _clean_pending_create(body.get("pending_create"))
         if not pending:
             raise HTTPException(status_code=422, detail="that creation cannot be saved")
@@ -13904,10 +13906,7 @@ def api():
                                 detail="too many attempts, slow down")
         if not _telegram_configured():
             raise HTTPException(status_code=404, detail="not found")
-        body = await request.json()
-        if not isinstance(body, dict):
-            raise HTTPException(status_code=422,
-                                detail="that sign in cannot be read")
+        body = await _v1_json_body(request)
         if not telegram_login_hash_ok(
                 os.environ["TELEGRAM_BOT_TOKEN"], body):
             raise HTTPException(
@@ -14052,14 +14051,15 @@ def api():
         authenticated by its session. Either way the session
         epoch rotates, so every other session dies here."""
         user = require_user(request, mf_session)
-        body = await request.json()
-        new_password = body.get("new_password") or ""
+        body = await _v1_json_body(request)
+        new_password = _body_text(body, "new_password")
         if len(new_password) < 8:
             raise HTTPException(
                 status_code=422,
                 detail="password must be at least 8 characters")
-        if user.get("pw"):
-            if not _check_password(body.get("current_password") or "",
+        had_password = bool(user.get("pw"))
+        if had_password:
+            if not _check_password(_body_text(body, "current_password"),
                                    user["pw"]):
                 raise HTTPException(
                     status_code=401, detail="current password is wrong")
@@ -14069,6 +14069,11 @@ def api():
         user["oauth_epoch"] = uuid.uuid4().hex
         user["pwreset_epoch"] = uuid.uuid4().hex
         save_user(user)
+        if had_password:
+            # Same eviction as a reset. A key minted before
+            # the change is a standing way back in. Setting
+            # a first password keeps keys just minted.
+            api_key_revoke_all(api_keys, user["id"])
         resp = JSONResponse({"status": "ok"})
         resp.set_cookie(
             "mf_session", _make_session(user["id"],
@@ -14090,9 +14095,10 @@ def api():
         if _rate_limited("pwreset", ip, 5):
             raise HTTPException(status_code=429,
                                 detail="too many attempts, slow down")
-        body = await request.json()
-        email = (body.get("email") or "").strip().lower()
-        user = users.get(f"email:{email}") if "@" in email else None
+        body = await _v1_json_body(request)
+        email = _body_text(body, "email").strip().lower()
+        user = (users.get(f"email:{email}")
+                if "@" in email and len(email) <= 254 else None)
         if user:
             token = pysecrets.token_urlsafe(32)
             token_hash = hashlib.sha256(token.encode()).hexdigest()
@@ -14155,9 +14161,9 @@ document.getElementById('go').onclick = async () => {{
         link), and rotate the session epoch so every existing
         session dies, including any a pre-registered password
         was ever used from."""
-        body = await request.json()
-        token = body.get("token") or ""
-        new_password = body.get("new_password") or ""
+        body = await _v1_json_body(request)
+        token = _body_text(body, "token", 512)
+        new_password = _body_text(body, "new_password")
         if len(new_password) < 8:
             raise HTTPException(
                 status_code=422,
@@ -14207,9 +14213,8 @@ document.getElementById('go').onclick = async () => {{
         the acceptance log. Anything else is refused and
         records nothing."""
         user = require_user(request, mf_session)
-        body = await request.json()
-        if not isinstance(body, dict) \
-                or body.get("adult_confirm") is not True:
+        body = await _v1_json_body(request)
+        if body.get("adult_confirm") is not True:
             raise HTTPException(status_code=422,
                                 detail="tick the box to confirm")
         stamp_adult_confirmation(user)
@@ -14223,8 +14228,8 @@ document.getElementById('go').onclick = async () => {{
         if _rate_limited("handle", user["id"], 10):
             raise HTTPException(
                 status_code=429, detail="too many changes, slow down")
-        body = await request.json()
-        handle = (body.get("handle") or "").strip()
+        body = await _v1_json_body(request)
+        handle = _body_text(body, "handle").strip()
         if not HANDLE_RE.fullmatch(handle):
             raise HTTPException(
                 status_code=422,
@@ -18141,6 +18146,16 @@ document.getElementById('go').onclick = async () => {{
         /api/v1/quote), so the two can never quote differently
         for the same account and the same inputs."""
         body.pop("_character_start", None)
+        for _field in ("model", "lane", "prompt", "music_prompt",
+                       "speech_script", "speech_voice",
+                       "clone_reference_text", "negative_prompt",
+                       "character_id", "start_image_job_id",
+                       "aspect_ratio", "effect", "caption_style"):
+            if body.get(_field) is not None \
+                    and not isinstance(body[_field], str):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{_field} must be text")
         model = body.get("model") or DEFAULT_MODEL
         if model not in MODEL_LABELS:
             raise HTTPException(status_code=422, detail="unknown model")
@@ -22123,6 +22138,16 @@ document.getElementById('go').onclick = async () => {{
         body.pop("_char_verdict", None)
         if _trusted_char_verdict:
             body["_char_verdict"] = _trusted_char_verdict
+        for _field in ("model", "lane", "prompt", "music_prompt",
+                       "speech_script", "speech_voice",
+                       "clone_reference_text", "negative_prompt",
+                       "character_id", "start_image_job_id",
+                       "aspect_ratio", "effect", "caption_style"):
+            if body.get(_field) is not None \
+                    and not isinstance(body[_field], str):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{_field} must be text")
         # The default model is Wan 2.2 for every account (Rule 3,
         # Amendment 2); a bigger model is always an active choice.
         model = body.get("model") or DEFAULT_MODEL
@@ -23127,9 +23152,9 @@ document.getElementById('go').onclick = async () => {{
         user = require_user(request, mf_session)
         if _rate_limited("apikeycreate", user["id"], 10, 3600):
             raise HTTPException(status_code=429, detail="too many keys created, slow down")
-        body = await request.json()
+        body = await _v1_json_body(request)
         full_key, entry = api_key_create(
-            api_keys, user["id"], str(body.get("name") or ""),
+            api_keys, user["id"], _body_text(body, "name", 200),
             max_active=API_KEY_MAX_PER_ACCOUNT)
         if entry is None:
             raise HTTPException(
@@ -23463,6 +23488,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=422,
                                 detail="send a JSON object")
         return body
+
+    def _body_text(body: dict, field: str, limit: int = 0) -> str:
+        """One JSON text field, or a plain refusal. A number
+        or list where words belong used to reach strip, len,
+        or encode and answer 500."""
+        value = body.get(field)
+        if value is None:
+            return ""
+        if not isinstance(value, str) or (limit and len(value) > limit):
+            raise HTTPException(status_code=422,
+                                detail=f"{field} must be text")
+        return value
 
     def _api_create_account_checks(user: dict, bucket: str,
                                    limit: int = 10):
@@ -23866,6 +23903,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # charge, no hold, for any account.
 
     def _image_params(body: dict):
+        for _field in ("prompt", "aspect_ratio", "image_model",
+                       "image_size", "character_id"):
+            if body.get(_field) is not None \
+                    and not isinstance(body[_field], str):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"{_field} must be text")
         prompt = (body.get("prompt") or "").strip()
         cap = image_prompt_cap(body)
         if not prompt or len(prompt) > cap:
@@ -25381,6 +25425,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     "duration": float(
                         parent.get("duration_seconds") or 0),
                     "filename": parent.get("source_title") or "",
+                    "bytes": (Path(str(parent["upload_path"])).stat().st_size
+                              if Path(str(parent["upload_path"])).exists()
+                              else 0),
+                    "created_at": _now(),
                 }
                 new_body["upload_id"] = uid
             else:
@@ -26514,6 +26562,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
         job = jobs.get(job_id)
         if not job or job.get("user_id") != user["id"]:
             raise HTTPException(status_code=404, detail="unknown job")
+        if job.get("kind") != "drama" and job.get("status") in (
+                "queued", "running"):
+            # The studio only offers Delete on finished work.
+            # A direct call on live work would strand its hold,
+            # charge, or generation count with no record left
+            # for polling to repair. Deletion never polls, so
+            # read the job first if it may have finished.
+            raise HTTPException(
+                status_code=409,
+                detail="this job is still working. Delete it once it finishes")
+        if job.get("upload_path"):
+            # A retry rides the same stored source as its
+            # parent. The file only goes when no other job
+            # of this account still points at it.
+            _others = [e[0] for e in (
+                _user_job_index(user["id"]).get("ids") or [])
+                if e[0] != job_id]
+            if any((rec or {}).get("upload_path") == job["upload_path"]
+                   for rec in _dict_get_many(jobs, _others)):
+                job = {**job, "upload_path": None}
         if job.get("kind") == "drama":
             # Deleting an episode takes its shot jobs and its
             # drama record with it. An unsettled parent settles

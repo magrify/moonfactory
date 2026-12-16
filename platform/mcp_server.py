@@ -557,7 +557,9 @@ _ROLE_CAMERA = {
 EXPLAINER_TEMPLATES = (
     "explainer", "explainer_pop", "explainer_energy", "diagram",
     "chart", "bars3d", "story", "kinetic", "title", "promo",
-    "stat", "laptopreveal", "stickman",
+    "stat", "laptopreveal", "sting", "intro", "outro",
+    "turntable3d", "globe3d", "citypin3d", "house3d",
+    "logodraw", "particles", "vectorscene", "stickman",
 )
 UPLOAD_TEMPLATES = ("captions", "presenter", "showcase3d")
 TEMPLATE_TEMPLATES = EXPLAINER_TEMPLATES + UPLOAD_TEMPLATES
@@ -2088,7 +2090,7 @@ class MoonfactoryMCP:
             return 200, _rpc_result(msg_id, {"tools": TOOLS})
         if method == "tools/call":
             name = params.get("name")
-            if name not in TOOL_NAMES:
+            if not isinstance(name, str) or name not in TOOL_NAMES:
                 return 200, _rpc_error(
                     msg_id, -32602, f"Unknown tool: {name}")
             try:

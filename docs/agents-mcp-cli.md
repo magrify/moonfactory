@@ -87,7 +87,9 @@ name their limits.
   behind paid gates.
 - `explainer_spec` maps fields to `explainer`, `explainer_pop`,
   `explainer_energy`, `diagram`, `chart`, `bars3d`, `story`,
-  `kinetic`, `title`, `promo`, `stat`, `laptopreveal`, or `stickman`. Template
+  `kinetic`, `title`, `promo`, `stat`, `laptopreveal`, `sting`,
+  `intro`, `outro`, `turntable3d`, `globe3d`, `citypin3d`,
+  `house3d`, `logodraw`, `particles`, `vectorscene`, or `stickman`. Template
   rules clean fields. A spec is not a render. Quote, then render
   after approval. Renders cost 0 cents and one generation. Unpaid accounts spend
   a free generation. Paid accounts spend daily template jobs. A spec stays text only.

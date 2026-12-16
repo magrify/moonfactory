@@ -75,6 +75,8 @@ ns = {"Request": object, "HTTPException": HTTPException,
       "_hash_password": lambda p: "hashed",
       "save_user": lambda u: None, "api_keys": {},
       "api_key_revoke_all": lambda s, uid: 0}
+exec(func_src("_v1_json_body"), ns)
+exec(func_src("_body_text"), ns)
 exec(func_src("password_reset_confirm"), ns)
 
 

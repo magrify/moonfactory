@@ -18,7 +18,7 @@ assert m.HF_TEMPLATES["stickman"] == {
     "fields": ("headline", "points")}
 assert "stickman" not in m.FORGE3D_TEMPLATES
 assert mcp_server.EXPLAINER_TEMPLATES[-1] == "stickman"
-assert len(mcp_server.EXPLAINER_TEMPLATES) == 13
+assert len(mcp_server.EXPLAINER_TEMPLATES) == 23
 
 body = {"headline": "How booking works",
         "points": "Pick your dates\nSee the full price\n"
