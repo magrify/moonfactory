@@ -59,6 +59,7 @@ the ceiling, and the idempotency key.
 
 import argparse
 import json
+import math
 import mimetypes
 import os
 import sys
@@ -289,6 +290,10 @@ def _approve(quoted, args, ask=input, interactive=None):
         if args.max_cents is None:
             raise CliError("--yes needs --max-cents, the most "
                            "balance cents you approve")
+        if not math.isfinite(float(args.max_cents)) \
+                or float(args.max_cents) < 0:
+            raise CliError("--max-cents must be a finite cents "
+                           "ceiling. Nothing was created")
         if float(args.max_cents) < float(cents):
             raise CliError(f"the quote is {cents} balance cents, "
                            f"above your ceiling of {args.max_cents}. "

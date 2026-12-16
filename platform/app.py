@@ -693,6 +693,95 @@ CLIP_STAGES = (
 )
 
 
+_WORKER_ACCOUNTING_FIELDS = (
+    "settled", "hold_released", "hold_kind", "hold_amount",
+    "hold_period", "generation_restored", "generation_counted",
+    "clone_charged", "clone_charge_cents", "clone_folded_cents",
+    "clone_charge_refunded", "charged_cents")
+
+
+def _claim_worker_job(job_id: str, kind: str):
+    """Claim one queued Clip or short job for this worker.
+
+    The stored record is re-read under the account lock. A
+    finished, failed, settled, refunded, restored, or already
+    running job is refused, so a duplicate spawn or a worker
+    that starts after the poll bound closed the job does no
+    work and delivers nothing. The lock is this process only:
+    cross container atomicity is infrastructure this store
+    does not offer, and this claim does not pretend otherwise.
+    """
+    first = jobs.get(job_id) or {}
+    uid = str(first.get("user_id") or "")
+    if not uid:
+        return None
+    with _user_lock(uid):
+        stored = jobs.get(job_id) or {}
+        if (stored.get("kind") != kind
+                or stored.get("user_id") != uid
+                or stored.get("status") != "queued"
+                or stored.get("settled")
+                or stored.get("hold_released")
+                or stored.get("generation_restored")
+                or stored.get("clone_charge_refunded")):
+            return None
+        stored["status"] = "running"
+        stored["worker_attempt_at"] = _now()
+        stored["worker_attempts"] = int(
+            stored.get("worker_attempts") or 0) + 1
+        jobs[job_id] = stored
+        return stored
+
+
+def _save_worker_job(job: dict) -> bool:
+    """Write one worker stage or terminal state, safely.
+
+    Accounting stamps on the stored record always win over the
+    worker copy, so a refund another path already made can
+    never be erased and paid twice. A stored job another path
+    finished, failed, settled, released, or restored refuses
+    the write outright, so a late worker never delivers after
+    a refund. Same process lock limits as the claim above.
+    """
+    uid = str((job or {}).get("user_id") or "")
+    job_id = str((job or {}).get("id") or "")
+    if not uid or not job_id:
+        return False
+    with _user_lock(uid):
+        stored = jobs.get(job_id) or {}
+        if not stored or stored.get("user_id") != uid:
+            return False
+        for field in _WORKER_ACCOUNTING_FIELDS:
+            if field in stored:
+                job[field] = stored[field]
+        if (stored.get("status") in ("done", "error")
+                or stored.get("settled")
+                or stored.get("hold_released")
+                or stored.get("generation_restored")
+                or (stored.get("clone_charge_refunded")
+                    and job.get("status") == "done")):
+            return False
+        jobs[job_id] = job
+        return True
+
+
+def _unpublish_clip_children(job: dict, clip_ids) -> None:
+    """Take partial clips back out of the library.
+
+    A Clip parent that fails, or finishes after another path
+    already refunded it, refunds in full. Clips it had already
+    published must not stay done and indexed as free delivery.
+    """
+    for child_id in list(clip_ids or []):
+        child = jobs.get(child_id) or {}
+        if child.get("clip_parent") != job.get("id"):
+            continue
+        child["status"] = "error"
+        child["error"] = "clipping failed, nothing was charged"
+        jobs[child_id] = child
+        _unindex_job(child.get("user_id"), child_id)
+
+
 def _clip_usage(user: dict) -> dict:
     period = _period()
     u = user.get("usage") or {}
@@ -746,12 +835,21 @@ def _clip_release_hold(job: dict):
                     owner["balance_cents"] = int(
                         owner.get("balance_cents", 0)) + int(hold)
                 elif stored.get("hold_kind") == "included":
+                    # Included budget is monthly. A hold from an
+                    # earlier month already left with that month,
+                    # so only a hold taken in the current period
+                    # comes off the current usage. Older records
+                    # name their month through created_at.
+                    period = stored.get("hold_period") or time.strftime(
+                        "%Y-%m", time.gmtime(float(
+                            stored.get("created_at") or 0)))
                     u = _clip_usage(owner)
-                    u["included_cost_cents"] = max(
-                        0.0,
-                        float(u.get("included_cost_cents") or 0.0)
-                        - hold)
-                    owner["usage"] = u
+                    if period == u.get("period"):
+                        u["included_cost_cents"] = max(
+                            0.0,
+                            float(u.get("included_cost_cents") or 0.0)
+                            - hold)
+                        owner["usage"] = u
             _save_user_record(owner)
         stored["hold_released"] = True
         jobs[job_id] = stored
@@ -768,6 +866,10 @@ def _clip_settle(job: dict):
     A free job records its raw cost on the job only. It never
     eats the paid cost ceiling a later payment opens."""
     if job.get("settled") or job.get("hold_released"):
+        return
+    stored = jobs.get(job.get("id")) or {}
+    if stored.get("settled") or stored.get("hold_released") \
+            or stored.get("status") == "error":
         return
     minutes = int(job.get("source_minutes") or 0)
     owner = users.get(f"id:{job['user_id']}")
@@ -820,9 +922,10 @@ def process_clip_job(job_id: str):
     so the existing file, gallery and delete routes serve them."""
     import secrets as _secrets
 
-    job = jobs.get(job_id)
+    job = _claim_worker_job(job_id, "clip_job")
     if not job:
         return
+    clip_ids = []
     # A warm container's Volume view can predate the upload that
     # created this job; reload before touching any file.
     try:
@@ -837,7 +940,8 @@ def process_clip_job(job_id: str):
     def set_stage(stage, status="running"):
         job["stage"] = stage
         job["status"] = status
-        jobs[job_id] = job
+        if not _save_worker_job(job):
+            raise RuntimeError("the job was already closed")
 
     try:
         set_stage(CLIP_STAGES[0])
@@ -858,7 +962,7 @@ def process_clip_job(job_id: str):
             raise RuntimeError("this video is longer than the 3 hour clipping limit")
         job["duration_seconds"] = round(duration, 2)
         job["source_title"] = title
-        jobs[job_id] = job
+        _save_worker_job(job)
 
         set_stage(CLIP_STAGES[1])
         wav = work / "audio.wav"
@@ -869,7 +973,7 @@ def process_clip_job(job_id: str):
             words = clipping.transcribe(wav, Path("/data/clip-models"))
         except Exception as exc:  # transcription never blocks clipping
             job["transcribe_error"] = str(exc)[:200]
-            jobs[job_id] = job
+            _save_worker_job(job)
 
         set_stage(CLIP_STAGES[2])
         # Auto count resolves here, where the real duration
@@ -892,7 +996,7 @@ def process_clip_job(job_id: str):
         job["pick_mode"] = pick_info.get("mode")
         job["pick_note"] = pick_info.get("note") or ""
         job["clips_made"] = len(picks)
-        jobs[job_id] = job
+        _save_worker_job(job)
         if not picks:
             raise RuntimeError("no clips could be picked from this video")
 
@@ -949,7 +1053,14 @@ def process_clip_job(job_id: str):
         job["clip_ids"] = clip_ids
         job["stage"] = "Done"
         job["status"] = "done"
-        jobs[job_id] = job
+        if not _save_worker_job(job):
+            # Another path closed and refunded this job while
+            # it ran. The late clips are discarded, never
+            # delivered after the refund.
+            _unpublish_clip_children(job, clip_ids)
+            shutil.rmtree(work, ignore_errors=True)
+            data_volume.commit()
+            return
         _clip_settle(job)
         data_volume.commit()
         # The work directory is scratch (security fix,
@@ -969,7 +1080,8 @@ def process_clip_job(job_id: str):
             job["error"] = (clipping.LINK_DEAD_MESSAGE
                             + ". Nothing was charged")
         job["internal_error"] = str(exc)[:300]
-        jobs[job_id] = job
+        _save_worker_job(job)
+        _unpublish_clip_children(job, clip_ids)
         _clip_release_hold(job)
         data_volume.commit()
 
@@ -3693,31 +3805,36 @@ def _clone_refund_if_unsuccessful(parent_id: str) -> None:
     parent record's clone_charge_refunded stamp; called from
     the wait helper when its wait ends empty and from the
     worker fail endpoint when a child fails."""
-    parent = jobs.get(parent_id) or {}
-    charge = int(parent.get("clone_charge_cents") or 0)
-    if not charge or parent.get("clone_charge_refunded"):
+    first = jobs.get(parent_id) or {}
+    uid = str(first.get("user_id") or "")
+    if not uid:
         return
-    children = [jobs.get(cid) or {}
-                for cid in parent.get("clone_children") or []]
-    if any(c.get("status") == "done" for c in children):
-        return
-    user = users.get(f"id:{parent['user_id']}")
-    if user:
-        user["balance_cents"] = int(user.get("balance_cents", 0)) + charge
-        users[f"id:{user['id']}"] = user
-        if user.get("email"):
-            users[f"email:{user['email']}"] = user
-    if parent.get("clone_folded_cents"):
-        # Folded jobs (Jack, 2026-11-23) took the clone price
-        # inside the creation charge, so the refunded amount
-        # comes back out of the record's charged figure too:
-        # a later full restore of that figure then returns
-        # exactly what is still held, never the clone price
-        # a second time.
-        parent["charged_cents"] = max(
-            0, int(parent.get("charged_cents") or 0) - charge)
-    parent["clone_charge_refunded"] = True
-    jobs[parent_id] = parent
+    with _user_lock(uid):
+        parent = jobs.get(parent_id) or {}
+        charge = int(parent.get("clone_charge_cents") or 0)
+        if not charge or parent.get("clone_charge_refunded"):
+            return
+        children = [jobs.get(cid) or {}
+                    for cid in parent.get("clone_children") or []]
+        if any(c.get("status") == "done" for c in children):
+            return
+        user = users.get(f"id:{parent['user_id']}")
+        if user:
+            user["balance_cents"] = int(user.get("balance_cents", 0)) + charge
+            users[f"id:{user['id']}"] = user
+            if user.get("email"):
+                users[f"email:{user['email']}"] = user
+        if parent.get("clone_folded_cents"):
+            # Folded jobs (Jack, 2026-11-23) took the clone price
+            # inside the creation charge, so the refunded amount
+            # comes back out of the record's charged figure too:
+            # a later full restore of that figure then returns
+            # exactly what is still held, never the clone price
+            # a second time.
+            parent["charged_cents"] = max(
+                0, int(parent.get("charged_cents") or 0) - charge)
+        parent["clone_charge_refunded"] = True
+        jobs[parent_id] = parent
 
 
 def _restore_short_generation(job: dict) -> bool:
@@ -3871,6 +3988,10 @@ def _wait_clone_child(parent: dict, text: str,
         rec["internal_error"] = "the clone wait ended first"
         jobs[child_id] = rec
     _clone_refund_if_unsuccessful(parent["id"])
+    # The refund stamped the stored record. Take that record
+    # back, so this worker copy can never overwrite the stamp
+    # and let its failure handler refund the charge again.
+    parent.update(jobs.get(parent["id"]) or {})
     return None
 
 
@@ -3993,7 +4114,7 @@ def process_short_job(job_id: str):
     place, the way clip jobs do, so the file, gallery, poster
     and delete routes serve them unchanged. The lane is free:
     there is no hold, and a failure charges nothing."""
-    job = jobs.get(job_id)
+    job = _claim_worker_job(job_id, "short")
     if not job:
         return
     # A warm container's Volume view can predate the job's
@@ -4010,7 +4131,8 @@ def process_short_job(job_id: str):
     def set_stage(stage, status="running"):
         job["stage"] = stage
         job["status"] = status
-        jobs[job_id] = job
+        if not _save_worker_job(job):
+            raise RuntimeError("the job was already closed")
 
     try:
         lines = list(job.get("short_lines") or [])
@@ -4036,7 +4158,7 @@ def process_short_job(job_id: str):
                 # than dying on a worker it does not control.
                 job["short_visuals_used"] = "stock"
                 job["visuals_fallback"] = True
-                jobs[job_id] = job
+                _save_worker_job(job)
             else:
                 job["short_visuals_used"] = "ai"
                 job["short_scenes"] = [
@@ -4045,7 +4167,7 @@ def process_short_job(job_id: str):
                      "page_url": "", "credit": "", "license": ""}
                     for prompt in job.get("short_picture_prompts")
                     or []]
-                jobs[job_id] = job
+                _save_worker_job(job)
         scenes = []
         if image_paths is None:
             set_stage(SHORTS_STAGES[0])
@@ -4060,7 +4182,7 @@ def process_short_job(job_id: str):
                     "license")}
                 for scene in scenes
             ]
-            jobs[job_id] = job
+            _save_worker_job(job)
 
         overlay_clips = None
         if (job.get("short_visuals") or "") == "overlay":
@@ -4096,7 +4218,7 @@ def process_short_job(job_id: str):
             job["short_visuals_used"] = (
                 "overlay-ai" if image_paths is not None
                 else "overlay-stock")
-            jobs[job_id] = job
+            _save_worker_job(job)
 
         set_stage(SHORTS_STAGES[1])
         line_wavs = []
@@ -4130,7 +4252,7 @@ def process_short_job(job_id: str):
             line_wavs.append(wav)
             line_durations.append(duration)
         job["voiceover_status"] = "ready"
-        jobs[job_id] = job
+        _save_worker_job(job)
         scene_durations = []
         for i, duration in enumerate(line_durations):
             pad = shorts.TAIL_SECONDS if i == len(line_durations) - 1 \
@@ -4149,7 +4271,7 @@ def process_short_job(job_id: str):
             scene_durations = _snap_scenes_to_bed_beats(
                 job, scene_durations, bpm)
             job["short_beat_bpm"] = bpm
-            jobs[job_id] = job
+            _save_worker_job(job)
         narration = shorts.build_narration_track(
             line_wavs, line_durations, work,
             scene_durations=scene_durations)
@@ -4210,7 +4332,7 @@ def process_short_job(job_id: str):
             overlays=overlay_specs)
         job["duration_seconds"] = round(float(info["duration"]), 2)
         job["bytes"] = out_path.stat().st_size
-        jobs[job_id] = job
+        _save_worker_job(job)
         # The word check runs on the delivered file here (the
         # processor is the finishing chain for this lane), then
         # the poster is cut from the final file.
@@ -4230,7 +4352,10 @@ def process_short_job(job_id: str):
             pass
         job["stage"] = "Done"
         job["status"] = "done"
-        jobs[job_id] = job
+        # A job another path closed and refunded while this
+        # worker ran refuses the write: the late file is never
+        # delivered on the record.
+        _save_worker_job(job)
         data_volume.commit()
     except Exception as exc:  # noqa: BLE001
         job["status"] = "error"
@@ -4239,7 +4364,7 @@ def process_short_job(job_id: str):
         job["stage"] = None
         if job.get("voiceover_status") != "ready":
             job["voiceover_status"] = "unavailable"
-        jobs[job_id] = job
+        _save_worker_job(job)
         # A folded clone charge (taken at creation, Jack
         # 2026-11-23) goes back whenever no line of this
         # short was ever cloned, so a failure before or at
@@ -14399,176 +14524,201 @@ document.getElementById('go').onclick = async () => {{
     # full. A hold is released or settled exactly once.
 
     def release_hold(job: dict):
-        if job.get("settled") or job.get("hold_released"):
-            return
-        hold = float(job.get("hold_amount") or 0)
-        if hold > 0:
-            owner = users.get(f"id:{job['user_id']}")
-            if owner:
-                if job.get("hold_kind") == "balance":
-                    owner["balance_cents"] = int(owner.get("balance_cents", 0)) + int(hold)
-                elif job.get("hold_kind") == "included":
-                    u = usage(owner)
-                    u["included_cost_cents"] = max(
-                        0.0, included_cost_used(owner) - hold
-                    )
-                    owner["usage"] = u
-                save_user(owner)
-        job["hold_released"] = True
-        jobs[job["id"]] = job
+        with _user_lock(str(job.get("user_id") or "")):
+            if job.get("settled") or job.get("hold_released"):
+                return
+            stored = jobs.get(job.get("id")) or {}
+            if (stored.get("settled")
+                    or stored.get("hold_released")
+                    or stored.get("image_refunded")):
+                # One money transition: a stale copy never
+                # releases a hold another path already closed.
+                return
+            hold = float(job.get("hold_amount") or 0)
+            if hold > 0:
+                owner = users.get(f"id:{job['user_id']}")
+                if owner:
+                    if job.get("hold_kind") == "balance":
+                        owner["balance_cents"] = int(owner.get("balance_cents", 0)) + int(hold)
+                    elif job.get("hold_kind") == "included":
+                        u = usage(owner)
+                        u["included_cost_cents"] = max(
+                            0.0, included_cost_used(owner) - hold
+                        )
+                        owner["usage"] = u
+                    save_user(owner)
+            job["hold_released"] = True
+            jobs[job["id"]] = job
 
     def settle_fal_job(job: dict):
         """Settle a completed per-second job at its actual billed
         seconds, never above the cap the user saw (design s.6), and
         record the Rule 7 numbers on the job."""
-        if job.get("settled") or job.get("hold_released"):
-            return
-        # Zero is a real billed length. A Drama episode with
-        # no finished shots stamps it before settling, and
-        # it must never fall back to the ordered length.
-        output_seconds = float(next(
-            value for value in (
-                job.get("bill_generated_seconds"),
-                job.get("result_duration"),
-                job.get("duration_seconds"), 0)
-            if value is not None))
-        billing = job.get("control_billing")
-        billed = output_seconds + (
-            0.0 if billing
-            and not billing.get("customer_input_seconds")
-            else float(job.get("reference_video_seconds") or 0.0))
-        table = rate_table()
-        # The job's own picture choice prices the settle,
-        # exactly as it priced the quote and the hold.
-        selected_rates = pricing.rates_for_selection(
-            job["model"], job["resolution"],
-            job.get("dynamic_range") or "standard", table["rates"])
-        raw = pricing.per_second_lane_cost_cents(
-            job["model"], job["resolution"], selected_rates
-        ) * billed
-        flat = pricing.flat_clip_cost_cents(
-            job["model"], job["resolution"])
-        if flat is not None:
-            # A flat-per-clip lane settles at its true cost:
-            # the per-clip cost times the generations the job
-            # took (a chained length is that many separately
-            # billed clips), plus post on the generated
-            # seconds — never the rate table's worst-case
-            # per-second ceiling times the length, which would
-            # overstate the cost of every longer clip.
-            raw = pricing.flat_clip_raw_cents(
-                job["model"], job["resolution"], output_seconds)
-        # A supplier that reports its own settled charge (the task
-        # API's usage record) is the truest cost there is: it already
-        # reflects token-based pricing and reference-video rates the
-        # per-second estimate can only approximate. Settle at the
-        # reported charge when the job carries one; the cap below
-        # still binds, so a bad report can never overcharge the
-        # account's budget accounting.
-        if billing:
-            # The stored variant prices delivered output and
-            # reference video sent once. It never reads the
-            # current schema or table.
-            raw = pricing.video_billing_settlement(
-                billing, output_seconds)[0]
-        if job.get("provider_cost_cents") is not None:
-            # A reported charge already includes the variant.
-            raw = float(job["provider_cost_cents"])
-        if job.get("lip_sync"):
-            # The built-in lip sync stage is part of this job's
-            # cost (planned at creation, folded into the quote and
-            # the cap): settle its raw cost on the output seconds,
-            # never on reference seconds.
-            lip_raw, _lip_debit = pricing.lip_sync_costs(
-                output_seconds)
-            raw += lip_raw
-            job["lipsync_cost_cents"] = round(lip_raw, 2)
-        if job.get("clone_in_price"):
-            # Voice cloning (fold, Jack 2026-11-23): the clone
-            # price was folded into the quote, the hold and the
-            # cap at creation, so the settle carries its raw
-            # basis here exactly as the estimate did; the
-            # customer side joins the balance debit below. Jobs
-            # created before the fold carry no stamp and keep
-            # the old stage debit untouched.
-            raw += pricing.VOICE_CLONE_RAW_CENTS
-            job["clone_cost_cents"] = round(
-                pricing.VOICE_CLONE_RAW_CENTS, 2)
-        cap = float(job.get("cap_raw_cents") or raw)
-        quoted_raw = job.get("quoted_raw_cents")
-        if quoted_raw is not None:
-            # The hold keeps its safety tolerance, but the
-            # customer price does not. A longer provider
-            # result or a higher reported charge can never
-            # settle above the exact raw figure quoted at
-            # creation.
-            cap = min(cap, float(quoted_raw))
-        settled_raw = min(raw, cap)
-        job["billed_seconds"] = billed
-        job["raw_cost_cents"] = round(settled_raw, 2)
-        job["over_cap"] = raw > cap
-        if job.get("hold_kind") == "drama":
-            # A drama shot job: the parent episode holds the
-            # money and settles once, so the child only records
-            # its true cost here and moves no balance or budget.
+        with _user_lock(str(job.get("user_id") or "")):
+            if job.get("settled") or job.get("hold_released"):
+                return
+            stored = jobs.get(job.get("id")) or {}
+            if (stored.get("settled")
+                    or stored.get("image_refunded")
+                    or (stored.get("hold_released")
+                        and job.get("hold_kind") != "drama")
+                    or (stored.get("status") == "error"
+                        and job.get("status") != "error"
+                        and job.get("hold_kind") != "drama")):
+                # One money transition, read from the stored
+                # record under the account lock. A cost only
+                # Drama child (hold_kind drama, no money moves)
+                # may still record its cost after its hold was
+                # returned, and a terminal Drama parent settles
+                # its own error record. Nothing else delivers
+                # or charges after a refund.
+                return
+            # Zero is a real billed length. A Drama episode with
+            # no finished shots stamps it before settling, and
+            # it must never fall back to the ordered length.
+            output_seconds = float(next(
+                value for value in (
+                    job.get("bill_generated_seconds"),
+                    job.get("result_duration"),
+                    job.get("duration_seconds"), 0)
+                if value is not None))
+            billing = job.get("control_billing")
+            billed = output_seconds + (
+                0.0 if billing
+                and not billing.get("customer_input_seconds")
+                else float(job.get("reference_video_seconds") or 0.0))
+            table = rate_table()
+            # The job's own picture choice prices the settle,
+            # exactly as it priced the quote and the hold.
+            selected_rates = pricing.rates_for_selection(
+                job["model"], job["resolution"],
+                job.get("dynamic_range") or "standard", table["rates"])
+            raw = pricing.per_second_lane_cost_cents(
+                job["model"], job["resolution"], selected_rates
+            ) * billed
+            flat = pricing.flat_clip_cost_cents(
+                job["model"], job["resolution"])
+            if flat is not None:
+                # A flat-per-clip lane settles at its true cost:
+                # the per-clip cost times the generations the job
+                # took (a chained length is that many separately
+                # billed clips), plus post on the generated
+                # seconds — never the rate table's worst-case
+                # per-second ceiling times the length, which would
+                # overstate the cost of every longer clip.
+                raw = pricing.flat_clip_raw_cents(
+                    job["model"], job["resolution"], output_seconds)
+            # A supplier that reports its own settled charge (the task
+            # API's usage record) is the truest cost there is: it already
+            # reflects token-based pricing and reference-video rates the
+            # per-second estimate can only approximate. Settle at the
+            # reported charge when the job carries one; the cap below
+            # still binds, so a bad report can never overcharge the
+            # account's budget accounting.
+            if billing:
+                # The stored variant prices delivered output and
+                # reference video sent once. It never reads the
+                # current schema or table.
+                raw = pricing.video_billing_settlement(
+                    billing, output_seconds)[0]
+            if job.get("provider_cost_cents") is not None:
+                # A reported charge already includes the variant.
+                raw = float(job["provider_cost_cents"])
+            if job.get("lip_sync"):
+                # The built-in lip sync stage is part of this job's
+                # cost (planned at creation, folded into the quote and
+                # the cap): settle its raw cost on the output seconds,
+                # never on reference seconds.
+                lip_raw, _lip_debit = pricing.lip_sync_costs(
+                    output_seconds)
+                raw += lip_raw
+                job["lipsync_cost_cents"] = round(lip_raw, 2)
+            if job.get("clone_in_price"):
+                # Voice cloning (fold, Jack 2026-11-23): the clone
+                # price was folded into the quote, the hold and the
+                # cap at creation, so the settle carries its raw
+                # basis here exactly as the estimate did; the
+                # customer side joins the balance debit below. Jobs
+                # created before the fold carry no stamp and keep
+                # the old stage debit untouched.
+                raw += pricing.VOICE_CLONE_RAW_CENTS
+                job["clone_cost_cents"] = round(
+                    pricing.VOICE_CLONE_RAW_CENTS, 2)
+            cap = float(job.get("cap_raw_cents") or raw)
+            quoted_raw = job.get("quoted_raw_cents")
+            if quoted_raw is not None:
+                # The hold keeps its safety tolerance, but the
+                # customer price does not. A longer provider
+                # result or a higher reported charge can never
+                # settle above the exact raw figure quoted at
+                # creation.
+                cap = min(cap, float(quoted_raw))
+            settled_raw = min(raw, cap)
+            job["billed_seconds"] = billed
+            job["raw_cost_cents"] = round(settled_raw, 2)
+            job["over_cap"] = raw > cap
+            if job.get("hold_kind") == "drama":
+                # A drama shot job: the parent episode holds the
+                # money and settles once, so the child only records
+                # its true cost here and moves no balance or budget.
+                job["settled"] = True
+                jobs[job["id"]] = job
+                return
+            hold = float(job.get("hold_amount") or 0)
+            owner = users.get(f"id:{job['user_id']}")
+            if owner:
+                if job.get("hold_kind") == "balance":
+                    # Settle at the Amendment 3 sell rate for the lane,
+                    # never above the hold the user saw. The owner
+                    # account settles at raw cost (owner exemption).
+                    debit = (
+                        pricing.video_billing_settlement(
+                            billing, output_seconds,
+                            owner=bool(owner.get("is_owner")))[1]
+                        if billing else
+                        pricing.per_second_balance_debit_cents(
+                            job["model"], job["resolution"], billed,
+                            selected_rates,
+                            owner=bool(owner.get("is_owner"))))
+                    if job.get("lip_sync"):
+                        _lr, lip_debit = pricing.lip_sync_costs(
+                            output_seconds,
+                            owner=bool(owner.get("is_owner")))
+                        debit = int(debit) + pricing.customer_debit_cents(
+                            lip_debit)
+                    if job.get("clone_in_price"):
+                        # The folded clone price (see the raw side
+                        # above): part of the one generate price the
+                        # user saw, settled here so the hold refund
+                        # does not hand it back; the clone refund
+                        # helper returns it separately when no clone
+                        # is ever delivered.
+                        debit = int(debit) + pricing.voice_clone_price_cents(
+                            owner=bool(owner.get("is_owner")))
+                    debit = min(debit, int(hold))
+                    quoted_debit = job.get(
+                        "quoted_balance_debit_cents")
+                    if quoted_debit is not None:
+                        debit = min(debit, int(quoted_debit))
+                    refund = int(hold) - debit
+                    if refund > 0:
+                        owner["balance_cents"] = int(owner.get("balance_cents", 0)) + refund
+                    job["charged_cents"] = debit
+                elif job.get("hold_kind") == "included":
+                    refund = hold - settled_raw
+                    if refund > 0:
+                        u = usage(owner)
+                        u["included_cost_cents"] = max(
+                            0.0, included_cost_used(owner) - refund
+                        )
+                        owner["usage"] = u
+                    job["budget_cost_cents"] = round(settled_raw, 2)
+                owner["cost_settled_cents"] = (
+                    float(owner.get("cost_settled_cents") or 0.0) + settled_raw
+                )
+                save_user(owner)
             job["settled"] = True
             jobs[job["id"]] = job
-            return
-        hold = float(job.get("hold_amount") or 0)
-        owner = users.get(f"id:{job['user_id']}")
-        if owner:
-            if job.get("hold_kind") == "balance":
-                # Settle at the Amendment 3 sell rate for the lane,
-                # never above the hold the user saw. The owner
-                # account settles at raw cost (owner exemption).
-                debit = (
-                    pricing.video_billing_settlement(
-                        billing, output_seconds,
-                        owner=bool(owner.get("is_owner")))[1]
-                    if billing else
-                    pricing.per_second_balance_debit_cents(
-                        job["model"], job["resolution"], billed,
-                        selected_rates,
-                        owner=bool(owner.get("is_owner"))))
-                if job.get("lip_sync"):
-                    _lr, lip_debit = pricing.lip_sync_costs(
-                        output_seconds,
-                        owner=bool(owner.get("is_owner")))
-                    debit = int(debit) + pricing.customer_debit_cents(
-                        lip_debit)
-                if job.get("clone_in_price"):
-                    # The folded clone price (see the raw side
-                    # above): part of the one generate price the
-                    # user saw, settled here so the hold refund
-                    # does not hand it back; the clone refund
-                    # helper returns it separately when no clone
-                    # is ever delivered.
-                    debit = int(debit) + pricing.voice_clone_price_cents(
-                        owner=bool(owner.get("is_owner")))
-                debit = min(debit, int(hold))
-                quoted_debit = job.get(
-                    "quoted_balance_debit_cents")
-                if quoted_debit is not None:
-                    debit = min(debit, int(quoted_debit))
-                refund = int(hold) - debit
-                if refund > 0:
-                    owner["balance_cents"] = int(owner.get("balance_cents", 0)) + refund
-                job["charged_cents"] = debit
-            elif job.get("hold_kind") == "included":
-                refund = hold - settled_raw
-                if refund > 0:
-                    u = usage(owner)
-                    u["included_cost_cents"] = max(
-                        0.0, included_cost_used(owner) - refund
-                    )
-                    owner["usage"] = u
-                job["budget_cost_cents"] = round(settled_raw, 2)
-            owner["cost_settled_cents"] = (
-                float(owner.get("cost_settled_cents") or 0.0) + settled_raw
-            )
-            save_user(owner)
-        job["settled"] = True
-        jobs[job["id"]] = job
 
     def fail_fal_job(job: dict):
         """Every per-second-lane failure surfaces as the same clean
@@ -15647,38 +15797,60 @@ document.getElementById('go').onclick = async () => {{
                             headers=headers)
         if resp.status_code != 200:
             raise RuntimeError("finished image download failed")
-        FILES_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = FILES_DIR / f"{job['id']}.png"
-        out_path.write_bytes(resp.content)
-        data_volume.commit()
-        stamp_content_hash(job, out_path)
-        classify_job_output(job, out_path)
-        job["bytes"] = len(resp.content)
-        owner = users.get(f"id:{job['user_id']}")
-        if owner and not job.get("image_cost_booked"):
-            owner["cost_settled_cents"] = (
-                float(owner.get("cost_settled_cents") or 0.0)
-                + float(job.get("image_raw_cents") or 0.0))
-            quoted = job.get("image_quote") or {}
-            if quoted.get("owner"):
-                # The owner was debited the quoted hard
-                # maximum. Settlement read the actual cost
-                # into image_raw_cents, capped at that maximum,
-                # so the unused part comes back and what stays
-                # debited is the raw actual cost. A customer
-                # keeps the exact debit the quote showed.
-                unused = (float(job.get("image_charge_cents") or 0)
-                          - float(job.get("image_raw_cents") or 0))
-                if unused > 0:
-                    pricing.credit_balance_exact(owner, unused)
-                    job["image_charge_cents"] = float(
-                        job.get("image_raw_cents") or 0)
-            job["image_cost_booked"] = True
-            save_user(owner)
-        job["status"] = "done"
-        job["error"] = None
-        jobs[job["id"]] = job
-        _gallery_feed_finished(job)
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if (stored.get("status") in ("done", "error")
+                    or stored.get("image_refunded")):
+                # No delivery after a refund, and no second
+                # booking of a job another path already closed.
+                job.update(stored)
+                return
+            for field in ("image_cost_booked",
+                          "generation_counted",
+                          "generation_restored"):
+                if field in stored:
+                    job[field] = stored[field]
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            out_path = FILES_DIR / f"{job['id']}.png"
+            out_path.write_bytes(resp.content)
+            data_volume.commit()
+            stamp_content_hash(job, out_path)
+            classify_job_output(job, out_path)
+            job["bytes"] = len(resp.content)
+            owner = users.get(f"id:{job['user_id']}")
+            if owner and not job.get("image_cost_booked"):
+                # A provider that reported its own settled
+                # charge is the truest cost. The customer debit
+                # taken at submit never moves here.
+                settled_cost = job.get("provider_settled_cents")
+                owner["cost_settled_cents"] = (
+                    float(owner.get("cost_settled_cents") or 0.0)
+                    + (float(settled_cost)
+                       if isinstance(settled_cost, (int, float))
+                       and not isinstance(settled_cost, bool)
+                       and math.isfinite(float(settled_cost))
+                       else float(job.get("image_raw_cents")
+                                  or 0.0)))
+                quoted = job.get("image_quote") or {}
+                if quoted.get("owner"):
+                    # The owner was debited the quoted hard
+                    # maximum. Settlement read the actual cost
+                    # into image_raw_cents, capped at that maximum,
+                    # so the unused part comes back and what stays
+                    # debited is the raw actual cost. A customer
+                    # keeps the exact debit the quote showed.
+                    unused = (float(job.get("image_charge_cents") or 0)
+                              - float(job.get("image_raw_cents") or 0))
+                    if unused > 0:
+                        pricing.credit_balance_exact(owner, unused)
+                        job["image_charge_cents"] = float(
+                            job.get("image_raw_cents") or 0)
+                job["image_cost_booked"] = True
+                save_user(owner)
+            job["status"] = "done"
+            job["error"] = None
+            jobs[job["id"]] = job
+            _gallery_feed_finished(job)
 
     def _restore_free_shelf_image_generation(job: dict) -> bool:
         """Give a failed free shelf image its generation back.
@@ -15706,23 +15878,50 @@ document.getElementById('go').onclick = async () => {{
         in full: the customer pays only for a delivered image.
         A free shelf image also gets its generation and its
         platform free slot back, once."""
-        if not job.get("image_refunded"):
-            owner = users.get(f"id:{job['user_id']}")
-            charge = float(job.get("image_charge_cents") or 0)
-            if owner and charge:
-                pricing.credit_balance_exact(owner, charge)
-                save_user(owner)
-            job["image_refunded"] = True
-        job["status"] = "error"
-        job["error"] = message
-        jobs[job["id"]] = job
-        if not _restore_free_shelf_image_generation(job) \
-                and job.get("free_tier") is True:
-            # A free Klein record converted to the house route
-            # before a queue failure reserved its slot already.
-            # Paid shelf jobs count only after a clean submit,
-            # so they never restore on this path.
-            _restore_house_generation(job)
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if stored.get("status") == "done":
+                # Delivered is delivered. A stale failure
+                # never refunds or unpublishes it.
+                job.update(stored)
+                return
+            for field in ("image_refunded", "generation_counted",
+                          "generation_restored", "free_tier"):
+                if field in stored:
+                    job[field] = stored[field]
+            if not job.get("image_refunded"):
+                owner = users.get(f"id:{job['user_id']}")
+                charge = float(job.get("image_charge_cents") or 0)
+                if owner and charge:
+                    pricing.credit_balance_exact(owner, charge)
+                    save_user(owner)
+                job["image_refunded"] = True
+            job["status"] = "error"
+            job["error"] = message
+            jobs[job["id"]] = job
+            if _restore_free_shelf_image_generation(job):
+                pass
+            elif job.get("generation_counted") \
+                    and job.get("free_tier") is not True:
+                # A paid shelf image counted one generation
+                # after a clean submit (a portrait or sheet
+                # included). Its terminal failure gives that
+                # count back once, with no platform free slot,
+                # because no free slot was ever taken. A submit
+                # failure before the count carries no stamp and
+                # restores nothing, and an older record with no
+                # stamp is left alone rather than guessed at.
+                _restore_generation_once(
+                    job,
+                    lambda record: bool(
+                        record.get("kind") == "image"
+                        and record.get("generation_counted")
+                        and record.get("free_tier") is not True),
+                    platform_slot=False)
+            elif job.get("free_tier") is True:
+                # A free Klein record converted to the house route
+                # before a queue failure reserved its slot already.
+                _restore_house_generation(job)
 
     def mirror_provider_image(job: dict) -> dict:
         """Poll a shelf image job on the standard cadence. Any
@@ -15942,6 +16141,17 @@ document.getElementById('go').onclick = async () => {{
                             url = first.get("url") \
                                 if isinstance(first, dict) else first
                         if url:
+                            price = gen.get("price_usd")
+                            if isinstance(price, (int, float)) \
+                                    and not isinstance(price, bool) \
+                                    and math.isfinite(float(price)) \
+                                    and float(price) >= 0:
+                                # The same reported charge the
+                                # video mirror reads. Settling
+                                # books it once. The customer
+                                # debit stays the quoted debit.
+                                job["provider_settled_cents"] = \
+                                    round(float(price) * 100.0, 2)
                             _settle_provider_image(job, url)
                         else:
                             _fail_provider_image(
@@ -22604,6 +22814,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "quote_template": lambda user, body: quote_template_core(
                 user, body, ip),
             "create_checks": create_checks,
+            "reload_user": lambda uid: users.get(f"id:{uid}"),
             "create_video": create_video,
             "create_image": create_image,
             "create_template": create_template,
@@ -23622,6 +23833,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # reserved before the job is already counted.)
             if not free_reserved:
                 count_generation(user, free_job=served_free)
+                # The stamp is the only safe evidence this job
+                # counted, so a later terminal failure can give
+                # exactly that count back.
+                job["generation_counted"] = True
+                jobs[job_id] = job
             save_user(user)
             return {"job_id": job_id,
                     "status": "queued" if klein_on_kaggle
@@ -25757,6 +25973,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "layout": layout,
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
+            "hold_period": u.get("period") or _period(),
             "plan_at_job": user["plan"],
             "free_tier": free_clip,
             "music_prompt": None,
@@ -27153,9 +27370,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return False
         with _user_lock(uid):
             stored = jobs.get(job.get("id")) or {}
+            if (stored.get("kind") != "template"
+                    or stored.get("user_id") != uid
+                    or stored.get("status") == "done"):
+                return False
             if stored.get("generation_restored"):
                 job["generation_restored"] = True
                 return False
+            # Stamp and persist the stored record first, under
+            # the same lock as the counters, so a duplicate
+            # failure post can never read an unstamped record
+            # and return the count twice. Some callers restore
+            # before they store their own error copy, which is
+            # why non done, not error, is the stored test.
+            stored["generation_restored"] = True
+            jobs[job["id"]] = stored
             user = users.get(f"id:{uid}")
             if user:
                 u = usage(user)
@@ -27164,7 +27393,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 user["free_jobs_total"] = max(
                     0, free_jobs_total(user) - 1)
                 user["usage"] = u
-                if job.get("free_tier"):
+                if stored.get("free_tier"):
                     meta["freecount:total"] = max(
                         0, int(meta.get("freecount:total") or 0) - 1)
                 save_user(user)
@@ -29079,7 +29308,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
         }
         jobs[job_id] = job
         _index_job(job)
-        process_assembly_job.spawn(job_id)
+        try:
+            process_assembly_job.spawn(job_id)
+        except Exception as exc:  # noqa: BLE001
+            job["status"] = "error"
+            job["error"] = "assembly could not start, nothing was charged"
+            job["internal_error"] = str(exc)[:300]
+            job["stage"] = None
+            jobs[job_id] = job
+            raise HTTPException(
+                status_code=502,
+                detail="assembly could not start. Try again") from exc
         return job
 
     @web.post("/api/assemblies")

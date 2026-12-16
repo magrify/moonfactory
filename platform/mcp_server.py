@@ -61,7 +61,9 @@ import copy
 import hashlib
 import hmac
 import json
+import math
 import re
+import secrets
 import threading
 import time
 
@@ -828,6 +830,7 @@ class MoonfactoryMCP:
                 "kind": kind, "request": _digest(request),
                 "quote": _digest(quote),
                 "cents": terms["balance_cents"], "exp": expires,
+                "jti": secrets.token_hex(16),
                 **({"plan": _digest(extra["plan_inputs"])}
                    if extra and "plan_inputs" in extra else {}),
             })
@@ -864,7 +867,12 @@ class MoonfactoryMCP:
             raise ToolError(
                 "that attempt failed. "
                 + str(record.get("error") or "unknown")
-                + ". Use a fresh idempotency key", status=409)
+                + ". Quote again. Use a fresh idempotency key",
+                status=409)
+        if record.get("status") == "unknown":
+            raise ToolError(
+                "that attempt ended unknown and may hold a "
+                "charge. Read your jobs first", status=409)
         raise ToolError(
             "that attempt may still be running. Read your "
             "jobs first", status=409)
@@ -878,6 +886,7 @@ class MoonfactoryMCP:
         max_cents = args.get("max_cents")
         if isinstance(max_cents, bool) \
                 or not isinstance(max_cents, (int, float)) \
+                or not math.isfinite(float(max_cents)) \
                 or max_cents < 0:
             raise ToolError(
                 "max_cents is required. Name the approved "
@@ -897,6 +906,14 @@ class MoonfactoryMCP:
             return existing
         claims = read_quote_token(self._secret(),
                                   args.get("quote_token"))
+        jti = claims.get("jti")
+        if not isinstance(jti, str) or not 16 <= len(jti) <= 128:
+            # Tokens minted before single use quotes carry no
+            # id to claim, so they can never be spent safely.
+            raise ToolError(
+                "that quote token is not valid. Quote again")
+        quote_key = ("mcpquote:" + str(user["id"]) + ":"
+                     + hashlib.sha256(jti.encode()).hexdigest())
         if claims.get("uid") != user["id"]:
             raise ToolError(
                 "that quote belongs to another account. Quote again")
@@ -925,6 +942,24 @@ class MoonfactoryMCP:
             existing = self._existing_attempt(store_key, fingerprint)
             if existing is not None:
                 return existing
+            claimed = self.store.get(quote_key)
+            if claimed and float(claimed.get("expires") or 0) \
+                    > self.now() \
+                    and claimed.get("attempt") != store_key:
+                raise ToolError(
+                    "that quote was already used. Nothing was "
+                    "created. Quote again", status=409)
+            if self.service.get("reload_user"):
+                # The snapshot taken at sign in can predate a
+                # create that just spent under this same lock.
+                # Requote, checks, and create all read the
+                # committed account.
+                fresh = self.service["reload_user"](user["id"])
+                if not fresh:
+                    raise ToolError(
+                        "that account is unavailable right now",
+                        status=503)
+                user = fresh
             # The price is read again at the last moment, under
             # the account lock: a moved price, rail, or balance
             # fact refuses instead of charging past the approval.
@@ -938,6 +973,15 @@ class MoonfactoryMCP:
                     "Quote again", status=409)
             if self.service.get("create_checks"):
                 _core_call(self.service["create_checks"], user, kind)
+            # One quote, one attempt: the quote id is claimed
+            # for this exact idempotency record before the
+            # create core runs, so the same approved quote
+            # under a different key can never create again.
+            # The same key replays or reports its own attempt.
+            self.store[quote_key] = {
+                "attempt": store_key, "created_at": self.now(),
+                "expires": self.now() + IDEMPOTENCY_TTL_SECONDS,
+            }
             self.store[store_key] = {
                 "fingerprint": fingerprint, "status": "running",
                 "created_at": self.now(),
@@ -949,6 +993,13 @@ class MoonfactoryMCP:
                     raise ToolError(f"{kind} jobs are unavailable "
                                     "right now", status=503)
                 job = _core_call(create, user, copy.deepcopy(request))
+                result = {
+                    ("character" if kind == "character" else "job"):
+                        job if kind == "character"
+                        else self._job_view(job),
+                    "quoted_balance_cents": claims.get("cents"),
+                    "idempotency_key": key,
+                }
             except ToolError as exc:
                 self.store[store_key] = {
                     "fingerprint": fingerprint, "status": "failed",
@@ -956,13 +1007,18 @@ class MoonfactoryMCP:
                     "expires": self.now() + IDEMPOTENCY_TTL_SECONDS,
                 }
                 raise
-            result = {
-                ("character" if kind == "character" else "job"):
-                    job if kind == "character"
-                    else self._job_view(job),
-                "quoted_balance_cents": claims.get("cents"),
-                "idempotency_key": key,
-            }
+            except Exception as exc:
+                # The core may already hold a charge, so the
+                # attempt is named unknown, never left running
+                # and never retried for the account.
+                self.store[store_key] = {
+                    "fingerprint": fingerprint, "status": "unknown",
+                    "error": type(exc).__name__,
+                    "created_at": self.now(),
+                    "unknown_at": self.now(),
+                    "expires": self.now() + IDEMPOTENCY_TTL_SECONDS,
+                }
+                raise
             self.store[store_key] = {
                 "fingerprint": fingerprint, "status": "done",
                 "result": result, "created_at": self.now(),

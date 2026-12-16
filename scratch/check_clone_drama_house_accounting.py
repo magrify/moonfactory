@@ -194,6 +194,7 @@ def mirror_child(child):
 
 drama_ns = {
     "users": users, "jobs": jobs, "dramas": dramas,
+    "_user_lock": lambda uid: contextlib.nullcontext(),
     "pricing": fake_pricing, "rate_table": lambda: {"rates": {}},
     "usage": lambda owner: owner["usage"],
     "included_cost_used": lambda owner: owner["usage"]["included_cost_cents"],
