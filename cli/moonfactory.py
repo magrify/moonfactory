@@ -11,6 +11,9 @@ from the customer API with the same key.
     moonfactory.py models --kind video --query seedance
     moonfactory.py balance
     moonfactory.py characters
+    moonfactory.py character quote --name Mia --image-job JOB_ID
+    moonfactory.py character create --name Mia --image-job JOB_ID
+    moonfactory.py character update CHARACTER_ID --description "Red coat"
     moonfactory.py quote video --request '{"model": "seedance",
         "prompt": "A paper boat crosses a pond at dawn",
         "duration_seconds": 5, "resolution": "720p"}'
@@ -322,6 +325,23 @@ def run(args, client, ask=input, interactive=None):
         return client.call("get_balance")
     if args.command == "characters":
         return client.call("list_characters")
+    if args.command == "character":
+        if args.character_command == "update":
+            return client.call("update_character", _overlay(
+                {}, character_id=args.character_id, name=args.name,
+                description=args.description, voice=args.voice))
+        inputs = _overlay(
+            _input_body(args), name=args.name,
+            description=args.description, voice=args.voice,
+            image_job_ids=args.image_job or None)
+        if not inputs.get("name") or not inputs.get("image_job_ids"):
+            raise CliError("pass --name and one to ten --image-job "
+                           "ids, or one --input object")
+        quoted = client.call("quote_character", inputs)
+        if args.character_command == "quote":
+            return quoted
+        return client.call("create_character", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "jobs":
         return client.call("list_jobs", {"limit": args.limit})
     if args.command == "job":
@@ -492,6 +512,31 @@ def build_parser():
     sub.add_parser("balance", help="plan and balance")
     sub.add_parser("characters",
                    help="saved character and element ids")
+    character = sub.add_parser(
+        "character", help="save or edit one character")
+    characters = character.add_subparsers(
+        dest="character_command", required=True)
+    for name, help_text in (
+            ("quote", "check owned image jobs, saves nothing"),
+            ("create", "quote, ask, then save one character")):
+        command = characters.add_parser(name, help=help_text)
+        command.add_argument("--name", default=None)
+        command.add_argument("--description", default=None)
+        command.add_argument("--voice", default=None,
+                             help="a stock voice from characters")
+        command.add_argument("--image-job", action="append",
+                             default=None,
+                             help="one finished image job id. Repeat it")
+        command.add_argument("--input", default=None)
+        command.add_argument("--input-file", default=None)
+        if name == "create":
+            _spend_flags(command)
+    update = characters.add_parser(
+        "update", help="edit name, notes, or stock voice")
+    update.add_argument("character_id")
+    update.add_argument("--name", default=None)
+    update.add_argument("--description", default=None)
+    update.add_argument("--voice", default=None)
 
     jobs = sub.add_parser("jobs", help="list your jobs")
     jobs.add_argument("--limit", type=int, default=20)

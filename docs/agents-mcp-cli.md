@@ -33,6 +33,9 @@ annotations.
 | `get_model` | One model's full entry | No |
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
 | `list_characters` | Saved character and element ids, no picture data | No |
+| `quote_character` | Check one to ten owned finished image jobs | No |
+| `create_character` | Save the exact quoted character with approval | 0 cents, no generation |
+| `update_character` | Edit name, notes, or stock voice | 0 cents, no generation |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
 | `quote_template` | Quote a studio template. Uploads use an owned id | No |
@@ -103,8 +106,13 @@ Saved characters ride video and image requests by
 `character_element_ids`. Image models must take reference pictures.
 `list_characters` returns only ids, words, counts, and
 stored status. It never returns picture
-data or hosted addresses. Creating and editing characters
-stays on the website.
+data or hosted addresses. Agents can save a character from
+one to ten owned finished image jobs, after a quote and clear
+approval. It costs 0 cents and no generation. A finished file
+cache may fill. Agents can edit name, notes, and stock voice.
+Local photos, picture changes, elements, sheets, training,
+and deletion stay on the website. Hosted copies can fail. The
+saved character names its hosted count truthfully.
 
 Upload templates are `captions`, `presenter`, and `showcase3d`.
 `laptopreveal` can take a screenshot. MCP takes only an owned
@@ -119,8 +127,10 @@ does not promise a finished file. A failure gives the
 generation back.
 
 Clip takes one owned upload id. Links stay on the website.
-It is a paid feature. The quote names the exact hold and rail.
-It counts no generation. The CLI can stream a local video first.
+A free account spends one of its 5 clips and 0 cents. Paid
+rails name the exact hold and count no generation. A failure
+gives the hold or free generation back. The CLI can stream a
+local video first.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -213,6 +223,9 @@ export MOONFACTORY_API_KEY=mf_live_...
 python3 cli/moonfactory.py models --kind video --query seedance
 python3 cli/moonfactory.py balance
 python3 cli/moonfactory.py characters
+python3 cli/moonfactory.py character quote --name Mia --image-job JOB_ID
+python3 cli/moonfactory.py character create --name Mia --image-job JOB_ID
+python3 cli/moonfactory.py character update CHARACTER_ID --description "Red coat"
 python3 cli/moonfactory.py quote video --request '{"model":"seedance","prompt":"A paper boat crosses a pond at dawn","duration_seconds":5,"resolution":"720p"}'
 python3 cli/moonfactory.py create video --request-file job.json
 python3 cli/moonfactory.py job JOB_ID --download clip.mp4

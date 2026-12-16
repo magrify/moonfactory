@@ -1598,10 +1598,13 @@ def _filter(layout, fg_h):
 
 
 def render_clip(src, out_dir: Path, name: str, clip: dict, words: list,
-                src_w: int, src_h: int, fonts_dir: Path) -> dict:
+                src_w: int, src_h: int, fonts_dir: Path,
+                watermark: bool = False) -> dict:
     """Writes <name>.mp4 and <name>.jpg into out_dir. Ported from
     render.render_clip, rendered in a short temp folder for the
-    same reason upstream does (caption filter path limits)."""
+    same reason upstream does (caption filter path limits).
+    A free job burns the same Moonfactory mark the free
+    generation lanes carry. Paid output stays clean."""
     import tempfile
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1619,15 +1622,27 @@ def render_clip(src, out_dir: Path, name: str, clip: dict, words: list,
                         hook_y, cap_y)
     work = Path(tempfile.mkdtemp(prefix="mfclip"))
     try:
+        out = "v1" if watermark else "v"
         if no_captions:
-            fc = _filter(layout, fg_h) + "[v0]null[v]"
+            fc = _filter(layout, fg_h) + f"[v0]null[{out}]"
         else:
             (work / f"{name}.ass").write_text(ass, encoding="utf-8")
             (work / "f").mkdir()
             if fonts_dir and Path(fonts_dir).is_dir():
                 for f in Path(fonts_dir).glob("*.ttf"):
                     shutil.copyfile(f, work / "f" / f.name)
-            fc = _filter(layout, fg_h) + f"[v0]ass={name}.ass:fontsdir=f[v]"
+            fc = (_filter(layout, fg_h)
+                  + f"[v0]ass={name}.ass:fontsdir=f[{out}]")
+        if watermark:
+            (work / "f").mkdir(exist_ok=True)
+            font = Path(fonts_dir) / "Poppins-ExtraBold.ttf"
+            if not font.exists():
+                raise RuntimeError("the free clip font is missing")
+            shutil.copyfile(font, work / "f" / font.name)
+            fc += (";[v1]drawtext=fontfile=f/Poppins-ExtraBold.ttf:"
+                   "text='Moonfactory':fontcolor=white@0.55:"
+                   "fontsize=h/26:borderw=2:bordercolor=black@0.3:"
+                   "x=w-tw-24:y=h-th-24[v]")
         cmd = [
             "ffmpeg", "-y", "-v", "error", "-ss", f"{start:.2f}",
             "-t", f"{end - start:.2f}", "-i", str(src),

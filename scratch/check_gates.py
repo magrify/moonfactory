@@ -77,8 +77,11 @@ check("create_drama gates role", 'person.get("role")' in seg)
 seg = fn("create_character")
 check("create_character crosses the suspension bar",
       "enforce_prompt_gate" in seg)
+save = fn("_save_character_core")
 check("create_character stamps an input verdict",
-      "classify_input_images" in seg and '"input_verdict"' in seg)
+      "_save_character_core" in seg
+      and "classify_input_images" in save
+      and '"input_verdict"' in save)
 seg = fn("_editclone_new_job")
 check("editclone creations cross the suspension bar",
       "enforce_prompt_gate" in seg)

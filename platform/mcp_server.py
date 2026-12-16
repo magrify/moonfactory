@@ -297,12 +297,23 @@ def short_terms(quote) -> dict:
 
 
 def clip_terms(quote) -> dict:
-    """Clip's exact account cost from the shared quote core."""
+    """Clip's exact account cost from the shared quote core.
+
+    A free account spends one shared generation and no cents.
+    Paid rails keep their exact hold and count no generation.
+    A used up free quote arrives insufficient at 0 cents.
+    Anything else fails closed.
+    """
     payment = quote.get("payment") or {}
     method = payment.get("method")
     cents = payment.get("charge_cents")
-    if quote.get("generation_count") != 0 \
-            or method not in ("included", "balance", "insufficient") \
+    count = quote.get("generation_count")
+    shaped = (
+        (method == "free" and count == 1 and cents == 0)
+        or (method in ("included", "balance") and count == 0)
+        or (method == "insufficient"
+            and ((count == 0) or (count == 1 and cents == 0))))
+    if not shaped \
             or not isinstance(cents, (int, float)) \
             or isinstance(cents, bool) or cents < 0 \
             or quote.get("balance_cents") != cents \
@@ -314,10 +325,31 @@ def clip_terms(quote) -> dict:
                 "detail": str(quote.get("detail")
                               or "this clip cannot run right now")}
     return {"balance_cents": cents, "spendable": True,
-            "detail": ("the included budget covers this job, so "
+            "detail": ("the balance charge is 0 cents. This job "
+                       "spends one of the account's free generations"
+                       if method == "free" else
+                       "the included budget covers this job, so "
                        "the balance charge is 0 cents"
                        if method == "included" else "")}
 
+
+def character_terms(quote) -> dict:
+    """Saving owned portraits costs no cents and no generation.
+    The portraits were charged as normal image jobs. Fail closed."""
+    payment = quote.get("payment") or {}
+    if quote.get("balance_cents") != 0 \
+            or payment.get("charge_cents") != 0 \
+            or payment.get("method") != "saved_character" \
+            or quote.get("generation_count") != 0:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "characters are unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "this character cannot save right now")}
+    return {"balance_cents": 0, "spendable": True,
+            "detail": ("the balance charge is 0 cents. Saving "
+                       "this character counts no generation")}
 
 # -- agent workflows --------------------------------------------------------
 # Real one job plans on real lanes. A plan is deterministic from
@@ -724,6 +756,13 @@ class MoonfactoryMCP:
                                 "right now", status=503)
             quote = _core_call(core, user, body)
             terms = clip_terms(quote)
+        elif kind == "character":
+            core = self.service.get("quote_character")
+            if not core:
+                raise ToolError("character quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = character_terms(quote)
         else:
             raise InvalidParams(f"unknown job kind: {kind}")
         return quote, terms
@@ -757,12 +796,14 @@ class MoonfactoryMCP:
                 "Show 0 cents and one generation. After clear "
                 "approval, create with this token, confirm_spend "
                 "true, max_cents, and a fresh idempotency key."
-                if kind in ("template", "short") else
+                if kind in ("template", "short")
+                or (kind == "clip"
+                    and quote.get("generation_count") == 1) else
                 "Show 0 cents and no generation count. After "
                 "clear approval, create with this token, "
                 "confirm_spend true, max_cents, and a fresh "
                 "idempotency key."
-                if kind == "assembly" else
+                if kind in ("assembly", "character") else
                 "Show the exact cents. After clear approval, "
                 "create with this token, confirm_spend true, "
                 "max_cents, and a fresh idempotency key.")
@@ -876,7 +917,9 @@ class MoonfactoryMCP:
                 }
                 raise
             result = {
-                "job": self._job_view(job),
+                ("character" if kind == "character" else "job"):
+                    job if kind == "character"
+                    else self._job_view(job),
                 "quoted_balance_cents": claims.get("cents"),
                 "idempotency_key": key,
             }
@@ -1362,6 +1405,34 @@ class MoonfactoryMCP:
                 request[field] = args[field]
         return request
 
+    def _character_request(self, args):
+        allowed = {"name", "description", "voice", "image_job_ids",
+                   "quote_token", "confirm_spend", "max_cents",
+                   "idempotency_key"}
+        if set(args) - allowed:
+            raise InvalidParams(
+                "send words and owned image job ids only. Links, "
+                "paths, uploads, and file data are never accepted")
+        request = {}
+        for field in ("name", "description", "voice"):
+            if field in args:
+                if not isinstance(args[field], str):
+                    raise InvalidParams(f"{field} must be text")
+                request[field] = args[field]
+        ids = args.get("image_job_ids")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= 10:
+            raise InvalidParams(
+                "image_job_ids must hold one to ten finished image jobs")
+        clean = []
+        for value in ids:
+            if not isinstance(value, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,128}", value.strip()):
+                raise InvalidParams(
+                    "every image job id must be one Moonfactory job id")
+            clean.append(value.strip())
+        request["image_job_ids"] = clean
+        return request
+
     def _explainer_spec(self, user, args):
         template_id, spec, cleaned, _upload = self._clean_template(args)
         scenes = []
@@ -1545,6 +1616,34 @@ class MoonfactoryMCP:
                 raise ToolError("characters are unavailable right now",
                                 status=503)
             return _core_call(core, user)
+        if name == "quote_character":
+            return self._quoted(user, "character", "character",
+                                self._character_request(args))
+        if name == "create_character":
+            return self._approved_create(
+                user, args, "character", "character",
+                self._character_request(args))
+        if name == "update_character":
+            allowed = {"character_id", "name", "description", "voice"}
+            if set(args) - allowed:
+                raise InvalidParams(
+                    "send a character id and profile words only")
+            cid = args.get("character_id")
+            if not isinstance(cid, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,128}", cid.strip()):
+                raise InvalidParams("character_id is required")
+            body = {}
+            for field in ("name", "description", "voice"):
+                if field in args:
+                    if not isinstance(args[field], str):
+                        raise InvalidParams(f"{field} must be text")
+                    body[field] = args[field]
+            core = self.service.get("update_character")
+            if not core:
+                raise ToolError("characters are unavailable right now",
+                                status=503)
+            return {"character": _core_call(core, user, cid.strip(), body),
+                    "balance_cents": 0, "generation_count": 0}
         if name == "quote_video":
             return self._quoted(user, "video", "video",
                                 args.get("request"))
@@ -1936,6 +2035,19 @@ _CLIP_INPUTS = {
 }
 
 
+_CHARACTER_INPUTS = {
+    "name": {"type": "string", "maxLength": 60},
+    "description": {"type": "string", "maxLength": 500},
+    "voice": {"type": "string",
+              "description": "A stock voice from list_characters."},
+    "image_job_ids": {
+        "type": "array", "minItems": 1, "maxItems": 10,
+        "items": {"type": "string", "maxLength": 128},
+        "description": ("One to ten of your own finished Moonfactory "
+                        "image job ids, in picture order. Never a "
+                        "URL, path, upload, or file data.")},
+}
+
 TOOLS = [
     _tool("list_models", "List models",
           "The real Moonfactory catalog for this account, with each "
@@ -1962,6 +2074,31 @@ TOOLS = [
           "image requests. No picture data. "
           "Charges nothing.",
           {}, [], read_only=True, idempotent=True),
+    _tool("quote_character", "Quote saving a character",
+          "Check one to ten of your own finished image jobs for a "
+          "saved character. 0 cents and no generation. Saves "
+          "nothing. A finished file cache may fill.",
+          _CHARACTER_INPUTS, ["name", "image_job_ids"],
+          read_only=True, idempotent=True),
+    _tool("create_character", "Save a character",
+          "SAVES A REAL CHARACTER. The balance charge is 0 cents "
+          "and it counts no generation. Saves the exact quoted "
+          "owned image jobs only with the fresh quote token, the "
+          "user's explicit approval, their cents ceiling, and an "
+          "idempotency key. Local photos stay on the website.",
+          {**_CHARACTER_INPUTS, **_APPROVAL},
+          ["name", "image_job_ids", *_APPROVAL],
+          destructive=True, idempotent=True),
+    _tool("update_character", "Edit a character profile",
+          "CHANGES A REAL CHARACTER. Name, notes, and linked stock "
+          "voice only, when the user asks. 0 cents and no "
+          "generation. Pictures, elements, sheets, training, and "
+          "deletion stay on the website.",
+          {"character_id": {"type": "string", "maxLength": 128},
+           "name": _CHARACTER_INPUTS["name"],
+           "description": _CHARACTER_INPUTS["description"],
+           "voice": _CHARACTER_INPUTS["voice"]},
+          ["character_id"], destructive=True, idempotent=True),
     _tool("quote_video", "Quote a video",
           "The exact quote for one video request plus a signed "
           "quote token when the account can pay it. Charges "
@@ -2043,11 +2180,13 @@ TOOLS = [
           {}, [], read_only=True, idempotent=True),
     _tool("quote_clip", "Quote a Clip job",
           "Quote clipping one owned upload. Links stay on the "
-          "website. Paid feature. Charges nothing.",
+          "website. Free accounts use one of their 5 clips. "
+          "Charges nothing.",
           _CLIP_INPUTS, ["upload_id"],
           read_only=True, idempotent=True),
     _tool("create_clip", "Create a Clip job",
-          "SPENDS MONEY OR INCLUDED BUDGET. Queues the exact "
+          "SPENDS MONEY, INCLUDED BUDGET, OR ONE FREE "
+          "GENERATION. Queues the exact "
           "quoted owned upload only with the fresh quote token, "
           "the user's explicit approval, their cents ceiling, "
           "and an idempotency key.",

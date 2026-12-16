@@ -17,9 +17,10 @@ only on the free rails of the house video lanes, the house
 photo lane, templates, and shorts; paid generations on
 those same flows did not count, provider shelf photos and
 API lane videos never counted, and drama never touched the
-counter at all. Clipping stays uncounted: it is a paid-only
-transform of an existing video, not one of the generation
-types the rule names.
+counter at all. Clipping was uncounted as a paid transform.
+That exemption ended for the free rail on 2026-12-04 (Jack):
+free accounts clip against the same 5 through
+reserve_free_slot. A paid Clip job stays uncounted.
 
 Run:  modal-venv python scratch/check_free_counter.py
 """
@@ -169,9 +170,12 @@ check("count_generation" not in retake,
       "a shot retake never counts the same episode again")
 
 clip = func_src("create_clip_core")
+check("reserve_free_slot(user)" in clip,
+      "a free Clip job claims one of the shared 5 through "
+      "the atomic reserve (Jack, 2026-12-04)")
 check("count_generation" not in clip,
-      "clipping stays uncounted (paid transform, not a "
-      "generation type the rule names)")
+      "a paid Clip job stays uncounted (paid transform, not "
+      "a generation type the rule names)")
 
 helper = func_src("count_generation")
 check("free_jobs_total" in helper and "freecount:total" in helper,

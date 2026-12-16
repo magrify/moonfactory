@@ -71,6 +71,9 @@ ns.update({
     "included_cost_used": lambda u: float(
         (u.get("usage") or {}).get("included_cost_cents") or 0),
     "usage": lambda u: u.setdefault("usage", {}),
+    "free_jobs_total": lambda u: int(u.get("free_jobs_total") or 0),
+    "reserve_free_slot": lambda u: ("cap", u),
+    "_clip_release_hold": lambda job: None,
     "enforce_prompt_gate": lambda u, lane, ip, *words: gated.append(
         (lane, words)),
     "_rate_limited": lambda *a: False,
@@ -233,9 +236,10 @@ check(refused(lambda: server.call_tool(
     user(), "quote_clip", {"upload_id": "up1"})),
     "missing file quoted")
 reset()
-check(refused(lambda: server.call_tool(
-    {**user(), "paid": False}, "quote_clip", {"upload_id": "up1"})),
-    "unpaid Clip quoted")
+# Free Clip behavior lives in check_clip_free. This paid suite
+# only pins that the old paid refusal is gone.
+check("clipping is a paid feature" not in SRC,
+      "the paid Clip refusal returned")
 
 # A changed upload record moves the signed quote.
 reset()

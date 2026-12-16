@@ -117,6 +117,7 @@ ns.update({
     "ceiling_allows": lambda u, cap: True,
     "enforce_prompt_gate": lambda *a: None,
     "_find_character": lambda u, i: None,
+    "free_jobs_total": lambda u: int(u.get("free_jobs_total") or 0),
 })
 for name in ("model_lowest_sell_rate", "model_price_tier", "config",
              "_house_video_guard", "public_job", "_api_job_params",

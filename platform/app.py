@@ -704,26 +704,58 @@ def _clip_usage(user: dict) -> dict:
 
 
 def _clip_release_hold(job: dict):
-    """Rule 8 for clip jobs: a failed job restores balance or budget
-    in full. Mirrors release_hold inside api() (the worker function
-    runs outside that closure)."""
-    if job.get("settled") or job.get("hold_released"):
+    """Rule 8 for clip jobs: a failed job restores its hold in
+    full, once. Balance and included budget go back as before.
+    A free job gets its one shared free generation and the
+    platform ceiling count back. The stored error record is
+    re-read under the account lock, so the worker, the poll
+    bound, a start failure, and a later retry cannot restore
+    the same job twice. A live or finished job is left alone."""
+    if not job or job.get("kind") != "clip_job":
         return
-    hold = float(job.get("hold_amount") or 0)
-    if hold > 0:
-        owner = users.get(f"id:{job['user_id']}")
+    uid = str(job.get("user_id") or "")
+    job_id = str(job.get("id") or "")
+    if not uid or not job_id:
+        return
+    with _user_lock(uid):
+        stored = jobs.get(job_id) or {}
+        if (stored.get("kind") != "clip_job"
+                or stored.get("user_id") != uid
+                or stored.get("status") != "error"
+                or stored.get("settled")
+                or stored.get("hold_released")):
+            return
+        owner = users.get(f"id:{uid}")
         if owner:
-            if job.get("hold_kind") == "balance":
-                owner["balance_cents"] = int(owner.get("balance_cents", 0)) + int(hold)
-            elif job.get("hold_kind") == "included":
+            if stored.get("hold_kind") == "free":
+                total = owner.get("free_jobs_total")
+                if total is None:
+                    total = int((owner.get("usage") or {}).get(
+                        "free_jobs") or 0)
                 u = _clip_usage(owner)
-                u["included_cost_cents"] = max(
-                    0.0, float(u.get("included_cost_cents") or 0.0) - hold)
+                u["free_jobs"] = max(
+                    0, int(u.get("free_jobs") or 0) - 1)
+                owner["free_jobs_total"] = max(0, int(total) - 1)
                 owner["usage"] = u
-            users[f"id:{owner['id']}"] = owner
-            users[f"email:{owner['email']}"] = owner
-    job["hold_released"] = True
-    jobs[job["id"]] = job
+                meta["freecount:total"] = max(
+                    0, int(meta.get("freecount:total") or 0) - 1)
+                stored["generation_restored"] = True
+            elif float(stored.get("hold_amount") or 0) > 0:
+                hold = float(stored.get("hold_amount") or 0)
+                if stored.get("hold_kind") == "balance":
+                    owner["balance_cents"] = int(
+                        owner.get("balance_cents", 0)) + int(hold)
+                elif stored.get("hold_kind") == "included":
+                    u = _clip_usage(owner)
+                    u["included_cost_cents"] = max(
+                        0.0,
+                        float(u.get("included_cost_cents") or 0.0)
+                        - hold)
+                    owner["usage"] = u
+            _save_user_record(owner)
+        stored["hold_released"] = True
+        jobs[job_id] = stored
+        job.update(stored)
 
 
 def _clip_settle(job: dict):
@@ -732,18 +764,19 @@ def _clip_settle(job: dict):
     estimate drift): included budget at the 0.9c per source minute
     floor rate, or balance at 5c per source minute. The hold was the
     exact charge, so settling only records the Rule 7 numbers and
-    the Amendment 2 settled cost (worst-case 0.3c per minute)."""
+    the Amendment 2 settled cost (worst-case 0.3c per minute).
+    A free job records its raw cost on the job only. It never
+    eats the paid cost ceiling a later payment opens."""
     if job.get("settled") or job.get("hold_released"):
         return
     minutes = int(job.get("source_minutes") or 0)
     owner = users.get(f"id:{job['user_id']}")
-    if owner:
+    if owner and job.get("hold_kind") != "free":
         owner["cost_settled_cents"] = (
             float(owner.get("cost_settled_cents") or 0.0)
             + minutes * pricing.CLIP_COST_CENTS_PER_MINUTE
         )
-        users[f"id:{owner['id']}"] = owner
-        users[f"email:{owner['email']}"] = owner
+        _save_user_record(owner)
     job["charged_cents"] = (
         int(job.get("hold_amount") or 0) if job.get("hold_kind") == "balance"
         else 0
@@ -756,7 +789,6 @@ def _clip_settle(job: dict):
         minutes * pricing.CLIP_COST_CENTS_PER_MINUTE, 2)
     job["settled"] = True
     jobs[job["id"]] = job
-
 
 @app.function(
     image=clip_image,
@@ -875,6 +907,7 @@ def process_clip_job(job_id: str):
                 src, files_dir, child_id, spec, words,
                 int(info["width"]), int(info["height"]),
                 Path("/platform/clip_fonts"),
+                watermark=bool(job.get("free_tier")),
             )
             child = {
                 "id": child_id,
@@ -903,7 +936,7 @@ def process_clip_job(job_id: str):
                 "has_thumb": (files_dir / f"{child_id}.jpg").exists(),
                 "bytes": (files_dir / f"{child_id}.mp4").stat().st_size,
                 "plan_at_job": job.get("plan_at_job"),
-                "free_tier": False,
+                "free_tier": bool(job.get("free_tier")),
                 "music_prompt": None,
             }
             stamp_content_hash(
@@ -13756,6 +13789,110 @@ document.getElementById('go').onclick = async () => {{
                        for v in SPEECH_VOICES],
             "training_ready": CHARACTER_TRAINING_READY}
 
+    def _save_character_core(user, profile, images):
+        """Save one checked character. Caller holds the account
+        lock and has crossed the paid, words, and count gates.
+        Pictures are judged now and the verdict is stamped, so
+        a saved picture never becomes an unjudged reference."""
+        stored = _store_character_images(images)
+        character = {
+            "id": pysecrets.token_hex(8),
+            "name": profile["name"],
+            "description": profile["description"],
+            "voice": profile["voice"],
+            "elements": [], "images": stored, "lora_url": None,
+            "train_status": "none", "created_at": _now(),
+            "input_verdict": classify_input_images(
+                b64_images=[im["b64"] for im in stored]),
+        }
+        user["characters"] = list(
+            user.get("characters") or []) + [character]
+        save_user(user)
+        return _public_character(character)
+
+    def _character_job_plan(user, body, ip):
+        """Checked agent character plan from owned image jobs.
+
+        Words and ids arrive. Picture bytes resolve here and
+        never leave in a quote. A quote may fill the finished
+        file cache, as a library read can. It saves no character.
+        """
+        fresh = users.get(f"id:{user['id']}") or user
+        enforce_prompt_gate(fresh, "character", ip)
+        try:
+            profile = clean_character_profile(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        enforce_prompt_gate(fresh, "character", ip,
+                            profile["name"], profile["description"])
+        ids = body.get("image_job_ids")
+        if not isinstance(ids, list) or not 1 <= len(ids) <= MAX_CHARACTER_IMAGES \
+                or any(not isinstance(x, str) or not x for x in ids) \
+                or len(set(ids)) != len(ids):
+            raise HTTPException(
+                status_code=422,
+                detail="pick one to ten different finished image jobs")
+        facts, images = [], []
+        for job_id in ids:
+            job = jobs.get(job_id)
+            if not job or job.get("user_id") != fresh["id"] \
+                    or job.get("kind") != "image":
+                raise HTTPException(status_code=404,
+                                    detail="unknown image job")
+            job = mirror_status(job)
+            if job.get("status") != "done" or job.get("removed") \
+                    or legal_hold_active(job_id):
+                raise HTTPException(
+                    status_code=422,
+                    detail="pick one of your finished image jobs")
+            raw = ensure_image_file(job).read_bytes()
+            encoded = base64.b64encode(raw).decode()
+            try:
+                _validate_image_b64(encoded, "character image")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            images.append(encoded)
+            facts.append({
+                "job_id": job_id, "bytes": len(raw),
+                "format": "png" if raw.startswith(b"\x89PNG") else "jpeg",
+                "sha256": hashlib.sha256(raw).hexdigest()})
+        count = len(fresh.get("characters") or [])
+        detail = ""
+        if not is_paid(fresh):
+            detail = "characters are a paid feature"
+        elif not fresh.get("verified"):
+            detail = "verify your email before creating"
+        elif fresh.get("past_due"):
+            detail = "your subscription payment is past due"
+        elif count >= MAX_CHARACTERS:
+            detail = f"an account holds up to {MAX_CHARACTERS} characters"
+        return fresh, profile, images, {
+            "name": profile["name"],
+            "description": profile["description"],
+            "voice": profile["voice"], "images": facts,
+            "character_count": count,
+            "limits": {"characters": MAX_CHARACTERS,
+                       "images": MAX_CHARACTER_IMAGES},
+            "balance_cents": 0, "generation_count": 0,
+            "payment": {"method": "saved_character",
+                        "charge_cents": 0},
+            "spendable": not detail, "detail": detail}
+
+    def quote_character_core(user, body, ip):
+        if _rate_limited("characterquote", user["id"], 10):
+            raise HTTPException(status_code=429,
+                                detail="too many jobs, slow down")
+        return _character_job_plan(user, body, ip)[3]
+
+    def create_character_core(user, body, ip):
+        with _user_lock(user["id"]):
+            fresh, profile, images, quote = _character_job_plan(
+                user, body, ip)
+            if not quote["spendable"]:
+                raise HTTPException(status_code=403,
+                                    detail=quote["detail"])
+            return _save_character_core(fresh, profile, images)
+
     @web.get("/api/characters")
     def list_characters(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -13789,39 +13926,99 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
-        characters = user.get("characters") or []
-        if len(characters) >= MAX_CHARACTERS:
-            raise HTTPException(
-                status_code=422,
-                detail=f"an account holds up to {MAX_CHARACTERS} characters")
-        stored = _store_character_images(images)
-        # The input classifier (security fix, 2026-11-27,
-        # input-classifier-character-laundering): the
-        # platform holds these pictures' bytes right here,
-        # so they are judged now and the verdict is stamped
-        # on the character. Before this, the pictures were
-        # hosted unjudged and later rode generation lanes as
-        # trusted references, laundering an unjudged image
-        # into a reusable identity.
-        input_verdict = classify_input_images(
-            b64_images=[im["b64"] for im in stored])
-        character = {
-            "id": pysecrets.token_hex(8),
-            "name": name,
-            "description": profile["description"],
-            "voice": profile["voice"],
-            "elements": [],
-            "images": stored,
-            "lora_url": None,
-            "train_status": "none",
-            "created_at": _now(),
-            "input_verdict": input_verdict,
-        }
-        characters.append(character)
-        user["characters"] = characters
-        save_user(user)
-        return _public_character(character)
+        with _user_lock(user["id"]):
+            fresh = users.get(f"id:{user['id']}") or user
+            _character_paid(fresh)
+            if len(fresh.get("characters") or []) >= MAX_CHARACTERS:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"an account holds up to {MAX_CHARACTERS} characters")
+            return _save_character_core(fresh, profile, images)
 
+    def _character_edit_record(user: dict, character_id: str):
+        """Fresh paid account and owned character, or refuse."""
+        fresh = users.get(f"id:{user['id']}") or user
+        _character_paid(fresh)
+        character = _find_character(fresh, character_id)
+        if not character:
+            raise HTTPException(status_code=404,
+                                detail="unknown character")
+        return fresh, character
+
+    def _update_character_core(user, character_id, body, ip):
+        """One profile edit for website, MCP, and CLI."""
+        with _user_lock(user["id"]):
+            fresh, character = _character_edit_record(
+                user, character_id)
+            try:
+                profile = clean_character_profile(body, character)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            enforce_prompt_gate(fresh, "character", ip,
+                                profile["name"],
+                                profile["description"])
+            character.update(profile)
+            save_user(fresh)
+            return _public_character(character)
+
+    def _add_character_element_core(user, character_id, body, ip):
+        """One element add. Agents send words only. The website
+        may also send one picture, judged before it is stored."""
+        with _user_lock(user["id"]):
+            fresh, character = _character_edit_record(
+                user, character_id)
+            if len(character.get("elements") or []) >= 8:
+                raise HTTPException(
+                    status_code=422,
+                    detail="a character holds up to eight elements")
+            try:
+                element = clean_character_element(body)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            enforce_prompt_gate(fresh, "character", ip,
+                                element["name"],
+                                element["description"])
+            element["id"] = pysecrets.token_hex(6)
+            if body.get("image"):
+                element["image"] = _store_character_images(
+                    [body["image"]])[0]
+                element["input_verdict"] = classify_input_images(
+                    b64_images=[element["image"]["b64"]])
+            character["elements"] = list(
+                character.get("elements") or []) + [element]
+            save_user(fresh)
+            return _public_character(character)
+
+    def _delete_character_element_core(user, character_id,
+                                       element_id):
+        with _user_lock(user["id"]):
+            fresh, character = _character_edit_record(
+                user, character_id)
+            kept = [e for e in character.get("elements") or []
+                    if e.get("id") != element_id]
+            if len(kept) == len(character.get("elements") or []):
+                raise HTTPException(status_code=404,
+                                    detail="unknown element")
+            character["elements"] = kept
+            save_user(fresh)
+            return _public_character(character)
+
+    def _link_character_sheet_core(user, character_id, body):
+        with _user_lock(user["id"]):
+            fresh, character = _character_edit_record(
+                user, character_id)
+            kind = str(body.get("kind") or "")
+            job = jobs.get(str(body.get("job_id") or ""))
+            if kind not in ("image", "video") or not job \
+                    or job.get("user_id") != fresh["id"] \
+                    or job.get("status") != "done" \
+                    or (job.get("kind") == "image") != (kind == "image"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="pick one of your finished jobs")
+            character[f"sheet_{kind}_job_id"] = job["id"]
+            save_user(fresh)
+            return _public_character(character)
 
     @web.get("/api/characters/{character_id}/image/{index}")
     def character_image(character_id: str, index: int, request: Request,
@@ -13842,20 +14039,9 @@ document.getElementById('go').onclick = async () => {{
     async def update_character(character_id: str, request: Request,
                                mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        _character_paid(user)
-        character = _find_character(user, character_id)
-        if not character:
-            raise HTTPException(status_code=404, detail="unknown character")
-        body = await request.json()
-        try:
-            profile = clean_character_profile(body, character)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
-        enforce_prompt_gate(user, "character", client_ip(request),
-                            profile["name"], profile["description"])
-        character.update(profile)
-        save_user(user)
-        return _public_character(character)
+        return _update_character_core(
+            user, character_id, await request.json(),
+            client_ip(request))
 
     @web.post("/api/characters/{character_id}/images")
     async def add_character_images(character_id: str, request: Request,
@@ -13885,64 +14071,24 @@ document.getElementById('go').onclick = async () => {{
     async def add_character_element(character_id: str, request: Request,
                                     mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        _character_paid(user)
-        character = _find_character(user, character_id)
-        if not character:
-            raise HTTPException(status_code=404, detail="unknown character")
-        if len(character.get("elements") or []) >= 8:
-            raise HTTPException(status_code=422, detail="a character holds up to eight elements")
-        body = await request.json()
-        try:
-            element = clean_character_element(body)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc))
-        enforce_prompt_gate(user, "character", client_ip(request),
-                            element["name"], element["description"])
-        element["id"] = pysecrets.token_hex(6)
-        if body.get("image"):
-            element["image"] = _store_character_images([body["image"]])[0]
-            element["input_verdict"] = classify_input_images(
-                b64_images=[element["image"]["b64"]])
-        character["elements"] = list(character.get("elements") or []) + [element]
-        save_user(user)
-        return _public_character(character)
+        return _add_character_element_core(
+            user, character_id, await request.json(),
+            client_ip(request))
 
     @web.delete("/api/characters/{character_id}/elements/{element_id}")
     def delete_character_element(character_id: str, element_id: str,
                                  request: Request,
                                  mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        _character_paid(user)
-        character = _find_character(user, character_id)
-        if not character:
-            raise HTTPException(status_code=404, detail="unknown character")
-        kept = [e for e in character.get("elements") or []
-                if e.get("id") != element_id]
-        if len(kept) == len(character.get("elements") or []):
-            raise HTTPException(status_code=404, detail="unknown element")
-        character["elements"] = kept
-        save_user(user)
-        return _public_character(character)
+        return _delete_character_element_core(
+            user, character_id, element_id)
 
     @web.post("/api/characters/{character_id}/sheets")
     async def link_character_sheet(character_id: str, request: Request,
                                    mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        _character_paid(user)
-        character = _find_character(user, character_id)
-        if not character:
-            raise HTTPException(status_code=404, detail="unknown character")
-        body = await request.json()
-        kind = str(body.get("kind") or "")
-        job = jobs.get(str(body.get("job_id") or ""))
-        if kind not in ("image", "video") or not job \
-                or job.get("user_id") != user["id"] \
-                or job.get("status") != "done" \
-                or (job.get("kind") == "image") != (kind == "image"):
-            raise HTTPException(status_code=422, detail="pick one of your finished jobs")
-        character[f"sheet_{kind}_job_id"] = job["id"]
-        save_user(user)
-        return _public_character(character)
+        return _link_character_sheet_core(
+            user, character_id, await request.json())
 
     @web.delete("/api/characters/{character_id}")
     def delete_character(character_id: str, request: Request,
@@ -22130,7 +22276,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "template": "templatecreate",
                 "short": "shortcreate",
                 "clip": "clipcreate",
-            }[kind], 6 if kind == "clip" else 10)
+                "character": "charactercreate",
+            }[kind], 6 if kind in ("clip", "character") else 10)
 
         def create_video(user, body):
             return _mcp_unwrap(create_job_core(user, body, base, ip))
@@ -22156,6 +22303,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "catalog": lambda user: _api_catalog(),
             "balance": _shared_balance_view,
             "characters": _characters_core,
+            "quote_character": lambda user, body:
+                quote_character_core(user, body, ip),
+            "create_character": lambda user, body:
+                create_character_core(user, body, ip),
+            "update_character": lambda user, cid, body:
+                _update_character_core(user, cid, body, ip),
             "quote_video": quote_job_core,
             "quote_image": quote_image_core,
             "quote_template": lambda user, body: quote_template_core(
@@ -23627,6 +23780,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             kind = "clip_job"
 
         if kind == "clip_job":
+            # A failure from before free restoration existed
+            # gives its hold back here, once, before the retry
+            # claims its own through the same create core.
+            _clip_release_hold(parent)
             new_body = {
                 "clip_count": parent.get("clip_count") or 3,
                 "length": parent.get("length") or "medium",
@@ -24809,17 +24966,22 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
     # -- clipping (CLIPPING-DESIGN.md sections 4, 6, 8) --------------------
     # Clip jobs are platform jobs: same accounts, holds, ceilings,
-    # library and gallery rules as generation jobs. Free accounts are
-    # refused (no free clipping at launch). Creator subscribers debit
-    # the shared included budget at the 0.9c per source minute floor
-    # rate; everyone else pays 5c per source minute from balance. The
-    # exact charge is quoted before the job runs, from the probed
-    # duration rounded up to whole minutes.
+    # library and gallery rules as generation jobs. Free accounts
+    # clip against the shared lifetime allowance (Jack,
+    # 2026-12-04): one job takes one of the 5, through the same
+    # atomic reserve every free lane uses. Creator subscribers
+    # debit the shared included budget at the 0.9c per source
+    # minute floor rate. Other paid accounts pay 5c per source
+    # minute from balance. A paid Clip job stays uncounted, the
+    # paid transform rule that same Dec 4 fix kept.
 
     def _clip_quote_for(user: dict, duration_seconds: float) -> dict:
         q = pricing.clip_quote(duration_seconds, owner=is_owner(user))
         remaining = included_budget_remaining(user)
-        if user["plan"] == "creator" and remaining >= q["included_debit_cents"]:
+        if user["plan"] == "free" and not is_paid(user) \
+                and free_jobs_total(user) < FREE_CLIPS_TOTAL:
+            method = "free"
+        elif user["plan"] == "creator" and remaining >= q["included_debit_cents"]:
             method = "included"
         elif int(user.get("balance_cents", 0)) >= q["balance_charge_cents"] \
                 or is_owner(user):
@@ -24833,7 +24995,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                if key != "worst_case_cost_cents"},
             "duration_seconds": round(float(duration_seconds), 2),
             "method": method,
-            "ceiling_ok": ceiling_allows(user, q["worst_case_cost_cents"]),
+            "ceiling_ok": method == "free" or ceiling_allows(
+                user, q["worst_case_cost_cents"]),
+            "free_jobs_used": free_jobs_total(user),
+            "free_jobs_limit": FREE_CLIPS_TOTAL,
             "included_budget_remaining_cents": round(remaining, 2),
             "balance_cents": int(user.get("balance_cents", 0)),
         }
@@ -24904,6 +25069,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def _clip_options_core(user: dict) -> dict:
         return {
             "paid": is_paid(user),
+            "free_jobs_used": free_jobs_total(user),
+            "free_jobs_limit": FREE_CLIPS_TOTAL,
             "clip_counts": ["auto"] + list(
                 range(1, pricing.CLIP_MAX_CLIPS_PER_JOB + 1)),
             "lengths": [
@@ -24928,9 +25095,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
         and exact picks ride the signed quote. Create checks
         the live record again through the website core.
         """
-        if not is_paid(user):
-            raise HTTPException(
-                status_code=403, detail="clipping is a paid feature")
         if _rate_limited("clipquote", user["id"], 30):
             raise HTTPException(
                 status_code=429, detail="too many quotes, slow down")
@@ -24946,23 +25110,31 @@ document.getElementById('login').addEventListener('submit', async event => {{
         q = _clip_quote_for(user, upload["duration_seconds"])
         account_balance = q.pop("balance_cents")
         method = q["method"]
+        free_clip = user["plan"] == "free" and not is_paid(user)
         detail = ""
         if not user.get("verified"):
             detail = "verify your email before creating"
         elif user.get("past_due"):
             detail = "your subscription payment is past due"
+        elif free_clip and free_jobs_total(user) >= FREE_CLIPS_TOTAL:
+            detail = (f"your free clips are used up. The free plan is "
+                      f"{FREE_CLIPS_TOTAL} clips in total")
+        elif free_clip and int(meta.get("freecount:total") or 0) \
+                >= FREE_PLATFORM_TOTAL_CEILING:
+            detail = "the free tier is paused"
         elif not q["ceiling_ok"]:
             detail = ("this job would exceed the total generation "
                       "your payments cover. Top up first")
         elif method == "insufficient":
             detail = "your balance cannot cover this job. Top up first"
-        charge = 0 if method == "included" else q["balance_charge_cents"]
+        charge = (0 if free_clip or method == "included"
+                  else q["balance_charge_cents"])
         return {
             **q, **options, "upload": upload,
             "account_balance_cents": account_balance,
             "balance_cents": charge,
             "payment": {"method": method, "charge_cents": charge},
-            "generation_count": 0,
+            "generation_count": 1 if free_clip else 0,
             "spendable": not detail,
             "detail": detail,
         }
@@ -24970,8 +25142,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
     @web.post("/api/clips/quote")
     async def quote_clip(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
         body = await request.json()
         if body.get("url"):
             try:
@@ -25005,8 +25175,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # Retained-upload quota (security fix, 2026-11-27,
     # retained-uploads-unbounded): an account's retained
     # upload sources are capped in total bytes -- 1 GiB for
-    # an account that has never paid (the template lane is
-    # its only upload surface, at 200 MB a file) and 4 GiB
+    # an account that has never paid (templates and one
+    # retained Clip source share it) and 4 GiB
     # for a paying account (a single clip source may be
     # 2 GiB). Consumption and the reaper free space back.
     UPLOAD_CAP_FREE_BYTES = 1 * 1024 ** 3
@@ -25035,8 +25205,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
         """The one validated Clip upload path for studio and CLI."""
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
         if _rate_limited("clipupload", user["id"], 6):
             raise HTTPException(status_code=429, detail="too many uploads, slow down")
         upload_id = pysecrets.token_hex(8)
@@ -25119,8 +25287,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         below the website wrapper runs here. The website
         wrapper adds only its session auth, its pace limit,
         and the browser bot check."""
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="clipping is a paid feature")
+        # The free claim lands at the charge step, after every
+        # validation, through the shared atomic reserve.
+        free_clip = user["plan"] == "free" and not is_paid(user)
         options = _clean_clip_options(body)
         clip_count = options["clip_count"]
         length = options["length"]
@@ -25168,17 +25337,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
         q = pricing.clip_quote(duration, owner=is_owner(user))
         reload_state = {}
-        if not ceiling_allows(user, q["worst_case_cost_cents"]):
+        if not free_clip and not ceiling_allows(user, q["worst_case_cost_cents"]):
             attempt_auto_reload(user, reload_state,
                                 needed_cents=int(q["balance_charge_cents"]))
-        if not ceiling_allows(user, q["worst_case_cost_cents"]):
+        if not free_clip and not ceiling_allows(user, q["worst_case_cost_cents"]):
             raise HTTPException(
                 status_code=402,
                 detail=reload_fail_detail(reload_state, "this job would exceed the total generation your payments cover"))
-        # Hold the exact charge before dispatch (Rule 1). Included
-        # budget pays first for subscribers; balance is the other rail.
+        # Hold the exact charge before dispatch (Rule 1). A free
+        # account holds one shared generation instead of money.
+        # Included budget pays first for subscribers. Balance is
+        # the other paid rail.
         u = usage(user)
-        if user["plan"] == "creator" and included_budget_remaining(user) >= q["included_debit_cents"]:
+        if free_clip:
+            slot_status, user = reserve_free_slot(user)
+            if slot_status == "cap":
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"your free clips are used up. The free plan is {FREE_CLIPS_TOTAL} clips in total")
+            if slot_status == "ceiling":
+                raise HTTPException(
+                    status_code=503, detail="the free tier is paused")
+            hold_kind = "free"
+            hold_amount = 0
+        elif user["plan"] == "creator" and included_budget_remaining(user) >= q["included_debit_cents"]:
             hold_kind = "included"
             hold_amount = q["included_debit_cents"]
             u["included_cost_cents"] = included_cost_used(user) + hold_amount
@@ -25235,13 +25417,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "plan_at_job": user["plan"],
-            "free_tier": False,
+            "free_tier": free_clip,
             "music_prompt": None,
             "clip_ids": [],
         }
         jobs[job["id"]] = job
         _index_job(job)
-        process_clip_job.spawn(job["id"])
+        try:
+            process_clip_job.spawn(job["id"])
+        except Exception as exc:  # noqa: BLE001
+            job["status"] = "error"
+            job["error"] = "clipping could not start, nothing was charged"
+            job["internal_error"] = str(exc)[:300]
+            job["stage"] = None
+            jobs[job["id"]] = job
+            _clip_release_hold(job)
+            raise HTTPException(
+                status_code=502,
+                detail="clipping could not start. Try again") from exc
         return JSONResponse({**public_job(job), "quote": {
             key: value for key, value in q.items()
             if key != "worst_case_cost_cents"}}, status_code=202)
@@ -28641,12 +28834,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if pic.get("type") == "upload":
             return [pic["data_url"]]
         if pic.get("type") == "character":
-            char = (user.get("characters") or {}).get(
-                pic.get("character_id") or "")
+            char = _find_character(
+                user, pic.get("character_id") or "")
             if not char:
                 raise HTTPException(
                     status_code=422,
                     detail="One of the saved people is gone. Pick the picture again.")
+            refusal = input_gate_refusal(
+                {"model": drama.DRAMA_MODEL_ID,
+                 "lane": drama.DRAMA_MODEL_ID},
+                char.get("input_verdict"))
+            if refusal:
+                raise HTTPException(status_code=400, detail=refusal)
             images = char.get("images") or []
             urls = [im.get("fal_url") for im in images
                     if im.get("fal_url")]
@@ -35690,25 +35889,6 @@ APP_HTML = (
 
   </div>
 
-  <div id="upgrade-pane" style="display:none">
-  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
-    <div class="create-head">
-      <h2>Create</h2>
-    </div>
-    <div class="paywall">
-      <p class="muted">The free plan is Wan 2.2 Draft clips, 5 per account total,
-      watermarked. Other models, Production, custom sound, effects,
-      longer videos, clipping, and gallery hiding are paid.</p>
-      <p class="muted">Any payment opens the paid studio. Pick Creator monthly, or
-      top up and pay per video.</p>
-    </div>
-    <p>
-      <button class="btn" id="upgrade-creator">Get Creator, $20/month</button>
-      <button class="btn secondary" id="upgrade-topup">Top up $10</button>
-    </p>
-  </div>
-  </div>
-
   <div id="clip-pane" style="display:none">
   <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
     <div class="create-head">
@@ -35766,7 +35946,7 @@ APP_HTML = (
     <div id="botcheck3"></div>
     <button class="btn gen" id="make-clips">Make clips</button>
     <p id="clip-msg"></p>
-    <p class="muted">Clip only content you own or may use. Paid only. Creator uses included minutes, or pay 5 cents per source minute.</p>
+    <p class="muted">Clip only content you own or may use. Free uses one of your 5 clips. Creator uses included minutes, or pay 5 cents per source minute.</p>
   </div>
 
   <h2 style="max-width:640px;margin:26px auto 6px">Your clips</h2>
@@ -40407,15 +40587,12 @@ function showTab(which) {
   // One composer surface (Jack, 2026-11-19): Create is the
   // composer for every visitor, signed out, free, or paid, and
   // it is the page's first paint; the free gates live inside
-  // it. Clip is a paid feature, so a free account or a guest
-  // gets the upgrade prompt in its place.
-  const paidSurface = isPaidSurface();
-  const pane = which === 'clip' ? (paidSurface ? 'clip' : 'upgrade')
-    : which;
+  // it. Clip stands open too. A free account uses one of
+  // its 5 clips, and the server owns that gate.
+  const pane = which;
   $('create-pane').style.display = pane === 'create' ? 'block' : 'none';
   $('clip-pane').style.display = pane === 'clip' ? 'block' : 'none';
   $('clone-pane').style.display = pane === 'clone' ? 'block' : 'none';
-  $('upgrade-pane').style.display = pane === 'upgrade' ? 'block' : 'none';
   $('tab-create').className = which === 'create' ? 'btn' : 'btn secondary';
   $('tab-clip').className = which === 'clip' ? 'btn' : 'btn secondary';
   $('tab-clone').className = which === 'clone' ? 'btn' : 'btn secondary';
@@ -40427,23 +40604,13 @@ function showTab(which) {
 $('tab-create').onclick = () => showTab('create');
 $('tab-clip').onclick = () => showTab('clip');
 $('tab-clone').onclick = () => showTab('clone');
-// The upgrade pane's two buttons start the same card
-// checkouts they always started; they used to click the
-// Billing panel's own buttons, which the rebuilt panel no
-// longer carries, so they call the starters directly.
-$('upgrade-creator').onclick = async () => {
-  try { await startCreatorCard(); }
-  catch (e) { msg('pay-msg', errText(e), 'err'); }
-};
-$('upgrade-topup').onclick = async () => {
-  try { await startTopup(1000); }
-  catch (e) { msg('pay-msg', errText(e), 'err'); }
-};
 function clipChargeLine(q) {
   if (!q) { $('clip-charge').textContent = ''; return; }
   clipQuote = q;
   const m = q.source_minutes;
-  if (q.method === 'included') {
+  if (q.method === 'free') {
+    $('clip-charge').textContent = 'This video is ' + m + ' minutes. It uses one of your free clips.';
+  } else if (q.method === 'included') {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. It uses ' + m + ' of your included clipping minutes.';
   } else {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. Clipping costs $' + (q.balance_charge_cents / 100).toFixed(2) + ' from your balance.';

@@ -171,6 +171,7 @@ _status, body = rpc(U1, "tools/list")
 tools = body["result"]["tools"]
 check({t["name"] for t in tools} == {
     "list_models", "get_model", "get_balance", "list_characters",
+    "quote_character", "create_character", "update_character",
     "quote_video",
     "quote_image", "create_video", "create_image",
     "quote_template", "render_template", "quote_assembly",
@@ -190,6 +191,9 @@ check(all(t["annotations"]["destructiveHint"]
           and not t["annotations"]["readOnlyHint"]
           and ("SPENDS MONEY" in t["description"]
                or (t["name"] == "create_assembly"
+                   and "0 " in t["description"]
+                   and "no generation" in t["description"])
+               or (t["name"] == "create_character"
                    and "0 " in t["description"]
                    and "no generation" in t["description"])
                or (t["name"] == "create_short"

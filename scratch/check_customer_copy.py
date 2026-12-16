@@ -23,7 +23,6 @@ ALLOW = {
               "By continuing, you agree"),
     "security": ("A key has full account power",),
     "spend": ("Kling 4.0 at 4K. Sound costs",
-              "The free plan is Wan 2.2",
               "Clip only content you own",
               "confirm_spend must be true"),
     "schema": ("reference_video_seconds", "dynamic_quote_sizes"),
