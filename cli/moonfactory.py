@@ -18,6 +18,14 @@ from the customer API with the same key.
     moonfactory.py workflows list
     moonfactory.py workflows plan ad --subject "a steel bottle"
     moonfactory.py workflows run ad --subject "a steel bottle"
+    moonfactory.py plan scenes --brief "A bottle fills at a spring. A hiker drinks at the summit."
+    moonfactory.py plan reference --input-file shots.json
+    moonfactory.py plan explainer --template explainer --fields '{"headline":"Why it works","points":"Fast\\nSimple"}'
+    moonfactory.py plan reverse-prompt --description "A red boat at dawn"
+
+Planning charges nothing and creates nothing. Planned jobs carry
+exact quotes when asked, and each one is created on its own with
+the create command's approval shape. There is no batch run.
 
 Spend safety: create and workflows run always quote first and
 print the exact cents. Interactively they ask before creating.
@@ -124,6 +132,34 @@ def _request_body(args):
     return body
 
 
+def _json_object(text, what):
+    try:
+        body = json.loads(text)
+    except Exception as exc:
+        raise CliError(f"the {what} is not valid JSON: {exc}")
+    if not isinstance(body, dict):
+        raise CliError(f"the {what} must be a JSON object")
+    return body
+
+
+def _input_body(args):
+    """Complex planning inputs (beats, shots, overrides) ride in
+    one JSON object. Plain flags overlay it, so a script can keep
+    a shots file and change one fact per run."""
+    if getattr(args, "input_file", None):
+        with open(args.input_file) as handle:
+            return _json_object(handle.read(), "input")
+    if getattr(args, "input", None):
+        return _json_object(args.input, "input")
+    return {}
+
+
+def _overlay(body, **flags):
+    body.update({key: value for key, value in flags.items()
+                 if value is not None})
+    return body
+
+
 def _approve(quoted, args, ask=input, interactive=None):
     """The cents ceiling the person approved, or a refusal.
     Never invents approval: a script must say --yes and name its
@@ -208,6 +244,33 @@ def run(args, client, ask=input, interactive=None):
             return quoted
         return client.call("execute_workflow", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "plan":
+        body = _input_body(args)
+        if args.plan_command == "scenes":
+            return client.call("plan_scenes", _overlay(
+                body, brief=args.brief, scene_count=args.scene_count,
+                audience=args.audience, style=args.style,
+                call_to_action=args.call_to_action,
+                aspect_ratio=args.aspect_ratio,
+                quote_scenes=False if args.no_quote else None))
+        if args.plan_command == "reference":
+            return client.call("breakdown_reference", _overlay(
+                body, title=args.title,
+                duration_seconds=args.duration_seconds,
+                source_job_id=args.source_job_id,
+                remake_subject=args.remake_subject,
+                aspect_ratio=args.aspect_ratio,
+                quote_remake=False if args.no_quote else None))
+        if args.plan_command == "explainer":
+            return client.call("explainer_spec", _overlay(
+                body, template=args.template,
+                fields=(_json_object(args.fields, "fields")
+                        if args.fields else None)))
+        if args.plan_command == "reverse-prompt":
+            return client.call("reverse_prompt", _overlay(
+                body, description=args.description,
+                medium=args.medium, aspect_ratio=args.aspect_ratio,
+                quote=True if args.quote else None))
     raise CliError("unknown command")
 
 
@@ -285,6 +348,61 @@ def build_parser():
         _request_flags(command)
         if name == "run":
             _spend_flags(command)
+
+    plan = sub.add_parser(
+        "plan", help="free planning, charges and creates nothing")
+    plans = plan.add_subparsers(dest="plan_command", required=True)
+
+    def plan_flags(command, aspect=True):
+        command.add_argument("--input", default=None,
+                             help="full input body as JSON")
+        command.add_argument("--input-file", default=None,
+                             help="file holding the input body JSON")
+        if aspect:
+            command.add_argument(
+                "--aspect-ratio", choices=("16:9", "9:16", "1:1"),
+                default=None)
+        return command
+
+    scenes = plan_flags(plans.add_parser(
+        "scenes", help="a brief becomes scenes with exact quotes"))
+    scenes.add_argument("--brief", default=None)
+    scenes.add_argument("--scene-count", type=int, default=None)
+    scenes.add_argument("--audience", default=None)
+    scenes.add_argument("--style", default=None)
+    scenes.add_argument("--call-to-action", default=None)
+    scenes.add_argument("--no-quote", action="store_true",
+                        help="plan words only, claim no price")
+
+    reference = plan_flags(plans.add_parser(
+        "reference",
+        help="break down shot words you supply, or plan an "
+             "original remake"))
+    reference.add_argument("--title", default=None)
+    reference.add_argument("--duration-seconds", type=float,
+                           default=None)
+    reference.add_argument("--source-job-id", default=None,
+                           help="one of your own jobs, record "
+                                "facts only")
+    reference.add_argument("--remake-subject", default=None)
+    reference.add_argument("--no-quote", action="store_true")
+
+    explainer = plan_flags(plans.add_parser(
+        "explainer",
+        help="a scene spec for a real studio template, not a "
+             "render"), aspect=False)
+    explainer.add_argument("--template", default=None)
+    explainer.add_argument("--fields", default=None,
+                           help="the template fields as JSON")
+
+    reverse = plan_flags(plans.add_parser(
+        "reverse-prompt",
+        help="a description becomes a prompt and shot list"))
+    reverse.add_argument("--description", default=None)
+    reverse.add_argument("--medium", choices=("video", "image"),
+                         default=None)
+    reverse.add_argument("--quote", action="store_true",
+                         help="also quote each shot exactly")
     return parser
 
 

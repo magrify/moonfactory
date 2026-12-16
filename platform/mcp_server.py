@@ -38,6 +38,12 @@ Spend safety, in order:
    or is still running never silently retries, because a create
    that died midway may already hold a charge.
 
+Planning tools (plan_scenes, breakdown_reference,
+explainer_spec, reverse_prompt) are original deterministic
+builders over words the account supplied. They run no model,
+read no media, fetch no address, and store nothing. Their only
+money path is the quote shape above, one ordinary job at a time.
+
 Protocol: Streamable HTTP, stateless, one JSON-RPC message per
 POST, JSON answers only (no server initiated streams, so GET is
 405 in the web app). The handshake revisions are served:
@@ -54,11 +60,12 @@ import copy
 import hashlib
 import hmac
 import json
+import re
 import threading
 import time
 
 SERVER_NAME = "moonfactory"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 SUPPORTED_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 QUOTE_TOKEN_TTL_SECONDS = 15 * 60
 IDEMPOTENCY_TTL_SECONDS = 7 * 24 * 3600
@@ -71,7 +78,10 @@ INSTRUCTIONS = (
     "the exact cents and get their clear approval before any "
     "create or execute call. Never set confirm_spend on your "
     "own initiative. Reuse the same idempotency key only to "
-    "retry the identical request."
+    "retry the identical request. Planning tools charge "
+    "nothing, read no media, and fetch no address. A plan is "
+    "never approval, and planned jobs are created one at a "
+    "time."
 )
 
 
@@ -325,6 +335,211 @@ def workflow_request(args: dict):
     return name, kind, request
 
 
+# -- deterministic agent planning -------------------------------------------
+# Original Moonfactory code (2026-12-16). Provenance and the
+# licenses of the outside projects Jack flagged as inspiration
+# live in docs/agent-workflows-provenance.md. No outside code,
+# prompt, asset, template, or text is used here, and no customer
+# code ever runs: these builders turn words the account supplied
+# into structured plans, specs, and ordinary job requests.
+#
+# The honest limits are part of the shape. Planning runs no
+# model, reads no video or image, and fetches no address, so it
+# costs no compute or tokens and charges nothing. It cannot
+# understand a brief, judge a reference, or invent facts the
+# inputs do not carry, and every result says which method built
+# it. Money only enters through the shared quote cores, one
+# ordinary job at a time. There is deliberately no multi scene
+# execute: the cores have no all or nothing hold, shared refund,
+# or plan record, so a batch could charge for scene one and
+# refuse scene two with nothing to roll back. Each scene carries
+# its own signed quote token for the existing create tool, with
+# its own approval, ceiling, and idempotency key.
+
+MAX_PLAN_SCENES = 8
+MAX_REFERENCE_SHOTS = 12
+
+_ROLE_DIRECTION = {
+    "complete": "Show the whole idea in one clear continuous shot.",
+    "hook": "Open on the clearest visual moment in this beat.",
+    "setup": "Establish the subject and the place in this beat.",
+    "develop": "Show the action in this beat moving forward.",
+    "payoff": "Show the result this beat leads to.",
+    "close": "End on a clean settled shot of the subject.",
+}
+
+_ROLE_CAMERA = {
+    "complete": "one steady shot with a slow push in",
+    "hook": "close framing, subject clear in the first second",
+    "setup": "wider framing that shows subject and place",
+    "develop": "medium framing that follows the action",
+    "payoff": "medium close framing on the result",
+    "close": "still hero framing with room around the subject",
+}
+
+# Text only templates that really exist in the studio picker.
+# Upload templates (captions, presenter, showcase) are absent on
+# purpose: a spec cannot carry their file, so it would promise a
+# job the fields alone cannot make. The catalog and the field
+# cleaning both come from the web app, so names, lengths, and
+# limits can never drift from the templates themselves.
+EXPLAINER_TEMPLATES = (
+    "explainer", "explainer_pop", "explainer_energy", "diagram",
+    "chart", "bars3d", "story", "kinetic", "title", "promo",
+    "stat", "laptopreveal",
+)
+
+
+def _text_arg(args, field, limit, required=False):
+    value = args.get(field)
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        raise InvalidParams(f"{field} must be text")
+    value = value.strip()
+    if required and not value:
+        raise InvalidParams(f"{field} is required")
+    if len(value) > limit:
+        raise InvalidParams(
+            f"{field} must be {limit} characters or fewer")
+    return value
+
+
+def _bool_arg(args, field, default):
+    value = args.get(field, default)
+    if not isinstance(value, bool):
+        raise InvalidParams(f"{field} must be true or false")
+    return value
+
+
+def _number_arg(args, field, low, high):
+    value = args.get(field)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) \
+            or not low <= float(value) <= high:
+        raise InvalidParams(f"{field} must be a number from "
+                            f"{low} to {high}")
+    return float(value)
+
+
+def _text_list(args, field, most, limit):
+    value = args.get(field)
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > most:
+        raise InvalidParams(
+            f"{field} must be a list of at most {most} items")
+    out = []
+    for item in value:
+        if not isinstance(item, str) or not item.strip() \
+                or len(item.strip()) > limit:
+            raise InvalidParams(
+                f"each {field} item must be text of at most "
+                f"{limit} characters")
+        out.append(item.strip())
+    return out
+
+
+def _aspect_arg(args, default):
+    value = str(args.get("aspect_ratio") or default)
+    if value not in ("16:9", "9:16", "1:1"):
+        raise InvalidParams("aspect_ratio must be 16:9, 9:16, or 1:1")
+    return value
+
+
+def _overrides(args):
+    value = args.get("request") or {}
+    if not isinstance(value, dict):
+        raise InvalidParams("request must be an object")
+    if "prompt" in value:
+        raise InvalidParams(
+            "request overrides cannot carry prompt. Each planned "
+            "shot keeps its own prompt")
+    if any(key == "url" or key.endswith(("_url", "_urls"))
+           for key in value):
+        raise InvalidParams(
+            "planning takes no addresses. Quote a reference job "
+            "directly with quote_video or quote_image instead")
+    return copy.deepcopy(value)
+
+
+def _planned_request(kind, prompt, aspect, overrides):
+    """The same real defaults the one job workflows use, so a
+    planned shot is an ordinary job the shared quote core can
+    price or refuse. Overrides may pick another lane or shape."""
+    if kind == "video":
+        request = {"model": "seedance", "prompt": prompt,
+                   "duration_seconds": 5, "resolution": "720p",
+                   "aspect_ratio": aspect}
+    else:
+        request = {"prompt": prompt, "image_model": "nano_banana_2",
+                   "image_size": "1K", "aspect_ratio": aspect}
+    request.update(copy.deepcopy(overrides))
+    request["prompt"] = prompt
+    return request
+
+
+def _roles(count):
+    if count == 1:
+        return ["complete"]
+    if count == 2:
+        return ["hook", "close"]
+    if count == 3:
+        return ["hook", "develop", "close"]
+    if count == 4:
+        return ["hook", "setup", "develop", "close"]
+    return (["hook", "setup"] + ["develop"] * (count - 4)
+            + ["payoff", "close"])
+
+
+def _sentences(text):
+    return [part.strip() for part in
+            re.split(r"(?<=[.!?])\s+|\n+", text) if part.strip()]
+
+
+def _chunk(items, count):
+    """Contiguous chunks as even as the counts allow, in order.
+    Nothing is reordered, dropped, or repeated."""
+    out, start = [], 0
+    for index in range(count):
+        size = (len(items) - start) // (count - index)
+        if (len(items) - start) % (count - index):
+            size += 1
+        out.append(items[start:start + size])
+        start += size
+    return out
+
+
+def _checkpoints(quote_state, assembly=True):
+    points = [
+        {"id": "plan_review", "state": "awaiting_user_review",
+         "detail": "Show the user every scene and prompt. Change "
+                   "the inputs and plan again if anything is wrong."},
+        {"id": "quotes", "state": quote_state,
+         "detail": "Quotes come from the shared cores and charge "
+                   "nothing. A blocked or unquotable job has no "
+                   "token and no usable price."},
+        {"id": "spend_approval", "state": "required_before_each_job",
+         "detail": "The user approves the exact cents of each job. "
+                   "No checkpoint here approves spend by itself."},
+        {"id": "execution", "state": "not_started",
+         "detail": "Create one approved job at a time with its own "
+                   "quote token, ceiling, and idempotency key. "
+                   "Requote anything that refuses because the "
+                   "account moved."},
+        {"id": "output_review", "state": "after_each_job",
+         "detail": "Read each finished job before spending on the "
+                   "next one."},
+    ]
+    if assembly:
+        points.append({
+            "id": "assembly", "state": "not_included",
+            "detail": "Planned clips are separate jobs. This tool "
+                      "does not stitch, edit, or render a film."})
+    return points
+
+
 # -- the server -------------------------------------------------------------
 
 _USER_LOCKS = {}
@@ -542,6 +757,495 @@ class MoonfactoryMCP:
                 "opens nothing.")
         return view
 
+    # -- deterministic planning tools --
+    # Returned, never stored: the server is stateless and a plan
+    # carries the account's own words, so the decision log rides
+    # in the answer instead of becoming a record nobody asked
+    # Moonfactory to keep. The signed quote tokens are the only
+    # state a later create needs.
+
+    def _decision(self, decision, reason):
+        return {"at": int(self.now()), "decision": decision,
+                "reason": reason}
+
+    def _quote_jobs(self, user, items, kind, wanted):
+        """Quote each planned job through the shared core and
+        name the total only when every job is spendable. Quotes
+        are read one by one against the account as it stands
+        now. They reserve nothing, so the total is the sum of
+        exact quotes, never a promise that later jobs still
+        quote the same after earlier ones spend."""
+        if not wanted:
+            return ({"quoted": False, "total_balance_cents": None,
+                     "detail": "no quote was asked for, so no "
+                               "price is claimed"},
+                    "not_requested")
+        blocked = []
+        for item in items:
+            try:
+                job = self._quoted(user, kind, kind, item["request"])
+            except ToolError as exc:
+                item["job"] = {"spendable": False, "unquotable": True,
+                               "balance_cents": None,
+                               "detail": exc.detail,
+                               "charges_nothing": True}
+                blocked.append(item.get("index"))
+                continue
+            job["price_usable"] = bool(job["spendable"])
+            item["job"] = job
+            if not job["spendable"]:
+                blocked.append(item.get("index"))
+        if blocked or not items:
+            return ({"quoted": True, "total_balance_cents": None,
+                     "blocked_indexes": blocked,
+                     "detail": "at least one job is blocked or "
+                               "unquotable, so there is no honest "
+                               "total"},
+                    "blocked")
+        total = sum(float(item["job"]["balance_cents"])
+                    for item in items)
+        if total == int(total):
+            total = int(total)
+        cost = {"quoted": True, "total_balance_cents": total,
+                "jobs": len(items),
+                "detail": "the sum of the exact shared core quotes "
+                          "above. Nothing is reserved. Each create "
+                          "quotes again and refuses if its price, "
+                          "rail, free count, ceiling, or balance "
+                          "moved, so requote any job that refuses"}
+        owner = bool(self.service.get("is_owner",
+                                      lambda u: False)(user))
+        balance = None
+        try:
+            view = _core_call(self.service["balance"], user)
+            if isinstance(view, dict) and isinstance(
+                    view.get("balance_cents"), (int, float)):
+                balance = view["balance_cents"]
+        except Exception:
+            balance = None
+        cost["balance_cents_now"] = balance
+        cost["balance_covers_total"] = (
+            None if owner or balance is None
+            else float(balance) >= float(total))
+        if cost["balance_covers_total"] is False:
+            cost["detail"] += (". The balance right now does not "
+                               "cover the whole total")
+        return cost, "ready"
+
+    def _plan_scenes(self, user, args):
+        brief = _text_arg(args, "brief", 2000, required=True)
+        beats = _text_list(args, "beats", MAX_PLAN_SCENES, 600)
+        audience = _text_arg(args, "audience", 200)
+        style = _text_arg(args, "style", 300)
+        cta = _text_arg(args, "call_to_action", 200)
+        aspect = _aspect_arg(args, "9:16")
+        overrides = _overrides(args)
+        count = args.get("scene_count")
+        if count is not None and (isinstance(count, bool)
+                                  or not isinstance(count, int)
+                                  or not 1 <= count <= MAX_PLAN_SCENES):
+            raise InvalidParams(
+                f"scene_count must be 1 to {MAX_PLAN_SCENES}")
+        log = []
+        if beats:
+            if count is not None and count != len(beats):
+                raise InvalidParams(
+                    "scene_count does not match the beats given")
+            texts, method = beats, "beats the user supplied, in order"
+        else:
+            sentences = _sentences(brief)
+            count = count or min(4, max(1, len(sentences)))
+            if count <= len(sentences):
+                texts = [" ".join(chunk)
+                         for chunk in _chunk(sentences, count)]
+                method = ("deterministic sentence split of the "
+                          "brief, in order, nothing reworded")
+            else:
+                texts = [brief] * count
+                method = ("structural template over the whole "
+                          "brief, because more scenes were asked "
+                          "for than the brief has sentences")
+                log.append(self._decision(
+                    "no new facts were invented for the extra scenes",
+                    "planning runs no model and cannot understand "
+                    "or extend the brief. Supply beats for exact "
+                    "scene words"))
+        scenes = []
+        for index, (role, text) in enumerate(
+                zip(_roles(len(texts)), texts), start=1):
+            last = index == len(texts)
+            prompt = f"{_ROLE_DIRECTION[role]} {text}"
+            if style:
+                prompt += f" Look and mood: {style}."
+            if audience:
+                prompt += f" Made for: {audience}."
+            prompt += (" Keep the same subject, place, light, and "
+                       "colors across the whole set. No drawn "
+                       "text, logos, or watermarks.")
+            if last and cta:
+                prompt += (" Leave clean space at the end for a "
+                           "closing line added later.")
+            request = _planned_request("video", prompt, aspect,
+                                       overrides)
+            scene = {"index": index, "role": role,
+                     "source_text": text,
+                     "camera": _ROLE_CAMERA[role],
+                     "duration_seconds": request.get(
+                         "duration_seconds"),
+                     "prompt": prompt, "request": request}
+            if last and cta:
+                scene["call_to_action"] = cta
+                scene["call_to_action_note"] = (
+                    "words for the user to add later. The model is "
+                    "not asked to draw them")
+            scenes.append(scene)
+        cost, quote_state = self._quote_jobs(
+            user, scenes, "video",
+            _bool_arg(args, "quote_scenes", True))
+        log += [
+            self._decision("planned with " + method,
+                           "free deterministic planning. No model "
+                           "read the brief"),
+            self._decision("one job per scene, created one at a time",
+                           "the shared cores have no all or nothing "
+                           "hold or shared refund for a batch"),
+            self._decision("cost state: " + quote_state,
+                           cost["detail"]),
+        ]
+        return {"plan_state": "awaiting_approval",
+                "method": method, "charges_nothing": True,
+                "scenes": scenes,
+                "shot_list": [{"index": s["index"], "role": s["role"],
+                               "camera": s["camera"],
+                               "duration_seconds":
+                                   s["duration_seconds"],
+                               "prompt": s["prompt"]}
+                              for s in scenes],
+                "cost": cost,
+                "checkpoints": _checkpoints(quote_state),
+                "decision_log": log,
+                "create_tool": "create_video",
+                "limits": "No model understood the brief, no audio "
+                          "or edit is planned, and the clips are "
+                          "not stitched. Continuity words ride in "
+                          "every prompt, but separate jobs can "
+                          "still drift."}
+
+    def _breakdown_reference(self, user, args):
+        if any(args.get(key) for key in
+               ("url", "source_url", "video_url", "link")):
+            raise InvalidParams(
+                "this tool takes no address and fetches nothing. "
+                "Supply shot words, or use Clone in the studio")
+        title = _text_arg(args, "title", 200)
+        aspect = _aspect_arg(args, "9:16")
+        duration = _number_arg(args, "duration_seconds", 0, 3600)
+        remake_subject = _text_arg(args, "remake_subject", 400)
+        overrides = _overrides(args)
+        source = None
+        job_id = _text_arg(args, "source_job_id", 128)
+        if job_id:
+            job = _core_call(self.service["get_job"], user, job_id)
+            source = {field: job.get(field) for field in (
+                "id", "status", "kind", "model", "duration_seconds",
+                "aspect_ratio", "resolution", "user_prompt",
+                "prompt") if isinstance(job, dict)
+                and job.get(field) is not None}
+            if duration is None and isinstance(
+                    source.get("duration_seconds"), (int, float)):
+                duration = float(source["duration_seconds"])
+            if not args.get("aspect_ratio") and source.get(
+                    "aspect_ratio") in ("16:9", "9:16", "1:1"):
+                aspect = source["aspect_ratio"]
+        raw_shots = args.get("shots") or []
+        if not isinstance(raw_shots, list) \
+                or len(raw_shots) > MAX_REFERENCE_SHOTS:
+            raise InvalidParams(
+                f"shots must be a list of at most "
+                f"{MAX_REFERENCE_SHOTS} items")
+        shots, notes = [], []
+        for index, raw in enumerate(raw_shots, start=1):
+            if not isinstance(raw, dict):
+                raise InvalidParams("each shot must be an object")
+            if any(raw.get(key) for key in
+                   ("url", "source_url", "video_url", "link")):
+                raise InvalidParams(
+                    "shots take words, never an address")
+            shot = {"index": index,
+                    "description": _text_arg(
+                        raw, "description", 600, required=True)}
+            for field in ("camera", "audio", "on_screen_text",
+                          "frames"):
+                value = _text_arg(raw, field, 300)
+                if value:
+                    shot[field] = value
+            start = _number_arg(raw, "start_seconds", 0, 3600)
+            end = _number_arg(raw, "end_seconds", 0, 3600)
+            if start is not None and end is not None and end <= start:
+                raise InvalidParams(
+                    f"shot {index} ends before it starts")
+            if start is not None:
+                shot["start_seconds"] = start
+            if end is not None:
+                shot["end_seconds"] = end
+            if start is not None and end is not None:
+                shot["duration_seconds"] = round(end - start, 3)
+            shots.append(shot)
+        timed = [s for s in shots if "start_seconds" in s
+                 and "end_seconds" in s]
+        for first, second in zip(timed, timed[1:]):
+            if second["start_seconds"] < first["end_seconds"]:
+                notes.append(f"shots {first['index']} and "
+                             f"{second['index']} overlap in the "
+                             "times given")
+            elif second["start_seconds"] > first["end_seconds"]:
+                notes.append(f"a gap sits between shots "
+                             f"{first['index']} and {second['index']} "
+                             "in the times given")
+        if duration and timed and max(
+                s["end_seconds"] for s in timed) > duration:
+            notes.append("a shot ends after the duration given")
+        out = {"charges_nothing": True,
+               "analysis": "none. No video was watched, fetched, "
+                           "or measured. This breakdown holds only "
+                           "words and metadata the account supplied"
+                           + (" and its own job record" if source
+                              else ""),
+               "title": title or None,
+               "duration_seconds": duration,
+               "aspect_ratio": aspect,
+               "source_job": source, "shots": shots,
+               "timing_notes": notes,
+               "studio_clone_note": "Clone in the studio works on "
+                                    "a real uploaded or linked "
+                                    "source behind its own paid "
+                                    "gates. That core is not on "
+                                    "this surface, so nothing here "
+                                    "claims its analysis"}
+        if not shots:
+            out.update({
+                "plan_state": "awaiting_shot_descriptions",
+                "manual_breakdown_template": {
+                    "shots": [{"description": "",
+                               "start_seconds": None,
+                               "end_seconds": None, "camera": "",
+                               "audio": "", "on_screen_text": "",
+                               "frames": ""}],
+                    "how": "Watch the reference yourself and write "
+                           "one shot per cut. Describe only what "
+                           "you can see and hear, then call this "
+                           "tool again with the shots."},
+                "remake": None,
+                "checkpoints": _checkpoints("not_requested"),
+                "decision_log": [self._decision(
+                    "returned a blank template instead of a "
+                    "breakdown",
+                    "no shot words were supplied and no video "
+                    "can be read here")]})
+            return out
+        if not remake_subject:
+            out.update({
+                "plan_state": "breakdown_ready", "remake": None,
+                "checkpoints": _checkpoints("not_requested"),
+                "decision_log": [self._decision(
+                    "breakdown only",
+                    "no remake subject was given, so no job was "
+                    "planned or quoted")]})
+            return out
+        scenes = []
+        for shot in shots:
+            prompt = (
+                f"An original shot featuring {remake_subject}. "
+                "Borrow only the general structure and pacing of "
+                "this beat the user described: "
+                f"{shot['description']} New subject, new place, "
+                "new words. Do not copy identifiable people, "
+                "characters, logos, dialogue, music, or on screen "
+                "text from any reference.")
+            if shot.get("camera"):
+                prompt += f" Camera: {shot['camera']}."
+            request = _planned_request("video", prompt, aspect,
+                                       overrides)
+            scenes.append({"index": shot["index"],
+                           "reference_shot": shot["index"],
+                           "reference_duration_seconds":
+                               shot.get("duration_seconds"),
+                           "duration_seconds": request.get(
+                               "duration_seconds"),
+                           "prompt": prompt, "request": request})
+        cost, quote_state = self._quote_jobs(
+            user, scenes, "video",
+            _bool_arg(args, "quote_remake", True))
+        out.update({
+            "plan_state": "awaiting_approval",
+            "remake": {"subject": remake_subject, "scenes": scenes,
+                       "cost": cost, "create_tool": "create_video",
+                       "duration_note": "each job runs the length "
+                                        "its request names, not "
+                                        "the reference shot length, "
+                                        "unless the request "
+                                        "overrides say so and the "
+                                        "lane allows it"},
+            "checkpoints": _checkpoints(quote_state),
+            "decision_log": [
+                self._decision("original remake, structure only",
+                               "the prompts refuse the reference's "
+                               "people, logos, dialogue, music, "
+                               "and text"),
+                self._decision("one job per shot, created one at "
+                               "a time",
+                               "no batch hold or shared refund "
+                               "exists in the shared cores"),
+                self._decision("cost state: " + quote_state,
+                               cost["detail"])]})
+        return out
+
+    def _explainer_spec(self, user, args):
+        template_id = _text_arg(args, "template", 64, required=True)
+        if template_id not in EXPLAINER_TEMPLATES:
+            raise InvalidParams(
+                "template must be one of "
+                + ", ".join(EXPLAINER_TEMPLATES))
+        catalog = self.service.get("template_catalog")
+        clean = self.service.get("template_clean")
+        if not catalog or not clean:
+            raise ToolError("template specs are unavailable right "
+                            "now", status=503)
+        spec = (catalog() or {}).get(template_id)
+        if not spec:
+            raise ToolError("that template is not in the studio "
+                            "catalog right now", status=404)
+        fields = args.get("fields")
+        if not isinstance(fields, dict) or not fields:
+            raise InvalidParams("fields must be a non empty object")
+        try:
+            cleaned = clean(template_id, copy.deepcopy(fields))
+        except ValueError as exc:
+            raise InvalidParams(str(exc))
+        scenes = []
+        opening = cleaned.get("headline") or cleaned.get("title")
+        if opening:
+            scenes.append({"role": "opening", "text": opening})
+        for field in ("points", "lines", "words"):
+            value = cleaned.get(field)
+            if isinstance(value, str):
+                scenes += [{"role": "beat", "text": line}
+                           for line in value.split("\n") if line]
+            elif isinstance(value, (list, tuple)):
+                scenes += [{"role": "beat",
+                            "text": (f"{item[0]}: {item[1]:g}"
+                                     if isinstance(item, (list, tuple))
+                                     and len(item) == 2
+                                     else str(item))}
+                           for item in value]
+            if value:
+                break
+        for field, role in (("stat", "beat"), ("label", "beat"),
+                            ("subline", "support"), ("cta", "close")):
+            if cleaned.get(field):
+                scenes.append({"role": role, "text": cleaned[field]})
+        for index, scene in enumerate(scenes, start=1):
+            scene["index"] = index
+        duration = spec.get("duration")
+        return {
+            "spec_version": 1, "kind": "moonfactory_explainer_spec",
+            "render_status": "not_rendered",
+            "charges_nothing": True,
+            "template": {"id": template_id, "name": spec.get("name"),
+                         "duration_seconds": duration,
+                         "fields": list(spec.get("fields") or [])},
+            "template_request": {"template": template_id, **cleaned},
+            "scenes": scenes,
+            "timing": ("the template controls the timing inside "
+                       "its own length. Scene times are not "
+                       "invented here"
+                       if duration else
+                       "the template sets its length from these "
+                       "fields when it renders. No length is "
+                       "claimed here"),
+            "how_to_render": "Open Create in the Moonfactory "
+                             "studio, pick this template, and use "
+                             "these exact fields. The studio's "
+                             "normal template rules apply there. "
+                             "This surface does not render "
+                             "templates, run customer code, or "
+                             "fetch an address for a spec.",
+            "checkpoints": [
+                {"id": "spec_review",
+                 "state": "awaiting_user_review",
+                 "detail": "Show the user the fields and scenes. "
+                           "The studio field cleaning already "
+                           "accepted them."},
+                {"id": "render", "state": "not_included",
+                 "detail": "A render is a studio job under its "
+                           "own rules, never a side effect of a "
+                           "free spec."}],
+            "decision_log": [self._decision(
+                "spec export mapped to a real studio template",
+                "template rendering is compute with no shared "
+                "quote core on this surface, so it is not sold "
+                "or given away here")],
+        }
+
+    def _reverse_prompt(self, user, args):
+        description = _text_arg(args, "description", 1500,
+                                required=True)
+        medium = str(args.get("medium") or "video")
+        if medium not in ("video", "image"):
+            raise InvalidParams("medium must be video or image")
+        aspect = _aspect_arg(
+            args, "9:16" if medium == "video" else "1:1")
+        overrides = _overrides(args)
+        labels = (("subject", "Subject"), ("setting", "Setting"),
+                  ("action", "Action"), ("camera", "Camera"),
+                  ("lighting", "Light"), ("colors", "Colors"),
+                  ("mood", "Mood"), ("style", "Style"))
+        supplied, missing, parts = {}, [], [description]
+        for field, label in labels:
+            value = _text_arg(args, field, 300)
+            if value:
+                supplied[field] = value
+                parts.append(f"{label}: {value}.")
+            else:
+                missing.append(field)
+        avoid = _text_arg(args, "avoid", 300)
+        if avoid:
+            supplied["avoid"] = avoid
+            parts.append(f"Avoid: {avoid}.")
+        base = " ".join(parts)
+        texts = _text_list(args, "shot_descriptions",
+                           MAX_REFERENCE_SHOTS, 600) or [None]
+        shots = []
+        for index, text in enumerate(texts, start=1):
+            prompt = base + (f" This shot: {text}" if text else "")
+            shots.append({"index": index,
+                          "shot_description": text,
+                          "prompt": prompt,
+                          "request": _planned_request(
+                              medium, prompt, aspect, overrides)})
+        cost, quote_state = self._quote_jobs(
+            user, shots, medium, _bool_arg(args, "quote", False))
+        return {"plan_state": ("awaiting_approval"
+                               if quote_state == "ready"
+                               else "prompt_ready"),
+                "charges_nothing": True,
+                "seen": "nothing. No image or video was read. This "
+                        "prompt is assembled only from the words "
+                        "supplied, with nothing inferred",
+                "medium": medium, "prompt": base,
+                "supplied": supplied, "missing_fields": missing,
+                "shot_list": shots, "cost": cost,
+                "create_tool": f"create_{medium}",
+                "checkpoints": _checkpoints(
+                    quote_state, assembly=medium == "video"
+                    and len(shots) > 1),
+                "decision_log": [
+                    self._decision("assembled, not inferred",
+                                   "missing fields are named "
+                                   "instead of guessed"),
+                    self._decision("cost state: " + quote_state,
+                                   cost["detail"])]}
+
     # -- tools --
 
     def call_tool(self, user, name, args):
@@ -627,7 +1331,27 @@ class MoonfactoryMCP:
                     "total": len(jobs or [])}
         if name == "list_workflows":
             return {"workflows": [
-                {"id": key, **value} for key, value in WORKFLOWS.items()]}
+                {"id": key, **value} for key, value in WORKFLOWS.items()],
+                "planning_tools": [
+                    {"id": "plan_scenes",
+                     "about": "A brief becomes a scene and shot "
+                              "plan with exact quotes, approval "
+                              "checkpoints, and a decision log. "
+                              "Jobs are created one at a time."},
+                    {"id": "breakdown_reference",
+                     "about": "Shot words the user supplied become "
+                              "a breakdown and, with a new subject, "
+                              "an original remake plan. No video "
+                              "is watched or fetched."},
+                    {"id": "explainer_spec",
+                     "about": "A scene spec mapped to a real studio "
+                              "template and cleaned by its own field "
+                              "rules. Not a render."},
+                    {"id": "reverse_prompt",
+                     "about": "A description becomes a prompt and "
+                              "shot list, assembled only from the "
+                              "words supplied."},
+                ]}
         if name in ("plan_workflow", "execute_workflow"):
             plan_inputs = {field: args.get(field) for field in (
                 "workflow", "subject", "details", "format", "request")
@@ -657,6 +1381,14 @@ class MoonfactoryMCP:
             return self._approved_create(
                 user, args, "workflow", kind, request,
                 plan_inputs=plan_inputs)
+        if name == "plan_scenes":
+            return self._plan_scenes(user, args)
+        if name == "breakdown_reference":
+            return self._breakdown_reference(user, args)
+        if name == "explainer_spec":
+            return self._explainer_spec(user, args)
+        if name == "reverse_prompt":
+            return self._reverse_prompt(user, args)
         raise InvalidParams(f"unknown tool: {name}")
 
     # -- JSON-RPC --
@@ -824,6 +1556,16 @@ def _tool(name, title, description, properties, required,
     }
 
 
+_PLAN_REQUEST = {
+    **_REQUEST,
+    "description": ("Optional overrides merged over every planned "
+                    "job, such as another model, size, or length. "
+                    "Prompt is refused here, because each shot "
+                    "keeps its own."),
+}
+_ASPECT = {"type": "string", "enum": ["16:9", "9:16", "1:1"]}
+
+
 TOOLS = [
     _tool("list_models", "List models",
           "The real Moonfactory catalog for this account, with each "
@@ -895,6 +1637,131 @@ TOOLS = [
           {**_WORKFLOW_INPUTS, **_APPROVAL},
           ["workflow", "subject", *_APPROVAL],
           destructive=True, idempotent=True),
+    _tool("plan_scenes", "Plan scenes from a brief",
+          "Free deterministic planning. No model reads the brief. "
+          "Beats the user supplied win, else the brief splits by "
+          "sentence in order, else a structural template holds the "
+          "whole brief. Returns scenes, a shot list, approval "
+          "checkpoints, a decision log, and by default an exact "
+          "shared core quote and signed token per scene with a "
+          "total only when every scene is spendable. Charges "
+          "nothing, creates nothing, stitches nothing. Create "
+          "one approved scene at a time with create_video.",
+          {"brief": {"type": "string", "maxLength": 2000},
+           "beats": {"type": "array", "maxItems": MAX_PLAN_SCENES,
+                     "items": {"type": "string", "maxLength": 600},
+                     "description": "Exact scene words, in order. "
+                                    "The surest way to control "
+                                    "the plan."},
+           "scene_count": {"type": "integer", "minimum": 1,
+                           "maximum": MAX_PLAN_SCENES},
+           "audience": {"type": "string", "maxLength": 200},
+           "style": {"type": "string", "maxLength": 300},
+           "call_to_action": {"type": "string", "maxLength": 200,
+                              "description": "Closing words for "
+                                             "the user to add "
+                                             "later, never drawn "
+                                             "by the model."},
+           "aspect_ratio": _ASPECT,
+           "quote_scenes": {"type": "boolean",
+                            "description": "True by default."},
+           "request": _PLAN_REQUEST},
+          ["brief"], read_only=True),
+    _tool("breakdown_reference", "Break down a reference",
+          "Free deterministic planning from shot words the user "
+          "supplied, plus the account's own job record when "
+          "source_job_id names one. No video is watched, fetched, "
+          "or measured, and no address is accepted. With no shots "
+          "it returns a blank manual breakdown template. With a "
+          "remake subject it plans an original structure only "
+          "remake, quoted per shot by default, created one "
+          "approved job at a time with create_video. Charges "
+          "nothing and creates nothing.",
+          {"title": {"type": "string", "maxLength": 200},
+           "duration_seconds": {"type": "number", "minimum": 0,
+                                "maximum": 3600},
+           "aspect_ratio": _ASPECT,
+           "source_job_id": {"type": "string", "maxLength": 128,
+                             "description": "One of the account's "
+                                            "own jobs. Its record "
+                                            "facts only, never its "
+                                            "file."},
+           "shots": {"type": "array",
+                     "maxItems": MAX_REFERENCE_SHOTS,
+                     "items": {"type": "object",
+                               "properties": {
+                                   "description": {
+                                       "type": "string",
+                                       "maxLength": 600},
+                                   "start_seconds": {
+                                       "type": "number"},
+                                   "end_seconds": {
+                                       "type": "number"},
+                                   "camera": {"type": "string",
+                                              "maxLength": 300},
+                                   "audio": {"type": "string",
+                                             "maxLength": 300},
+                                   "on_screen_text": {
+                                       "type": "string",
+                                       "maxLength": 300},
+                                   "frames": {
+                                       "type": "string",
+                                       "maxLength": 300,
+                                       "description":
+                                           "The user's own "
+                                           "words about the "
+                                           "frames."}},
+                               "required": ["description"],
+                               "additionalProperties": False}},
+           "remake_subject": {"type": "string", "maxLength": 400},
+           "quote_remake": {"type": "boolean",
+                            "description": "True by default."},
+           "request": _PLAN_REQUEST},
+          [], read_only=True),
+    _tool("explainer_spec", "Explainer scene spec",
+          "A free original scene spec mapped to a real text only "
+          "studio template, with the fields cleaned by that "
+          "template's own rules. It is a spec export, not a "
+          "render. This surface runs no customer code, fetches no "
+          "address, and renders no template. Charges nothing.",
+          {"template": {"type": "string",
+                        "enum": list(EXPLAINER_TEMPLATES)},
+           "fields": {"type": "object",
+                      "description": ("The template's own fields, "
+                                      "such as headline and points "
+                                      "for explainer, title and "
+                                      "data for chart, or title "
+                                      "and lines for story. Points, "
+                                      "lines, and words take one "
+                                      "item per row or a list."),
+                      "additionalProperties": True}},
+          ["template", "fields"], read_only=True, idempotent=True),
+    _tool("reverse_prompt", "Reverse prompt and shot list",
+          "Free deterministic assembly of a prompt and shot list "
+          "from a description and metadata the user supplied. "
+          "Nothing was seen and nothing is inferred. Missing "
+          "fields are named. Quotes only when quote is true, per "
+          "shot through the shared core. Charges nothing and "
+          "creates nothing.",
+          {"description": {"type": "string", "maxLength": 1500},
+           "medium": {"type": "string", "enum": ["video", "image"]},
+           "aspect_ratio": _ASPECT,
+           "subject": {"type": "string", "maxLength": 300},
+           "setting": {"type": "string", "maxLength": 300},
+           "action": {"type": "string", "maxLength": 300},
+           "camera": {"type": "string", "maxLength": 300},
+           "lighting": {"type": "string", "maxLength": 300},
+           "colors": {"type": "string", "maxLength": 300},
+           "mood": {"type": "string", "maxLength": 300},
+           "style": {"type": "string", "maxLength": 300},
+           "avoid": {"type": "string", "maxLength": 300},
+           "shot_descriptions": {
+               "type": "array", "maxItems": MAX_REFERENCE_SHOTS,
+               "items": {"type": "string", "maxLength": 600}},
+           "quote": {"type": "boolean",
+                     "description": "False by default."},
+           "request": _PLAN_REQUEST},
+          ["description"], read_only=True),
 ]
 
 TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)

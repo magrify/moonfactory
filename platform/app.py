@@ -21044,6 +21044,12 @@ document.getElementById('go').onclick = async () => {{
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
             "is_owner": is_owner,
+            # Explainer specs read the real studio templates and
+            # clean fields with the templates' own rules. No
+            # template render crosses this surface: rendering is
+            # compute with no shared quote core here.
+            "template_catalog": lambda: HF_TEMPLATES,
+            "template_clean": hf_clean_fields,
         }, secret=_session_secret, store=meta, base_url=base)
 
     @web.post("/mcp")
@@ -32881,7 +32887,12 @@ surface spends them.</p>
 the same key, the same account, and the same balance as everything
 above. An agent can read the catalog, quote a job, plan an ad, a UGC
 video, a product shot, or a social post, and create the job only
-after you approve the exact cents. A quote charges nothing. A create
+after you approve the exact cents. It can also plan scenes from a
+brief. It can break down shot words you supply. It can write a
+template spec and build a prompt from your description. Planning
+runs no model and charges nothing. Generation jobs are quoted
+one by one. You approve and create one job at a time. A quote charges
+nothing. A create
 needs the fresh quote, your clear approval, your cents ceiling, and
 a one time attempt key, so a retry never charges twice.</p>
 <pre>https://moonfactory.app/mcp</pre>
