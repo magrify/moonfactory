@@ -39,6 +39,8 @@ from the customer API with the same key.
     moonfactory.py clip options
     moonfactory.py clip quote --file long-video.mp4
     moonfactory.py clip create --upload-id UPLOAD_ID
+    moonfactory.py clone quote --source-job-id JOB_ID --character-id CHARACTER_ID
+    moonfactory.py clone create --source-job-id JOB_ID --character-id CHARACTER_ID --model seedance
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
@@ -450,6 +452,22 @@ def run(args, client, ask=input, interactive=None):
             return quoted
         return client.call("create_clip", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "clone":
+        inputs = _overlay(
+            _input_body(args), source_job_id=args.source_job_id,
+            character_id=args.character_id,
+            character_element_ids=args.element_id or None,
+            model=args.model, prompt=args.prompt, mode=args.mode)
+        if not inputs.get("source_job_id") \
+                or not inputs.get("character_id"):
+            raise CliError(
+                "pass --source-job-id and --character-id, or "
+                "one --input object with both owned ids")
+        quoted = client.call("quote_clone", inputs)
+        if args.clone_command == "quote":
+            return quoted
+        return client.call("create_clone", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "workflows":
         if args.workflow_command == "list":
             return client.call("list_workflows")
@@ -659,6 +677,34 @@ def build_parser():
                              help="an owned Clip upload id")
         command.add_argument("--input", default=None,
                              help="full Clip picks object as JSON")
+        command.add_argument("--input-file", default=None,
+                             help="file holding the full input JSON")
+        if name == "create":
+            _spend_flags(command)
+
+    clone = sub.add_parser(
+        "clone", help="clone one owned video with a character")
+    clones = clone.add_subparsers(dest="clone_command", required=True)
+    for name, help_text in (
+            ("quote", "exact Clone quote, creates nothing"),
+            ("create", "quote, ask, then queue one Clone job")):
+        command = clones.add_parser(name, help=help_text)
+        command.add_argument("--source-job-id", default=None,
+                             help="one of your finished video ids")
+        command.add_argument("--character-id", default=None,
+                             help="one saved character id")
+        command.add_argument("--element-id", action="append",
+                             default=None,
+                             help="saved element id, repeatable")
+        command.add_argument("--model", default=None,
+                             help="video model id")
+        command.add_argument("--prompt", default=None,
+                             help="optional Clone words")
+        command.add_argument("--mode", choices=("move", "mix"),
+                             default=None,
+                             help="house Wan 2.2 mode")
+        command.add_argument("--input", default=None,
+                             help="full Clone picks object as JSON")
         command.add_argument("--input-file", default=None,
                              help="file holding the full input JSON")
         if name == "create":

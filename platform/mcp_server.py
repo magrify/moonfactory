@@ -333,6 +333,39 @@ def clip_terms(quote) -> dict:
                        if method == "included" else "")}
 
 
+def clone_terms(quote) -> dict:
+    """Clone's exact account cost from the shared pure quote.
+
+    One generation on an included or balance rail. Paused,
+    text only, ceiling, balance, and account refusals arrive
+    unspendable and get no token. Anything else fails closed.
+    """
+    payment = quote.get("payment") or {}
+    method = payment.get("method")
+    cents = payment.get("charge_cents")
+    if method not in ("included", "balance", "insufficient",
+                      "unavailable") \
+            or not isinstance(cents, (int, float)) \
+            or isinstance(cents, bool) or cents < 0 \
+            or quote.get("balance_cents") != cents \
+            or quote.get("generation_count") != 1 \
+            or not quote.get("plan_hash") \
+            or (method in ("included", "unavailable") and cents != 0):
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "Clone is unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": cents, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "this Clone cannot run right now")}
+    if method not in ("included", "balance"):
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "Clone is unavailable right now"}
+    return {"balance_cents": cents, "spendable": True,
+            "detail": ("the included budget covers this job, so "
+                       "the balance charge is 0 cents"
+                       if method == "included" else "")}
+
+
 def character_terms(quote) -> dict:
     """Saving owned portraits costs no cents and no generation.
     The portraits were charged as normal image jobs. Fail closed."""
@@ -756,6 +789,13 @@ class MoonfactoryMCP:
                                 "right now", status=503)
             quote = _core_call(core, user, body)
             terms = clip_terms(quote)
+        elif kind == "clone":
+            core = self.service.get("quote_clone")
+            if not core:
+                raise ToolError("Clone quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = clone_terms(quote)
         elif kind == "character":
             core = self.service.get("quote_character")
             if not core:
@@ -1405,6 +1445,48 @@ class MoonfactoryMCP:
                 request[field] = args[field]
         return request
 
+    def _clone_request(self, args):
+        allowed = {"source_job_id", "character_id",
+                   "character_element_ids", "model", "prompt",
+                   "mode", "quote_token", "confirm_spend",
+                   "max_cents", "idempotency_key"}
+        if set(args) - allowed:
+            raise InvalidParams(
+                "send owned Moonfactory ids and Clone picks "
+                "only. Links, paths, and file data are never "
+                "accepted")
+        request = {}
+        for field in ("source_job_id", "character_id"):
+            value = args.get(field)
+            if not isinstance(value, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,128}", value.strip()):
+                raise InvalidParams(
+                    f"{field} must be one owned Moonfactory id")
+            request[field] = value.strip()
+        if "character_element_ids" in args:
+            ids = args["character_element_ids"]
+            if not isinstance(ids, list) or len(ids) > 8:
+                raise InvalidParams(
+                    "character_element_ids must hold up to "
+                    "eight owned element ids")
+            clean = []
+            for value in ids:
+                if not isinstance(value, str) or not re.fullmatch(
+                        r"[A-Za-z0-9_-]{1,128}", value.strip()):
+                    raise InvalidParams(
+                        "every element id must be one "
+                        "Moonfactory id")
+                clean.append(value.strip())
+            if len(set(clean)) != len(clean):
+                raise InvalidParams("pick different elements")
+            request["character_element_ids"] = clean
+        for field in ("model", "prompt", "mode"):
+            if field in args:
+                if not isinstance(args[field], str):
+                    raise InvalidParams(f"{field} must be text")
+                request[field] = args[field]
+        return request
+
     def _character_request(self, args):
         allowed = {"name", "description", "voice", "image_job_ids",
                    "upload_ids", "quote_token", "confirm_spend",
@@ -1728,6 +1810,13 @@ class MoonfactoryMCP:
             return self._approved_create(
                 user, args, "clip", "clip",
                 self._clip_request(args))
+        if name == "quote_clone":
+            return self._quoted(user, "clone", "clone",
+                                self._clone_request(args))
+        if name == "create_clone":
+            return self._approved_create(
+                user, args, "clone", "clone",
+                self._clone_request(args))
         if name in ("create_video", "create_image"):
             kind = name.split("_", 1)[1]
             request = args.get("request")
@@ -2071,6 +2160,31 @@ _CLIP_INPUTS = {
 }
 
 
+_CLONE_INPUTS = {
+    "source_job_id": {
+        "type": "string", "maxLength": 128,
+        "description": ("One of your own finished Moonfactory "
+                        "video job ids. Never a URL, path, or "
+                        "file data.")},
+    "character_id": {
+        "type": "string", "maxLength": 128,
+        "description": "One saved character id from list_characters."},
+    "character_element_ids": {
+        "type": "array", "maxItems": 8,
+        "items": {"type": "string", "maxLength": 128},
+        "description": "Saved element ids for that character."},
+    "model": {
+        "type": "string",
+        "description": ("A video model id from list_models. "
+                        "Text only models cannot Clone and "
+                        "refuse at quote.")},
+    "prompt": {"type": "string",
+               "description": "Optional Clone words."},
+    "mode": {"type": "string", "enum": ["move", "mix"],
+             "description": "House Wan 2.2 Clone mode only."},
+}
+
+
 _CHARACTER_INPUTS = {
     "name": {"type": "string", "maxLength": 60},
     "description": {"type": "string", "maxLength": 500},
@@ -2248,6 +2362,22 @@ TOOLS = [
           "and an idempotency key.",
           {**_CLIP_INPUTS, **_APPROVAL},
           ["upload_id", *_APPROVAL],
+          destructive=True, idempotent=True),
+    _tool("quote_clone", "Quote a Clone job",
+          "Quote one owned finished video with one saved "
+          "character. The pure plan fetches, judges, trims, "
+          "hosts, and writes nothing. Text only models refuse. "
+          "Charges nothing.",
+          _CLONE_INPUTS, ["source_job_id", "character_id"],
+          read_only=True, idempotent=True),
+    _tool("create_clone", "Create a Clone job",
+          "SPENDS MONEY OR INCLUDED BUDGET AND COUNTS ONE "
+          "GENERATION. Queues the exact quoted owned source "
+          "and character only with the fresh quote token, the "
+          "user's explicit approval, their cents ceiling, and "
+          "an idempotency key. Auto reload never fires.",
+          {**_CLONE_INPUTS, **_APPROVAL},
+          ["source_job_id", "character_id", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("get_job", "Get a job",
           "One of the account's own jobs, with status and the "

@@ -178,7 +178,7 @@ check({t["name"] for t in tools} == {
     "quote_template", "render_template", "quote_assembly",
     "create_assembly", "get_short_options", "quote_short",
     "create_short", "get_clip_options", "quote_clip",
-    "create_clip", "get_job",
+    "create_clip", "quote_clone", "create_clone", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
     "explainer_spec", "reverse_prompt"}, "the tool list moved")

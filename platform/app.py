@@ -22423,6 +22423,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "template": "templatecreate",
                 "short": "shortcreate",
                 "clip": "clipcreate",
+                "clone": "jobcreate",
                 "character": "charactercreate",
             }[kind], 6 if kind in ("clip", "character") else 10)
 
@@ -22445,6 +22446,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         def create_clip(user, body):
             return _mcp_unwrap(create_clip_core(
                 user, body, ip, upload_only=True))
+
+        def create_clone(user, body):
+            return _mcp_unwrap(create_clone_core(
+                user, body, base, ip))
 
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
@@ -22477,6 +22482,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "quote_clip": lambda user, body: quote_clip_core(
                 user, body, ip),
             "create_clip": create_clip,
+            "quote_clone": lambda user, body: quote_clone_core(
+                user, body, ip),
+            "create_clone": create_clone,
             "get_job": get_job_core,
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
@@ -26399,14 +26407,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
             body["reference_image_urls"] = urls
         return body, _editclone_combined_verdict(verdicts)
 
-    @web.post("/api/editclone/clone/quote")
-    async def quote_editclone_clone(request: Request, mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
-        if not is_paid(user):
-            raise HTTPException(status_code=403, detail="Clone is a paid feature")
-        body = await request.json()
-        plan = _editclone_clone_plan(user, body)
-        new_body = plan["body"]
+    def _editclone_clone_quote_answer(user: dict, plan: dict) -> dict:
+        """The website Clone quote for one pure plan. Agent Clone
+        reads this same answer, so the surfaces cannot price
+        the same plan differently."""
+        new_body = _copy.deepcopy(plan["body"])
         if new_body["model"] in HOUSE_MODEL_PRICING_LANE:
             # A house clone quotes on the lane's own segment
             # accounting (quote_job's house answer is the
@@ -26452,6 +26457,213 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # per-second clone quoted the raw request body instead
         # of the composition the builder made.
         return quote_job_core(user, new_body)
+
+    def _editclone_plan_hash(plan: dict) -> str:
+        """One digest for the exact pure Clone plan.
+
+        Owned ids alone are not enough. A swapped character
+        picture, element, verdict, or source file must move a
+        signed agent quote. Picture bytes and hosted addresses
+        enter only as digests, never the answer.
+        """
+        def digest(value):
+            return hashlib.sha256(
+                str(value or "").encode()).hexdigest() if value else None
+
+        def picture(image):
+            image = image or {}
+            return {"bytes": digest(image.get("b64")),
+                    "hosted": digest(image.get("fal_url"))}
+
+        src = plan["source"]
+        try:
+            stat = (FILES_DIR / f"{src['id']}.mp4").stat()
+            source_file = {"bytes": stat.st_size,
+                           "changed": stat.st_mtime_ns}
+        except OSError:
+            source_file = None
+        character = plan["character"]
+        facts = {
+            "model": plan["model"], "body": plan["body"],
+            "adaptation": plan.get("adaptation"),
+            "duration": plan["duration"],
+            "reference_seconds": plan.get("reference_seconds"),
+            "clone_mode": plan.get("clone_mode"),
+            "character_media": plan.get("character_media"),
+            "image_slots": [list(slot)
+                            for slot in plan["image_slots"]],
+            "source": {"id": src.get("id"), "file": source_file,
+                       "width": src.get("source_width"),
+                       "height": src.get("source_height")},
+            "character": {
+                "id": character.get("id"),
+                "images": [picture(im) for im in
+                           character.get("images") or []],
+                "input_verdict": character.get("input_verdict")},
+            "elements": [{
+                "id": e.get("id"), "kind": e.get("kind"),
+                "name": e.get("name"),
+                "description": e.get("description"),
+                "image": picture(e.get("image")),
+                "input_verdict": e.get("input_verdict"),
+            } for e in plan["elements"]],
+        }
+        return hashlib.sha256(json.dumps(
+            facts, sort_keys=True, separators=(",", ":"),
+            default=str).encode()).hexdigest()
+
+    def _clone_agent_quote(user: dict, plan: dict) -> dict:
+        """A pure agent Clone quote with exact rails.
+
+        Balance, ceiling, pause, and account facts are read
+        before any media is prepared. A text only lane is
+        refused for agents because it sends neither the source
+        nor the character, so calling it a clone would be fake.
+        """
+        answer = dict(_editclone_clone_quote_answer(user, plan))
+        payment = dict(answer.get("payment") or {})
+        method = payment.get("method")
+        detail = ""
+        if plan.get("adaptation") == "text":
+            method = "unavailable"
+            cents = 0
+            detail = ("this model takes no visual input, so it "
+                      "cannot clone a source or character. "
+                      "Pick another model")
+        elif plan["model"] in HOUSE_MODEL_PRICING_LANE:
+            lane = HOUSE_MODEL_PRICING_LANE[plan["model"]]
+            segments = int(plan["body"]["segments"])
+            cents = (0 if method == "included" else
+                     answer.get("balance_debit_cents", 0))
+            job_cost = float(
+                pricing.MEASURED_COST_CENTS[lane]) * segments
+            if answer.get("lane_paused") or method == "unavailable":
+                method = "unavailable"
+                cents = 0
+                detail = "this lane is paused right now"
+            elif not ceiling_allows(user, job_cost):
+                detail = ("this job would exceed the total "
+                          "generation your payments cover. "
+                          "Top up first")
+            elif method == "balance" and not is_owner(user) \
+                    and int(user.get("balance_cents", 0)) < cents:
+                detail = ("your balance cannot cover this job. "
+                          "Top up first")
+        else:
+            cents = (0 if method == "included" else
+                     payment.get("charge_cents",
+                                 answer.get("balance_debit_cents", 0)))
+            if answer.get("lane_paused") or method == "unavailable":
+                method = "unavailable"
+                cents = 0
+                detail = "this model is paused right now"
+            elif answer.get("ceiling_ok") is False:
+                detail = ("this job would exceed the total "
+                          "generation your payments cover. "
+                          "Top up first")
+            elif method == "insufficient":
+                detail = ("your balance cannot cover this job. "
+                          "Top up first")
+            elif method not in ("included", "balance"):
+                method = "unavailable"
+                cents = 0
+                detail = "this model is unavailable right now"
+        if not user.get("verified"):
+            detail = "verify your email before creating"
+        elif user.get("past_due"):
+            detail = "your subscription payment is past due"
+        payment = {**payment, "method": method,
+                   "charge_cents": cents}
+        payment.pop("balance_cents", None)
+        return {
+            **answer,
+            "source_job_id": plan["source"]["id"],
+            "character_id": plan["character"].get("id"),
+            "character_element_ids": [
+                e.get("id") for e in plan["elements"]],
+            "adaptation": plan.get("adaptation"),
+            "source_seconds": plan["duration"],
+            "reference_seconds": plan.get("reference_seconds"),
+            "plan_hash": _editclone_plan_hash(plan),
+            "balance_cents": cents,
+            "payment": payment,
+            "generation_count": 1,
+            "spendable": not detail,
+            "detail": detail,
+        }
+
+    def quote_clone_core(user: dict, body: dict, ip: str) -> dict:
+        """Quote one owned source and saved character for agents.
+        The pure plan fetches, judges, trims, hosts, and writes
+        nothing."""
+        if _rate_limited("clonequote", user["id"], 30):
+            raise HTTPException(
+                status_code=429, detail="too many quotes, slow down")
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=403, detail="Clone is a paid feature")
+        if body.get("mode") and (body.get("model")
+                                 or EDITCLONE_CLONE_MODEL) != "wan2.2":
+            raise HTTPException(
+                status_code=422,
+                detail="mode is only for house Wan 2.2 Clone")
+        plan = _editclone_clone_plan(user, body)
+        _editclone_preflight_clone(user, plan, ip)
+        return _clone_agent_quote(user, plan)
+
+    def create_clone_core(user: dict, body: dict, base: str,
+                          ip: str):
+        """Create the exact agent Clone plan after MCP approval.
+
+        MCP has already checked the signed token, explicit
+        approval, cents ceiling, and idempotency, then quoted
+        the pure plan again under the account lock. This core
+        repeats balance, ceiling, word, adult, and in flight
+        checks before materialization, reads the money again
+        after media preparation, and forbids auto reload in
+        the shared job core. Per second settlement is capped
+        at the quoted raw and debit figures the core stamps.
+        House failure and partial paths restore each rail once.
+        """
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=403, detail="Clone is a paid feature")
+        if body.get("mode") and (body.get("model")
+                                 or EDITCLONE_CLONE_MODEL) != "wan2.2":
+            raise HTTPException(
+                status_code=422,
+                detail="mode is only for house Wan 2.2 Clone")
+        plan = _editclone_clone_plan(user, body)
+        quoted = _clone_agent_quote(user, plan)
+        if not quoted["spendable"]:
+            raise HTTPException(
+                status_code=409,
+                detail=quoted["detail"] or "this Clone cannot run")
+        _editclone_preflight_clone(user, plan, ip)
+        new_body, char_verdict = _editclone_materialize_clone(
+            user, plan)
+        moved = _clone_agent_quote(user, plan)
+        money = ("balance_cents", "payment", "spendable")
+        if any(moved.get(key) != quoted.get(key) for key in money):
+            raise HTTPException(
+                status_code=409,
+                detail="the quote moved. Nothing was created. Quote again")
+        return create_job_core(
+            user, new_body, base, ip,
+            _trusted_no_auto_reload=True,
+            _trusted_job_fields={
+                "editclone_source_id": plan["source"]["id"],
+                "clone_mode": plan.get("clone_mode")},
+            _trusted_char_verdict=char_verdict)
+
+    @web.post("/api/editclone/clone/quote")
+    async def quote_editclone_clone(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not is_paid(user):
+            raise HTTPException(status_code=403, detail="Clone is a paid feature")
+        body = await request.json()
+        plan = _editclone_clone_plan(user, body)
+        return _editclone_clone_quote_answer(user, plan)
 
     @web.post("/api/editclone/clone")
     async def create_editclone_clone(request: Request, mf_session: str = Cookie(default="")):
@@ -35107,7 +35319,8 @@ match the website.</p>
 
 <h2>Agents and the command line</h2>
 <p>Agents can use remote MCP with the same key and balance. They
-can read models, quote jobs, clip owned uploads, and plan work.
+can read models, quote jobs, clip owned uploads, clone owned
+videos with characters, and plan work.
 Planning charges nothing. Text templates cost 0 cents and one
 generation. Creates
 need a fresh quote, your approval, a cents ceiling, and a one time

@@ -49,6 +49,8 @@ annotations.
 | `get_clip_options` | Clip counts, lengths, captions, layouts, and limits | No |
 | `quote_clip` | Quote clipping one owned upload | No |
 | `create_clip` | Queue the exact quoted upload with approval | Yes |
+| `quote_clone` | Quote one owned finished video with one saved character | No |
+| `create_clone` | Queue the exact quoted Clone with approval | Yes, one generation |
 | `get_job` / `list_jobs` | Your own jobs and status | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
@@ -138,6 +140,19 @@ A free account spends one of its 5 clips and 0 cents. Paid
 rails name the exact hold and count no generation. A failure
 gives the hold or free generation back. The CLI can stream a
 local video first.
+
+Clone takes one owned finished video id and one saved
+character id. Saved element ids can ride too. MCP never takes
+a link, path, or file data. New sources and links stay on the
+website. Clone is paid and counts one generation. A quote
+prepares no media. Its signed plan hash binds the source file,
+character pictures, elements, verdicts, model, words, and
+media slots. Text only models refuse because they cannot send
+the source or character. Balance and ceiling checks run
+before media preparation. Auto reload never fires. A capped
+reference is really trimmed to the quoted seconds. Settlement
+never passes the quoted debit. Failure and partial paths
+restore each rail once.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -255,6 +270,8 @@ python3 cli/moonfactory.py short create --input-file short.json
 python3 cli/moonfactory.py clip options
 python3 cli/moonfactory.py clip quote --file long-video.mp4
 python3 cli/moonfactory.py clip create --upload-id UPLOAD_ID
+python3 cli/moonfactory.py clone quote --source-job-id JOB_ID --character-id CHARACTER_ID
+python3 cli/moonfactory.py clone create --source-job-id JOB_ID --character-id CHARACTER_ID --model seedance
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats

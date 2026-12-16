@@ -626,7 +626,7 @@ for seconds, want in ((5.0, 1), (12.0, 3), (200.0, app.MAX_SEGMENTS)):
               max(1, _math.ceil(seconds / app.SEGMENT_SECONDS)))
     check(got == want,
           f"a {seconds}s source should clone in {want} segments, got {got}")
-quote_fn = func_src("quote_editclone_clone")
+quote_fn = func_src("_editclone_clone_quote_answer")
 check("HOUSE_MODEL_PRICING_LANE" in quote_fn
       and "job_price_cents" in quote_fn,
       "the house clone quote does not read the lane's own job price")

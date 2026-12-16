@@ -195,9 +195,11 @@ check('"editclone_source_id": plan["source"]["id"]'
 
 clone_quote = func_src("quote_editclone_clone")
 check(clone_quote, "quote_editclone_clone is missing")
-check("return quote_job_core(user, new_body)" in clone_quote,
+clone_quote_answer = func_src("_editclone_clone_quote_answer")
+check("_editclone_clone_quote_answer(user, plan)" in clone_quote
+      and "return quote_job_core(user, new_body)" in clone_quote_answer,
       "the clone quote no longer passes its composed body to "
-      "quote_job_core directly")
+      "quote_job_core through the one shared answer")
 check("await quote_job(" not in clone_quote,
       "the clone quote delegates to the quote_job wrapper again")
 
