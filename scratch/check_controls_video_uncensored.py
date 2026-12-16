@@ -66,7 +66,7 @@ check(bad("grok_unc",duration_seconds=6,seed=1),"grok seed")
 check(ok("grok15_unc",aspect_ratio="3:2",reference_image_urls=["https://x/a.png"]*7,controls={"audio":False}),"grok15")
 check(bad("grok15_unc",reference_image_urls=["https://x/a.png"]*8),"grok15 cap")
 check(ok("grok15_unc",start_image_png_b64="a")["aspect_ratio"]=="auto","grok15 image shape")
-check('model in ("wan22_uncut", "ltx25_unc")' in SRC and "takes no references or extra settings" in SRC,"house guard")
+check("model in HOUSE_MODEL_PRICING_LANE" in SRC and "_house_video_guard(body, model)" in SRC and "takes no references or extra settings" in SRC,"house guard")
 def est(m,r,out,ref=0,mode="image",ctl=None,owner=False):
     return pricing.per_second_estimate(m,r,out,ref,mode=mode,controls=ctl or {},segments=[out],owner=owner)
 for r in ("480p","720p","1080p"):

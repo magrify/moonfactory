@@ -5733,11 +5733,6 @@ PER_SECOND_MODELS = (
     "hailuo20", "h3_lite", "h3_fast", "h3_max_turbo",
     "happyhorse10", "veo3_lite_relaxed",
     # MAGI-2 via FrameHush (wired via Higgsfield 2026-11-25,
-    # UnificAlly catalog wiring (2026-11-27).
-    "kling21", "kling21_master", "kling25_turbo",
-    "kling3_turbo", "seedance10", "seedance10_pro",
-    "hailuo20", "h3_lite", "h3_fast", "h3_max_turbo",
-    "happyhorse10", "veo3_lite_relaxed",
     # rerouted 2026-11-26).
     "magi2",
 )
@@ -9117,9 +9112,9 @@ CHAIN_CONTINUATION_MODELS = tuple(
 # (Google's documentation); Kling 4.0 takes 10 images / 5 videos /
 # 3 voice clips (Kling's published reference limits); Kling 3.0
 # Omni takes 10 / 5 / 5 (Kling's published comparison). Lanes not
-# listed keep the platform cap of 10 / 5 / 5: their makers publish
-# no higher verified figure for the wired route, so nothing is
-# claimed for them. The combined reference-video length cap is
+# listed sell no references at all, so nothing is claimed for
+# them. Every current lane is listed. The combined reference
+# video length cap is
 # 15 seconds except on the Seedance 2.5 family, whose docs allow
 # 30 seconds combined.
 MODEL_REF_CAPS = {
@@ -9170,8 +9165,13 @@ MODEL_REF_CAPS = {
     "kling3_omni": (7, 0, 0),
     "kling3": (0, 0, 0),
     "kling26_std": (0, 0, 0),
+    "wan_motion": (0, 1, 0),
     "kling26_motion": (0, 1, 0),
     "kling3_motion": (0, 1, 0),
+    # House video takes frames on its own job path and no
+    # general references, so the config claims none.
+    "wan2.2": (0, 0, 0), "wan22_uncut": (0, 0, 0),
+    "ltx25_unc": (0, 0, 0), "hunyuan15": (0, 0, 0),
     "veo3_lite": (3, 0, 0),
     "omni12": (7, 0, 0),
     "omni11": (10, 3, 0),
@@ -9273,7 +9273,7 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
 
 
 def ref_caps_for(model: str):
-    return MODEL_REF_CAPS.get(model, (10, 5, 5))
+    return MODEL_REF_CAPS.get(model, (0, 0, 0))
 
 
 def _first_image_url(node):
@@ -15083,6 +15083,25 @@ document.getElementById('go').onclick = async () => {{
             jobs[job["id"]] = job
         return job
 
+    def _house_video_guard(body: dict, model: str):
+        """House video sells no shared settings or references.
+
+        Its own fields stay as they are. A setting or a
+        reference nobody verified for the worker refuses
+        plainly instead of being dropped, on a quote and a
+        create alike.
+        """
+        try:
+            controls.validate_video(model, body)
+        except controls.ControlError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        if (body.get("reference_image_urls")
+                or body.get("reference_video_urls")
+                or body.get("reference_audio_urls")):
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no references or extra settings")
+
     def public_job(job: dict, queue_position=None) -> dict:
         return {
             "id": job["id"],
@@ -15949,6 +15968,7 @@ document.getElementById('go').onclick = async () => {{
             return _quote_for(
                 user, model, _api_job_params(body, model, for_quote=True),
                 voice_clone=(body.get("speech_voice") or "") == CLONE_VOICE_ID)
+        _house_video_guard(body, model)
         return {
             "model": model,
             "model_label": MODEL_LABELS[model],
@@ -20001,16 +20021,10 @@ document.getElementById('go').onclick = async () => {{
         # Everything downstream (the ceiling, the included
         # budget, the balance price, the dispatch) reads the
         # worker lane exactly as it does for Production.
-        if model in ("wan22_uncut", "ltx25_unc") and (
-                body.get("controls")
-                or body.get("reference_image_urls")
-                or body.get("reference_video_urls")
-                or body.get("reference_audio_urls")):
+        if model in HOUSE_MODEL_PRICING_LANE:
             # No worker control or reference system is proven
-            # for these house lanes, so nothing is dropped.
-            raise HTTPException(
-                status_code=422,
-                detail="this model takes no references or extra settings")
+            # for the house lanes, so nothing is dropped.
+            _house_video_guard(body, model)
         if model == "wan22_uncut":
             if pricing.lane_paused("nsfw"):
                 raise HTTPException(
@@ -33733,8 +33747,8 @@ async function solvePow() {
 // resets the widget and waits for a fresh token before submitting.
 const botWidgets = {};
 const botHandedOut = {};
-// Owner exemption (Jack, 2026-11-21): set from /api/me's
-// is_owner when the signed-in account is the owner account.
+// Set from the account record when this session needs no
+// bot check.
 // While set, no widget renders and no submit waits for a
 // token or proof of work; the server makes the same decision
 // from the session record itself, so this flag only controls
@@ -35222,9 +35236,8 @@ const MOTION_MODELS = ['wan_motion', 'kling26_motion', 'kling3_motion'];
 // Resolution picker labels (Jack, 2026-11-17): real pixel
 // dimensions, never bare 720p / 1080p / 4K labels ("nobody knows
 // what K means"). Each pair is [long side, short side] at the
-// platform's own rasters (the same sizes the CometAPI and
-// Runway payload maps in app.py use; 4K is 3840x2160 per the
-// providers' own pages, 2K follows the same convention at
+// platform's own rasters (4K is 3840x2160, and 2K follows
+// the same convention at
 // 2560x1440). Vertical swaps the pair; square takes the short
 // side twice. Labels follow the picked aspect live.
 const RES_DIMS = {
@@ -35528,8 +35541,8 @@ function updateHousePrice() {
   }
   // The clone pick folds its one time price into the
   // generate price (Jack, 2026-11-23): once per job, never
-  // per segment, and $0 on the owner session whose pricing
-  // payload carries the at cost figure.
+  // per segment, at the figure this account pricing
+  // payload carries.
   const cloneAdd = (pricingData.voice_clone_price_cents
     && !$('speech-voice').disabled
     && $('speech-voice').value === 'clone')
@@ -35648,14 +35661,29 @@ function showDramaForm() {
 // V7 shows its eight text shapes and its sound pick at every
 // size. A PixVerse start picture governs the shape, so the
 // shape picker hides while one is attached. Migrated lanes
-// read shapes, frames and references from the config. The
-// PixVerse reference only Auto shape still rides the config
-// and the API, because that lane is not in the shared media
-// table yet. Shapes come from the config when
+// read shapes, frames and references from the config.
+// PixVerse references use the same shared picker, read from
+// its shipped config caps and reference shapes. Shapes come
+// from the config when
 // it has loaded. Kling picture prices come from the pricing
 // payload, so the labels carry the same customer figures
 // the quote reads. Neither lane documents a seed or a
 // separate negative prompt, so those boxes hide for both.
+function laneInputs(entry) {
+  if (!entry) return {};
+  if (entry.inputs !== undefined) return entry.inputs || {};
+  // PixVerse V7 shipped before the shared media table. Its
+  // config already carries the reference mode and the caps
+  // the API checks and prices, so the shared picker reads
+  // those exact facts and nothing new is sold.
+  if (entry.id === 'pixverse_v7' && entry.controls
+      && entry.controls.reference && entry.ref_caps) {
+    const references = ['images', 'videos', 'audios']
+      .filter(kind => entry.ref_caps[kind] > 0);
+    return references.length ? { references } : {};
+  }
+  return {};
+}
 function syncLaneControlsUI() {
   const m = $('model').value;
   const four = !imageMode && m === 'kling4' && $('resolution').value === '4K';
@@ -35669,7 +35697,7 @@ function syncLaneControlsUI() {
   }
   const entry = laneEntry();
   const migrated = !!(entry && entry.inputs !== undefined);
-  const inputs = (entry && entry.inputs) || {};
+  const inputs = laneInputs(entry);
   $('detail-opts').style.display = (!imageMode && (m === 'kling4' || pix || migrated)) ? 'none' : '';
   $('lane-refs').style.display = (!imageMode && m !== 'magi2' && inputs.references) ? '' : 'none';
   for (const kind of ['image', 'video', 'audio']) {
@@ -35701,8 +35729,10 @@ function syncLaneControlsUI() {
       && kling.controls['4K'].aspects)
     || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', 'auto'];
   const pixEntry = models.find(x => x.id === 'pixverse_v7');
+  const pixMode = laneRefs.length ? 'reference' : 'text';
   const pixAspects = (pixEntry && pixEntry.controls
-      && pixEntry.controls.text && pixEntry.controls.text.aspects)
+      && pixEntry.controls[pixMode]
+      && pixEntry.controls[pixMode].aspects)
     || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', '3:2', '2:3'];
   const labels = { '9:16': '9:16 vertical', '16:9': '16:9 wide',
     '1:1': '1:1 square', auto: 'Auto', adaptive: 'Adaptive' };
@@ -35802,7 +35832,7 @@ function renderLaneRefs() {
 }
 function addLaneRef(kind, value, name, seconds) {
   const entry = laneEntry();
-  const inputs = (entry && entry.inputs) || {};
+  const inputs = laneInputs(entry);
   const plural = kind + 's';
   if (!(inputs.references || []).includes(plural)) return false;
   const cap = entry.ref_caps && entry.ref_caps[plural];
@@ -35864,7 +35894,7 @@ $('lane-add-url').onclick = () => {
 };
 function laneRefFields() {
   const entry = laneEntry();
-  if (!entry || !entry.inputs || !entry.inputs.references) return {};
+  if (!laneInputs(entry).references) return {};
   const fields = {};
   for (const kind of ['image', 'video', 'audio']) {
     const refs = laneRefs.filter(r => r.kind === kind);
@@ -35961,9 +35991,16 @@ function updateModelUI() {
       $('model-note').textContent = 'Motion transfer. Add a subject image above, then paste a motion video link in More options. The result follows the motion video\u2019s length. A prompt is optional here. It only steers the result.';
     } else if (MOTION_MODELS.includes(m)) {
       $('model-note').textContent = 'Motion transfer. Add a subject image above, then paste a motion video link in More options. The result follows the motion video\u2019s length and keeps its sound. Describe the scene in the prompt.';
-    } else if (entry && entry.ref_caps) {
-      const c = entry.ref_caps;
-      $('model-note').textContent = 'You can add up to ' + c.images + ' images, ' + c.videos + ' videos, and ' + c.audios + ' audio files as references.';
+    } else if (laneInputs(entry).references) {
+      const c = entry.ref_caps || {};
+      const parts = [['images', 'images'], ['videos', 'videos'],
+        ['audios', 'audio files']]
+        .filter(([kind]) => c[kind] > 0)
+        .map(([kind, word]) => c[kind] + ' ' + word);
+      $('model-note').textContent = parts.length
+        ? 'You can add up to ' + parts.join(', ') + ' as references.' : '';
+    } else {
+      $('model-note').textContent = '';
     }
   }
   if (api) {
@@ -39146,7 +39183,7 @@ function buildDrama() {
 // The form lives in the Create card and shows when the Title
 // cards entry is picked in the model picker. Submission goes
 // through /api/templates, the same route the old Titles tab used,
-// so the job kind, the Kaggle dispatch, and the pricing rules are
+// so the job kind, the dispatch, and the pricing rules are
 // the ones the lane has always had.
 let tplUploadId = null;
 let tplClipFile = null;
@@ -39775,12 +39812,10 @@ async function fireImage(d) {
 // two lands second must complete the gate, so the
 // config handler calls it too.
 fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); });
-// The pricing payload is account aware (the owner's own
-// session sees raw costs), so it is fetched once at page
-// load and again whenever a studio session starts: an in
-// place sign in must replace the anonymous copy, or the
-// house readout would quote a signed in owner the customer
-// prices his own jobs never charge.
+// The pricing payload is account aware, so it is fetched
+// once at page load and again whenever a studio session
+// starts. An in place sign in must replace the anonymous
+// copy, or the house readout could quote the wrong prices.
 function loadPricing() {
   return fetch('/api/pricing').then(r => r.json()).then(p => { pricingData = p; buildCatalog(); updateHousePrice(); syncLaneControlsUI(); }).catch(() => {});
 }

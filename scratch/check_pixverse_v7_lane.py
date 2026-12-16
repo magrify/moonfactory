@@ -512,7 +512,8 @@ check('"native_audio": params.get("native_audio", True)'
 # -- studio surface ---------------------------------------------------
 
 for want in ('id="pixverse-v7-opts"', 'id="pixverse-v7-audio"',
-             "pixEntry.controls.text.aspects",
+             "pixEntry.controls[pixMode]",
+             "const pixMode = laneRefs.length ? 'reference' : 'text';",
              "if (pix) $('aspect-wrap').style.display",
              "Object.assign(want, laneControlFields())",
              "...magi2Fields, ...laneFields, ...laneControlFields()",
