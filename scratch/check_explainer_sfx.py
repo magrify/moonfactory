@@ -134,11 +134,12 @@ for template, raw in cases.items():
 assert m.hf_sfx_plan("story", {"sfx": "bold"}) is None
 assert m.hf_sfx_plan("presenter", {"sfx": "bold"}) is None
 assert m.hf_sfx_plan("captions", {"sfx": "bold"}) is None
-chart = m.hf_clean_fields("chart", {
+assert refused("chart", {
     "title": "Bookings", "data": "Jan, 1\nFeb, 2", "sfx": "bold"})
-assert "sfx" not in chart
-laptop = m.hf_clean_fields("laptopreveal", {
+assert refused("laptopreveal", {
     "headline": "Ready", "points": "Clear", "sfx": "bold"})
+laptop = m.hf_clean_fields("laptopreveal", {
+    "headline": "Ready", "points": "Clear"})
 assert "sfx" not in laptop
 assert 'src="sfx.wav"' not in m.build_hf_composition(
     "laptopreveal", {**laptop, "sfx": "bold"})

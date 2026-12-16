@@ -19,9 +19,11 @@ assert "sel.value || SHORTS_ID" not in S
 assert "$('model').value = 'wan2.2'" not in S
 assert "o.disabled = !paid" not in S
 # Local storage holds only in-flight create attempts for
-# idempotency, never a model pick or default.
+# idempotency and the one in-flight Clone upload entry,
+# never a model pick or default.
 _local=[x for x in S.splitlines() if "localStorage" in x]
-assert len(_local)==2 and all("mf-create-attempts" in x for x in _local), _local
+assert _local and all("mf-create-attempts" in x or "mf-clone-upload" in x for x in _local), _local
+assert any("mf-create-attempts" in x for x in _local) and any("mf-clone-upload" in x for x in _local), _local
 # Session storage holds only an in-flight portrait or sheet
 # attempt, never a model pick or default.
 assert "mf-' + name" in S and "'mf-sheet'" in S

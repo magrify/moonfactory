@@ -2371,8 +2371,10 @@ _TEMPLATE_INPUTS = {
                                "title and data for chart, or title "
                                "and lines for story. Points, lines, "
                                "and words take one item per row or "
-                               "a list. Color, gif, and a wide or tall "
-                               "aspect ratio ride here too. Explainer, "
+                               "a list. Color and gif ride here too. "
+                               "A wide or tall aspect ratio works for "
+                               "the explainer templates, laptopreveal, "
+                               "and stickman only. Explainer, "
                                "diagram, kinetic, and stickman templates "
                                "also take sfx as off, subtle, or bold. No "
                                "upload is accepted."),

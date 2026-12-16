@@ -188,7 +188,8 @@ ns = {
     "image_character_pictures": lambda c, e: [],
     "quote_job_core": quote_job, "quote_image_core": quote_image,
 }
-for name in ("_mcp_account_preflight", "_mcp_free_preflight",
+for name in ("_inapplicable_video_detail",
+             "_mcp_account_preflight", "_mcp_free_preflight",
              "_mcp_video_preflight", "_mcp_image_preflight",
              "_mcp_blocked", "_mcp_video_quote", "_mcp_image_quote"):
     exec(fn(name), ns)

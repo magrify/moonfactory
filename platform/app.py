@@ -8230,6 +8230,53 @@ def _unknown_fields_detail(unknown: list) -> str:
     return "unknown fields " + ", ".join(unknown[:8])
 
 
+def _inapplicable_video_detail(body: dict, model: str,
+                               check_start: bool = True,
+                               check_create: bool = True):
+    """One known video field this pick would only drop.
+
+    Empty and null values carry no pick and stay accepted.
+    A display quote checks the character and start picture
+    pairs only. The agent preflight skips the start pair,
+    because the shared quote has already resolved a ready
+    start frame into its working copy, so that copy rightly
+    holds the id and the picture together. The quote itself
+    refused a request that sent both.
+    """
+    def carries(value):
+        if value is None:
+            return False
+        if isinstance(value, str):
+            return bool(value.strip())
+        if isinstance(value, (list, tuple, set)):
+            return any(carries(item) for item in value)
+        if isinstance(value, dict):
+            return any(carries(item) for item in value.values())
+        return bool(value)
+
+    if body.get("character_element_ids") \
+            and not carries(body.get("character_id")):
+        return "pick a character first"
+    if check_start and carries(body.get("start_image_job_id")) \
+            and carries(body.get("start_image_png_b64")):
+        return "pick one start picture"
+    if not check_create:
+        return None
+    voice = body.get("speech_voice")
+    voice = voice.strip() if isinstance(voice, str) else ""
+    if voice != CLONE_VOICE_ID and (
+            carries(body.get("clone_reference_audio_b64"))
+            or carries(body.get("clone_reference_text"))):
+        return "a voice recording works with voice cloning only"
+    if model != "magi2":
+        if carries(body.get("reference_notes")):
+            return "reference notes are for MAGI-2 only"
+        sheet = body.get("character_sheet_video")
+        if sheet is not None and sheet != "":
+            return "a character sheet video is for MAGI-2 only"
+    return None
+
+
 def hf_clean_fields(template_id: str, body: dict) -> dict:
     """Validate and trim one template job's words. Raises
     ValueError with a plain message; the create route turns it
@@ -8241,6 +8288,55 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
     unknown = _unknown_create_fields(body, _TEMPLATE_CREATE_FIELDS)
     if unknown:
         raise ValueError(_unknown_fields_detail(unknown))
+    # A known box another template owns is still a pick this
+    # template would drop. Empty boxes stay accepted, and a
+    # chart keeps its derived points, because a retry and an
+    # agent request send the cleaned data and points together.
+    def carries(value):
+        if value is None:
+            return False
+        if isinstance(value, str):
+            return bool(value.strip())
+        if isinstance(value, (list, tuple, set)):
+            return any(carries(item) for item in value)
+        if isinstance(value, dict):
+            return any(carries(item) for item in value.values())
+        return bool(value)
+
+    for field in ("caption", "cta", "data", "headline", "label",
+                  "lines", "points", "script", "stat", "subline",
+                  "title", "words"):
+        if field in spec["fields"] or (
+                field == "points"
+                and template_id in ("chart", "bars3d")):
+            continue
+        if carries(body.get(field)):
+            raise ValueError(f"that template does not use {field}")
+    if template_id not in HF_EXPLAINER_TEMPLATES + (
+            "laptopreveal", "stickman"):
+        aspect = body.get("aspect_ratio")
+        if aspect not in (None, "", "9:16"):
+            raise ValueError("that template takes no shape choice")
+    if template_id not in HF_SFX_TEMPLATES:
+        sfx = body.get("sfx")
+        sfx = sfx.strip().lower() if isinstance(sfx, str) else sfx
+        if sfx not in (None, "", "off"):
+            raise ValueError("that template takes no sound effects")
+    if template_id not in HF_EXPLAINER_TEMPLATES \
+            and body.get("voice") is True:
+        raise ValueError("that template takes no voiceover")
+    if template_id != "presenter":
+        for key, default in (("mouth_x", 50.0), ("mouth_y", 68.0)):
+            raw = body.get(key)
+            if raw is None or raw == "":
+                continue
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                value = None
+            if value != default:
+                raise ValueError(
+                    "that template takes no mouth position")
     out = {}
     for field in spec["fields"]:
         if field == "lines":
@@ -17552,6 +17648,14 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="this model takes no references or extra settings")
+        if body.get("dynamic_range") not in (None, "", "standard"):
+            raise HTTPException(
+                status_code=422,
+                detail="that picture choice is not offered on this model")
+        if body.get("native_audio") is False:
+            raise HTTPException(
+                status_code=422,
+                detail="turning the model sound off is not offered on this model")
 
     def public_job(job: dict, queue_position=None) -> dict:
         return {
@@ -17845,6 +17949,30 @@ document.getElementById('go').onclick = async () => {{
         ref_audios = body.get("reference_audio_urls") or []
         if not all(isinstance(x, list) for x in (ref_images, ref_videos, ref_audios)):
             raise HTTPException(status_code=422, detail="reference inputs must be lists of URLs")
+        if model in ("kling4", "pixverse_v7"):
+            # The two per second lanes with no shared controls
+            # entry. Neither wired route sends a seed or a
+            # separate list of things to avoid, so a pick here
+            # refuses instead of vanishing. The studio already
+            # leaves both boxes out on these models.
+            if body.get("seed") not in (None, ""):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no seed")
+            if str(body.get("negative_prompt") or "").strip():
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no separate list of things to avoid")
+        if not ref_videos:
+            try:
+                _stray_seconds = float(
+                    body.get("reference_video_seconds") or 0)
+            except (TypeError, ValueError):
+                _stray_seconds = 0.0
+            if _stray_seconds > 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference video seconds need a reference video")
         ref_video_seconds = 0.0
         if ref_videos:
             try:
@@ -18538,6 +18666,10 @@ document.getElementById('go').onclick = async () => {{
         model = body.get("model") or DEFAULT_MODEL
         if model not in MODEL_LABELS:
             raise HTTPException(status_code=422, detail="unknown model")
+        _inapplicable = _inapplicable_video_detail(
+            body, model, check_create=False)
+        if _inapplicable:
+            raise HTTPException(status_code=422, detail=_inapplicable)
         if body.get("start_image_job_id") and not body.get("start_image_png_b64"):
             # A generated start frame attaches by job id; the
             # create path resolves it into the image itself, and
@@ -22543,6 +22675,9 @@ document.getElementById('go').onclick = async () => {{
         model = body.get("model") or DEFAULT_MODEL
         if model not in MODEL_LABELS:
             raise HTTPException(status_code=422, detail="unknown model")
+        _inapplicable = _inapplicable_video_detail(body, model)
+        if _inapplicable:
+            raise HTTPException(status_code=422, detail=_inapplicable)
         lane = body.get("lane") or "draft"
         if model == DEFAULT_MODEL:
             if lane not in pricing.MEASURED_COST_CENTS:
@@ -22811,11 +22946,15 @@ document.getElementById('go').onclick = async () => {{
         # old code initialized this to 1.0, which silently put every
         # Fun Camera job on the measured-dead speed.)
         camera_speed = None
-        if body.get("camera_speed") is not None:
+        if body.get("camera_speed") not in (None, ""):
             try:
                 camera_speed = float(body["camera_speed"])
             except (TypeError, ValueError):
                 raise HTTPException(status_code=422, detail="camera_speed must be a number")
+        if fun_preset is None and camera_speed is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="camera speed works with a Fun Camera preset only")
         if fun_preset is not None:
             # The (recipe, speed) a Fun Camera job runs with resolves
             # in fun_camera.resolve_fun_camera, the one place that
@@ -24123,6 +24262,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if model not in MODEL_LABELS:
                 raise HTTPException(status_code=422,
                                     detail="unknown model")
+            _inapplicable = _inapplicable_video_detail(
+                body, model, check_start=False)
+            if _inapplicable:
+                raise HTTPException(status_code=422,
+                                    detail=_inapplicable)
             lane = body.get("lane") or "draft"
             if model == DEFAULT_MODEL:
                 if lane not in pricing.MEASURED_COST_CENTS:
@@ -24274,13 +24418,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise HTTPException(status_code=422, detail=str(exc))
             fun_preset = fun_camera_preset(camera_ids)
             camera_speed = None
-            if body.get("camera_speed") is not None:
+            if body.get("camera_speed") not in (None, ""):
                 try:
                     camera_speed = float(body["camera_speed"])
                 except (TypeError, ValueError, OverflowError):
                     raise HTTPException(
                         status_code=422,
                         detail="camera_speed must be a number")
+            if fun_preset is None and camera_speed is not None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="camera speed works with a Fun Camera preset only")
             if fun_preset is not None:
                 _recipe, camera_speed = \
                     fun_camera.resolve_fun_camera(camera_speed)
@@ -24756,6 +24904,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise HTTPException(
                     status_code=422,
                     detail=f"{_field} must be text")
+        if not body.get("image_model") \
+                and str(body.get("image_size") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="pick an image model for that size")
         prompt = (body.get("prompt") or "").strip()
         cap = image_prompt_cap(body)
         if not prompt or len(prompt) > cap:
@@ -25853,6 +26006,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "challenge_nonce": body.get("challenge_nonce"),
             "turnstile_token": body.get("turnstile_token"),
         }
+        if new_body["model"] in ("kling4", "pixverse_v7"):
+            # An older job may keep a seed its route never sent.
+            # The retry drops that dead pick instead of refusing
+            # work the customer already made once.
+            new_body["seed"] = None
         if controls.video_entry(new_body["model"]) is not None \
                 and new_body["model"] != "wan_motion" \
                 and any(new_body.get(key) for key in (
@@ -27826,6 +27984,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         wrapper adds only its session auth, its pace limit,
         and the browser bot check."""
         _refuse_unknown_fields(body, _CLIP_CREATE_FIELDS)
+        if str(body.get("upload_id") or "").strip() \
+                and str(body.get("url") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="pick one video, a link or an upload")
         # The free claim lands at the charge step, after every
         # validation, through the shared atomic reserve.
         free_clip = user["plan"] == "free" and not is_paid(user)
@@ -28055,6 +28218,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _index_job(job)
         return job
 
+    def _editclone_upload_rec(user: dict, upload_id):
+        """One owned, existing Clone upload and its duration.
+
+        The Clip upload rule (see _clip_upload_fact): a record
+        that is gone, another account's, reaped to no path,
+        missing its file, or carrying no real duration is one
+        plain unknown upload, never a crash mid create. This
+        runs inside the idempotent create, so a lost success
+        still replays its first job before any of this reads.
+        """
+        rec = meta.get(f"ecupload:{upload_id}")
+        try:
+            duration = float((rec or {}).get("duration") or 0)
+        except (TypeError, ValueError):
+            duration = 0
+        if (not rec or rec.get("user_id") != user["id"]
+                or not Path(str(rec.get("path") or "")).is_file()
+                or not 0 < duration <= EDITCLONE_MAX_SOURCE_SECONDS):
+            raise HTTPException(
+                status_code=404, detail="unknown upload")
+        return rec, duration
+
     @web.post("/api/editclone/upload")
     async def upload_editclone_source(request: Request,
                                       file: UploadFile = File(...),
@@ -28123,6 +28308,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
         _refuse_unknown_fields(body, _CLONE_INGEST_FIELDS)
+        if str(body.get("upload_id") or "").strip() \
+                and str(body.get("url") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="pick one video, a link or an upload")
 
         def _create():
             upload_path = None
@@ -28130,11 +28320,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             source_title = ""
             duration = 0.0
             if body.get("upload_id"):
-                rec = meta.get(f"ecupload:{body['upload_id']}")
-                if not rec or rec.get("user_id") != user["id"]:
-                    raise HTTPException(status_code=404, detail="unknown upload")
+                rec, duration = _editclone_upload_rec(
+                    user, body["upload_id"])
                 upload_path = rec["path"]
-                duration = float(rec["duration"])
                 source_title = rec.get("filename") or ""
             elif body.get("url"):
                 try:
@@ -28459,6 +28647,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if model not in PER_SECOND_MODELS \
                 and model not in HOUSE_MODEL_PRICING_LANE:
             raise HTTPException(status_code=422, detail="unknown model")
+        if model != "wan2.2" \
+                and body.get("mode") not in (None, "", "move"):
+            # The studio sends the plain move default on every
+            # lane. Mix and any other word belong to the house
+            # Wan 2.2 clone alone.
+            raise HTTPException(
+                status_code=422,
+                detail="that clone mode is for Wan 2.2 only")
         src = _editclone_source_job(user, body.get("source_job_id"))
         character = _find_character(user, body.get("character_id") or "")
         if not character:
@@ -29699,10 +29895,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         enforce_prompt_gate(
             user, "template", ip,
             *[v for v in fields.values() if isinstance(v, str)])
-        if template_id in ("captions", "presenter", "showcase3d",
-                           "laptopreveal"):
-            _template_upload_fact(
-                user, template_id, str(body.get("upload_id") or ""))
+        # Every template crosses the quote upload fact, so a
+        # direct create with an upload on a text template
+        # refuses the same way its quote always has.
+        _template_upload_fact(
+            user, template_id, str(body.get("upload_id") or ""))
         upload_path = None
         source_duration = 0.0
         if template_id == "captions":
@@ -31504,6 +31701,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
         draft_model = llm_providers.normalize_draft_model(
             raw_draft_model)
         script_text = (body.get("script") or "").strip()
+        split_mode = (body.get("split") or "auto").strip()
+        if script_text and body.get("length_seconds") not in (None, ""):
+            raise HTTPException(
+                status_code=422,
+                detail="a pasted script sets its own length")
+        if not script_text and topic and split_mode != "auto":
+            # Refused before the topic is written, so no writing
+            # route runs for a split pick it would never read.
+            raise HTTPException(
+                status_code=422,
+                detail="the split choice works with a pasted script only")
         # The length choice: topic mode writes to the picked
         # target, script mode's pasted words are the length, so
         # the record keeps the chosen target for one and the
@@ -31548,7 +31756,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail="give the short a topic or paste a script")
-        split_mode = (body.get("split") or "auto").strip()
         if split_mode not in shorts.SPLIT_MODES:
             raise HTTPException(
                 status_code=422,
@@ -31581,6 +31788,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # the pick (it is a non-default voice).
         clone_reference = None
         clone_reference_text = ""
+        if voice != CLONE_VOICE_ID and (
+                str(body.get("clone_reference_audio_b64") or "").strip()
+                or str(body.get("clone_reference_text") or "").strip()):
+            raise HTTPException(
+                status_code=422,
+                detail="a voice recording works with voice cloning only")
         if voice == CLONE_VOICE_ID:
             try:
                 clone_reference = _decode_clone_reference(
@@ -31602,6 +31815,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     status_code=422,
                     detail="pick one of the picture styles on the list")
         else:
+            if style:
+                raise HTTPException(
+                    status_code=422,
+                    detail="a picture style works with AI pictures or B roll overlays only")
             style = ""
         music = (body.get("music") or "none").strip()
         if music not in SHORTS_MUSIC_STYLES:
@@ -39968,7 +40185,9 @@ async function api(path, opts) {
         && path !== '/api/logout'
         && typeof currentUser !== 'undefined' && !currentUser
         && typeof openAuthPanel === 'function') openAuthPanel();
-    throw new Error(httpErrText(r.status, body));
+    const err = new Error(httpErrText(r.status, body));
+    err.status = r.status;
+    throw err;
   }
   if (attempt) attempt.clear();
   return body;
@@ -40099,7 +40318,7 @@ function errText(e) {
   const m = (e && e.message) || '';
   if (!m) return ERR_GENERIC;
   if (/^(Load failed|Failed to fetch|NetworkError|Network request failed)/.test(m)) return ERR_OFFLINE;
-  if (/^HTTP \d/.test(m)) return ERR_SERVER;
+  if (/^HTTP [0-9]/.test(m)) return ERR_SERVER;
   if (/^(TypeError|SyntaxError|AbortError|ReferenceError)/.test(m)) return ERR_GENERIC;
   return m;
 }
@@ -42111,7 +42330,7 @@ $('lane-ref-file').addEventListener('change', async () => {
 });
 $('lane-add-url').onclick = () => {
   const url = $('lane-ref-url').value.trim();
-  if (!/^https:\/\//i.test(url)) {
+  if (!/^https:[/]{2}/i.test(url)) {
     laneRefMsg('Reference links start with https.'); return;
   }
   if (addLaneRef($('lane-ref-url-kind').value, url,
@@ -43781,7 +44000,7 @@ async function fetchJobFile(jobId, kind) {
   // where the file can go, so both must match the media: a
   // name that lost its extension somewhere on the way gets
   // the right one for its kind put back.
-  if (!/\.(mp4|png)$/i.test(name)) name += (kind === 'image' ? '.png' : '.mp4');
+  if (!/[.](mp4|png)$/i.test(name)) name += (kind === 'image' ? '.png' : '.mp4');
   return new File([blob], name, { type: blob.type || (kind === 'image' ? 'image/png' : 'video/mp4') });
 }
 // Save to Photos must spend the tap itself on the share call.
@@ -44713,6 +44932,113 @@ async function ecPollJob(id, onDone, msgId) {
     } catch (e) { return; }
   }
 }
+// One in flight Clone upload remembered across a reload
+// (2026-12-16). The page cache alone meant a reload after
+// the file landed uploaded a second copy under a new id,
+// and the create attempt keyed on that id could never find
+// the first ingest again. Only a digest of the picked
+// file's name, size, date, and type rides local storage
+// with the upload id, never the name itself, the file, or
+// anything about the account. The customer still picks the
+// file and presses Add. Nothing resumes on its own. No
+// digest or no storage in this browser keeps the page
+// cache exactly as it was.
+async function ecUploadDigest(file) {
+  try {
+    const hash = await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode('clone-upload'
+        + String.fromCharCode(0)
+        + JSON.stringify([file.name, file.size,
+                          file.lastModified, file.type])));
+    return [...new Uint8Array(hash)]
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
+function ecStoredCloneUpload() {
+  let entry = null;
+  try { entry = JSON.parse(localStorage.getItem('mf-clone-upload') || 'null'); }
+  catch (e) { return null; }
+  if (!entry || typeof entry !== 'object'
+      || typeof entry.digest !== 'string' || !entry.digest
+      || typeof entry.uploadId !== 'string' || !entry.uploadId) {
+    return null;
+  }
+  if (!(entry.expires > Date.now())) {
+    try { localStorage.removeItem('mf-clone-upload'); }
+    catch (e) { /* page cache only from here */ }
+    return null;
+  }
+  return entry;
+}
+function ecSaveCloneUpload(digest, uploadId) {
+  if (!digest || !uploadId) return;
+  try { localStorage.setItem('mf-clone-upload', JSON.stringify({ digest, uploadId, expires: Date.now() + 7 * 86400 * 1000 })); }
+  catch (e) { /* the page cache still holds this upload */ }
+}
+function ecClearCloneUpload(uploadId) {
+  const entry = ecStoredCloneUpload();
+  if (!entry || entry.uploadId !== uploadId) return;
+  try { localStorage.removeItem('mf-clone-upload'); }
+  catch (e) { /* it runs out on its own */ }
+}
+async function ecUploadCloneFile(file, fileKey, digest) {
+  spinMsg('ec-msg', 'Uploading your file...');
+  const fd = new FormData(); fd.append('file', file);
+  const r = await fetch('/api/editclone/upload', { method: 'POST', body: fd });
+  const q = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(httpErrText(r.status, q));
+  ecUploadCache = { fileKey, uploadId: q.upload_id };
+  ecSaveCloneUpload(digest, q.upload_id);
+}
+async function ecIngestCloneUpload() {
+  msg('ec-msg', 'Working on the bot check...');
+  const bot = await botFields('botcheck4');
+  return await api('/api/editclone/ingest', { method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ upload_id: ecUploadCache.uploadId, ...bot }) });
+}
+async function ecAddCloneFile(file) {
+  // The landed upload stays with this picked file, on this
+  // page first and then in the one remembered entry. A lost
+  // ingest answer sends the same upload and the same
+  // attempt key again, never a second copy of the file.
+  const fileKey = [file.name, file.size, file.lastModified,
+    file.type].join('|');
+  const digest = await ecUploadDigest(file);
+  let cached = !!(ecUploadCache && ecUploadCache.fileKey === fileKey);
+  if (!cached && digest) {
+    const entry = ecStoredCloneUpload();
+    if (entry && entry.digest === digest) {
+      ecUploadCache = { fileKey, uploadId: entry.uploadId };
+      cached = true;
+    }
+  }
+  if (!cached) await ecUploadCloneFile(file, fileKey, digest);
+  let job;
+  try {
+    job = await ecIngestCloneUpload();
+  } catch (e) {
+    // A remembered upload the server no longer knows is the
+    // one answered end that is safe to mend here. The file
+    // is still picked, so it goes up once more with a fresh
+    // bot check and the ingest runs once more. Every other
+    // end stays put. Offline, a refusal, a busy answer, a
+    // server error, and above all an unknown attempt may
+    // mean work already exists, so none of them ever falls
+    // back to a second copy.
+    if (!cached || !e || e.status !== 404
+        || e.message !== 'unknown upload') throw e;
+    const dead = ecUploadCache.uploadId;
+    ecUploadCache = null;
+    ecClearCloneUpload(dead);
+    await ecUploadCloneFile(file, fileKey, digest);
+    job = await ecIngestCloneUpload();
+  }
+  // Success forgets the remembered entry. The page cache
+  // stays, so adding the same file again on this page reads
+  // exactly as it always did.
+  ecClearCloneUpload(ecUploadCache.uploadId);
+  return job;
+}
 $('ec-add').onclick = async () => {
   if (!currentUser) { openAuthPanel(); return; }
   const btn = $('ec-add');
@@ -44722,23 +45048,7 @@ $('ec-add').onclick = async () => {
     const url = $('ec-url').value.trim();
     const libId = $('ec-library').value;
     if (file) {
-      // The landed upload stays with this picked file. A lost
-      // ingest answer sends the same upload and the same
-      // attempt key again, never a second copy of the file.
-      const fileKey = [file.name, file.size, file.lastModified,
-        file.type].join('|');
-      if (!ecUploadCache || ecUploadCache.fileKey !== fileKey) {
-        spinMsg('ec-msg', 'Uploading your file...');
-        const fd = new FormData(); fd.append('file', file);
-        const r = await fetch('/api/editclone/upload', { method: 'POST', body: fd });
-        const q = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(httpErrText(r.status, q));
-        ecUploadCache = { fileKey, uploadId: q.upload_id };
-      }
-      msg('ec-msg', 'Working on the bot check...');
-      const bot = await botFields('botcheck4');
-      const job = await api('/api/editclone/ingest', { method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ upload_id: ecUploadCache.uploadId, ...bot }) });
+      const job = await ecAddCloneFile(file);
       ecSetSource(job);
       msg('ec-msg', 'Getting your video...', '');
       ecPollJob(job.id, (j) => {
@@ -44976,7 +45286,7 @@ function magi2CharacterSheetLine(note) {
 $('prompt').addEventListener('input', syncPromptCount);
 $('magi2-structure-btn').onclick = () => {
   const ta = $('prompt');
-  const cur = ta.value.replace(/\s+$/, '');
+  const cur = ta.value.trimEnd();
   ta.value = cur ? cur + '\\n\\n' + MAGI2_PROMPT_STRUCTURE : MAGI2_PROMPT_STRUCTURE;
   syncPromptCount();
   ta.focus();
@@ -45104,7 +45414,7 @@ $('magi2-ref-file').addEventListener('change', async () => {
 $('magi2-add-url').onclick = () => {
   const url = $('magi2-ref-url').value.trim();
   if (!url) { magi2RefMsg('Paste a reference link first.'); return; }
-  if (!/^https:\/\//i.test(url)) { magi2RefMsg('Reference links start with https.'); return; }
+  if (!/^https:[/]{2}/i.test(url)) { magi2RefMsg('Reference links start with https.'); return; }
   if (addMagi2Ref($('magi2-ref-url-kind').value, url, url.split('/').pop() || url)) $('magi2-ref-url').value = '';
 };
 function magi2CreateFields() {
@@ -46132,7 +46442,7 @@ async function refreshImageQuote() {
       ? { key: imageRequestKey(body), token: q.image_quote_token,
           expiresAt: q.quote_expires_at } : null;
     btn.textContent = 'Make image · $' + (q.price_cents < 1 || !Number.isInteger(q.price_cents)
-      ? (q.price_cents / 100).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
+      ? (q.price_cents / 100).toFixed(6).replace(/0+$/, '').replace(/[.]$/, '')
       : (q.price_cents / 100).toFixed(2));
     $('image-shelf-note').textContent = lane.id === 'house'
       ? 'Made by Moonfactory itself, at the size picked.'

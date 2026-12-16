@@ -198,10 +198,11 @@ check(base64.b64decode(captured["clone_reference_audio_b64"])
 check(captured["caption_style"] == "karaoke"
       and captured["lower_third"]["name"] == "Sam"
       and captured["negative_prompt"] == "blur"
-      and captured["seed"] == 42
+      and captured["seed"] is None
       and captured["native_audio"] is False
       and captured["dynamic_range"] == "hdr",
-      "caption, title, avoid, seed, sound, and picture picks stay")
+      "caption, title, sound, and picture picks stay, and a "
+      "seed Kling never sent leaves the retry")
 rjobs["vid1"] = {**rjobs["vid1"], "speech_voice": None,
                  "has_start_image": True}
 try:

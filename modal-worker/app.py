@@ -1442,7 +1442,7 @@ def run_job(job_id: str, lane: str, prompt: str, negative: str, seed: int,
                 trimmed = workdir / f"seg{idx}_trim.mp4"
                 proc = subprocess.run(
                     ["ffmpeg", "-y", "-i", str(seg_path),
-                     "-vf", "select='gte(n\,1)'", "-vsync", "vfr",
+                     "-vf", "select='gte(n\\,1)'", "-vsync", "vfr",
                      "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
                      "-an", str(trimmed)],
                     capture_output=True, text=True, timeout=600)

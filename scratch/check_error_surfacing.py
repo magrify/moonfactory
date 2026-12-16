@@ -88,7 +88,9 @@ check("'HTTP ' +" not in TEXT and '"HTTP " +' not in TEXT,
 check("throw new Error(ERR_OFFLINE)" in TEXT,
       "api() no longer turns a rejected fetch into the "
       "plain offline sentence")
-check("throw new Error(httpErrText(r.status, body))" in TEXT,
+check("const err = new Error(httpErrText(r.status, body));" in TEXT
+      and "err.status = r.status;" in TEXT
+      and "throw err;" in TEXT,
       "api() no longer builds its bad-status error through "
       "httpErrText")
 check(TEXT.count("httpErrText(r.status, q)") >= 6,
@@ -100,6 +102,10 @@ check(TEXT.count("httpErrText(r.status, q)") >= 6,
 errtext_at = TEXT.index("function errText(e) {")
 errtext_end = TEXT.index("\n}", errtext_at)
 outside = TEXT[:errtext_at] + TEXT[errtext_end:]
+# The Clone upload mend compares the one answered detail it
+# may mend. It never prints the message, so that exact
+# comparison is the only read outside errText.
+outside = outside.replace("e.message !== 'unknown upload'", "")
 check("e.message" not in outside and "err.message" not in outside,
       "a caught error's .message is printed outside errText "
       "somewhere: a raw browser error (Load failed) can "
