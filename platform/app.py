@@ -22031,6 +22031,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "video": "jobcreate",
                 "image": "imagecreate",
                 "template": "templatecreate",
+                "short": "shortcreate",
             }[kind])
 
         def create_video(user, body):
@@ -22044,6 +22045,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
         def create_assembly(user, body):
             return public_job(create_assembly_core(user, body, ip))
+
+        def create_short(user, body):
+            return _mcp_unwrap(create_short_core(
+                user, body, ip, script_only=True))
 
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
@@ -22059,6 +22064,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "quote_assembly": lambda user, body: quote_assembly_core(
                 user, body, ip),
             "create_assembly": create_assembly,
+            "short_options": _short_options_core,
+            "quote_short": lambda user, body: quote_short_core(
+                user, body, ip),
+            "create_short": create_short,
             "get_job": get_job_core,
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
@@ -27833,14 +27842,22 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="bot check failed")
         return create_short_core(user, body, client_ip(request))
 
-    def create_short_core(user: dict, body: dict, ip: str):
-        """The one short creation path behind both create
-        surfaces (the website's /api/shorts and the job retry
-        path, which rebuilds the body from the stored record
-        and calls this core directly with it): every gate
-        below the website wrapper runs here. The website
-        wrapper adds only its session auth, its pace limit,
-        and the browser bot check."""
+    def _clean_short_request(user: dict, body: dict, ip: str,
+                             script_only: bool = False) -> dict:
+        """The one shorts request cleaner. Website and retry
+        keep topic writing and cloning. Agents send a finished
+        script, so their quote knows the exact words and picks
+        before approval. Content gates run in both paths."""
+        if script_only and any(
+                body.get(field) not in (None, "")
+                for field in ("topic", "draft_model",
+                              "length_seconds",
+                              "clone_reference_audio_b64",
+                              "clone_reference_text")):
+            raise HTTPException(
+                status_code=422,
+                detail="send a finished script. Topic writing "
+                       "and voice cloning stay on the website")
         topic = (body.get("topic") or "").strip()
         if len(topic) > 200:
             raise HTTPException(
@@ -27925,6 +27942,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if voice not in ALL_SPEECH_VOICES:
             raise HTTPException(
                 status_code=422, detail="pick one of the voices on the list")
+        if script_only and voice == CLONE_VOICE_ID:
+            raise HTTPException(
+                status_code=422,
+                detail="voice cloning stays on the website")
         if voice != DEFAULT_SPEECH_VOICE and not is_paid(user):
             raise HTTPException(
                 status_code=403, detail="picking a voice is a paid feature")
@@ -28005,6 +28026,134 @@ document.getElementById('login').addEventListener('submit', async event => {{
         enforce_prompt_gate(
             user, "short", ip, script_text,
             clone_reference_text, music_prompt)
+        return {
+            "topic": topic, "draft_model": draft_model,
+            "script_text": script_text,
+            "script_source": script_source,
+            "target_seconds": target_seconds,
+            "split_mode": split_mode, "lines": lines,
+            "voice": voice, "clone_reference": clone_reference,
+            "clone_reference_text": clone_reference_text,
+            "visuals": visuals, "style": style, "music": music,
+            "music_prompt": music_prompt,
+            "caption_style": caption_style,
+            "beat_sync": beat_sync,
+        }
+
+    def _short_options_core(user: dict) -> dict:
+        """Script short picks for agents. No topic model, clone
+        voice, clone price, or stock provider rides here."""
+        return {
+            "voices": [
+                {"id": voice, "label": SPEECH_VOICE_LABELS[voice]}
+                for voice in ALL_SPEECH_VOICES
+                if voice != CLONE_VOICE_ID],
+            "default_voice": DEFAULT_SPEECH_VOICE,
+            "paid": is_paid(user),
+            "daily_cap": SHORTS_DAILY_CAP_PAID,
+            "daily_used": _shorts_daily_used(user),
+            "free_clips_total": FREE_CLIPS_TOTAL,
+            "free_used": free_jobs_total(user),
+            "max_lines": shorts.SHORTS_MAX_LINES,
+            "max_script_chars": shorts.SHORTS_MAX_SCRIPT_CHARS,
+            "visuals": ["stock", "ai", "overlay"],
+            "visual_styles": [
+                {"id": key, "label": entry["label"]}
+                for key, entry in shorts.VISUAL_STYLES.items()],
+            "split_modes": [
+                {"id": mode, "label": shorts.SPLIT_MODE_LABELS[mode]}
+                for mode in shorts.SPLIT_MODES],
+            "music_styles": [
+                {"id": key, "label": entry["label"]}
+                for key, entry in SHORTS_MUSIC_STYLES.items()],
+            "caption_styles": [
+                {"id": key, "label": entry["label"]}
+                for key, entry in shorts.CAPTION_STYLES.items()],
+        }
+
+    def quote_short_core(user: dict, body: dict, ip: str) -> dict:
+        """The real quote for one finished script short.
+
+        The short charges no balance cents without cloning.
+        One generation counts, through a free slot or the paid
+        daily shorts cap. Duration is an estimate. A quote
+        does not promise stock, narration, or AI pictures."""
+        clean = _clean_short_request(
+            user, body, ip, script_only=True)
+        paid = is_paid(user)
+        free_used = free_jobs_total(user)
+        daily_used = _shorts_daily_used(user)
+        detail = ""
+        if not user.get("verified"):
+            detail = "verify your email before creating"
+        elif user.get("past_due"):
+            detail = "your subscription payment is past due"
+        elif not paid and free_used >= FREE_CLIPS_TOTAL:
+            detail = (f"your free clips are used up. The free plan is "
+                      f"{FREE_CLIPS_TOTAL} clips in total")
+        elif not paid and int(meta.get("freecount:total") or 0) \
+                >= FREE_PLATFORM_TOTAL_CEILING:
+            detail = "the free tier is paused"
+        elif paid and daily_used >= SHORTS_DAILY_CAP_PAID:
+            detail = ("you have made your free shorts for today, "
+                      "the rest wait until tomorrow")
+        return {
+            "lines": clean["lines"],
+            "line_count": len(clean["lines"]),
+            "estimated_seconds": clean["target_seconds"],
+            "duration_exact": False,
+            "split": clean["split_mode"],
+            "voice": clean["voice"],
+            "visuals": clean["visuals"],
+            "style": clean["style"] or None,
+            "music": clean["music"],
+            "music_prompt": clean["music_prompt"] or None,
+            "caption_style": clean["caption_style"],
+            "beat_sync": clean["beat_sync"],
+            "visual_fallback": (
+                "AI pictures can fall back to stock footage."
+                if clean["visuals"] in ("ai", "overlay") else ""),
+            "price_cents": 0,
+            "balance_cents": 0,
+            "payment": {
+                "method": ("paid_daily_short" if paid
+                           else "free_generation"),
+                "charge_cents": 0},
+            "generation_count": 1,
+            "free_jobs_used": free_used,
+            "free_jobs_limit": FREE_CLIPS_TOTAL,
+            "daily_used": daily_used,
+            "daily_cap": SHORTS_DAILY_CAP_PAID if paid else None,
+            "spendable": not detail,
+            "detail": detail,
+        }
+
+    def create_short_core(user: dict, body: dict, ip: str,
+                          script_only: bool = False):
+        """The one short creation path behind both create
+        surfaces (the website's /api/shorts and the job retry
+        path, which rebuilds the body from the stored record
+        and calls this core directly with it): every gate
+        below the website wrapper runs here. The website
+        wrapper adds only its session auth, its pace limit,
+        and the browser bot check."""
+        clean = _clean_short_request(
+            user, body, ip, script_only=script_only)
+        topic = clean["topic"]
+        draft_model = clean["draft_model"]
+        script_source = clean["script_source"]
+        target_seconds = clean["target_seconds"]
+        split_mode = clean["split_mode"]
+        lines = clean["lines"]
+        voice = clean["voice"]
+        clone_reference = clean["clone_reference"]
+        clone_reference_text = clean["clone_reference_text"]
+        visuals = clean["visuals"]
+        style = clean["style"]
+        music = clean["music"]
+        music_prompt = clean["music_prompt"]
+        caption_style = clean["caption_style"]
+        beat_sync = clean["beat_sync"]
         is_free_job = False
         free_reserved = False
         if not is_paid(user):

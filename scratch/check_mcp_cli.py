@@ -173,7 +173,8 @@ check({t["name"] for t in tools} == {
     "list_models", "get_model", "get_balance", "quote_video",
     "quote_image", "create_video", "create_image",
     "quote_template", "render_template", "quote_assembly",
-    "create_assembly", "get_job",
+    "create_assembly", "get_short_options", "quote_short",
+    "create_short", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
     "explainer_spec", "reverse_prompt"}, "the tool list moved")
@@ -188,7 +189,10 @@ check(all(t["annotations"]["destructiveHint"]
           and ("SPENDS MONEY" in t["description"]
                or (t["name"] == "create_assembly"
                    and "0 " in t["description"]
-                   and "no generation" in t["description"]))
+                   and "no generation" in t["description"])
+               or (t["name"] == "create_short"
+                   and "0 " in t["description"]
+                   and "ONE GENERATION" in t["description"]))
           and {"quote_token", "confirm_spend", "max_cents",
                "idempotency_key"}
           <= set(t["inputSchema"]["required"]) for t in creators),

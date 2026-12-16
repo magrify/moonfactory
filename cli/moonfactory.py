@@ -27,6 +27,9 @@ from the customer API with the same key.
     moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
     moonfactory.py assembly quote JOB_ID JOB_ID
     moonfactory.py assembly create JOB_ID JOB_ID
+    moonfactory.py short options
+    moonfactory.py short quote --script-file script.txt
+    moonfactory.py short create --input-file short.json
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
@@ -318,6 +321,25 @@ def run(args, client, ask=input, interactive=None):
             return quoted
         return client.call("create_assembly", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "short":
+        if args.short_command == "options":
+            return client.call("get_short_options")
+        body = _input_body(args)
+        script = args.script
+        if args.script_file:
+            if script:
+                raise CliError("pass --script or --script-file, not both")
+            with open(args.script_file) as handle:
+                script = handle.read()
+        inputs = _overlay(body, script=script)
+        if not str(inputs.get("script") or "").strip():
+            raise CliError("pass --script, --script-file, or "
+                           "one --input object with a script")
+        quoted = client.call("quote_short", inputs)
+        if args.short_command == "quote":
+            return quoted
+        return client.call("create_short", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "workflows":
         if args.workflow_command == "list":
             return client.call("list_workflows")
@@ -453,6 +475,24 @@ def build_parser():
         command.add_argument(
             "job_ids", nargs="+",
             help="your finished clip ids, in movie order")
+        if name == "create":
+            _spend_flags(command)
+
+    short = sub.add_parser("short", help="faceless script shorts")
+    shorts = short.add_subparsers(dest="short_command", required=True)
+    shorts.add_parser("options", help="voices, styles, and caps")
+    for name, help_text in (
+            ("quote", "exact short quote, creates nothing"),
+            ("create", "quote, ask, then queue one short")):
+        command = shorts.add_parser(name, help=help_text)
+        command.add_argument("--script", default=None,
+                             help="the finished words to speak")
+        command.add_argument("--script-file", default=None,
+                             help="file holding the finished script")
+        command.add_argument("--input", default=None,
+                             help="full short picks object as JSON")
+        command.add_argument("--input-file", default=None,
+                             help="file holding the full input JSON")
         if name == "create":
             _spend_flags(command)
 

@@ -301,7 +301,7 @@ for fname, label in (
     ("create_image_core", "image jobs"),
     ("create_clip_core", "clips"),
     ("create_template_core", "templates"),
-    ("create_short_core", "faceless shorts"),
+    ("_clean_short_request", "faceless shorts"),
     ("create_drama_draft", "drama draft (idea and script)"),
     ("create_drama", "drama creation"),
 ):
@@ -320,7 +320,10 @@ check(img_src.index("enforce_prompt_gate")
       "create_image gates after the job is stored")
 # In create_short the topic is gated before the writing
 # route, and the script before the free count.
-short_src = func_src("create_short_core")
+short_src = (func_src("_clean_short_request")
+             + func_src("create_short_core"))
+check("_clean_short_request(" in func_src("create_short_core"),
+      "create_short does not use the gated cleaner")
 check(short_src.index("enforce_prompt_gate")
       < short_src.index("script_from_topic"),
       "create_short gates the topic after the writing route")

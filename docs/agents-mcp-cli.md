@@ -38,6 +38,9 @@ annotations.
 | `render_template` | Queue the exact quoted studio template with approval | 0 cents, one generation |
 | `quote_assembly` | Check two to twelve of your finished clips, in order | No |
 | `create_assembly` | Put the exact quoted clips together with approval | 0 cents, no generation |
+| `get_short_options` | Script short voices, styles, limits, and caps | No |
+| `quote_short` | Quote a finished script. Length is an estimate | No |
+| `create_short` | Queue the exact quoted script with approval | 0 cents, one generation |
 | `get_job` / `list_jobs` | Your own jobs and status | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
@@ -95,6 +98,13 @@ Upload templates are `captions`, `presenter`, and `showcase3d`.
 `laptopreveal` can take a screenshot. MCP takes only an owned
 `upload_id`. It never takes a URL, path, or file data. The CLI can
 upload a local file first through the customer API.
+
+Script shorts take finished words only. Topic writing and voice
+cloning stay on the website. A short costs 0 cents and one
+generation, through a free slot or the paid daily cap. Length is
+an estimate. AI pictures can fall back to stock footage. A quote
+does not promise a finished file, and a failed short does not
+promise its generation back.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -200,6 +210,9 @@ python3 cli/moonfactory.py template render --template explainer --fields-file fi
 python3 cli/moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
 python3 cli/moonfactory.py assembly quote JOB_ID JOB_ID
 python3 cli/moonfactory.py assembly create JOB_ID JOB_ID
+python3 cli/moonfactory.py short options
+python3 cli/moonfactory.py short quote --script-file script.txt
+python3 cli/moonfactory.py short create --input-file short.json
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats

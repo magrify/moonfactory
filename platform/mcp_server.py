@@ -269,6 +269,33 @@ def assembly_terms(quote) -> dict:
                        "finishing step counts no generation")}
 
 
+def short_terms(quote) -> dict:
+    """A script short's exact account cost from the shared
+    quote core. No balance cents, one generation, through a
+    free slot or the paid daily shorts cap. Fail closed."""
+    payment = quote.get("payment") or {}
+    method = payment.get("method")
+    if quote.get("balance_cents") != 0 \
+            or payment.get("charge_cents") != 0 \
+            or quote.get("generation_count") != 1 \
+            or method not in ("free_generation",
+                              "paid_daily_short"):
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "shorts are unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "this short cannot run right now")}
+    return {"balance_cents": 0, "spendable": True,
+            "detail": ("the balance charge is 0 cents. This "
+                       "short spends one of the account's free "
+                       "generations"
+                       if method == "free_generation" else
+                       "the balance charge is 0 cents. This "
+                       "short counts one generation and one of "
+                       "today's paid shorts")}
+
+
 # -- agent workflows --------------------------------------------------------
 # Real one job plans on real lanes. A plan is deterministic from
 # its inputs, quoted through the shared core, and executed only
@@ -660,6 +687,13 @@ class MoonfactoryMCP:
                                 "right now", status=503)
             quote = _core_call(core, user, body)
             terms = assembly_terms(quote)
+        elif kind == "short":
+            core = self.service.get("quote_short")
+            if not core:
+                raise ToolError("short quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = short_terms(quote)
         else:
             raise InvalidParams(f"unknown job kind: {kind}")
         return quote, terms
@@ -691,9 +725,9 @@ class MoonfactoryMCP:
             out["quote_expires_at"] = expires
             out["next_step"] = (
                 "Show 0 cents and one generation. After clear "
-                "approval, render with this token, confirm_spend "
+                "approval, create with this token, confirm_spend "
                 "true, max_cents, and a fresh idempotency key."
-                if kind == "template" else
+                if kind in ("template", "short") else
                 "Show 0 cents and no generation count. After "
                 "clear approval, create with this token, "
                 "confirm_spend true, max_cents, and a fresh "
@@ -1242,6 +1276,32 @@ class MoonfactoryMCP:
             clean.append(value.strip())
         return {"job_ids": clean}
 
+    def _short_request(self, args):
+        fields = ("script", "split", "voice", "visuals", "style",
+                  "music", "music_prompt", "caption_style")
+        allowed = {*fields, "beat_sync", "quote_token",
+                   "confirm_spend", "max_cents",
+                   "idempotency_key"}
+        if set(args) - allowed:
+            raise InvalidParams(
+                "send a finished script and short picks only. "
+                "Topic writing and cloning stay on the website")
+        request = {}
+        for field in fields:
+            value = args.get(field)
+            if value is None:
+                continue
+            if not isinstance(value, str):
+                raise InvalidParams(f"{field} must be text")
+            request[field] = value
+        if not request.get("script", "").strip():
+            raise InvalidParams("script is required")
+        if "beat_sync" in args:
+            if not isinstance(args["beat_sync"], bool):
+                raise InvalidParams("beat_sync must be true or false")
+            request["beat_sync"] = args["beat_sync"]
+        return request
+
     def _explainer_spec(self, user, args):
         template_id, spec, cleaned, _upload = self._clean_template(args)
         scenes = []
@@ -1437,6 +1497,19 @@ class MoonfactoryMCP:
             return self._approved_create(
                 user, args, "assembly", "assembly",
                 self._assembly_request(args))
+        if name == "get_short_options":
+            core = service.get("short_options")
+            if not core:
+                raise ToolError("shorts are unavailable right now",
+                                status=503)
+            return _core_call(core, user)
+        if name == "quote_short":
+            return self._quoted(user, "short", "short",
+                                self._short_request(args))
+        if name == "create_short":
+            return self._approved_create(
+                user, args, "short", "short",
+                self._short_request(args))
         if name in ("create_video", "create_image"):
             kind = name.split("_", 1)[1]
             request = args.get("request")
@@ -1743,6 +1816,23 @@ _ASSEMBLY_INPUTS = {
 }
 
 
+_SHORT_INPUTS = {
+    "script": {"type": "string",
+               "description": "The finished words to speak."},
+    "split": {"type": "string"},
+    "voice": {"type": "string",
+              "description": "A non clone voice from "
+                             "get_short_options."},
+    "visuals": {"type": "string",
+                "enum": ["stock", "ai", "overlay"]},
+    "style": {"type": "string"},
+    "music": {"type": "string"},
+    "music_prompt": {"type": "string", "maxLength": 300},
+    "caption_style": {"type": "string"},
+    "beat_sync": {"type": "boolean"},
+}
+
+
 TOOLS = [
     _tool("list_models", "List models",
           "The real Moonfactory catalog for this account, with each "
@@ -1819,6 +1909,25 @@ TOOLS = [
           "an idempotency key.",
           {**_ASSEMBLY_INPUTS, **_APPROVAL},
           ["job_ids", *_APPROVAL],
+          destructive=True, idempotent=True),
+    _tool("get_short_options", "Get short options",
+          "Voices, visuals, styles, music, captions, limits, "
+          "and account caps for script shorts. Charges nothing.",
+          {}, [], read_only=True, idempotent=True),
+    _tool("quote_short", "Quote a script short",
+          "Quote a finished script. 0 cents and one generation. "
+          "Length is an estimate. AI pictures can fall back to "
+          "stock footage. Charges nothing.",
+          _SHORT_INPUTS, ["script"],
+          read_only=True, idempotent=True),
+    _tool("create_short", "Create a script short",
+          "CREATES A REAL JOB AND COUNTS ONE GENERATION. The "
+          "balance charge is 0 cents. Queues the exact quoted "
+          "script only with the fresh quote token, the user's "
+          "explicit approval, their cents ceiling, and an "
+          "idempotency key.",
+          {**_SHORT_INPUTS, **_APPROVAL},
+          ["script", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("get_job", "Get a job",
           "One of the account's own jobs, with status and the "
