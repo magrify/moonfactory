@@ -3645,7 +3645,8 @@ def _clone_debit_once(parent: dict) -> bool:
             return False
         user["balance_cents"] = int(user.get("balance_cents", 0)) - price
         users[f"id:{user['id']}"] = user
-        users[f"email:{user['email']}"] = user
+        if user.get("email"):
+            users[f"email:{user['email']}"] = user
     parent["clone_charge_cents"] = price
     parent["clone_charged"] = True
     jobs[parent["id"]] = parent
@@ -3671,7 +3672,8 @@ def _clone_refund_if_unsuccessful(parent_id: str) -> None:
     if user:
         user["balance_cents"] = int(user.get("balance_cents", 0)) + charge
         users[f"id:{user['id']}"] = user
-        users[f"email:{user['email']}"] = user
+        if user.get("email"):
+            users[f"email:{user['email']}"] = user
     if parent.get("clone_folded_cents"):
         # Folded jobs (Jack, 2026-11-23) took the clone price
         # inside the creation charge, so the refunded amount
@@ -3683,6 +3685,60 @@ def _clone_refund_if_unsuccessful(parent_id: str) -> None:
             0, int(parent.get("charged_cents") or 0) - charge)
     parent["clone_charge_refunded"] = True
     jobs[parent_id] = parent
+
+
+def _restore_short_generation(job: dict) -> bool:
+    """Give one failed short generation back, once.
+
+    Shorts count one generation at creation on every surface.
+    A processor failure, a start failure, or the poll bound
+    must not spend a free clip or a paid daily short. The
+    stored job is re-read under the account lock, and its
+    stamp makes duplicate failure handling and a later retry
+    harmless. A job another path already finished is left
+    alone. Clone money keeps its own refund rule.
+    """
+    if not job or job.get("kind") != "short":
+        return False
+    uid = str(job.get("user_id") or "")
+    job_id = str(job.get("id") or "")
+    if not uid or not job_id:
+        return False
+    with _user_lock(uid):
+        stored = jobs.get(job_id) or {}
+        if stored.get("kind") != "short" \
+                or stored.get("user_id") != uid \
+                or stored.get("status") != "error":
+            return False
+        if stored.get("generation_restored"):
+            job["generation_restored"] = True
+            return False
+        user = users.get(f"id:{uid}")
+        if user:
+            total = user.get("free_jobs_total")
+            if total is None:
+                total = int((user.get("usage") or {}).get(
+                    "free_jobs") or 0)
+            u = _clip_usage(user)
+            u["free_jobs"] = max(
+                0, int(u.get("free_jobs") or 0) - 1)
+            user["free_jobs_total"] = max(0, int(total) - 1)
+            user["usage"] = u
+            users[f"id:{uid}"] = user
+            committed = users.get(f"id:{uid}") or user
+            if committed.get("email"):
+                users[f"email:{committed['email']}"] = committed
+            provider = committed.get("auth_provider")
+            if provider and committed.get("provider_id"):
+                users[f"{provider}:{committed['provider_id']}"] = \
+                    committed
+            if stored.get("free_tier"):
+                meta["freecount:total"] = max(
+                    0, int(meta.get("freecount:total") or 0) - 1)
+        stored["generation_restored"] = True
+        jobs[job_id] = stored
+        job.update(stored)
+        return True
 
 
 def _queue_clone_child(parent: dict, text: str) -> str:
@@ -4159,6 +4215,7 @@ def process_short_job(job_id: str):
         # just above, so it runs after that save. Idempotent,
         # and a no-op when a clone child did succeed.
         _clone_refund_if_unsuccessful(job_id)
+        _restore_short_generation(job)
         data_volume.commit()
 
 
@@ -13654,11 +13711,15 @@ document.getElementById('go').onclick = async () => {{
         except Exception:
             pass
 
-    @web.get("/api/characters")
-    def list_characters(request: Request, mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
-        for c in user.get("characters") or []:
-            _refresh_character_training(user, c)
+    def _characters_core(user: dict) -> dict:
+        """The account's saved characters in the public shape.
+
+        No picture bytes, hosted addresses, verdicts, or
+        weights leave here. Agents use character ids in
+        video and image requests, and element ids in video
+        requests. This read calls no provider and changes
+        nothing, so training status is the stored status.
+        """
         return {"characters": [
             _public_character(c) for c in user.get("characters") or []],
             "paid_customer": is_paid(user),
@@ -13667,6 +13728,13 @@ document.getElementById('go').onclick = async () => {{
             "voices": [{"id": v, "label": SPEECH_VOICE_LABELS[v]}
                        for v in SPEECH_VOICES],
             "training_ready": CHARACTER_TRAINING_READY}
+
+    @web.get("/api/characters")
+    def list_characters(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        for c in user.get("characters") or []:
+            _refresh_character_training(user, c)
+        return _characters_core(user)
 
     @web.post("/api/characters")
     async def create_character(request: Request, mf_session: str = Cookie(default="")):
@@ -15711,9 +15779,8 @@ document.getElementById('go').onclick = async () => {{
             # Short jobs run inside process_short_job, whose
             # runner carries a 3600 second function timeout like
             # the clip runner. A short still marked running past
-            # the bound below is dead: fail it clean. The lane is
-            # free, so there is no hold to release and nothing to
-            # refund.
+            # the bound below is dead: fail it clean. There is no
+            # hold to release, but its generation goes back.
             if job.get("kind") == "short" and \
                     job["status"] in ("queued", "running") and \
                     _now() - float(job.get("created_at") or _now()) \
@@ -15724,6 +15791,8 @@ document.getElementById('go').onclick = async () => {{
                     "short job passed its runner time limit")
                 job["stage"] = None
                 jobs[job["id"]] = job
+                _clone_refund_if_unsuccessful(job["id"])
+                _restore_short_generation(job)
             return job
         if job.get("provider") == "editclone":
             # Edit/Clone jobs run inside process_editclone_job,
@@ -22053,6 +22122,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
             "balance": _shared_balance_view,
+            "characters": _characters_core,
             "quote_video": quote_job_core,
             "quote_image": quote_image_core,
             "quote_template": lambda user, body: quote_template_core(
@@ -23324,6 +23394,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return public_job(parent)
 
         if kind == "short":
+            # A failure from before restoration existed gives
+            # its generation back here, once, before the retry
+            # counts its own.
+            _restore_short_generation(parent)
             lines = parent.get("short_lines") or []
             if not lines:
                 raise HTTPException(
@@ -27608,12 +27682,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # a voice. A free short is spoken in the standard voice.
 
     def _shorts_daily_used(user: dict) -> int:
-        # Counted off the per-user index facts (kind and
-        # creation time ride the entry), no record fetches.
+        # The index finds today's shorts. Their records say
+        # whether a failure already gave the generation back.
         day_start = _now() - (_now() % 86400)
         ent = _user_job_index(user["id"])
-        return sum(1 for e in (ent.get("ids") or [])
-                   if e[2] == "short" and e[1] >= day_start)
+        ids = [e[0] for e in (ent.get("ids") or [])
+               if e[2] == "short" and e[1] >= day_start]
+        return sum(1 for job in _dict_get_many(jobs, ids)
+                   if job and not job.get("generation_restored"))
 
     @web.get("/api/shorts/config")
     def shorts_config(request: Request, mf_session: str = Cookie(default="")):
@@ -28270,7 +28346,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # free counter rule, 2026-11-20).
             count_generation(user)
             save_user(user)
-        process_short_job.spawn(job["id"])
+        try:
+            process_short_job.spawn(job["id"])
+        except Exception as exc:  # noqa: BLE001
+            job["status"] = "error"
+            job["error"] = "the short could not start, nothing was charged"
+            job["internal_error"] = str(exc)[:300]
+            job["stage"] = None
+            jobs[job["id"]] = job
+            _clone_refund_if_unsuccessful(job["id"])
+            _restore_short_generation(job)
+            raise HTTPException(
+                status_code=502,
+                detail="the short could not start. Try again") from exc
         return JSONResponse(public_job(job), status_code=202)
 
     # -- short drama (Phase 1, 2026-11-19) ------------------------------

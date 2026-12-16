@@ -170,7 +170,8 @@ check(status == 202 and body is None, "a notification is not 202 empty")
 _status, body = rpc(U1, "tools/list")
 tools = body["result"]["tools"]
 check({t["name"] for t in tools} == {
-    "list_models", "get_model", "get_balance", "quote_video",
+    "list_models", "get_model", "get_balance", "list_characters",
+    "quote_video",
     "quote_image", "create_video", "create_image",
     "quote_template", "render_template", "quote_assembly",
     "create_assembly", "get_short_options", "quote_short",

@@ -10,6 +10,7 @@ from the customer API with the same key.
     export MOONFACTORY_API_KEY=mf_live_...
     moonfactory.py models --kind video --query seedance
     moonfactory.py balance
+    moonfactory.py characters
     moonfactory.py quote video --request '{"model": "seedance",
         "prompt": "A paper boat crosses a pond at dawn",
         "duration_seconds": 5, "resolution": "720p"}'
@@ -272,6 +273,8 @@ def run(args, client, ask=input, interactive=None):
         return client.call("get_model", {"model_id": args.model_id})
     if args.command == "balance":
         return client.call("get_balance")
+    if args.command == "characters":
+        return client.call("list_characters")
     if args.command == "jobs":
         return client.call("list_jobs", {"limit": args.limit})
     if args.command == "job":
@@ -422,6 +425,8 @@ def build_parser():
     model = sub.add_parser("model", help="one model's controls")
     model.add_argument("model_id")
     sub.add_parser("balance", help="plan and balance")
+    sub.add_parser("characters",
+                   help="saved character and element ids")
 
     jobs = sub.add_parser("jobs", help="list your jobs")
     jobs.add_argument("--limit", type=int, default=20)

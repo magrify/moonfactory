@@ -32,6 +32,7 @@ annotations.
 | `list_models` | Catalog with sizes, lengths, controls, availability (`kind`, `query`, `available_only`, `limit`, `offset`) | No |
 | `get_model` | One model's full entry | No |
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
+| `list_characters` | Saved character and element ids, no picture data | No |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
 | `quote_template` | Quote a studio template. Uploads use an owned id | No |
@@ -94,6 +95,13 @@ controls name model fields. Unsupported picks refuse plainly.
 API key clients can download `GET /api/v1/jobs/{id}/file`.
 ChatGPT gets a library link. Its OAuth token works only at `/mcp`.
 
+Saved characters ride video and image requests by
+`character_id`. Picked outfits, props, and places ride video
+requests by `character_element_ids`. `list_characters` returns only ids,
+words, counts, and stored status. It never returns picture
+data or hosted addresses. Creating and editing characters
+stays on the website.
+
 Upload templates are `captions`, `presenter`, and `showcase3d`.
 `laptopreveal` can take a screenshot. MCP takes only an owned
 `upload_id`. It never takes a URL, path, or file data. The CLI can
@@ -103,8 +111,8 @@ Script shorts take finished words only. Topic writing and voice
 cloning stay on the website. A short costs 0 cents and one
 generation, through a free slot or the paid daily cap. Length is
 an estimate. AI pictures can fall back to stock footage. A quote
-does not promise a finished file, and a failed short does not
-promise its generation back.
+does not promise a finished file. A failure gives the
+generation back.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -196,6 +204,7 @@ approval rules.
 export MOONFACTORY_API_KEY=mf_live_...
 python3 cli/moonfactory.py models --kind video --query seedance
 python3 cli/moonfactory.py balance
+python3 cli/moonfactory.py characters
 python3 cli/moonfactory.py quote video --request '{"model":"seedance","prompt":"A paper boat crosses a pond at dawn","duration_seconds":5,"resolution":"720p"}'
 python3 cli/moonfactory.py create video --request-file job.json
 python3 cli/moonfactory.py job JOB_ID --download clip.mp4

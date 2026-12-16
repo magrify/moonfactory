@@ -1477,6 +1477,14 @@ class MoonfactoryMCP:
             raise ToolError("no such model", status=404)
         if name == "get_balance":
             return _core_call(service["balance"], user)
+        if name == "list_characters":
+            if args:
+                raise InvalidParams("list_characters takes no inputs")
+            core = service.get("characters")
+            if not core:
+                raise ToolError("characters are unavailable right now",
+                                status=503)
+            return _core_call(core, user)
         if name == "quote_video":
             return self._quoted(user, "video", "video",
                                 args.get("request"))
@@ -1699,7 +1707,8 @@ _REQUEST = {
         "start_image_job_id, reference_image_urls, "
         "reference_video_urls, reference_audio_urls, music_prompt, "
         "speech_script, speech_voice, captions, effect, "
-        "character_id, and the model's own controls from "
+        "character_id, character_element_ids from "
+        "list_characters, and the model's own controls from "
         "list_models. Image fields include prompt, image_model, "
         "image_size, aspect_ratio, reference_images, source_image, "
         "character_id, and the model's own controls. Unknown or "
@@ -1853,6 +1862,11 @@ TOOLS = [
     _tool("get_balance", "Get balance",
           "The account's plan, balance cents, free generations, "
           "and included budget. Charges nothing.",
+          {}, [], read_only=True, idempotent=True),
+    _tool("list_characters", "List saved characters",
+          "Your saved characters for video and image requests, "
+          "with element ids for video. No picture data. "
+          "Charges nothing.",
           {}, [], read_only=True, idempotent=True),
     _tool("quote_video", "Quote a video",
           "The exact quote for one video request plus a signed "
