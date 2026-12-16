@@ -135,9 +135,9 @@ check("Sends your video and your character picture to our "
       "video and the character picture go to our own worker")
 
 # -- drive the real clone body builder ------------------------------------
-# _editclone_clone_body is a closure inside the web layer; the
-# suite extracts its source and drives it against fixture
-# lookups, the same shape the endpoint composes at runtime.
+# The pure plan and materializer are closures inside the web
+# layer. The suite extracts both and drives them against
+# fixture lookups, the same shape create composes at runtime.
 
 def func_src(name):
     for node in ast.walk(TREE):
@@ -180,12 +180,31 @@ ns = {
         "id": "pinchar", "images": [{"b64": "QUJD"}]},
     "_editclone_hosted_source": lambda src: "https://files.example/source.mp4",
     "_editclone_char_image_url": lambda character: "https://files.example/char.png",
-    "_editclone_source_frame_urls": lambda src, dur: [
-        "https://files.example/f1.jpg", "https://files.example/f2.jpg"],
+    "_editclone_source_frame_urls": lambda src, dur, model: (
+        [f"https://files.example/f{i}.jpg" for i in range(1, 5)],
+        {"score": 0.0, "flagged": False}),
+    "EDITCLONE_FRAME_FRACTIONS": app.EDITCLONE_FRAME_FRACTIONS,
+    "_editclone_check_verdict": lambda model, verdict: None,
+    "_editclone_character_b64": lambda character: (
+        character["images"][0].get("b64")),
+    "_editclone_reference_source_url": (
+        lambda src, duration, seconds:
+        "https://files.example/source.mp4"),
+    "_editclone_element_image_url": (
+        lambda element: "https://files.example/element.png"),
+    "classify_input_images": lambda **kwargs: {
+        "score": 0.0, "flagged": False},
+    "save_user": lambda user: None,
 }
 exec(textwrap.dedent(func_src("_editclone_out_seconds")), ns)
-exec(textwrap.dedent(func_src("_editclone_clone_body")), ns)
-clone_body = ns["_editclone_clone_body"]
+exec(textwrap.dedent(func_src("_editclone_combined_verdict")), ns)
+exec(textwrap.dedent(func_src("_editclone_clone_plan")), ns)
+exec(textwrap.dedent(func_src("_editclone_materialize_clone")), ns)
+
+
+def clone_body(user, body):
+    return ns["_editclone_materialize_clone"](
+        user, ns["_editclone_clone_plan"](user, body))[0]
 USER = {"id": "pinuser"}
 
 # The default, unnamed: exactly what a customer who changes
@@ -276,10 +295,10 @@ body_mix = clone_body(USER, {"source_job_id": "pinsrc",
 check(body_mix.get("clone_mode") == "mix",
       "wan2.2 (animate): a mix pick should compose "
       "clone_mode 'mix'")
-check('created_job["clone_mode"] = \\' in SRC
-      and 'new_body["clone_mode"]' in SRC,
+check('_trusted_job_fields={' in SRC
+      and '"clone_mode": plan.get("clone_mode")' in SRC,
       "create no longer stamps the composed clone_mode on "
-      "the created job record")
+      "the created job record before dispatch")
 check('"clone_mode": job.get("clone_mode") or "move"' in SRC,
       "the worker claim payload no longer carries the "
       "job's clone_mode")

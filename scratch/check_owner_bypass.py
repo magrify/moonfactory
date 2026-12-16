@@ -159,7 +159,7 @@ check(ceiling_allows({}, 1.0) is False,
 body = func_src("create_api_job")
 check("elif is_owner(user):" in body, "create_api_job has no owner branch")
 check(body.index("elif is_owner(user):")
-      < body.index("elif attempt_auto_reload"),
+      < body.index("elif not _trusted_no_auto_reload and attempt_auto_reload"),
       "create_api_job reaches auto reload before the owner branch")
 check("if not ceiling_allows(user, est[\"cap_raw_cents\"]):" in body,
       "create_api_job lost its ceiling check")

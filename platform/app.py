@@ -14442,6 +14442,14 @@ document.getElementById('go').onclick = async () => {{
             job["clone_cost_cents"] = round(
                 pricing.VOICE_CLONE_RAW_CENTS, 2)
         cap = float(job.get("cap_raw_cents") or raw)
+        quoted_raw = job.get("quoted_raw_cents")
+        if quoted_raw is not None:
+            # The hold keeps its safety tolerance, but the
+            # customer price does not. A longer provider
+            # result or a higher reported charge can never
+            # settle above the exact raw figure quoted at
+            # creation.
+            cap = min(cap, float(quoted_raw))
         settled_raw = min(raw, cap)
         job["billed_seconds"] = billed
         job["raw_cost_cents"] = round(settled_raw, 2)
@@ -14485,6 +14493,10 @@ document.getElementById('go').onclick = async () => {{
                     debit = int(debit) + pricing.voice_clone_price_cents(
                         owner=bool(owner.get("is_owner")))
                 debit = min(debit, int(hold))
+                quoted_debit = job.get(
+                    "quoted_balance_debit_cents")
+                if quoted_debit is not None:
+                    debit = min(debit, int(quoted_debit))
                 refund = int(hold) - debit
                 if refund > 0:
                     owner["balance_cents"] = int(owner.get("balance_cents", 0)) + refund
@@ -16228,11 +16240,21 @@ document.getElementById('go').onclick = async () => {{
                                 u["included_cost_cents"] = max(
                                     0.0, included_cost_used(owner)
                                     - per_seg_budget * missing)
+                                u["included_seconds"] = max(
+                                    0.0,
+                                    float(u.get("included_seconds")
+                                          or 0.0)
+                                    - SEGMENT_SECONDS * missing)
                                 owner["usage"] = u
                                 save_user(owner)
                             job["included_cost_cents"] = (
                                 float(job["included_cost_cents"])
                                 - per_seg_budget * missing)
+                            job["included_seconds"] = max(
+                                    0.0,
+                                    float(job.get("included_seconds")
+                                          or 0.0)
+                                    - SEGMENT_SECONDS * missing)
                         if missing and job.get("cost_cents"):
                             per_seg_cost = float(
                                 pricing.MEASURED_COST_CENTS[job["lane"]])
@@ -16245,26 +16267,8 @@ document.getElementById('go').onclick = async () => {{
                                 save_user(owner)
                             job["cost_cents"] = (
                                 float(job["cost_cents"]) - per_seg_cost * missing)
-                    if job["status"] == "error" and job.get("charged_cents"):
-                        # Rule 8: a failed generation restores the balance.
-                        owner = users.get(f"id:{job['user_id']}")
-                        if owner and not job.get("refunded"):
-                            owner["balance_cents"] = owner.get("balance_cents", 0) + job["charged_cents"]
-                            job["refunded"] = True
-                            save_user(owner)
-                    if job["status"] == "error" and job.get("cost_cents") and not job.get("cost_released"):
-                        # The ceiling counts settled cost; a failed
-                        # job settles nothing, so its dispatch-time
-                        # cost comes back off the account total.
-                        owner = users.get(f"id:{job['user_id']}")
-                        if owner:
-                            owner["cost_settled_cents"] = max(
-                                0.0,
-                                float(owner.get("cost_settled_cents") or 0.0)
-                                - float(job["cost_cents"]),
-                            )
-                            job["cost_released"] = True
-                            save_user(owner)
+                    if job["status"] == "error":
+                        _restore_house_video(job)
             except Exception:
                 pass
             job["last_poll"] = _now()
@@ -17923,6 +17927,42 @@ document.getElementById('go').onclick = async () => {{
             job["cost_released"] = True
         save_user(owner)
 
+    def _restore_house_video(job: dict) -> None:
+        """Restore every paid house video leg once.
+
+        Balance, included budget cost and seconds, and the
+        dispatch time settled cost all return. The per leg
+        flags make worker failure, stale failure, and a later
+        read agree without restoring twice.
+        """
+        owner = users.get(f"id:{job['user_id']}")
+        if not owner:
+            return
+        if job.get("charged_cents") and not job.get("refunded"):
+            owner["balance_cents"] = (
+                owner.get("balance_cents", 0)
+                + int(job["charged_cents"]))
+            job["refunded"] = True
+        if (job.get("included_cost_cents")
+                or job.get("included_seconds")) \
+                and not job.get("included_released"):
+            u = usage(owner)
+            u["included_cost_cents"] = max(
+                0.0, included_cost_used(owner)
+                - float(job.get("included_cost_cents") or 0.0))
+            u["included_seconds"] = max(
+                0.0, float(u.get("included_seconds") or 0.0)
+                - float(job.get("included_seconds") or 0.0))
+            owner["usage"] = u
+            job["included_released"] = True
+        if job.get("cost_cents") and not job.get("cost_released"):
+            owner["cost_settled_cents"] = max(
+                0.0,
+                float(owner.get("cost_settled_cents") or 0.0)
+                - float(job["cost_cents"]))
+            job["cost_released"] = True
+        save_user(owner)
+
     def _poll_limit_for(job: dict):
         """The bounded poll lifetime for a job's family."""
         if job.get("provider") == "hyperframes":
@@ -17977,21 +18017,7 @@ document.getElementById('go').onclick = async () => {{
         # House worker video job: the worker never reported back.
         job["status"] = "error"
         job["error"] = "the video took too long, nothing was charged"
-        owner = users.get(f"id:{job['user_id']}")
-        if owner and job.get("charged_cents") \
-                and not job.get("refunded"):
-            owner["balance_cents"] = (
-                owner.get("balance_cents", 0) + job["charged_cents"])
-            job["refunded"] = True
-            save_user(owner)
-        if owner and job.get("cost_cents") \
-                and not job.get("cost_released"):
-            owner["cost_settled_cents"] = max(
-                0.0,
-                float(owner.get("cost_settled_cents") or 0.0)
-                - float(job["cost_cents"]))
-            job["cost_released"] = True
-            save_user(owner)
+        _restore_house_video(job)
         jobs[job["id"]] = job
 
     # -- Kie ------------------------------------------------------------
@@ -20655,7 +20681,9 @@ document.getElementById('go').onclick = async () => {{
                        caption_style: str = VIDEO_CAPTION_STYLE_DEFAULT,
                        lower_third: dict = None,
                        clone_reference=None, clone_reference_text: str = "",
-                       created_ip: str = ""):
+                       created_ip: str = "",
+                       _trusted_no_auto_reload: bool = False,
+                       _trusted_job_fields: dict = None):
         """Quote -> hold -> submit, per design s.3. Any failure at or
         before submission leaves an error job with the clean public
         message and the hold fully released: no charge, nothing
@@ -20725,7 +20753,8 @@ document.getElementById('go').onclick = async () => {{
             controls=params.get("controls"),
             segments=params.get("plan_segments"),
         )
-        if not ceiling_allows(user, est["cap_raw_cents"]):
+        if not ceiling_allows(user, est["cap_raw_cents"]) \
+                and not _trusted_no_auto_reload:
             attempt_auto_reload(user, reload_state,
                                 needed_cents=int(est["cap_balance_cents"]))
         if not ceiling_allows(user, est["cap_raw_cents"]):
@@ -20756,7 +20785,7 @@ document.getElementById('go').onclick = async () => {{
             hold_kind = "balance"
             hold_amount = est["cap_balance_cents"]
             user["balance_cents"] = int(user.get("balance_cents", 0)) - int(hold_amount)
-        elif attempt_auto_reload(user, reload_state, needed_cents=int(est["cap_balance_cents"])) and int(user.get("balance_cents", 0)) >= est["cap_balance_cents"]:
+        elif not _trusted_no_auto_reload and attempt_auto_reload(user, reload_state, needed_cents=int(est["cap_balance_cents"])) and int(user.get("balance_cents", 0)) >= est["cap_balance_cents"]:
             hold_kind = "balance"
             hold_amount = est["cap_balance_cents"]
             user["balance_cents"] = int(user.get("balance_cents", 0)) - int(hold_amount)
@@ -20859,6 +20888,9 @@ document.getElementById('go').onclick = async () => {{
             "hold_kind": hold_kind,
             "hold_amount": hold_amount,
             "cap_raw_cents": est["cap_raw_cents"],
+            "quoted_raw_cents": est["raw_cost_cents"],
+            "quoted_balance_debit_cents": int(
+                est["balance_debit_cents"]),
             "controls": dict(params.get("controls") or {}),
             "controls_version": controls.CONTROLS_VERSION,
             "control_billing": est.get("control_billing"),
@@ -20890,6 +20922,9 @@ document.getElementById('go').onclick = async () => {{
             job["clone_charged"] = True
             job["clone_charge_cents"] = pricing.voice_clone_price_cents(
                 owner=is_owner(user))
+        for _field in ("editclone_source_id", "clone_mode"):
+            if (_trusted_job_fields or {}).get(_field):
+                job[_field] = _trusted_job_fields[_field]
         jobs[job["id"]] = job
         _index_job(job)
         _store_clone_reference(job, clone_reference,
@@ -20917,7 +20952,30 @@ document.getElementById('go').onclick = async () => {{
         return create_job_core(
             user, body, base_url(request), client_ip(request))
 
-    def create_job_core(user: dict, body: dict, base: str, ip: str):
+    def _check_video_concurrency(user: dict) -> None:
+        """Per-plan concurrency: a user can have several jobs in
+        flight at once, up to their plan limit, and the studio
+        list shows each one's position. No serial babysitting.
+        Clone runs this on its pure plan before preparing media,
+        and the job core runs it again before dispatch."""
+        limit = CONCURRENCY_PAID if is_paid(user) else CONCURRENCY_FREE
+        in_flight = 0
+        for other in _indexed_active_records(user["id"]):
+            if (other.get("status") in ("queued", "running")
+                    and other.get("provider") != "clip"
+                    and not other.get("drama_parent")
+                    and other.get("kind") not in (
+                        "clip_job", "clip_output", "voice_clone")):
+                in_flight += 1
+        if in_flight >= limit:
+            raise HTTPException(
+                status_code=429,
+                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
+
+    def create_job_core(user: dict, body: dict, base: str, ip: str,
+                        _trusted_no_auto_reload: bool = False,
+                        _trusted_job_fields: dict = None,
+                        _trusted_char_verdict: dict = None):
         """The one video creation path behind both create
         surfaces (the website's /api/jobs and the customer API's
         /api/v1/jobs). Every gate the website enforces lives
@@ -20929,6 +20987,9 @@ document.getElementById('go').onclick = async () => {{
         pace limit, and the browser bot check; the API wrapper
         adds its key auth and its own pace limit instead."""
         body.pop("_character_start", None)
+        body.pop("_char_verdict", None)
+        if _trusted_char_verdict:
+            body["_char_verdict"] = _trusted_char_verdict
         # The default model is Wan 2.2 for every account (Rule 3,
         # Amendment 2); a bigger model is always an active choice.
         model = body.get("model") or DEFAULT_MODEL
@@ -21388,22 +21449,7 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=403,
                     detail="longer videos need a payment")
-        # Per-plan concurrency: a user can have several jobs in
-        # flight at once, up to their plan limit, and the studio
-        # list shows each one's position. No serial babysitting.
-        limit = CONCURRENCY_PAID if is_paid(user) else CONCURRENCY_FREE
-        in_flight = 0
-        for other in _indexed_active_records(user["id"]):
-            if (other.get("status") in ("queued", "running")
-                    and other.get("provider") != "clip"
-                    and not other.get("drama_parent")
-                    and other.get("kind") not in (
-                        "clip_job", "clip_output", "voice_clone")):
-                in_flight += 1
-        if in_flight >= limit:
-            raise HTTPException(
-                status_code=429,
-                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
+        _check_video_concurrency(user)
         if model in PER_SECOND_MODELS:
             # Model switching is paid-only (Amendment 3: any paying
             # customer), enforced here on the server before any
@@ -21442,6 +21488,8 @@ document.getElementById('go').onclick = async () => {{
                 clone_reference=clone_reference,
                 clone_reference_text=clone_reference_text,
                 created_ip=ip,
+                _trusted_no_auto_reload=_trusted_no_auto_reload,
+                _trusted_job_fields=_trusted_job_fields,
             )
         # The input classifier (Jack, 2026-11-24): the house
         # record keeps the start and end frames themselves, so
@@ -21500,7 +21548,8 @@ document.getElementById('go').onclick = async () => {{
             # fit inside what the account has paid in.
             job_cost = float(pricing.MEASURED_COST_CENTS[lane]) * segments
             reload_state = {}
-            if not ceiling_allows(user, job_cost):
+            if not ceiling_allows(user, job_cost) \
+                    and not _trusted_no_auto_reload:
                 attempt_auto_reload(user, reload_state)
             if not ceiling_allows(user, job_cost):
                 raise HTTPException(
@@ -21536,7 +21585,8 @@ document.getElementById('go').onclick = async () => {{
                 # no reload attempt and no refusal; the charge below
                 # is taken from his balance whatever it holds.
                 if not is_owner(user):
-                    if user.get("balance_cents", 0) < price:
+                    if user.get("balance_cents", 0) < price \
+                            and not _trusted_no_auto_reload:
                         attempt_auto_reload(user, reload_state,
                                             needed_cents=int(price))
                     if user.get("balance_cents", 0) < price:
@@ -21701,6 +21751,9 @@ document.getElementById('go').onclick = async () => {{
             job["clone_charged"] = True
             job["clone_charge_cents"] = clone_add
             job["clone_folded_cents"] = clone_add
+        for _field in ("editclone_source_id", "clone_mode"):
+            if (_trusted_job_fields or {}).get(_field):
+                job[_field] = _trusted_job_fields[_field]
         jobs[job["id"]] = job
         _index_job(job)
         _store_clone_reference(job, clone_reference,
@@ -25857,12 +25910,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     return url
         return None
 
-    def _editclone_source_frame_urls(src: dict, duration: float) -> list:
+    def _editclone_source_frame_urls(
+            src: dict, duration: float, model: str):
         """Still frames from the source at a public URL each:
         the opening frame plus a spread across the clip, for
         the lanes that take reference images but no reference
         video. Grabbed with the same clipping helper the
-        character builder uses, hosted like the source video."""
+        character builder uses, hosted like the source video.
+        Returns the addresses and the frame verdict, so a
+        flagged set an uncensored lane may use still stamps
+        the created job."""
         work = Path(tempfile.mkdtemp(prefix="ec-frames-", dir="/data"))
         try:
             frames = clipping.grab_frames(
@@ -25871,16 +25928,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # Judged before they are hosted (security fix,
             # 2026-11-27, input-classifier-character-
             # laundering): the frames' bytes are in hand
-            # here, and the Clone lanes are regular lanes,
-            # so a flagged or unjudged frame set refuses
-            # like any other upload.
+            # here. The actual picked lane decides, exactly
+            # like the character and element pictures: a
+            # flagged or unjudged set refuses on a regular
+            # lane and only stamps on an uncensored lane.
             blobs = [fp.read_bytes() for fp in frames]
             verdict = classify_input_images(
                 b64_images=[base64.b64encode(b).decode()
                             for b in blobs])
             refusal = input_gate_refusal(
-                {"model": "editclone", "lane": "editclone"},
-                verdict)
+                _editclone_verdict_probe(model), verdict)
             if refusal:
                 raise HTTPException(
                     status_code=400, detail=refusal)
@@ -25915,7 +25972,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         status_code=503,
                         detail="that video could not be prepared for cloning, try again")
                 urls.append(url)
-            return urls
+            return urls, verdict
         except HTTPException:
             raise
         except Exception:
@@ -25935,25 +25992,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 chosen = n
         return chosen
 
-    def _editclone_clone_body(user: dict, body: dict) -> dict:
-        """The /api/jobs body for a character-swap clone of a
-        library source, on the model the user picked in the
-        section's own picker (any video model the Create
-        picker offers). The platform adapts the inputs to the
-        picked lane (editclone_clone_adaptation): Video1 and
-        Image1 ride as references where the lane takes both;
-        a lane that takes reference images only gets Image1
-        plus still frames from the source; a start-image lane
-        gets Image1 as the start image; Wan Motion gets
-        Image1 as its subject and Video1 as its driving
-        video; a lane that takes no visual input gets the
-        prompt alone. A house lane rides the house job path
-        instead: Image1 as the start image on the lane's own
-        image-to-video shape, the source's length in house
-        segments, and the lane's own segment pricing, never
-        the per-second machinery. Building the body here,
-        once, means the quote and the create can never
-        disagree about the composition."""
+    def _editclone_verdict_probe(model: str) -> dict:
+        return {"model": model,
+                "lane": HOUSE_MODEL_PRICING_LANE.get(model, model)}
+
+    def _editclone_check_verdict(model: str, verdict) -> None:
+        refusal = input_gate_refusal(
+            _editclone_verdict_probe(model), verdict)
+        if refusal:
+            raise HTTPException(status_code=400, detail=refusal)
+
+    def _editclone_clone_plan(user: dict, body: dict) -> dict:
+        """The pure Clone composition behind quote and create.
+
+        This reads the owned source and character records and
+        may probe the local source length when an old record
+        lacks one. It never fetches media, hosts a file,
+        classifies a picture, grabs a frame, trims a video, or
+        writes a record. Reference addresses are inert invalid
+        placeholders with the exact count and shape the create
+        will materialize, so a quote prices the real job
+        without preparing it. Stored verdicts for media that
+        will really be sent are checked here. Missing verdicts
+        are judged only during materialization.
+        """
         model = body.get("model") or EDITCLONE_CLONE_MODEL
         if model not in PER_SECOND_MODELS \
                 and model not in HOUSE_MODEL_PRICING_LANE:
@@ -25963,19 +26025,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not character:
             raise HTTPException(status_code=404, detail="unknown character")
         images = character.get("images") or []
-        char_b64 = images[0].get("b64") if images else None
-        if not char_b64 and images and images[0].get("fal_url"):
-            # A record whose first picture is hosted only:
-            # fetch the bytes back so the start-image branches
-            # can carry it.
-            try:
-                resp = requests.get(images[0]["fal_url"], timeout=30)
-                if resp.status_code == 200:
-                    char_b64 = base64.b64encode(resp.content).decode()
-            except Exception:
-                char_b64 = None
-        char_url = _editclone_char_image_url(character) if images else None
-        if not char_b64 and not char_url:
+        start_possible = bool(images and (
+            images[0].get("b64") or images[0].get("fal_url")))
+        url_possible = any(
+            im.get("b64") or im.get("fal_url") for im in images)
+        if not start_possible and not url_possible:
             raise HTTPException(
                 status_code=422,
                 detail="that character has no usable picture yet")
@@ -26001,143 +26055,349 @@ document.getElementById('login').addEventListener('submit', async event => {{
             aspect = "9:16"
         prompt = (body.get("prompt") or CLONE_PROMPT_TEMPLATE).strip()
         try:
-            clone_elements = picked_character_elements(
+            elements = picked_character_elements(
                 character, body.get("character_element_ids"))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
-        prompt = character_element_prompt(prompt, clone_elements)
-        clone_element_urls = [
-            (e.get("image") or {}).get("fal_url")
-            for e in clone_elements]
-        clone_element_urls = [u for u in clone_element_urls if u]
+        prompt = character_element_prompt(prompt, elements)
+        element_pictures = [
+            i for i, element in enumerate(elements)
+            if (element.get("image") or {}).get("fal_url")
+            or (element.get("image") or {}).get("b64")]
+        plan = {
+            "model": model, "source": src, "character": character,
+            "elements": elements, "duration": duration,
+            "image_slots": [], "reference_seconds": None,
+            "clone_mode": None, "character_media": True,
+        }
         if model in HOUSE_MODEL_PRICING_LANE:
-            # The house lanes: the clone is a house job, built
-            # in the house body's own shape. The character
-            # picture is the start image (every house lane
-            # runs image-to-video; HunyuanVideo 1.5's
-            # step-distilled I2V included, and the Uncut lane
-            # requires one), the length is the source's
-            # length in house segments (LTX-2.5 Uncensored
-            # renders one clip per job, so its clone is one
-            # segment however long the source runs), and
-            # create_job prices and settles it on the lane's
-            # own segment accounting exactly like a normal
-            # house generation. The other house lanes carry
-            # no reference channel, so no frame of the source
-            # is sent on them: the prompt template carries
-            # the clone, and the picker's feed line says so
-            # plainly. Wan 2.2 is the exception (2026-11-28,
-            # Clone Spec B): the create endpoint stamps the
-            # source job's id on the created job, the worker
-            # claim reads it as has_source_video, and the
-            # kernel pulls the source down its own channel
-            # and runs Wan 2.2 Animate with this picture as
-            # the reference image.
-            if not char_b64:
+            if not start_possible:
                 raise HTTPException(
                     status_code=422,
                     detail="that character has no usable picture yet")
-            if model == "ltx25_unc":
-                segments = 1
-            else:
-                segments = min(
-                    MAX_SEGMENTS,
-                    max(1, math.ceil(duration / SEGMENT_SECONDS)))
-            house_body = {
-                "model": model,
-                "prompt": prompt,
+            segments = (1 if model == "ltx25_unc" else min(
+                MAX_SEGMENTS,
+                max(1, math.ceil(duration / SEGMENT_SECONDS))))
+            new_body = {
+                "model": model, "prompt": prompt,
                 "aspect_ratio": aspect,
-                "start_image_png_b64": char_b64,
+                "start_image_png_b64": "AA==",
                 "segments": segments,
             }
             if model == "wan2.2":
-                # Wan 2.2's image-to-video lane is Production
-                # (Draft is its text lane, and a clone always
-                # carries the start image); the other three
-                # house models select their lane by the model
-                # alone, so no lane field rides along.
-                house_body["lane"] = "production"
-                # Clone mode (2026-11-29, clone completion
-                # run): "move" is the proven Spec B shape —
-                # the character performs the source's motion
-                # in a scene from their own picture — and
-                # stays the default. "mix" places the
-                # character into the source's own scene
-                # (Wan Animate Mix: background video plus an
-                # automatic SAM3 person mask, no hand-placed
-                # points). Create stamps the mode on the job
-                # record, the worker claim carries it, and
-                # the kernel branches on it.
+                new_body["lane"] = "production"
                 mode = body.get("mode") or "move"
                 if mode not in ("move", "mix"):
                     raise HTTPException(
                         status_code=422,
                         detail="unknown clone mode")
-                house_body["clone_mode"] = mode
-            return house_body
-        adaptation = editclone_clone_adaptation(model)
-        natives = native_lengths(model)
-        new_body = {
-            "model": model,
-            "prompt": prompt,
-            "resolution": pricing.MODEL_RESOLUTIONS.get(
-                model, pricing.RESOLUTIONS)[0],
-            "aspect_ratio": aspect,
-        }
-        if adaptation == "both":
-            if not char_url:
-                raise HTTPException(
-                    status_code=422,
-                    detail="that character has no usable picture yet")
-            ref_cap = float(MODEL_REF_VIDEO_SECONDS_CAP.get(
-                model, 15.0))
-            ref_seconds = min(duration, ref_cap)
-            new_body["duration_seconds"] = _editclone_out_seconds(
-                natives, ref_seconds)
-            new_body["reference_video_urls"] = [
-                _editclone_hosted_source(src)]
-            new_body["reference_video_seconds"] = round(ref_seconds, 2)
-            new_body["reference_image_urls"] = (
-                [char_url] + clone_element_urls)[:ref_caps_for(model)[0]]
-        elif adaptation == "motion":
+                new_body["clone_mode"] = mode
+                plan["clone_mode"] = mode
+            plan["adaptation"] = editclone_clone_adaptation(model)
+            plan["body"] = new_body
+        else:
+            adaptation = editclone_clone_adaptation(model)
+            natives = native_lengths(model)
+            new_body = {
+                "model": model, "prompt": prompt,
+                "resolution": pricing.MODEL_RESOLUTIONS.get(
+                    model, pricing.RESOLUTIONS)[0],
+                "aspect_ratio": aspect,
+            }
+            plan["adaptation"] = adaptation
+            if adaptation == "both":
+                if not url_possible:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="that character has no usable picture yet")
+                ref_cap = float(MODEL_REF_VIDEO_SECONDS_CAP.get(
+                    model, 15.0))
+                ref_seconds = round(min(duration, ref_cap), 2)
+                plan["reference_seconds"] = ref_seconds
+                plan["image_slots"] = (
+                    [("character", None)]
+                    + [("element", i) for i in element_pictures]
+                )[:ref_caps_for(model)[0]]
+                new_body["duration_seconds"] = _editclone_out_seconds(
+                    natives, ref_seconds)
+                new_body["reference_video_urls"] = [
+                    "https://moonfactory.invalid/clone-source.mp4"]
+                new_body["reference_video_seconds"] = ref_seconds
+            elif adaptation == "motion":
+                if not start_possible:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="that character has no usable picture yet")
+                driving = min(duration, 30.0)
+                if driving < 2:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="that video is too short to clone with this model")
+                plan["reference_seconds"] = round(driving, 2)
+                new_body["duration_seconds"] = int(round(driving))
+                new_body["reference_video_urls"] = [
+                    "https://moonfactory.invalid/clone-source.mp4"]
+                new_body["reference_video_seconds"] = round(driving, 2)
+                new_body["start_image_png_b64"] = "AA=="
+            elif adaptation == "frames":
+                if not url_possible:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="that character has no usable picture yet")
+                plan["image_slots"] = (
+                    [("character", None)]
+                    + [("element", i) for i in element_pictures]
+                    + [("frame", i) for i in range(
+                        len(EDITCLONE_FRAME_FRACTIONS))]
+                )[:ref_caps_for(model)[0]]
+                new_body["duration_seconds"] = _editclone_out_seconds(
+                    natives, duration)
+            elif adaptation == "start":
+                if not start_possible:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="that character has no usable picture yet")
+                new_body["duration_seconds"] = _editclone_out_seconds(
+                    natives, duration)
+                new_body["start_image_png_b64"] = "AA=="
+            else:
+                plan["character_media"] = False
+                new_body["duration_seconds"] = _editclone_out_seconds(
+                    natives, duration)
+            if plan["image_slots"]:
+                new_body["reference_image_urls"] = [
+                    f"https://moonfactory.invalid/clone-image-{i}.jpg"
+                    for i in range(len(plan["image_slots"]))]
+            plan["body"] = new_body
+        if plan["character_media"] \
+                and character.get("input_verdict") is not None:
+            _editclone_check_verdict(
+                model, character.get("input_verdict"))
+        for kind, index in plan["image_slots"]:
+            if kind == "element" and elements[index].get(
+                    "input_verdict") is not None:
+                _editclone_check_verdict(
+                    model, elements[index].get("input_verdict"))
+        return plan
+
+    def _editclone_character_b64(character: dict):
+        images = character.get("images") or []
+        if not images:
+            return None
+        if images[0].get("b64"):
+            return images[0]["b64"]
+        if images[0].get("fal_url"):
+            try:
+                resp = requests.get(images[0]["fal_url"], timeout=30)
+                if resp.status_code == 200 and resp.content:
+                    return base64.b64encode(resp.content).decode()
+            except Exception:
+                pass
+        return None
+
+    def _editclone_element_image_url(element: dict):
+        image = element.get("image") or {}
+        if image.get("fal_url"):
+            return image["fal_url"]
+        if image.get("b64"):
+            try:
+                data = base64.b64decode(image["b64"])
+            except Exception:
+                return None
+            return _host_image_url(data) or _fal_upload_bytes(
+                data, "image/png", "character-element.png")
+        return None
+
+    def _editclone_reference_source_url(
+            src: dict, duration: float, seconds: float) -> str:
+        """The source at no more than the quoted reference length.
+
+        A capped reference is a real re-encoded opening trim,
+        probed before it is hosted. The full source is sent
+        only when it already fits the quoted seconds.
+        """
+        if seconds >= duration - 0.001:
+            return _editclone_hosted_source(src)
+        rel = f"{src['id']}.ecref{int(round(seconds * 1000))}.mp4"
+        dest = FILES_DIR / rel
+        try:
+            valid = False
+            if dest.exists():
+                try:
+                    measured = float(
+                        clipping.probe_media(dest)["duration"])
+                    valid = 0 < measured <= seconds + 0.001
+                except Exception:
+                    valid = False
+                if not valid:
+                    dest.unlink(missing_ok=True)
+            if not valid:
+                tmp = FILES_DIR / (
+                    f".{rel}.{pysecrets.token_hex(6)}.mp4")
+                try:
+                    # Aim just inside the quote. Container and
+                    # audio frame rounding can add a few
+                    # hundredths, and the sent reference must
+                    # never measure above the quoted seconds.
+                    clipping.trim_opening(
+                        FILES_DIR / f"{src['id']}.mp4", tmp,
+                        round(max(0.1, seconds - 0.05), 2))
+                    measured = float(
+                        clipping.probe_media(tmp)["duration"])
+                    if measured <= 0 or measured > seconds + 0.001:
+                        raise ValueError("trim length mismatch")
+                    os.replace(tmp, dest)
+                finally:
+                    tmp.unlink(missing_ok=True)
+                    tmp.with_suffix(".jpg").unlink(missing_ok=True)
+                try:
+                    data_volume.commit()
+                except Exception:
+                    pass
+        except Exception:
+            raise HTTPException(
+                status_code=503,
+                detail="that video could not be prepared for cloning, try again")
+        try:
+            hosted = _hosted_url_for(rel)
+        except Exception:
+            hosted = None
+        if not hosted:
+            hosted = _fal_upload_bytes(
+                dest.read_bytes(), "video/mp4", rel)
+        if not hosted:
+            raise HTTPException(
+                status_code=503,
+                detail="that video could not be prepared for cloning, try again")
+        return hosted
+
+    def _editclone_combined_verdict(verdicts):
+        """One job stamp for every Clone picture really sent.
+
+        A flagged picture governs, then an unjudged picture,
+        then the highest clean score. This keeps an uncensored
+        lane's flagged element or source frame from vanishing
+        just because the character picture was clean."""
+        present = [v for v in verdicts if v]
+        if not present:
+            return None
+        flagged = [v for v in present if v.get("flagged")]
+        if flagged:
+            return max(flagged, key=lambda v: float(
+                v.get("score") or 0.0))
+        unjudged = [v for v in present if v.get("error")]
+        if unjudged:
+            return unjudged[0]
+        return max(present, key=lambda v: float(
+            v.get("score") or 0.0))
+
+    def _editclone_preflight_clone(user: dict, plan: dict, ip: str) -> None:
+        """The job core's word, adult, and in-flight checks on
+        a pure Clone plan, before any media is fetched, judged,
+        trimmed, or hosted. The core repeats them before
+        dispatch, so this early pass can only refuse sooner."""
+        model = plan["model"]
+        body = plan["body"]
+        prompt = (body.get("prompt") or "").strip()
+        prompt_cap = prompt_max_chars(model)
+        if len(prompt) > prompt_cap or (
+                not prompt and model != "wan_motion"):
+            raise HTTPException(
+                status_code=422,
+                detail=f"a prompt of up to {prompt_cap} characters is required")
+        enforce_prompt_gate(user, model, ip, prompt)
+        adult_refusal = adult_gate_refusal(
+            user, {"model": model,
+                   "lane": body.get("lane") or "draft"})
+        if adult_refusal:
+            raise HTTPException(
+                status_code=403, detail=adult_refusal)
+        _check_video_concurrency(user)
+
+    def _editclone_materialize_clone(user: dict, plan: dict):
+        """Prepare one pure Clone plan for a real create.
+
+        This is the only Clone composition step that may fetch
+        a hosted-only character picture, judge a missing saved
+        verdict, host media, grab judged frames, or trim the
+        reference video. It returns the composed body and the
+        trusted combined picture verdict for the job stamp.
+        """
+        body = dict(plan["body"])
+        character = plan["character"]
+        elements = plan["elements"]
+        char_b64 = (_editclone_character_b64(character)
+                    if plan["character_media"] else None)
+        changed = False
+        char_verdict = None
+        verdicts = []
+        if plan["character_media"]:
+            char_verdict = character.get("input_verdict")
+            if char_verdict is None:
+                pictures = [im.get("b64") for im in
+                            character.get("images") or []
+                            if im.get("b64")] or (
+                                [char_b64] if char_b64 else [])
+                char_verdict = classify_input_images(
+                    b64_images=pictures) or {
+                        "score": None,
+                        "error": "character picture unavailable"}
+                character["input_verdict"] = char_verdict
+                changed = True
+            _editclone_check_verdict(plan["model"], char_verdict)
+            verdicts.append(char_verdict)
+        for kind, index in plan["image_slots"]:
+            if kind != "element":
+                continue
+            element = elements[index]
+            verdict = element.get("input_verdict")
+            if verdict is None:
+                raw = (element.get("image") or {}).get("b64")
+                verdict = classify_input_images(
+                    b64_images=[raw] if raw else []) or {
+                        "score": None,
+                        "error": "element picture unavailable"}
+                element["input_verdict"] = verdict
+                changed = True
+            _editclone_check_verdict(plan["model"], verdict)
+            verdicts.append(verdict)
+        if changed:
+            save_user(user)
+        if "start_image_png_b64" in body:
             if not char_b64:
                 raise HTTPException(
                     status_code=422,
                     detail="that character has no usable picture yet")
-            driving = min(duration, 30.0)
-            if driving < 2:
+            body["start_image_png_b64"] = char_b64
+        if body.get("reference_video_urls"):
+            body["reference_video_urls"] = [
+                _editclone_reference_source_url(
+                    plan["source"], plan["duration"],
+                    float(plan["reference_seconds"]))]
+        if plan["image_slots"]:
+            frame_urls = []
+            if any(kind == "frame"
+                   for kind, _i in plan["image_slots"]):
+                frame_urls, frame_verdict = \
+                    _editclone_source_frame_urls(
+                        plan["source"], plan["duration"],
+                        plan["model"])
+                verdicts.append(frame_verdict)
+            urls = []
+            for kind, index in plan["image_slots"]:
+                if kind == "character":
+                    urls.append(_editclone_char_image_url(character))
+                elif kind == "element":
+                    urls.append(_editclone_element_image_url(
+                        elements[index]))
+                else:
+                    urls.append(frame_urls[index])
+            if not all(urls):
                 raise HTTPException(
-                    status_code=422,
-                    detail="that video is too short to clone with this model")
-            new_body["duration_seconds"] = int(round(driving))
-            new_body["reference_video_urls"] = [
-                _editclone_hosted_source(src)]
-            new_body["reference_video_seconds"] = round(driving, 2)
-            new_body["start_image_png_b64"] = char_b64
-        elif adaptation == "frames":
-            if not char_url:
-                raise HTTPException(
-                    status_code=422,
-                    detail="that character has no usable picture yet")
-            frame_urls = _editclone_source_frame_urls(src, duration)
-            cap_images = ref_caps_for(model)[0]
-            new_body["duration_seconds"] = _editclone_out_seconds(
-                natives, duration)
-            new_body["reference_image_urls"] = (
-                [char_url] + clone_element_urls
-                + frame_urls)[:cap_images]
-        elif adaptation == "start":
-            if not char_b64:
-                raise HTTPException(
-                    status_code=422,
-                    detail="that character has no usable picture yet")
-            new_body["duration_seconds"] = _editclone_out_seconds(
-                natives, duration)
-            new_body["start_image_png_b64"] = char_b64
-        else:  # "text": the prompt alone carries the clone.
-            new_body["duration_seconds"] = _editclone_out_seconds(
-                natives, duration)
-        return new_body
+                    status_code=503,
+                    detail="that video could not be prepared for cloning, try again")
+            body["reference_image_urls"] = urls
+        return body, _editclone_combined_verdict(verdicts)
 
     @web.post("/api/editclone/clone/quote")
     async def quote_editclone_clone(request: Request, mf_session: str = Cookie(default="")):
@@ -26145,7 +26405,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
         body = await request.json()
-        new_body = _editclone_clone_body(user, body)
+        plan = _editclone_clone_plan(user, body)
+        new_body = plan["body"]
         if new_body["model"] in HOUSE_MODEL_PRICING_LANE:
             # A house clone quotes on the lane's own segment
             # accounting (quote_job's house answer is the
@@ -26198,10 +26459,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
         body = await request.json()
-        new_body = _editclone_clone_body(user, body)
+        plan = _editclone_clone_plan(user, body)
+        check_body = dict(plan["body"])
         for key in ("challenge_id", "challenge_nonce", "turnstile_token"):
             if body.get(key):
-                new_body[key] = body[key]
+                check_body[key] = body[key]
         # The composed body goes to create_job_core directly
         # (2026-11-27 fix): a request._body substitution never
         # reaches the core, because the parse above already
@@ -26210,34 +26472,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # read the raw request and every composed field (the
         # template prompt, the character picture as the start
         # image, the segments, the production lane, the aspect)
-        # was dropped. create_job's wrapper checks run here
-        # against the composed body instead, the same checks in
-        # the same order.
+        # was dropped. Wrapper checks run on the pure plan
+        # before any media is fetched, judged, trimmed, or
+        # hosted, then the materialized body goes to the core.
         if _rate_limited("jobcreate", user["id"], 10):
             raise HTTPException(status_code=429, detail="too many jobs, slow down")
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if user.get("past_due"):
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
-        if not bot_check_ok(new_body, client_ip(request), user):
+        if not bot_check_ok(check_body, client_ip(request), user):
             raise HTTPException(status_code=403, detail="bot check failed")
-        result = create_job_core(
-            user, new_body, base_url(request), client_ip(request))
-        try:
-            created = json.loads(result.body)
-            created_id = created.get("id")
-            if created_id:
-                created_job = jobs.get(created_id)
-                if created_job:
-                    created_job["editclone_source_id"] = \
-                        body.get("source_job_id")
-                    if new_body.get("clone_mode"):
-                        created_job["clone_mode"] = \
-                            new_body["clone_mode"]
-                    jobs[created_id] = created_job
-        except Exception:
-            pass
-        return result
+        _editclone_preflight_clone(user, plan, client_ip(request))
+        new_body, char_verdict = _editclone_materialize_clone(
+            user, plan)
+        for key in ("challenge_id", "challenge_nonce", "turnstile_token"):
+            if body.get(key):
+                new_body[key] = body[key]
+        return create_job_core(
+            user, new_body, base_url(request), client_ip(request),
+            _trusted_job_fields={
+                "editclone_source_id": plan["source"]["id"],
+                "clone_mode": plan.get("clone_mode")},
+            _trusted_char_verdict=char_verdict)
 
     # -- template lane (HyperFrames on Kaggle) ----------------------------
     # Free motion graphics: title cards, captions over a clip, stat
@@ -27661,62 +27918,72 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _wake_comfy_kernel()
 
     def _settle_comfy_partial(job: dict) -> None:
-        """The partial delivery settlement, carried over from
-        the Modal mirror's math exactly: the delivered
-        fraction of the segments stands at its pro rated
-        price and cost, the rest comes back."""
+        """Settle only delivered house segments.
+
+        The missing share returns on every rail that paid:
+        balance, included budget cost and seconds, and settled
+        cost. Job fields then describe the delivered share, and
+        per leg flags keep a repeated file read from restoring
+        the same share twice.
+        """
         user = users.get(f"id:{job['user_id']}")
         if not user:
             return
         total = max(1, int(job.get("segments_total") or 1))
-        done = max(0, int(job.get("segments_done") or 0))
-        frac = done / total
+        done = min(total, max(
+            0, int(job.get("segments_done") or 0)))
+        missing = (total - done) / total
         charged = int(job.get("charged_cents") or 0)
-        if charged and not job.get("partial_refunded"):
-            refund = int(round(charged * (1 - frac)))
+        if charged and missing and not job.get("partial_refunded"):
+            refund = int(round(charged * missing))
             if refund > 0:
                 user["balance_cents"] = (
                     user.get("balance_cents", 0) + refund)
-                job["partial_refunded"] = True
+                job["charged_cents"] = charged - refund
                 job["partial_refund_cents"] = refund
+            job["partial_refunded"] = True
+        included = float(job.get("included_cost_cents") or 0.0)
+        seconds = float(job.get("included_seconds") or 0.0)
+        if (included or seconds) and missing \
+                and not job.get("partial_included_released"):
+            release = round(included * missing, 4)
+            second_release = round(seconds * missing, 4)
+            u = usage(user)
+            u["included_cost_cents"] = max(
+                0.0, included_cost_used(user) - release)
+            u["included_seconds"] = max(
+                0.0, float(u.get("included_seconds") or 0.0)
+                - second_release)
+            user["usage"] = u
+            job["included_cost_cents"] = round(
+                included - release, 4)
+            job["included_seconds"] = round(
+                seconds - second_release, 4)
+            job["partial_included_release_cents"] = release
+            job["partial_included_released"] = True
         settled = float(job.get("cost_cents") or 0.0)
-        if settled and not job.get("partial_cost_released"):
-            release = round(settled * (1 - frac), 4)
+        if settled and missing \
+                and not job.get("partial_cost_released"):
+            release = round(settled * missing, 4)
             if release > 0:
                 user["cost_settled_cents"] = max(
                     0.0, float(user.get("cost_settled_cents") or 0.0)
                     - release)
-                job["partial_cost_released"] = True
+                job["cost_cents"] = round(settled - release, 4)
                 job["partial_cost_release_cents"] = release
+            job["partial_cost_released"] = True
         save_user(user)
 
     def _fail_comfy_job(job: dict, error_text: str,
                         internal: str) -> None:
-        """Fail a ComfyUI job with the restores its Modal route
-        made: an image job restores everything through
-        _restore_house_image; a video job restores the balance
-        charge and the settled cost, exactly the Modal mirror's
-        error legs (the included budget debit was never
-        restored on the house video route)."""
+        """Fail a ComfyUI job and restore every paid leg once."""
         job["status"] = "error"
         job["error"] = error_text
         job["internal_error"] = internal[:300]
         if job.get("kind") == "image":
             _restore_house_image(job)
         else:
-            user = users.get(f"id:{job['user_id']}")
-            if user:
-                if job.get("charged_cents") and not job.get("refunded"):
-                    user["balance_cents"] = (
-                        user.get("balance_cents", 0)
-                        + int(job["charged_cents"]))
-                    job["refunded"] = True
-                if job.get("cost_cents") and not job.get("cost_released"):
-                    user["cost_settled_cents"] = max(
-                        0.0, float(user.get("cost_settled_cents") or 0.0)
-                        - float(job["cost_cents"]))
-                    job["cost_released"] = True
-                save_user(user)
+            _restore_house_video(job)
         jobs[job["id"]] = job
 
     @web.post("/api/worker/comfy/heartbeat")

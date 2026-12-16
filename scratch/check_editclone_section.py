@@ -553,7 +553,8 @@ check("video_urls" in kie and "image_urls" in kie,
 clone_fn = func_src("create_editclone_clone")
 check("create_job" in clone_fn,
       "the clone does not dispatch through the normal creation path")
-body_fn = func_src("_editclone_clone_body")
+body_fn = (func_src("_editclone_clone_plan")
+           + func_src("_editclone_materialize_clone"))
 check("editclone_clone_adaptation" in body_fn,
       "the clone body does not adapt its inputs to the picked lane")
 check("PER_SECOND_MODELS" in body_fn,
@@ -605,15 +606,16 @@ check("HOUSE_MODEL_PRICING_LANE" in func_src("entry_for"),
       "the config does not serve a clone adaptation for the house lanes")
 check("HOUSE_MODEL_PRICING_LANE" in body_fn,
       "the clone body does not route house picks to the house path")
-check('"start_image_png_b64": char_b64' in body_fn,
+check('body["start_image_png_b64"] = char_b64' in body_fn,
       "the house clone does not carry Image1 as its start image")
 check('"segments": segments' in body_fn
       and "SEGMENT_SECONDS" in body_fn
       and "math.ceil" in body_fn,
       "the house clone does not take its length in house segments")
-check('house_body["lane"] = "production"' in body_fn,
+check('new_body["lane"] = "production"' in body_fn,
       "the Wan 2.2 clone does not name its Production lane")
-check('"ltx25_unc"' in body_fn and "segments = 1" in body_fn,
+check('"ltx25_unc"' in body_fn
+      and '1 if model == "ltx25_unc"' in body_fn,
       "the LTX-2.5 Uncensored clone is not held to one segment")
 # The length math the house branch runs, on the constants it
 # reads: a 12 second source is 3 house segments, a short one

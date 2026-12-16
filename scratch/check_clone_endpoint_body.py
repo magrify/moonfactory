@@ -152,17 +152,18 @@ check(not re.search(r"request\._body\s*=", SRC),
 
 # -- the clone builder composes the fields the core must receive --------
 
-builder = func_src("_editclone_clone_body")
-check(builder, "_editclone_clone_body is missing")
+builder = (func_src("_editclone_clone_plan")
+           + func_src("_editclone_materialize_clone"))
+check(builder, "the Clone plan or materializer is missing")
 check('"prompt": prompt' in builder
       and 'body.get("prompt") or CLONE_PROMPT_TEMPLATE' in builder,
       "the clone builder no longer composes the template prompt")
-check('"start_image_png_b64": char_b64' in builder,
+check('body["start_image_png_b64"] = char_b64' in builder,
       "the clone builder no longer composes the character picture "
       "as the start image")
 check('"segments": segments' in builder,
       "the clone builder no longer composes the segment count")
-check('house_body["lane"] = "production"' in builder,
+check('new_body["lane"] = "production"' in builder,
       "the clone builder no longer composes the production lane "
       "for Wan 2.2")
 
@@ -177,17 +178,18 @@ check("create_job_core(" in clone_create
       "create_job_core directly")
 check("await create_job(" not in clone_create,
       "the clone create delegates to the create_job wrapper again")
-check("bot_check_ok(new_body, client_ip(request), user)"
+check("bot_check_ok(check_body, client_ip(request), user)"
       in clone_create,
       "the clone create no longer runs the bot check against the "
-      "composed body")
+      "pure composed plan")
 check(clone_create.index("new_body[key] = body[key]")
       < clone_create.index("create_job_core("),
       "the clone create no longer copies the challenge fields "
       "into the composed body before the core call")
-check('created_job["editclone_source_id"]' in clone_create,
+check('"editclone_source_id": plan["source"]["id"]'
+      in clone_create,
       "the clone create no longer stamps its source on the "
-      "created job")
+      "created job before dispatch")
 
 # -- the clone quote passes the composed body to the core ---------------
 
