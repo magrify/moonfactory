@@ -2222,16 +2222,6 @@ _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
 _KLING3_CENTS_PER_SECOND = {
     "720p": (6.72, 10.08), "1080p": (8.96, 13.44),
     "4K": (33.6, 33.6)}
-# ToAPIs Kling 3.0, signed in and verified 2026-12-15:
-# $1 is 200 credits, credits never expire, and text and
-# image price alike. Silent and sound are 12 and 18
-# credits a second at 720p, 16 and 24 at 1080p, and 60
-# either way at 4K. This is the active text and image
-# route at every tier. References stay refused lane wide.
-_TOAPIS_KLING3_CENTS_PER_SECOND = {
-    "720p": (6.0, 9.0), "1080p": (8.0, 12.0),
-    "4K": (30.0, 30.0)}
-
 _PIXVERSE_SILENT_CENTS_PER_SECOND = {
     "pixverse_v6": {"360p": 2.0, "480p": 3.0, "720p": 4.0,
                     "1080p": 8.0},
@@ -2284,28 +2274,29 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         cells = (_KLING3_CENTS_PER_SECOND if model == "kling3"
                  else _KLING3_OMNI_CENTS_PER_SECOND)
         silent, sounding = cells[resolution]
-        shelf_raw = silent if controls.get("audio") is False else sounding
-        toapis = model == "kling3" and mode in ("text", "image")
-        if toapis:
-            silent, sounding = _TOAPIS_KLING3_CENTS_PER_SECOND[resolution]
         is_silent = controls.get("audio") is False
         raw_first = raw_rest = silent if is_silent else sounding
         raw_input = 0.0
         customer_input = False
         if is_silent and resolution != "4K":
-            # A cheaper route never cuts a frozen video shelf.
             sell = _ceil3(
-                (shelf_raw + SHELF_POST_COST_CENTS_PER_SECOND)
+                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
                 * FRONTIER_MIN_MARKUP)
-        elif (toapis and resolution == "720p" and not is_silent):
-            # 9.80c a second reads under Higgsfield's 9.833c,
-            # but whole cent debits cross it at 3, 4, 6, 7, 8,
-            # 9, 12, 13 and 14 seconds. 9.666c is the highest
-            # three decimal rate whose actual debit stays under
-            # it at every whole length. True finishing is
-            # 0.01c a second, so 9.666 x 0.971 - 9.01 leaves
-            # 0.376c a second before debit rounding.
-            sell = 9.666
+        elif (model == "kling3" and resolution == "720p"
+              and not is_silent and mode in ("text", "image")):
+            # Losing cell (Jack, 2026-12-15). Text and image
+            # jobs really run the 10.08c/s route, not the
+            # 11.35c/s reference route the shelf row carries.
+            # Current public pay as you go checks found no
+            # verified sound route under Higgsfield's 9.833c/s
+            # monthly figure, so this sells at the cheapest
+            # non-losing figure, cost grossed up by the Stripe
+            # percentage fee only. Reference jobs keep the
+            # shelf rate their route really costs. Silent and
+            # every winning cell stay exactly as they were.
+            sell = _ceil3(
+                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                / (1 - STRIPE_PCT))
     elif model == "kling26_pro" and controls.get("audio") is False:
         raw_first = raw_rest = 6.3
         raw_input = 0.0

@@ -11,7 +11,7 @@ c(max(app.duration_plan('ltx25_fast',30,resolution='4K')['segments'])<=10,'LTX h
 c(app.offered_lengths('vidu_q4',resolution='720p')[:13]==list(range(3,16)),'Q4 low bounds')
 c(app.offered_lengths('omni12',resolution='4K')[0]==5,'Omni 4K min')
 for m in ('grok15_lite','magi2','grok_unc'): c(m not in app.CHAIN_CONTINUATION_MODELS,m+' exception')
-c("'toapis'" in src or '"toapis"' in src,'toapis routing')
+c(app.MODEL_PROVIDER_MODE_OVERRIDES.get('kling3')=={'text':'spicyapi','image':'spicyapi'},'prior Kling routing')
 c('chain_index' in src and 'chain_cost_segments' in src,'chain idempotency/cost')
 c("Free Templates and Tools" in src and 'id="model-search"' in src and 'id="model-group"' in src,'picker')
 c('length_options' in src,'config length options')

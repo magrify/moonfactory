@@ -138,8 +138,8 @@ def literal_assign(name):
 
 
 overrides = literal_assign("MODEL_PROVIDER_MODE_OVERRIDES")
-check(overrides == {"kling3": {"text": "toapis",
-                               "image": "toapis"},
+check(overrides == {"kling3": {"text": "spicyapi",
+                               "image": "spicyapi"},
                     "seedance25_flash": {
                         "text": "unifically",
                         "reference": "unifically",
@@ -147,13 +147,17 @@ check(overrides == {"kling3": {"text": "toapis",
       f"mode override table wrong: {overrides}")
 
 model_ids = literal_assign("SPICYAPI_MODEL_IDS")
-check(isinstance(model_ids, dict) and "kling3" not in model_ids,
-      "Kling 3.0 must have no SpicyAPI fallback")
+check(isinstance(model_ids, dict)
+      and model_ids.get("kling3") == {
+          "text": "kling/3.0/text-to-video",
+          "image": "kling/3.0/image-to-video"},
+      "SPICYAPI_MODEL_IDS kling3 endpoints wrong")
+
 for table in ("SPICYAPI_AUDIO_MODELS", "SPICYAPI_ASPECT_MODELS",
               "SPICYAPI_END_FRAME_MODELS"):
     members = literal_assign(table)
-    check(members is not None and "kling3" not in members,
-          f"kling3 fallback left in {table}")
+    check(members is not None and "kling3" in members,
+          f"kling3 missing from {table}")
 
 provider_fn = next(
     (n for n in TREE.body
@@ -172,8 +176,8 @@ submit_src = ast.get_source_segment(
               and n.name == "submit_spicyapi_job"))
 check('if params["start_image"]:' in submit_src,
       "SpicyAPI submit must guard image_url on an opening frame")
-check("kling3" not in submit_src,
-      "SpicyAPI submit must not carry a Kling 3.0 fallback")
+check('("ltx25", "kling3")' in submit_src,
+      "SpicyAPI submit must spell kling3's 4K tier 4k")
 
 check(SRC.count('provider_for(model, params["resolution"],\n') >= 3,
       "quote and create paths must pass the job mode to provider_for")
