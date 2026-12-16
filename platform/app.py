@@ -7182,6 +7182,14 @@ HF_TEMPLATES = {
         "duration": 12.0,
         "fields": ("headline", "subline", "points"),
     },
+    # One stickman entry (2026-12-16), original Moonfactory
+    # code. Fixed shapes and escaped words only. No customer
+    # code, upload, voice, or outside asset ever runs here.
+    "stickman": {
+        "name": "Stickman explainer",
+        "duration": 12.0,
+        "fields": ("headline", "points"),
+    },
 }
 
 # The templates whose compositions are three.js scenes the
@@ -7262,6 +7270,7 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
         "particles": ("headline",),
         "vectorscene": ("headline",),
         "laptopreveal": ("headline", "points"),
+        "stickman": ("headline", "points"),
     }[template_id]
     for field in required:
         if not out.get(field):
@@ -7288,6 +7297,18 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
             raise ValueError("keep it to three points at most")
         if any(len(point) > 48 for point in points):
             raise ValueError("keep each point under 48 characters")
+        aspect = str(body.get("aspect_ratio") or "16:9")
+        if aspect not in ("16:9", "9:16"):
+            raise ValueError("pick a wide or tall video")
+        out["aspect_ratio"] = aspect
+    if template_id == "stickman":
+        if len(out["headline"]) > 60:
+            raise ValueError("keep the headline under 60 characters")
+        points = out["points"].split("\n")
+        if len(points) < 2:
+            raise ValueError("write at least two points, one on each row")
+        if any(len(point) > 64 for point in points):
+            raise ValueError("keep each point under 64 characters")
         aspect = str(body.get("aspect_ratio") or "16:9")
         if aspect not in ("16:9", "9:16"):
             raise ValueError("pick a wide or tall video")
@@ -7785,6 +7806,8 @@ def build_hf_composition(template_id: str, fields: dict,
         return _hf_logodraw_page(fields)
     if template_id == "laptopreveal":
         return _hf_laptop_page(fields)
+    if template_id == "stickman":
+        return _hf_stickman_page(fields)
     if template_id in FORGE3D_TEMPLATES:
         return _hf_forge3d_page(template_id, fields)
     if template_id == "presenter":
@@ -7901,6 +7924,161 @@ def _hf_laptop_page(fields: dict) -> str:
           <div style="position:absolute;left:43%;top:{screen_h + 2}px;width:14%;height:10px;border-radius:0 0 12px 12px;background:#171a22;"></div>
         </div>
 {chr(10).join(point_clips)}
+      </div>"""
+    return _hf_page(12.0, accent, clips, "\n".join(timeline),
+                    width=width, height=height)
+
+
+def _hf_stickman_page(fields: dict) -> str:
+    """The stickman explainer (2026-12-16), original
+    Moonfactory code. One line figure walks between markers
+    while two to four escaped points land in turn. Every shape
+    and time is fixed here, so a frame is a pure function of
+    the seek time. No upload, voice, outside asset, or
+    customer code is part of it."""
+    import html as _html
+
+    esc = _html.escape
+    accent = fields.get("color") or "#6366f1"
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(accent)):
+        accent = "#6366f1"
+    wide = fields.get("aspect_ratio") != "9:16"
+    width, height = (1920, 1080) if wide else (1080, 1920)
+    points = [p for p in (fields.get("points") or "").split("\n")
+              if p.strip()][:4]
+    if wide:
+        ground, x0, first, last = 908, 170, 430, 1560
+        head_y, head_r, hip = 558, 56, 758
+        title = (160, 58, 1600)
+        card = (410, 198, 1100, 176)
+        reach, arm = 78, 72
+    else:
+        ground, x0, first, last = 1620, 140, 280, 800
+        head_y, head_r, hip = 1010, 70, 1300
+        title = (80, 120, 920)
+        card = (90, 350, 900, 250)
+        reach, arm = 92, 86
+    neck = head_y + head_r
+    shoulder = neck + 34
+    headline_len = len(fields.get("headline") or "")
+    title_size = (76 if headline_len <= 32 else
+                  64 if headline_len <= 46 else 54)
+    if not wide:
+        title_size = (80 if headline_len <= 28 else
+                      68 if headline_len <= 44 else 58)
+    count = max(1, len(points))
+    stops = [first if count == 1 else
+             round(first + (last - first) * i / (count - 1))
+             for i in range(count)]
+    slot = 9.4 / count
+    markers = []
+    cards = []
+    timeline = [
+        '      tl.fromTo("#stick-headline", { opacity: 0, y: 36 }, '
+        '{ opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 0.25);',
+        '      tl.fromTo("#stick-ground", { strokeDashoffset: 1 }, '
+        '{ strokeDashoffset: 0, duration: 0.8, ease: "power2.out" }, 0.2);',
+        '      tl.fromTo("#stick-figure", { opacity: 0 }, '
+        '{ opacity: 1, duration: 0.35, ease: "power1.out" }, 0.55);',
+    ]
+    for i, (point, stop) in enumerate(zip(points, stops)):
+        start = 1.0 + i * slot
+        travel = min(1.05, slot * 0.46)
+        arrive = start + travel
+        markers.append(
+            f'          <g id="stick-marker-{i}" opacity="0.35">'
+            f'<line x1="{stop}" y1="{ground}" x2="{stop}" '
+            f'y2="{ground - 92}" stroke="{accent}" stroke-width="7" '
+            f'stroke-linecap="round" />'
+            f'<path d="M {stop} {ground - 92} L {stop + 58} '
+            f'{ground - 72} L {stop} {ground - 52} Z" fill="{accent}" />'
+            f'<circle cx="{stop}" cy="{ground}" r="13" '
+            f'fill="{accent}" /></g>')
+        size = 52 if len(point) <= 34 else 44 if len(point) <= 50 else 38
+        if not wide:
+            size = 56 if len(point) <= 30 else 48 if len(point) <= 48 else 42
+        cards.append(
+            f'        <div id="stick-point-{i}" style="position:absolute;'
+            f'left:{card[0]}px;top:{card[1]}px;width:{card[2]}px;'
+            f'height:{card[3]}px;padding:28px 52px;display:flex;'
+            f'align-items:center;justify-content:center;text-align:center;'
+            f'background:#171923;border:3px solid {accent};'
+            f'border-radius:36px;font-size:{size}px;font-weight:700;'
+            f'line-height:1.18;opacity:0;">{esc(point)}</div>')
+        timeline.append(
+            f'      tl.to("#stick-figure", {{ x: {stop - x0}, '
+            f'duration: {travel:.3f}, ease: "sine.inOut" }}, {start:.3f});')
+        # Limb ends swing only while the figure travels. Attr
+        # tweens keep every seeked frame exact, with no callback
+        # or running clock.
+        step = travel / 4
+        for name, low, high in (
+                ("leg-a", x0 - reach, x0 + reach),
+                ("leg-b", x0 + reach, x0 - reach),
+                ("arm-a", x0 + arm, x0 - arm),
+                ("arm-b", x0 - arm, x0 + arm)):
+            timeline.append(
+                f'      tl.fromTo("#stick-{name}", '
+                f'{{ attr: {{ x2: {low} }} }}, '
+                f'{{ attr: {{ x2: {high} }}, duration: {step:.3f}, '
+                f'yoyo: true, repeat: 3, ease: "sine.inOut" }}, '
+                f'{start:.3f});')
+        timeline.append(
+            f'      tl.fromTo("#stick-body", {{ y: 0 }}, '
+            f'{{ y: -12, duration: {step / 2:.3f}, yoyo: true, '
+            f'repeat: 7, ease: "sine.inOut" }}, {start:.3f});')
+        timeline.append(
+            f'      tl.to("#stick-marker-{i}", {{ opacity: 1, '
+            f'duration: 0.25, ease: "power1.out" }}, {arrive - 0.1:.3f});')
+        timeline.append(
+            f'      tl.fromTo("#stick-point-{i}", '
+            f'{{ opacity: 0, y: 34, scale: 0.95 }}, '
+            f'{{ opacity: 1, y: 0, scale: 1, duration: 0.45, '
+            f'ease: "back.out(1.5)" }}, {arrive - 0.05:.3f});')
+        if i < count - 1:
+            timeline.append(
+                f'      tl.to("#stick-point-{i}", {{ opacity: 0, y: -22, '
+                f'duration: 0.3, ease: "power2.in" }}, '
+                f'{start + slot - 0.32:.3f});')
+    timeline += [
+        f'      tl.to("#stick-arm-a", {{ attr: {{ x2: {x0 - arm}, '
+        f'y2: {shoulder - 96} }}, duration: 0.35, '
+        f'ease: "back.out(1.7)" }}, 10.55);',
+        f'      tl.to("#stick-arm-b", {{ attr: {{ x2: {x0 + arm}, '
+        f'y2: {shoulder - 96} }}, duration: 0.35, '
+        f'ease: "back.out(1.7)" }}, 10.55);',
+        '      tl.to("#stick-body", { y: -64, duration: 0.34, '
+        'yoyo: true, repeat: 1, ease: "sine.out" }, 10.62);',
+        '      tl.fromTo("#stick-spark", { opacity: 0, scale: 0.6, '
+        'transformOrigin: "center" }, { opacity: 1, scale: 1, '
+        'duration: 0.45, ease: "back.out(1.8)" }, 10.7);',
+    ]
+    ink = "#f4f4f1"
+    clips = f"""      <div class="clip" data-start="0" data-duration="12" data-track-index="0" style="position:absolute;left:0;top:0;width:{width}px;height:{height}px;background:radial-gradient(circle at 50% 38%,#1b1e2b 0%,#0c0c0f 66%);">
+        <h1 id="stick-headline" style="position:absolute;left:{title[0]}px;top:{title[1]}px;width:{title[2]}px;text-align:center;font-size:{title_size}px;font-weight:800;line-height:1.08;letter-spacing:-0.018em;">{esc(fields.get("headline") or "")}</h1>
+{chr(10).join(cards)}
+        <svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" style="position:absolute;left:0;top:0;">
+          <circle cx="{width - 170}" cy="{150 if wide else 190}" r="{46 if wide else 54}" fill="none" stroke="{accent}" stroke-width="8" opacity="0.75" />
+          <line id="stick-ground" x1="70" y1="{ground}" x2="{width - 70}" y2="{ground}" stroke="{accent}" stroke-width="8" stroke-linecap="round" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:1;" />
+{chr(10).join(markers)}
+          <g id="stick-figure">
+            <g id="stick-body" fill="none" stroke="{ink}" stroke-width="15" stroke-linecap="round">
+              <circle cx="{x0}" cy="{head_y}" r="{head_r}" fill="#0c0c0f" />
+              <circle cx="{x0 + 20}" cy="{head_y - 6}" r="6" fill="{ink}" stroke="none" />
+              <path d="M {x0 + 8} {head_y + 24} Q {x0 + 28} {head_y + 38} {x0 + 44} {head_y + 20}" stroke-width="8" />
+              <line x1="{x0}" y1="{neck}" x2="{x0}" y2="{hip}" />
+              <line id="stick-arm-a" x1="{x0}" y1="{shoulder}" x2="{x0 + arm}" y2="{shoulder + 118}" />
+              <line id="stick-arm-b" x1="{x0}" y1="{shoulder}" x2="{x0 - arm}" y2="{shoulder + 118}" />
+              <line id="stick-leg-a" x1="{x0}" y1="{hip}" x2="{x0 - reach}" y2="{ground}" />
+              <line id="stick-leg-b" x1="{x0}" y1="{hip}" x2="{x0 + reach}" y2="{ground}" />
+              <g id="stick-spark" opacity="0" stroke="{accent}" stroke-width="9">
+                <line x1="{x0 - 118}" y1="{head_y - 92}" x2="{x0 - 82}" y2="{head_y - 62}" />
+                <line x1="{x0}" y1="{head_y - 132}" x2="{x0}" y2="{head_y - 92}" />
+                <line x1="{x0 + 118}" y1="{head_y - 92}" x2="{x0 + 82}" y2="{head_y - 62}" />
+              </g>
+            </g>
+          </g>
+        </svg>
       </div>"""
     return _hf_page(12.0, accent, clips, "\n".join(timeline),
                     width=width, height=height)
@@ -33562,6 +33740,18 @@ APP_HTML = (
         <input id="mf-laptopreveal-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
         <p class="muted">Leave it empty for a clean product screen. We check uploads first.</p>
       </div>
+      <div id="motion-fields-stickman" style="display:none">
+        <label>Headline</label>
+        <input id="mf-stickman-headline" type="text" maxlength="60" placeholder="How it works">
+        <label>Your points</label>
+        <textarea id="mf-stickman-points" rows="4" maxlength="270" placeholder="First point, short and plain"></textarea>
+        <p class="muted">One point per row. Use two to four. No voice.</p>
+        <label>Video shape</label>
+        <select id="mf-stickman-aspect">
+          <option value="16:9" selected>Wide video</option>
+          <option value="9:16">Tall video</option>
+        </select>
+      </div>
       <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
       <p class="muted">A GIF of the opening. It lands in your library.</p>
       <label>Accent color</label>
@@ -36014,7 +36204,8 @@ const MOTION_TEMPLATES = [
   { id: 'diagram', name: 'Diagram explainer' },
   { id: 'particles', name: 'Particle burst' },
   { id: 'vectorscene', name: 'Vector scene' },
-  { id: 'laptopreveal', name: 'Laptop product reveal' }
+  { id: 'laptopreveal', name: 'Laptop product reveal' },
+  { id: 'stickman', name: 'Stickman explainer' }
 ];
 // Which field block each motion pick shows in the composer.
 const MOTION_BLOCKS = {
@@ -36035,7 +36226,8 @@ const MOTION_BLOCKS = {
   diagram: 'motion-fields-explainer',
   particles: 'motion-fields-particles',
   vectorscene: 'motion-fields-vectorscene',
-  laptopreveal: 'motion-fields-laptopreveal'
+  laptopreveal: 'motion-fields-laptopreveal',
+  stickman: 'motion-fields-stickman'
 };
 const MOTION_NOTES = {
   story: 'A little animated town tells your story, with music.',
@@ -36058,7 +36250,8 @@ const MOTION_NOTES = {
   diagram: 'Your points become diagram steps. A signal lights each one.',
   particles: 'Sparks burst behind your words as embers rise.',
   vectorscene: 'A flat illustrated landscape. Sun, hills, and a path appear.',
-  laptopreveal: 'A laptop opens under your headline. Your points land in turn.'
+  laptopreveal: 'A laptop opens under your headline. Your points land in turn.',
+  stickman: 'A stickman walks through your points. Twelve seconds, no voice.'
 };
 function isMotionTemplate(id) { return MOTION_TEMPLATES.some(t => t.id === id); }
 function moneyC(c) { return '$' + (c / 100).toFixed(2); }
@@ -37987,6 +38180,10 @@ function buildCreate() {
       if (laptopUploadId) payload.upload_id = laptopUploadId;
       else if (laptopPhotoFile) built.needsLaptopUpload = true;
       return built;
+    } else if (model === 'stickman') {
+      payload.headline = $('mf-stickman-headline').value;
+      payload.points = $('mf-stickman-points').value;
+      payload.aspect_ratio = $('mf-stickman-aspect').value;
     } else if (model === 'logodraw') {
       payload.headline = $('mf-logodraw-headline').value;
     } else if (model === 'diagram') {

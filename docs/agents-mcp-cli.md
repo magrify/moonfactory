@@ -34,7 +34,7 @@ annotations.
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
-| `quote_template` | Exact quote for one of the 12 text-only studio templates | No |
+| `quote_template` | Exact quote for one of the 13 text-only studio templates | No |
 | `render_template` | Queue the exact quoted studio template with approval | 0 cents, one generation |
 | `get_job` / `list_jobs` | Your own jobs, status, authenticated file address | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
@@ -70,7 +70,7 @@ name their limits.
   behind paid gates.
 - `explainer_spec` maps fields to `explainer`, `explainer_pop`,
   `explainer_energy`, `diagram`, `chart`, `bars3d`, `story`,
-  `kinetic`, `title`, `promo`, `stat`, or `laptopreveal`. Template
+  `kinetic`, `title`, `promo`, `stat`, `laptopreveal`, or `stickman`. Template
   rules clean fields. A spec is not a render. Quote, then render
   after approval. Renders cost 0 cents and one generation. Unpaid accounts spend
   a free generation. Paid accounts spend daily template jobs. Upload templates are not on

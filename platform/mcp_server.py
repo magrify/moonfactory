@@ -417,7 +417,7 @@ _ROLE_CAMERA = {
 EXPLAINER_TEMPLATES = (
     "explainer", "explainer_pop", "explainer_energy", "diagram",
     "chart", "bars3d", "story", "kinetic", "title", "promo",
-    "stat", "laptopreveal",
+    "stat", "laptopreveal", "stickman",
 )
 
 
@@ -1612,7 +1612,7 @@ _TEMPLATE_INPUTS = {
                                "title and data for chart, or title "
                                "and lines for story. Points, lines, "
                                "and words take one item per row or "
-                               "a list. Color, gif, and the laptop "
+                               "a list. Color, gif, and a wide or tall "
                                "aspect ratio ride here too. No "
                                "upload is accepted."),
                "additionalProperties": True},
@@ -1665,7 +1665,7 @@ TOOLS = [
           {"request": _REQUEST, **_APPROVAL},
           ["request", *_APPROVAL], destructive=True, idempotent=True),
     _tool("quote_template", "Quote a text template",
-          "Quote one of 12 text only templates. 0 cents and one "
+          "Quote one of 13 text only templates. 0 cents and one "
           "generation. Names length and token when runnable. "
           "Charges nothing.",
           _TEMPLATE_INPUTS, ["template", "fields"],

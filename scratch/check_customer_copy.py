@@ -76,7 +76,7 @@ for match in re.finditer(
 block = APP[APP.index("const MOTION_NOTES = {"):]
 block = block[:block.index("\n};")]
 notes = re.findall(r"^  \w+: '([^']*)'", block, re.M)
-check(len(notes) == 21, f"motion notes count drifted. {len(notes)}")
+check(len(notes) == 22, f"motion notes count drifted. {len(notes)}")
 for note in notes:
     check(len(note) <= 100, f"motion note is {len(note)} chars. {note}")
     check("renders free" not in note, f"motion suffix returned. {note}")

@@ -3,7 +3,7 @@
 
 The real template catalog, field cleaning, duration, quote core,
 and studio create core are extracted from app.py and run against
-local stores. Pins: all 12 text templates, 0 balance cents, one
+local stores. Pins: all 13 text templates, 0 balance cents, one
 generation count, free slots, paid daily cap, signed approval,
 requote under lock, idempotency, account isolation, and no upload
 template. No Modal calls, network, worker, generation, or spend.
@@ -209,9 +209,12 @@ FIELDS = {
                      "subline": "Every model in one place",
                      "points": ["Create", "Clip", "Clone"],
                      "aspect_ratio": "16:9"},
+    "stickman": {"headline": "How it works",
+                 "points": ["Start here", "Finish there"],
+                 "aspect_ratio": "9:16"},
 }
 check(tuple(FIELDS) == mcp_server.EXPLAINER_TEMPLATES,
-      "the local proof does not cover the exact 12 templates")
+      "the local proof does not cover the exact 13 templates")
 
 # -- approval, isolation, idempotency ---------------------------------------
 
@@ -269,9 +272,9 @@ for index, template_id in enumerate(mcp_server.EXPLAINER_TEMPLATES[1:], 2):
           == quote["quote"]["duration_seconds"]
           and result["job"]["charged_cents"] == 0,
           f"{template_id} render drifted from its quote")
-check(len(jobs) == 12 and paid["free_jobs_total"] == 12
+check(len(jobs) == 13 and paid["free_jobs_total"] == 13
       and paid["balance_cents"] == 500,
-      "the 12 renders charged balance or lost generation counts")
+      "the 13 renders charged balance or lost generation counts")
 laptop = next(job for job in jobs.values()
               if job["template"] == "laptopreveal")
 check(laptop["aspect_ratio"] == "16:9"
