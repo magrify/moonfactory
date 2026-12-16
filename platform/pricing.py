@@ -628,7 +628,7 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # the supplier's reported charge where one exists. The model
     # is silent on every route (no native audio). fal's per-clip
     # rates are the fallback below.
-    "hailuo23": {"720p": 2.5},
+    "hailuo23": {"720p": 2.5, "1080p": 4.1667},
     # MiniMax H3 via FrameHush (route audit, 2026-11-26):
     # FrameHush's estimate endpoint, read on the platform's
     # own account, prices MiniMax-H3 at a flat $0.075 per
@@ -689,12 +689,12 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # lane off fal's unfunded account, where it cannot run at
     # all today. The customer shelf stays frozen on the
     # fal-built rates (SHELF_PROVIDER_RATES below).
-    "ltx25": {"720p": 9.0, "1080p": 13.0, "4K": 30.0},
+    "ltx25": {"720p": 9.0, "1080p": 13.0, "2K": 19.0, "4K": 30.0},
     # LTX-2.5 Fast via fal: $0.09/s at 720p, $0.13/s at 1080p.
     # 4K tier (2026-11-17, 4K expansion): fal's own LTX-2.5 Fast
     # page prices 4K at $0.30/s; the fal submit maps the tier to
     # its 2160p schema value like the Pro lane (app.py).
-    "ltx25_fast": {"720p": 9.0, "1080p": 13.0, "4K": 30.0},
+    "ltx25_fast": {"720p": 9.0, "1080p": 13.0, "2K": 19.0, "4K": 30.0},
     # HappyHorse 1.1 via OpenRouter (follow-up pass, 2026-11-16):
     # OpenRouter publishes $0.0988/s at 720p and $0.1278/s at
     # 1080p, cheaper than BeatAPI's $0.96 / $1.24 per 8-second
@@ -718,7 +718,7 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # published, so the lane tops out at 720p. The direct Vidu
     # route is wired as a spare in app.py but stays unpriced:
     # Vidu sells credits and publishes no per-second price.
-    "vidu_q3": {"480p": 1.79, "720p": 2.68},
+    "vidu_q3": {"480p": 1.79, "720p": 2.68, "1080p": 3.57},
     # Runway Gen-4.5 direct (follow-up pass, 2026-11-16): $0.12/s
     # (12 credits/s at $0.01 per credit). The published figure has
     # no resolution split, so it is carried flat.
@@ -892,14 +892,14 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # VidLab 1.5: flat $0.02/s at any length; the model makes
     # fixed 10-second clips at one size, carried at the 720p
     # tier (app.py restricts the lane to 10 s and 720p).
-    "vidlab15": {"720p": 2.0},
+    "vidlab15": {"720p": 4.0},  # current route rate, repaired 2026-12-15
     # VidLab 2: $0.221/s at 720p, $0.377/s at 1080p.
     "vidlab2": {"720p": 22.1, "1080p": 37.7},
     # Vidra 3.0: $0.10 / $0.23 / $0.57 / $1.54 per second at
     # 480p / 720p / 1080p / 4k (its 2k tier at $1.40 is not
     # sold; the platform has no 2K video tier on this lane).
     "vidra3": {"480p": 10.0, "720p": 23.0, "1080p": 57.0,
-               "4K": 154.0},
+               "2K": 140.0, "4K": 154.0},
     # Seedance 2.5 Boost: 1080p only at $0.27/s.
     "seedance25_boost": {"1080p": 27.0},
     # Seedance 2.5 Flash via VidLab: $0.085/s at 480p,
@@ -924,12 +924,12 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # 1080p; the silent rates are $0.04 / $0.08) because the
     # submit sends generate_audio=true, the lane's shipped
     # shape. Its 540p tier is not sold on this lane.
-    "pixverse_v6": {"720p": 5.0, "1080p": 10.0},
+    "pixverse_v6": {"360p": 3.0, "480p": 4.0, "720p": 5.0, "1080p": 10.0},
     # PixVerse V6 Max via VidLab, with-audio basis like its
     # sibling: $0.05 / $0.07 / $0.13 per second at its 540p /
     # 720p / 1080p tiers; the platform's 480p tier maps to the
     # supplier's 540p tier in the submit (app.py).
-    "pixverse_v6_max": {"480p": 5.0, "720p": 7.0, "1080p": 13.0},
+    "pixverse_v6_max": {"360p": 4.0, "480p": 5.0, "720p": 7.0, "1080p": 13.0},
     # PixVerse V7 via Kie (2026-12-15): $0.036 / $0.071 /
     # $0.142 / $0.267 per billed second at 480p / 720p /
     # 1080p / 2K, native audio included. Reference mode
@@ -1268,18 +1268,19 @@ MODEL_RESOLUTIONS = {
     "veo3_lite": ("720p", "1080p", "4K"),
     "omni12": ("360p", "720p", "1080p", "4K"),
     "omni11": ("720p", "1080p", "4K"),
-    "hailuo23": ("720p",),
-    "ltx25": ("720p", "1080p", "4K"),
-    "ltx25_fast": ("720p", "1080p", "4K"),
-    "happyhorse": ("720p", "1080p"),
+    "hailuo23": ("720p", "1080p"),
+    "luma_ray32": ("720p", "1080p"),
+    "ltx25": ("720p", "1080p", "2K", "4K"),
+    "ltx25_fast": ("720p", "1080p", "2K", "4K"),
+    "happyhorse": ("720p",),  # larger size field unconfirmed
     "pika22": ("720p", "1080p"),
     "grok": ("480p", "720p", "1080p"),
     "grok15": ("480p", "720p", "1080p"),
     # Lite sells only its genuine tiers: its 1080p is upscaled
     # from 720p on every route (see the rate entry above).
     "grok15_lite": ("480p", "720p", "1080p"),
-    "vidu_q3": ("480p", "720p"),
-    "runway_gen45": ("720p", "1080p"),
+    "vidu_q3": ("480p", "720p", "1080p"),
+    "runway_gen45": ("720p",),
     # Grok Imagine spicy sells only the two tiers Kie's
     # text-to-video schema documents (its 1080p is an
     # image-to-video tier; see the rate entry above).
@@ -1311,11 +1312,11 @@ MODEL_RESOLUTIONS = {
     # 540p rate the platform tier maps to).
     "vidlab15": ("720p",),
     "vidlab2": ("720p", "1080p"),
-    "vidra3": ("480p", "720p", "1080p", "4K"),
+    "vidra3": ("480p", "720p", "1080p", "2K", "4K"),
     "seedance25_boost": ("1080p",),
     "seedance25_flash": ("480p", "720p"),
-    "pixverse_v6": ("720p", "1080p"),
-    "pixverse_v6_max": ("480p", "720p", "1080p"),
+    "pixverse_v6": ("360p", "480p", "720p", "1080p"),
+    "pixverse_v6_max": ("360p", "480p", "720p", "1080p"),
     "pixverse_v7": ("480p", "720p", "1080p", "2K"),
     "vidu_q4": ("480p", "720p", "1080p", "2K", "4K"),
     "wan25": ("480p", "720p", "1080p"),
@@ -2147,6 +2148,11 @@ _REFERENCE_VIDEO_CENTS_PER_SECOND = {
     "seedance2_fast": {"480p": 2.82, "720p": 5.58},
     "seedance2_mini": {"480p": 1.1, "720p": 2.3},
     "seedance25_boost": {"1080p": 16.0},
+    # Exact video input variant. Its route minimum was not
+    # in the audit, so the held cap and reported cost still
+    # govern settlement.
+    "vidra3": {"480p": 7.0, "720p": 14.0, "1080p": 34.0,
+               "2K": 82.0, "4K": 91.0},
 }
 _WAN26_FLASH_SILENT_CENTS_PER_SECOND = {"720p": 3.0, "1080p": 4.0}
 _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
@@ -2161,6 +2167,11 @@ _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
 _KLING3_CENTS_PER_SECOND = {
     "720p": (6.72, 10.08), "1080p": (8.96, 13.44),
     "4K": (33.6, 33.6)}
+_PIXVERSE_SILENT_CENTS_PER_SECOND = {
+    "pixverse_v6": {"360p": 2.0, "480p": 3.0, "720p": 4.0,
+                    "1080p": 8.0},
+    "pixverse_v6_max": {"360p": 3.0, "480p": 4.0, "720p": 5.0,
+                        "1080p": 10.0}}
 _KLING3_OMNI_CENTS_PER_SECOND = {
     "720p": (7.56, 10.08), "1080p": (10.08, 12.6),
     "4K": (37.8, 37.8)}
@@ -2228,6 +2239,14 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         raw_first = raw_rest = base_rate()
         raw_input = 0.0
         customer_input = False
+    elif model in _PIXVERSE_SILENT_CENTS_PER_SECOND \
+            and controls.get("audio") is False:
+        raw_first = raw_rest = (
+            _PIXVERSE_SILENT_CENTS_PER_SECOND[model][resolution])
+        raw_input = 0.0
+        customer_input = False
+        sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                      * FRONTIER_MIN_MARKUP)
     elif model == "wan26_flash" and controls.get("audio") is False:
         raw_first = raw_rest = (
             _WAN26_FLASH_SILENT_CENTS_PER_SECOND[resolution])

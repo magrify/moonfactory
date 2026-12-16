@@ -100,9 +100,9 @@ check(RATES["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6,
                            "2K": 15.2, "4K": 31.2}, "vidu_q4 rates")
 check(app.offered_resolutions("vidu_q4", RATES)
       == ["480p", "720p", "1080p", "2K", "4K"], "vidu_q4 sizes")
-check(app.MODEL_DURATION_BOUNDS["vidu_q4"] == (3, 15)
-      and app.ref_caps_for("vidu_q4") == (4, 0, 0),
-      "vidu_q4 sold lengths and caps stay narrower")
+check(app.MODEL_DURATION_BOUNDS["vidu_q4"] == (1, 16)
+      and app.ref_caps_for("vidu_q4") == (15, 0, 3),
+      "vidu_q4 high tier lengths and caps, lower tiers guarded")
 for res in ("480p", "720p", "1080p"):
     check(app.provider_for("vidu_q4", res) == "kie",
           f"vidu_q4 {res} route moved")

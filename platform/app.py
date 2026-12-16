@@ -4196,6 +4196,8 @@ PIXVERSE_V7_REFERENCE_ASPECTS = PIXVERSE_V7_ASPECTS + ("auto",)
 # PixVerse V7 keep their shipped shapes above, exact.
 _ADAPTIVE_ASPECTS = HOUSE_ASPECTS + (
     "21:9", "4:3", "3:4", "adaptive")
+_SIX_ASPECTS = HOUSE_ASPECTS + ("21:9", "4:3", "3:4")
+_FIVE_ASPECTS = HOUSE_ASPECTS + ("4:3", "3:4")
 VIDEO_ASPECTS = {
     "happywan_prime": {m: _ADAPTIVE_ASPECTS
                        for m in ("text", "image", "reference")},
@@ -4279,6 +4281,58 @@ VIDEO_ASPECTS = {
                                  "2:3", "5:2", "auto"),
         "image": (),
         "reference": HOUSE_ASPECTS},
+    # Video wave C shapes, exact wired routes.
+    "hailuo23": {m: () for m in ("text", "image", "reference")},
+    "luma_ray32": {m: _SIX_ASPECTS
+                   for m in ("text", "image", "reference")},
+    "ltx25": {"text": ("9:16", "16:9"), "image": (),
+              "reference": ("9:16", "16:9")},
+    "ltx25_fast": {m: ("9:16", "16:9")
+                   for m in ("text", "image", "reference")},
+    "vidu_q3": {m: _FIVE_ASPECTS
+                for m in ("text", "image", "reference")},
+    "vidu_q4": {"text": _FIVE_ASPECTS, "image": (),
+                "reference": _FIVE_ASPECTS},
+    "runway_gen45": {"text": ("9:16", "16:9"),
+                     "image": _SIX_ASPECTS,
+                     "reference": ("9:16", "16:9")},
+    "vidlab15": {m: ("9:16", "16:9")
+                 for m in ("text", "image", "reference")},
+    "vidlab2": {m: _ADAPTIVE_ASPECTS
+                for m in ("text", "image", "reference")},
+    "vidra3": {m: _ADAPTIVE_ASPECTS
+               for m in ("text", "image", "reference")},
+    "hailuo20": {m: () for m in ("text", "image", "reference")},
+    "minimax_h3_max": {"text": _SIX_ASPECTS, "image": (),
+                       "reference": _SIX_ASPECTS},
+    "h3_lite": {"text": _SIX_ASPECTS, "image": (),
+                "reference": _SIX_ASPECTS + ("auto",)},
+    "h3_fast": {"text": _SIX_ASPECTS, "image": (),
+                "reference": _SIX_ASPECTS},
+    "h3_max_turbo": {"text": _SIX_ASPECTS, "image": (),
+                     "reference": _SIX_ASPECTS},
+    "happyhorse10": {"text": _FIVE_ASPECTS, "image": (),
+                     "reference": _FIVE_ASPECTS},
+}
+
+# Real size names where a platform tier token is only the
+# stable pricing key. The token stays in requests and jobs.
+VIDEO_RESOLUTION_LABELS = {
+    "hailuo23": {"720p": "768p"},
+    "ltx25_fast": {"2K": "1440p", "4K": "2160p"},
+    "vidu_q3": {"480p": "540p"},
+    "vidu_q4": {"480p": "540p"},
+    "pixverse_v6": {"480p": "540p"},
+    "pixverse_v6_max": {"480p": "540p"},
+    "vidlab15": {"720p": "Model size"},
+    "hailuo23_fast": {"720p": "768p"},
+    "hailuo20": {"720p": "768p"},
+    "minimax_h3_max": {"720p": "768p"},
+    "h3_lite": {"720p": "768p"},
+    "h3_fast": {"720p": "768p"},
+    "h3_max_turbo": {"720p": "768p"},
+    "vidu_q3_pro": {"480p": "540p"},
+    "vidu_q3_turbo": {"480p": "540p"},
 }
 
 
@@ -4304,6 +4358,11 @@ def aspects_for(model: str, resolution: str = None,
     at the gate, because a shape left in the form is normalized
     away there and never sent.
     """
+    if model == "minimax_h3_max" and resolution == "1080p":
+        return HOUSE_ASPECTS
+    if model == "vidu_q4" and resolution in ("480p", "720p", "1080p") \
+            and mode == "reference":
+        return HOUSE_ASPECTS
     if model == "kling4" and resolution == "4K":
         return KLING4_4K_ASPECTS
     if model == "pixverse_v7":
@@ -4426,6 +4485,9 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     # image and reference each publish 20,000 characters,
     # so the per model cap is exact in every mode.
     "pixverse_v7": 20000,
+    "hailuo23": 3000, "runway_gen45": 1000,
+    "pixverse_v6": 5000, "pixverse_v6_max": 5000,
+    "vidu_q4": 5000,
 }
 # One reference instruction on the MAGI-2 flow: a short line
 # saying what that reference is for, sized like the other
@@ -4846,7 +4908,7 @@ START_IMAGE_REQUIRED_MODELS = (
     # VidLab image-only lanes (2026-11-23): Wan 2.6 Flash and
     # Hailuo 2.3 Fast publish images as a REQUIRED input on the
     # route, so a job without one cannot be sent.
-    "wan26_flash", "hailuo23_fast",
+    "wan26_flash", "hailuo23_fast", "hailuo23",
     # UnificAlly image-only lanes (2026-11-27): Kling 2.1
     # requires a start frame; Seedance 1.0 Pro requires at
     # least one of a first / last frame.
@@ -8835,12 +8897,12 @@ MODEL_DURATION_BOUNDS = {
     "grok15": (1, 15),
     "grok15_lite": (1, 15),
     "happyhorse": (3, 15),
-    "ltx25": (6, 20),
+    "ltx25": (5, 20),
     "ltx25_fast": (6, 20),
     "vidu_q3": (1, 16),
     # Vidu Q4's VidLab route accepts 3 to 15 seconds (the
     # WaveSpeed wiring's 16 second top no longer governs).
-    "vidu_q4": (3, 15),
+    "vidu_q4": (1, 16),
     # Vidu Q2 takes 1 to 10 seconds, whole seconds, default 5
     # (Vidu's API model map and Q2 text-to-video reference,
     # read 2026-11-17). It previously fell through to the
@@ -8937,7 +8999,6 @@ MODEL_DURATION_STEPS = {
     # enumerates duration as 6, 8, 10, 12, 14, 16, 18, 20
     # (fal's LTX API docs, read 2026-11-17; the maker's facts
     # page caps the family at 20 seconds).
-    "ltx25": (6, 8, 10, 12, 14, 16, 18, 20),
     "ltx25_fast": (6, 8, 10, 12, 14, 16, 18, 20),
     # Grok Imagine spicy on Kie (2026-11-27): the
     # text-to-video schema's own published duration options.
@@ -9103,9 +9164,9 @@ MODEL_REF_CAPS = {
     "wan26": (0, 0, 0),
     "wan26_flash": (0, 0, 0),
     "kling_o1": (7, 0, 0),
-    "minimax_h3_max": (4, 0, 0),
-    "vidu_q3_mix": (4, 0, 0),
-    "vidu_q4": (4, 0, 0),
+    "minimax_h3_max": (4, 3, 3),
+    "vidu_q3_mix": (7, 0, 0),
+    "vidu_q4": (15, 0, 3),
     # Grok Imagine Video 1.5 reference mode takes up to 7
     # reference images and no reference video or audio (fal's
     # own Grok Imagine page and xAI's docs, read 2026-11-17);
@@ -9128,8 +9189,8 @@ MODEL_REF_CAPS = {
     "seedance10": (0, 0, 0),
     "seedance10_pro": (0, 0, 0),
     "hailuo20": (0, 0, 0),
-    "h3_lite": (5, 1, 0),
-    "h3_fast": (5, 1, 1),
+    "h3_lite": (5, 3, 0),
+    "h3_fast": (9, 3, 3),
     "h3_max_turbo": (0, 0, 0),
     "happyhorse10": (9, 0, 0),
     "veo3_lite_relaxed": (3, 0, 0),
@@ -9143,6 +9204,15 @@ MODEL_REF_CAPS = {
     # matching xAI's published maximum for 1.5), not 7.
     "grok15_unc": (14, 0, 0),
     "minimax_h3_unc": (4, 1, 0),
+    "minimax_h3": (9, 3, 3), "magi2": (10, 5, 5),
+    "vidlab15": (15, 0, 0),
+    **{m: (0, 0, 0) for m in (
+        "hailuo23", "luma_ray32", "ltx25", "ltx25_fast",
+        "happyhorse", "pika22", "vidu_q2", "vidu_q3",
+        "pixverse_v6", "runway_gen45", "vidlab2",
+        "hailuo23_fast", "vidu_q3_pro", "vidu_q3_turbo",
+        "skyreels_v4_fast", "skyreels_v4_std",
+        "pixverse_v6_max")},
 }
 MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8,
                         "seedance25_flash": 20}
@@ -9471,7 +9541,7 @@ TEXT_IMAGE_ONLY_MODELS = (
     "grok15_lite",
     # VidLab lanes (2026-11-23) whose published parameter sets
     # have no reference inputs: a prompt or a start image only.
-    "vidlab15", "vidlab2", "wan25", "wan26", "kling26_std",
+    "vidlab2", "wan25", "wan26", "kling26_std",
     "kling26_pro", "vidu_q3_pro", "vidu_q3_turbo", "skyreels_v4_fast",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
     "pixverse_v6_max",
@@ -9504,7 +9574,7 @@ IMAGE_REFS_ONLY_MODELS = (
     # only. Seedance 2.0 Fast left this set 2026-11-27: its
     # UnificAlly route takes the full omni-reference set
     # (reference videos and audios included).
-    "kling_o1", "minimax_h3_max", "vidu_q4",
+    "kling_o1",
 )
 CHARACTER_REFERENCE_EXCLUDED_MODELS = (
     "wan22_unc", "wan3_unc", "seedance25_unc", "vidu_q3_unc",
@@ -9631,7 +9701,10 @@ VIDLAB_VIDEO_MODELS = {
                                            "720p": "720p"}},
     "pixverse_v6": {"slug": "pixverse-v6", "audio": True,
                     "end_image": True, "seed": True,
-                    "rate_variants": {"720p": "720p+audio",
+                    "res_map": {"480p": "540p"},
+                    "rate_variants": {"360p": "360p+audio",
+                                      "480p": "540p+audio",
+                                      "720p": "720p+audio",
                                       "1080p": "1080p+audio"}},
     "vidlab15": {"slug": "vidlab-video-flash",
                  "no_resolution": True, "no_duration": True,
@@ -9644,7 +9717,8 @@ VIDLAB_VIDEO_MODELS = {
                "end_image": True, "video_input": "videos",
                "audio_inputs": True, "seed": True,
                "rate_variants": {"480p": "480p", "720p": "720p",
-                                 "1080p": "1080p", "4K": "4k"}},
+                                 "1080p": "1080p", "2K": "2k",
+                                 "4K": "4k"}},
     "seedance25_boost": {"slug": "seedance-2.5-boost",
                          "audio": True, "end_image": True,
                          "video_input": "videos",
@@ -9712,11 +9786,11 @@ VIDLAB_VIDEO_MODELS = {
                                              "720p": "720p",
                                              "1080p": "1080p"}},
     "pixverse_v6_max": {"slug": "pixverse-v6-max", "audio": True,
-                        "res_map": {"480p": "540p"},
-                        "end_image": True, "seed": True,
-                        "rate_variants": {"480p": "540p+audio",
-                                          "720p": "720p+audio",
-                                          "1080p": "1080p+audio"}},
+                        "res_map": {"480p": "540p"}, "seed": True,
+                    "rate_variants": {"360p": "360p+audio",
+                                      "480p": "540p+audio",
+                                      "720p": "720p+audio",
+                                      "1080p": "1080p+audio"}},
 }
 HIGGSFIELD_BASE = "https://api.higgsfield.ai"
 # MAGI-2's mode endpoints on Higgsfield's API (2026-11-25):
@@ -11371,6 +11445,8 @@ def api():
                 # The extra choices this model really offers,
                 # per size or per mode. Prices ride the pricing
                 # payload, never this one.
+                "resolution_labels": VIDEO_RESOLUTION_LABELS.get(
+                    m["id"], {}),
                 "controls": model_controls(m["id"]),
                 # Shared scalar settings beside the shipped
                 # per model choices above. Empty until a lane
@@ -15319,6 +15395,52 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=422,
                     detail="reference audio on this model needs a reference image or video too")
+            if end_image and not (_entry.get("inputs") or {}).get(
+                    "end_frame"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no end frame")
+            # Video wave C exact shape guards.
+            _seg = plan["segments"]
+            def _no(detail):
+                raise HTTPException(status_code=422, detail=detail)
+            if model in ("hailuo23", "hailuo23_fast", "hailuo20") \
+                    and resolution == "1080p" and _seg != [6]:
+                _no("1080p on this model needs one 6 second clip")
+            if model == "luma_ray32" and (len(_seg) > 1 or (
+                    mode == "image" and _seg != [5])):
+                _no("this model makes one clip and a picture clip runs 5 seconds")
+            if model == "ltx25_fast" and resolution in ("2K", "4K") \
+                    and any(x > 10 for x in _seg):
+                _no("this size on this model runs up to 10 seconds a clip")
+            if model == "pixverse_v6" and end_image and _seg[0] > 8:
+                _no("an end frame on this model runs up to 8 seconds")
+            if model == "vidu_q3_mix" and start_image:
+                _no("this model takes reference images only")
+            if model == "vidu_q4":
+                if resolution in ("2K", "4K"):
+                    if mode == "image" and any(x < 3 for x in _seg):
+                        _no("a picture clip on this model starts at 3 seconds")
+                elif (len(ref_images) > 4 or ref_audios
+                      or any(x < 3 or x > 15 for x in _seg)
+                      or len(str(body.get("prompt") or "")) > 2000):
+                    _no("this size takes up to 4 reference images and clips of 3 to 15 seconds")
+            if model == "minimax_h3_max":
+                if resolution == "1080p" and (
+                        end_image or ref_videos or ref_audios):
+                    _no("1080p on this model takes a prompt, a start image or reference images")
+                if resolution != "1080p" and (
+                        len(ref_images) > 2
+                        or len(str(body.get("prompt") or "")) > 2000):
+                    _no("this size takes up to 2 reference images")
+            if model == "vidu_q4" and ref_audios and not ref_images:
+                _no("reference audio on this model needs a reference image too")
+            if model == "h3_fast" and ref_audios and not (
+                    ref_images or ref_videos):
+                _no("reference audio on this model needs a reference image or video too")
+            if model == "vidlab15" and len(str(
+                    body.get("speech_script") or "").split()) > 25:
+                _no("the spoken line on this model runs up to about 25 words")
         elif _entry is not None:
             _legacy = {r.get("legacy")
                        for r in _entry.get("controls") or ()}
@@ -15345,8 +15467,15 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="a longer video on this model needs a vertical, wide or square shape")
+        if model == "minimax_h3_max" and resolution == "1080p" \
+                and mode != "image" and aspect_ratio not in HOUSE_ASPECTS:
+            raise HTTPException(
+                status_code=422,
+                detail="1080p on this model takes a vertical, wide or square shape")
         if model in VIDEO_ASPECTS \
-                and not VIDEO_ASPECTS[model].get(mode):
+                and not VIDEO_ASPECTS[model].get(mode) \
+                and not (model == "minimax_h3_max"
+                         and resolution == "1080p"):
             aspect_ratio = "auto"
         # Picture and sound choices (2026-12-15). Kling 4.0
         # at 4K documents a sound pick and a picture pick on
@@ -15500,6 +15629,16 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="turn the model sound off for an end frame on this model")
+        if model == "luma_ray32" and picked_controls.get("loop") \
+                and plan["segments"] != [5]:
+            raise HTTPException(
+                status_code=422,
+                detail="a loop on this model needs one 5 second clip")
+        if model == "ltx25_fast" and picked_controls.get("fps") in (
+                48, 50) and any(x > 10 for x in plan["segments"]):
+            raise HTTPException(
+                status_code=422,
+                detail="that frame rate runs up to 10 seconds a clip")
         if picked_controls.get("audio") is False \
                 and (body.get("speech_script") or "").strip():
             raise HTTPException(
@@ -15791,7 +15930,29 @@ document.getElementById('go').onclick = async () => {{
                 payload["aspect_ratio"] = params["aspect_ratio"]
             elif params["mode"] == "image":
                 payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
-        elif model in ("luma_ray32", "ltx25", "ltx25_fast", "pika22", "vidu_q2"):
+        elif model == "luma_ray32":
+            # Exact wired schema. String length, six shapes,
+            # optional end picture and a text loop. Structured
+            # keyframes and HDR are not sold.
+            payload = {"prompt": prompt,
+                       "aspect_ratio": params["aspect_ratio"],
+                       "duration": f"{params['duration']}s",
+                       "resolution": params["resolution"]}
+            if params["mode"] == "image":
+                payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+                if params["end_image"]:
+                    payload["end_image_url"] = f"data:image/png;base64,{params['end_image']}"
+        elif model == "ltx25_fast":
+            payload = {"prompt": prompt,
+                       "aspect_ratio": params["aspect_ratio"],
+                       "duration": params["duration"],
+                       "resolution": {"2K": "1440p",
+                                      "4K": "2160p"}.get(
+                           params["resolution"],
+                           params["resolution"])}
+            if params["mode"] == "image":
+                payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+        elif model in ("ltx25", "pika22", "vidu_q2"):
             # Minimal text/image payloads in the shared fal shape.
             # These lanes are dark (the supplier account is
             # unfunded), so a schema mismatch surfaces as the
@@ -16531,20 +16692,54 @@ document.getElementById('go').onclick = async () => {{
             ("grok15", "text"): "grok-imagine-video-1-5-preview",
             ("grok15", "image"): "grok-imagine-video-1-5-preview",
             ("grok15", "reference"): "grok-imagine-video-1-5-preview",
-            ("hailuo23", "text"): "hailuo-2.3/text-to-video",
-            ("hailuo23", "image"): "hailuo-2.3/image-to-video",
+            ("hailuo23", "image"):
+                "hailuo/2-3-image-to-video-standard",
             # Vidu Q4 Preview (route audit, 2026-11-26): Kie's
             # vidu-q4 endpoints, priced per tier in pricing.py;
             # the resolution rides in the input like Grok 1.5's,
             # with the platform's 480p tier sent as the
             # supplier's 540p tier.
-            ("vidu_q4", "text"): "vidu-q4/text-to-video",
             ("vidu_q4", "image"): "vidu-q4/image-to-video",
             ("vidu_q4", "reference"): "vidu-q4/reference-to-video",
         }
         slug = slugs.get((model, mode))
         if not slug:
             _submit_failed(job, f"no kie slug for {model}/{mode}")
+        if model in ("hailuo23", "vidu_q4"):
+            # Exact wired fields. A picture governs its shape.
+            # Reference jobs carry their picked shape.
+            inp = {"prompt": prompt,
+                   "duration": params["duration"]}
+            if model == "hailuo23":
+                inp["resolution"] = (
+                    "768P" if params["resolution"] == "720p"
+                    else "1080P")
+                inp["image_url"] = _beatapi_media_url(
+                    params["start_image"], "first-frame")
+            else:
+                inp["resolution"] = (
+                    "540p" if params["resolution"] == "480p"
+                    else params["resolution"])
+                if mode == "reference":
+                    inp["reference_image_urls"] = [
+                        _beatapi_media_url(u, "reference-image")
+                        for u in params["reference_image_urls"]]
+                    inp["aspect_ratio"] = params["aspect_ratio"]
+                else:
+                    inp["image_url"] = _beatapi_media_url(
+                        params["start_image"], "first-frame")
+            apply_video_controls(inp, job, params, "kie")
+            data = _submit_post(
+                job, f"{KIE_BASE}/api/v1/jobs/createTask",
+                _api_headers("kie"), {"model": slug, "input": inp})
+            payload = data.get("data") or {}
+            task_id = (payload.get("taskId")
+                       or payload.get("task_id") or payload.get("id"))
+            if not task_id:
+                _submit_failed(job, "submit returned no task id")
+            job["provider_task_id"] = task_id
+            jobs[job["id"]] = job
+            return
         inp = {"prompt": prompt, "duration": params["duration"],
                "aspect_ratio": params["aspect_ratio"]}
         if model in ("kling3", "kling4", "kling4_flash", "kling3_omni"):
@@ -17659,7 +17854,14 @@ document.getElementById('go').onclick = async () => {{
                    "duration": params["duration"],
                    "resolution": "768p" if resolution == "720p"
                    else resolution}
-            inp.update(_frames())
+            if model == "hailuo23_fast" or (
+                    model in ("minimax_h3_max", "h3_lite", "h3_fast",
+                              "h3_max_turbo") and mode != "image"):
+                inp["aspect_ratio"] = params["aspect_ratio"]
+            inp.update(_frames(
+                ("start_frame_url", "end_frame_url")
+                if model == "hailuo20"
+                else ("start_image_url", "end_image_url")))
             if style == "hailuo":
                 if params["reference_image_urls"]:
                     inp["image_urls"] = _refs()
@@ -17677,7 +17879,8 @@ document.getElementById('go').onclick = async () => {{
                    "mode": {"text": "t2v", "image": "i2v",
                             "reference": "r2v"}[mode],
                    "resolution": resolution.upper()}
-            if not (model == "wan27" and mode == "image"):
+            if not (model in ("wan27", "happyhorse10")
+                    and mode == "image"):
                 inp["ratio"] = params["aspect_ratio"]
             if params.get("start_image"):
                 inp["first_frame_url"] = _m(params["start_image"],
@@ -17730,6 +17933,10 @@ document.getElementById('go').onclick = async () => {{
             if mode == "reference" and \
                     params["reference_image_urls"]:
                 inp["reference_image_urls"] = _refs()
+                if params["reference_audio_urls"]:
+                    inp["reference_audio_urls"] = [
+                        _m(u, "reference-audio")
+                        for u in params["reference_audio_urls"]]
                 inp["aspect_ratio"] = params["aspect_ratio"]
             elif params.get("start_image"):
                 inp["image_url"] = _m(params["start_image"],
@@ -17829,7 +18036,7 @@ document.getElementById('go').onclick = async () => {{
             "prompt": prompt,
             "duration": params["duration"],
             "resolution": "540p" if params["resolution"] == "480p"
-            else "720p",
+            else params["resolution"],
             "aspect_ratio": params["aspect_ratio"],
             "audio": True,
             "off_peak": True,
@@ -17847,6 +18054,7 @@ document.getElementById('go').onclick = async () => {{
                     payload["image_url"] = start_url
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(payload, job, params, "novita")
         data = _submit_post(
             job, f"{NOVITA_BASE}/v3/async/vidu-q3-turbo-{suffix}",
             _api_headers("novita"), payload)
@@ -18068,10 +18276,9 @@ document.getElementById('go').onclick = async () => {{
         headers["X-Runway-Version"] = "2024-11-06"
         runway_ratios = {
             ("720p", "9:16"): "720:1280", ("720p", "16:9"): "1280:720",
-            ("720p", "1:1"): "720:720",
-            ("1080p", "9:16"): "1080:1920",
-            ("1080p", "16:9"): "1920:1080",
-            ("1080p", "1:1"): "1080:1080",
+            ("720p", "1:1"): "960:960", ("720p", "4:3"): "1104:832",
+            ("720p", "3:4"): "832:1104",
+            ("720p", "21:9"): "1584:672",
         }
         ratio = runway_ratios.get(
             (params["resolution"], params["aspect_ratio"]), "720:1280")
@@ -18086,6 +18293,7 @@ document.getElementById('go').onclick = async () => {{
                        "ratio": ratio,
                        "duration": params["duration"]}
             url = f"{RUNWAY_BASE}/v1/text_to_video"
+        apply_video_controls(payload, job, params, "runway")
         data = _submit_post(job, url, headers, payload)
         task_id = data.get("id") or (data.get("data") or {}).get("id")
         if not task_id:
@@ -18398,6 +18606,8 @@ document.getElementById('go').onclick = async () => {{
                "resolution": params["resolution"]}
         if model == "vidu_q3_unc" and params["resolution"] == "480p":
             inp["resolution"] = "540p"
+        if model == "ltx25" and params["resolution"] == "2K":
+            inp["resolution"] = "2k"
         if model in ("ltx25", "kling3") \
                 and params["resolution"] == "4K":
             # The supplier spells the LTX-2.5 and Kling 3.0
@@ -18405,6 +18615,8 @@ document.getElementById('go').onclick = async () => {{
             inp["resolution"] = "4k"
         if model in SPICYAPI_AUDIO_MODELS and model != "kling3":
             inp["generate_audio"] = True
+        if model == "ltx25" and params["mode"] == "text":
+            inp["aspect_ratio"] = params["aspect_ratio"]
         if model in SPICYAPI_ASPECT_MODELS and not (
                 model == "kling3" and params["mode"] == "image"):
             # Kling 3.0 image jobs follow the start picture.
@@ -18420,7 +18632,9 @@ document.getElementById('go').onclick = async () => {{
             if params["start_image"]:
                 inp["image_url"] = _beatapi_media_url(
                     params["start_image"], "first-frame")
-            if params["end_image"] and model in SPICYAPI_END_FRAME_MODELS:
+            if params["end_image"] and (
+                    model in SPICYAPI_END_FRAME_MODELS
+                    or model == "ltx25"):
                 inp["last_image_url"] = _beatapi_media_url(
                     params["end_image"], "last-frame")
         except Exception as exc:
@@ -18743,9 +18957,8 @@ document.getElementById('go').onclick = async () => {{
                 str(params["resolution"]).lower())
         if not spec.get("no_duration"):
             inp["duration"] = params["duration"]
-        if model != "wan26_flash" and not (
-                model in ("wan25", "wan26")
-                and params["aspect_ratio"] == "auto"):
+        if model != "wan26_flash" \
+                and params["aspect_ratio"] != "auto":
             inp["aspect_ratio"] = params["aspect_ratio"]
         if spec.get("audio") and "audio" not in (
                 params.get("controls") or {}):
@@ -18758,7 +18971,7 @@ document.getElementById('go').onclick = async () => {{
             # rides as the model's text input (the model caps
             # it at 400 characters; a longer line is truncated
             # here rather than refused).
-            inp["text"] = params["speech_script"][:400]
+            inp["text"] = params["speech_script"]
         try:
             if mode == "image":
                 inp["images"] = [_beatapi_media_url(
@@ -18787,12 +19000,13 @@ document.getElementById('go').onclick = async () => {{
                         for u in params["reference_audio_urls"]]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
-        if model in ("seedance25_flash", "seedance25_boost"):
-            if mode == "image":
+        if model in ("seedance25_flash", "seedance25_boost",
+                     "vidra3", "vidlab15"):
+            if mode == "image" and model != "vidlab15":
                 inp["image_mode"] = "first_frame"
             elif mode == "reference":
                 inp["image_mode"] = "reference"
-        if model == "seedance25_boost" \
+        if model in ("seedance25_boost", "vidra3") \
                 and params.get("reference_video_urls"):
             inp["extra"] = {"video_seconds": float(
                 params.get("reference_video_seconds") or 0)}
@@ -34544,7 +34758,7 @@ async function fetchQuote() {
   }
   if ($('character').value) want.character_id = $('character').value;
   if (want.model === 'magi2') Object.assign(want, magi2QuoteFields());
-  Object.assign(want, laneQuoteFields());
+  if (want.model !== 'magi2') Object.assign(want, laneQuoteFields());
   const refsKey = laneRefsKey();
   Object.assign(want, laneControlFields());
   want.controls = readControls('video');
@@ -34746,6 +34960,11 @@ const RES_DIMS = {
   '2K': [2560, 1440], '4K': [3840, 2160]
 };
 function resLabel(v) {
+  const entry = ((catalogCfg && catalogCfg.models) || [])
+    .find(x => x.id === ($('model') && $('model').value));
+  if (entry && entry.resolution_labels && entry.resolution_labels[v]) {
+    return entry.resolution_labels[v];
+  }
   const d = RES_DIMS[v];
   if (!d) return v;
   const m = $('model') && $('model').value;
@@ -35180,7 +35399,7 @@ function syncLaneControlsUI() {
   const migrated = !!(entry && entry.inputs !== undefined);
   const inputs = (entry && entry.inputs) || {};
   $('detail-opts').style.display = (!imageMode && (m === 'kling4' || pix || migrated)) ? 'none' : '';
-  $('lane-refs').style.display = (!imageMode && inputs.references) ? '' : 'none';
+  $('lane-refs').style.display = (!imageMode && m !== 'magi2' && inputs.references) ? '' : 'none';
   for (const kind of ['image', 'video', 'audio']) {
     const on = (inputs.references || []).includes(kind + 's');
     $('lane-add-' + kind).style.display = on ? '' : 'none';
@@ -35215,8 +35434,15 @@ function syncLaneControlsUI() {
     || ['9:16', '16:9', '1:1', '21:9', '4:3', '3:4', '3:2', '2:3'];
   const labels = { '9:16': '9:16 vertical', '16:9': '16:9 wide',
     '1:1': '1:1 square', auto: 'Auto', adaptive: 'Adaptive' };
-  const laneAspects = entry && entry.aspects
+  let laneAspects = entry && entry.aspects
     ? entry.aspects[laneMode()] : null;
+  if (m === 'minimax_h3_max' && $('resolution').value === '1080p') {
+    laneAspects = ['9:16', '16:9', '1:1'];
+  }
+  if (m === 'vidu_q4' && laneMode() === 'reference'
+      && !['2K', '4K'].includes($('resolution').value)) {
+    laneAspects = ['9:16', '16:9', '1:1'];
+  }
   if (laneAspects && !imageMode) {
     $('aspect-wrap').style.display = laneAspects.length ? '' : 'none';
   }

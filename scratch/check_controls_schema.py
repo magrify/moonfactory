@@ -51,7 +51,7 @@ def refused(fn):
 
 check(controls.IMAGE_CONTROLS == {}, "image lane migrated early")
 check(controls.validate_schema() is True, "production schema")
-check(controls.public_video("hailuo23") == {
+check(controls.public_video("wan22_unc") == {
     "controls_version": 1, "control_fields": []}, "public video")
 check(controls.public_image("house") == {
     "controls_version": 1, "control_fields": []}, "public image")

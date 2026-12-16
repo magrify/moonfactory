@@ -95,6 +95,29 @@ def _camera_fixed():
     }
 
 
+def _optimizer():
+    return {"id": "prompt_optimizer", "type": "toggle",
+            "label": "Let the model improve the prompt",
+            "default": True, "send_default": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "unifically",
+                       "field": "prompt_optimizer"}}
+
+
+def _expansion(resolutions=None):
+    record = {"id": "prompt_expansion", "type": "select",
+              "label": "Prompt expansion", "optional": True,
+              "options": (("disabled", "Off"),
+                          ("balanced", "Balanced"),
+                          ("quality", "Best quality")),
+              "billing": {"kind": "included"},
+              "submit": {"builder": "unifically",
+                         "field": "prompt_expansion"}}
+    if resolutions:
+        record["resolutions"] = resolutions
+    return record
+
+
 # Video wave A, read from the exact wired routes on
 # 2026-12-15. Inputs name only media the studio may offer
 # and the validator may sell. Counts stay in the lane cap
@@ -270,6 +293,111 @@ VIDEO_CONTROLS = {
     "grok15_lite": {
         "controls": (_sound("unifically", "audio"),),
         "inputs": {}},
+    # Video wave C, exact wired routes read 2026-12-15.
+    # Structured keyframes, source video, edit, extend,
+    # professional formats and systems with incomplete
+    # fields or prices are absent.
+    "hailuo23": {"controls": (), "inputs": {}},
+    "minimax_h3": {"controls": (), "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "luma_ray32": {"controls": (
+        {"id": "loop", "type": "toggle", "label": "Loop the clip",
+         "optional": True, "modes": ("text",),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "loop"}},),
+        "inputs": {"end_frame": True}},
+    "ltx25": {"controls": (_seed("spicyapi"),),
+              "inputs": {"end_frame": True}},
+    "ltx25_fast": {"controls": (
+        _sound("fal"),
+        {"id": "fps", "type": "select", "label": "Frames each second",
+         "optional": True,
+         "options": tuple((n, f"{n} frames each second")
+                          for n in (24, 25, 48, 50)),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "fps"}},
+        {"id": "camera_motion", "type": "select",
+         "label": "Camera move", "group": "camera", "optional": True,
+         "options": (("dolly_in", "Move in"), ("dolly_out", "Move out"),
+                     ("dolly_left", "Move left"),
+                     ("dolly_right", "Move right"),
+                     ("jib_up", "Rise up"), ("jib_down", "Lower down"),
+                     ("static", "Stay still"),
+                     ("focus_shift", "Shift focus")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "camera_motion"}}),
+        "inputs": {}},
+    "happyhorse": {"controls": (), "inputs": {}},
+    "pika22": {"controls": (), "inputs": {}},
+    "vidu_q2": {"controls": (), "inputs": {}},
+    "vidu_q3": {"controls": (_seed("novita"),),
+                "inputs": {"end_frame": True}},
+    "vidu_q4": {"controls": (
+        _sound("kie", "audio", resolutions=("480p", "720p", "1080p")),
+        {"id": "video_format", "type": "select",
+         "label": "Video format", "optional": True,
+         "resolutions": ("2K", "4K"),
+         "options": (("h264", "H264"), ("h264_pro", "H264 pro"),
+                     ("h265", "H265"), ("h265_pro", "H265 pro")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically", "field": "video_format"}},
+        {"id": "enhance_prompt", "type": "toggle",
+         "label": "Let the model improve the prompt",
+         "default": True, "send_default": True,
+         "resolutions": ("2K", "4K"),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically",
+                    "field": "enhance_prompt"}}),
+        "inputs": {"references": ("images", "audios")}},
+    "pixverse_v6": {"controls": (
+        _sound("vidlab", variant=True),
+        _negative("vidlab", 5000), _seed("vidlab")),
+        "inputs": {"end_frame": True}},
+    "runway_gen45": {"controls": (_seed("runway"),), "inputs": {}},
+    "vidlab15": {"controls": (
+        {"id": "accent", "type": "text", "label": "Accent",
+         "optional": True, "max_chars": 80, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "vidlab", "field": "accent"}},),
+        "inputs": {"references": ("images",)}},
+    "vidlab2": {"controls": (_sound("vidlab"), _seed("vidlab")),
+                "inputs": {"end_frame": True}},
+    "vidra3": {"controls": (_sound("vidlab"), _seed("vidlab")),
+               "inputs": {"end_frame": True,
+                          "references": ("images", "videos", "audios")}},
+    "hailuo23_fast": {"controls": (_optimizer(),), "inputs": {}},
+    "minimax_h3_max": {"controls": (
+        _seed("unifically", 4294967295, ("480p", "720p")),
+        _expansion(("480p", "720p"))),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "vidu_q3_pro": {"controls": (_seed("vidlab"),),
+                    "inputs": {"end_frame": True}},
+    "vidu_q3_turbo": {"controls": (_seed("vidlab"),),
+                      "inputs": {"end_frame": True}},
+    "vidu_q3_mix": {"controls": (_seed("vidlab"),),
+                    "inputs": {"references": ("images",)}},
+    "skyreels_v4_fast": {"controls": (),
+                         "inputs": {"end_frame": True}},
+    "skyreels_v4_std": {"controls": (),
+                        "inputs": {"end_frame": True}},
+    "pixverse_v6_max": {"controls": (
+        _sound("vidlab", variant=True), _seed("vidlab")),
+        "inputs": {}},
+    "hailuo20": {"controls": (_optimizer(),),
+                 "inputs": {"end_frame": True}},
+    "h3_lite": {"controls": (), "inputs": {"end_frame": True,
+                "references": ("images", "videos")}},
+    "h3_fast": {"controls": (_seed("unifically", 4294967295),),
+                "inputs": {"end_frame": True,
+                           "references": ("images", "videos", "audios")}},
+    "h3_max_turbo": {"controls": (
+        _seed("unifically", 4294967295), _expansion()),
+        "inputs": {"end_frame": True}},
+    "happyhorse10": {"controls": (_seed("unifically", 2147483647),),
+                     "inputs": {"references": ("images",)}},
+    "magi2": {"controls": (), "inputs": {"end_frame": True,
+              "references": ("images", "videos", "audios")}},
 }
 IMAGE_CONTROLS = {}
 

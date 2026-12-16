@@ -81,7 +81,7 @@ check('"ltx25": {"text": "lightricks/ltx-2.5/text-to-video",' in APP,
       "ltx25 carries per-mode SpicyAPI endpoints")
 check('slug = slug.get(params["mode"])' in APP,
       "spicy submit resolves per-mode endpoint dicts")
-check(rates["ltx25"] == {"720p": 9.0, "1080p": 13.0, "4K": 30.0},
+check(rates["ltx25"] == {"720p": 9.0, "1080p": 13.0, "2K": 19.0, "4K": 30.0},
       "ltx25 true rates are SpicyAPI's catalog prices")
 check(pricing.FALLBACK_PROVIDER_RATES_CENTS_PER_SECOND["ltx25"]
       == {"720p": 12.0, "1080p": 17.0, "4K": 34.0},
@@ -110,8 +110,9 @@ check(shelf["seedance2_fast"] == {"480p": 5.0, "720p": 11.0},
 check('"seedance2_fast": {"slug": "seedance-2.0-fast",' not in APP,
       "seedance2_fast leaves the VidLab model table")
 check('"vidu_q4": "kie",' in APP, "vidu_q4 routes to kie")
-check('("vidu_q4", "text"): "vidu-q4/text-to-video",' in APP,
-      "vidu_q4 carries Kie endpoints")
+check('("vidu_q4", "image"): "vidu-q4/image-to-video",' in APP
+      and 'vidu-q4/text-to-video' not in APP,
+      "vidu_q4 carries Kie endpoints with no text mode")
 check(rates["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6, "2K": 15.2, "4K": 31.2},
       "vidu_q4 true rates are Kie's tier prices")
 check(disp["vidu_q4_vidlab"] == {"480p": 6.0, "720p": 12.0, "1080p": 13.0},

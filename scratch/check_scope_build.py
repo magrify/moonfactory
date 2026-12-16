@@ -82,7 +82,7 @@ check(app.MODEL_DURATION_STEPS["wan22_unc"] == (5,),
 check(app.duration_plan("wan22_unc", 45)["segments"] == [5] * 9,
       "Wan 2.2 45s chains nine 5s segments")
 check(app.duration_plan("kling4", 30)["segments"] == [30], "Kling 4.0 native 30")
-check(app.MODEL_DURATION_BOUNDS["ltx25"] == (6, 20), "LTX-2.5 native cap 20")
+check(app.MODEL_DURATION_BOUNDS["ltx25"] == (5, 20), "LTX-2.5 native cap 20")
 check(app.duration_plan("ltx25", 10)["segments"] == [10], "LTX-2.5 native 10")
 check(app.MODEL_DURATION_BOUNDS["veo3"] == (4, 8), "Veo native cap 8")
 check(all(s in (4, 6, 8) for s in app.duration_plan("veo3", 60)["segments"]),
@@ -92,8 +92,8 @@ check(all(s in (4, 6, 8) for s in app.duration_plan("veo3", 60)["segments"]),
 check(app.native_lengths("veo3") == [4, 6, 8], "Veo natives are 4/6/8 only")
 check(app.native_lengths("wan22_unc") == [5], "Wan 2.2 is fixed at 5")
 check(app.native_lengths("hailuo23") == [6, 10], "Hailuo natives are 6/10")
-check(app.native_lengths("ltx25") == [6, 8, 10, 12, 14, 16, 18, 20],
-      "LTX natives are the even lengths to 20")
+check(app.native_lengths("ltx25") == list(range(5, 21)),
+      "LTX natives are every whole second 5 to 20")
 check(app.native_lengths("seedance") == list(range(4, 31)),
       "Seedance 2.5 natives are every whole second 4 to 30")
 check(app.native_lengths("grok") == list(range(1, 16)),
