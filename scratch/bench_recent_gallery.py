@@ -86,12 +86,13 @@ def base_ns():
             "WORKER_BASE", "DEFAULT_MODEL", "job_is_nsfw",
             "prompt_is_nsfw", "job_is_uncensored", "_now",
             "JOB_INDEX_ALL_KEY", "JOB_INDEX_GLOBAL_CAP",
-            "JOB_INDEX_FLAG"):
+            "JOB_INDEX_FLAG", "_list_lock"):
         if hasattr(app_module, name):
             ns[name] = getattr(app_module, name)
     ns.setdefault("URL_RESULT_PROVIDERS", set())
     ns.setdefault("DEFAULT_MODEL", "wan2.2")
     ns["_now"] = time.time
+    ns["_note_claimable"] = lambda job: None
     return ns
 
 

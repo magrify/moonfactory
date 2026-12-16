@@ -86,8 +86,11 @@ INDEX_FUNCS = [
 
 
 def index_ns(jobs):
+    locks = {}
     ns = {
         "jobs": jobs, "user_jobs": {}, "meta": {},
+        "_list_lock": lambda k: locks.setdefault(k, threading.RLock()),
+        "_note_claimable": lambda job: None,
         "JOB_INDEX_ALL_KEY": "__all__",
         "JOB_INDEX_GLOBAL_CAP": 2500,
         "JOB_INDEX_FLAG": "job_index:v1",

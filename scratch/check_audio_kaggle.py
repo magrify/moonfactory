@@ -48,6 +48,7 @@ import ast
 import hashlib
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -187,6 +188,7 @@ class FakeClock:
 
 def fresh_namespace():
     jobs = {}
+    locks = {}
     clock = FakeClock()
     wakes = []
     ns = {
@@ -195,6 +197,7 @@ def fresh_namespace():
         "time": clock,
         "jobs": jobs,
         "meta": {},
+        "_list_lock": lambda k: locks.setdefault(k, threading.RLock()),
         "data_volume": FakeVolume(),
         "FILES_DIR": TMP,
         "_now": lambda: 1_700_000_000.0,

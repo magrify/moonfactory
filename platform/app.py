@@ -119,29 +119,46 @@ def api_key_public_view(entry: dict) -> dict:
     }
 
 
-def api_key_create(store, user_id: str, name: str, now=None) -> tuple:
+_API_KEY_LOCK = threading.Lock()
+
+
+def api_key_create(store, user_id: str, name: str, now=None,
+                   max_active=None) -> tuple:
     """Mint a key for one account. Returns (full_key, entry);
     the caller shows the full key once and keeps only the
     entry. The store is any dict-like (the Modal Dict in
-    production, a plain dict in the local checks)."""
+    production, a plain dict in the local checks).
+
+    The cap check, the record, and the account index are one
+    boundary under the same lock as revoke and touch. Two
+    tabs used to read the same index and each write only its
+    own key back, so a key the customer was shown could
+    vanish from their list and the live cap could be passed
+    by keys no list could revoke. A full account returns
+    (None, None) and stores nothing."""
     if now is None:
         now = time.time()
-    full_key = API_KEY_PREFIX + pysecrets.token_urlsafe(32)
-    digest = api_key_digest(full_key)
-    entry = {
-        "id": uuid.uuid4().hex[:16],
-        "user_id": user_id,
-        "name": (name or "").strip()[:60],
-        "prefix": full_key[:len(API_KEY_PREFIX) + 4],
-        "created_at": now,
-        "last_used_at": None,
-        "revoked": False,
-    }
-    store[digest] = entry
-    index = list(store.get(f"user:{user_id}") or [])
-    index.append(digest)
-    store[f"user:{user_id}"] = index
-    return full_key, entry
+    with _API_KEY_LOCK:
+        if max_active is not None and api_key_active_count(
+                store, user_id) >= max_active:
+            return None, None
+        full_key = API_KEY_PREFIX + pysecrets.token_urlsafe(32)
+        digest = api_key_digest(full_key)
+        entry = {
+            "id": uuid.uuid4().hex[:16],
+            "user_id": user_id,
+            "name": (name or "").strip()[:60],
+            "prefix": full_key[:len(API_KEY_PREFIX) + 4],
+            "created_at": now,
+            "last_used_at": None,
+            "revoked": False,
+        }
+        store[digest] = entry
+        index = list(store.get(f"user:{user_id}") or [])
+        if digest not in index:
+            index.append(digest)
+        store[f"user:{user_id}"] = index
+        return full_key, entry
 
 
 def api_key_entries(store, user_id: str) -> list:
@@ -172,9 +189,6 @@ def api_key_resolve(store, full_key: str):
     if not entry or entry.get("revoked"):
         return None
     return entry
-
-
-_API_KEY_LOCK = threading.Lock()
 
 
 def api_key_revoke(store, user_id: str, key_id: str) -> bool:
@@ -251,6 +265,28 @@ _WORKER_CLAIM_LOCKS = {
 # the container sees. A collision only makes two unrelated
 # jobs wait for each other once.
 _JOB_LOCKS = tuple(threading.RLock() for _ in range(128))
+# One striped pool for the shared list and counter records:
+# the per-user and global job indexes, the worker claim
+# queues, and the rate-limit windows. Each is a whole-record
+# read-modify-write in a Dict with no compare and swap, and
+# the web app is one container whose plain endpoints run in
+# threads, so two overlapping requests used to write the
+# same stale list back and one update simply vanished: a
+# job missing from its owner's library, a queued job off
+# its claim queue, a rate window that never counted up.
+# These locks are leaves. No path holds one while taking
+# another, so a stripe collision only makes two unrelated
+# lists wait for each other once. A worker in another
+# container can still race the web container between its
+# re-read and its store; that window is the write itself,
+# and the queue rewrite below merges instead of replacing.
+_LIST_LOCKS = tuple(threading.RLock() for _ in range(128))
+
+
+def _list_lock(key: str) -> threading.RLock:
+    stripe = int(hashlib.sha256(
+        str(key or "").encode()).hexdigest()[:8], 16)
+    return _LIST_LOCKS[stripe % len(_LIST_LOCKS)]
 
 
 def _job_lock(job_id: str) -> threading.RLock:
@@ -584,10 +620,35 @@ def _note_claimable(job: dict):
     else:
         return
     key = f"claimq:{family}"
-    queue = list(meta.get(key) or [])
-    if job["id"] not in queue:
-        queue.append(job["id"])
-        meta[key] = queue[-1000:]
+    with _list_lock(key):
+        queue = list(meta.get(key) or [])
+        if job["id"] not in queue:
+            queue.append(job["id"])
+            meta[key] = queue[-1000:]
+
+
+def _rewrite_claim_queue(family: str, seen, keep):
+    """Store a pruned or rescanned claim queue, merging.
+
+    Verifying a queue and rescanning the jobs store both
+    take real time, and jobs queue up while they run. The
+    rewrite used to replace the whole list with what the
+    claim had seen, so a job created inside that window
+    fell off its queue and waited for a poll that found
+    nothing at all. Ids that arrived after the snapshot
+    stay, in their arrival order, behind the kept ones.
+    They are still only hints: the next claim verifies
+    each against its record."""
+    key = f"claimq:{family}"
+    seen, kept = set(seen), []
+    for jid in keep:
+        if jid not in kept:
+            kept.append(jid)
+    with _list_lock(key):
+        for jid in meta.get(key) or []:
+            if jid not in seen and jid not in kept:
+                kept.append(jid)
+        meta[key] = kept[-1000:]
 
 
 def _index_job(job: dict):
@@ -598,45 +659,49 @@ def _index_job(job: dict):
     if not uid or not job.get("id"):
         return
     entry = _job_index_entry(job)
-    ent = user_jobs.get(uid) or {"ids": [], "active": []}
-    ids = ent.get("ids") or []
-    if job["id"] not in {e[0] for e in ids}:
-        ids.insert(0, entry)
-        ent["ids"] = ids
-    active = ent.get("active") or []
-    if job.get("status") in ("queued", "running") \
-            and job["id"] not in active:
-        active.append(job["id"])
-        ent["active"] = active
-    user_jobs[uid] = ent
+    with _list_lock(f"jobindex:{uid}"):
+        ent = user_jobs.get(uid) or {"ids": [], "active": []}
+        ids = ent.get("ids") or []
+        if job["id"] not in {e[0] for e in ids}:
+            ids.insert(0, entry)
+            ent["ids"] = ids
+        active = ent.get("active") or []
+        if job.get("status") in ("queued", "running") \
+                and job["id"] not in active:
+            active.append(job["id"])
+            ent["active"] = active
+        user_jobs[uid] = ent
     _note_claimable(job)
     if entry[3]:
-        gent = user_jobs.get(JOB_INDEX_ALL_KEY) or {"ids": []}
-        gids = gent.get("ids") or []
-        if job["id"] not in {e[0] for e in gids}:
-            gids.insert(0, entry)
-            del gids[JOB_INDEX_GLOBAL_CAP:]
-            gent["ids"] = gids
-            user_jobs[JOB_INDEX_ALL_KEY] = gent
+        with _list_lock(f"jobindex:{JOB_INDEX_ALL_KEY}"):
+            gent = user_jobs.get(JOB_INDEX_ALL_KEY) or {"ids": []}
+            gids = gent.get("ids") or []
+            if job["id"] not in {e[0] for e in gids}:
+                gids.insert(0, entry)
+                del gids[JOB_INDEX_GLOBAL_CAP:]
+                gent["ids"] = gids
+                user_jobs[JOB_INDEX_ALL_KEY] = gent
 
 
 def _unindex_job(uid, job_id):
     if not uid or not job_id:
         return
-    ent = user_jobs.get(uid)
-    if ent:
-        ent["ids"] = [e for e in (ent.get("ids") or [])
-                      if e[0] != job_id]
-        ent["active"] = [a for a in (ent.get("active") or [])
-                         if a != job_id]
-        user_jobs[uid] = ent
-    gent = user_jobs.get(JOB_INDEX_ALL_KEY)
-    if gent:
-        gids = [e for e in (gent.get("ids") or [])
-                if e[0] != job_id]
-        if len(gids) != len(gent.get("ids") or []):
-            gent["ids"] = gids
-            user_jobs[JOB_INDEX_ALL_KEY] = gent
+    with _list_lock(f"jobindex:{uid}"):
+        ent = user_jobs.get(uid)
+        if ent:
+            ent["ids"] = [e for e in (ent.get("ids") or [])
+                          if e[0] != job_id]
+            ent["active"] = [a for a in (ent.get("active") or [])
+                             if a != job_id]
+            user_jobs[uid] = ent
+    with _list_lock(f"jobindex:{JOB_INDEX_ALL_KEY}"):
+        gent = user_jobs.get(JOB_INDEX_ALL_KEY)
+        if gent:
+            gids = [e for e in (gent.get("ids") or [])
+                    if e[0] != job_id]
+            if len(gids) != len(gent.get("ids") or []):
+                gent["ids"] = gids
+                user_jobs[JOB_INDEX_ALL_KEY] = gent
 
 
 def _job_index_ensure():
@@ -665,21 +730,22 @@ def _job_index_ensure():
             walked.setdefault(JOB_INDEX_ALL_KEY,
                               {"ids": []})["ids"].append(entry)
     for uid, slot in walked.items():
-        existing = user_jobs.get(uid) or {"ids": [], "active": []}
-        seen = {e[0] for e in slot["ids"]}
-        merged = slot["ids"] + [
-            e for e in (existing.get("ids") or [])
-            if e[0] not in seen]
-        merged.sort(key=lambda e: e[1], reverse=True)
-        if uid == JOB_INDEX_ALL_KEY:
-            del merged[JOB_INDEX_GLOBAL_CAP:]
-            user_jobs[uid] = {"ids": merged}
-        else:
-            active = list(slot["active"])
-            for a in existing.get("active") or []:
-                if a not in active:
-                    active.append(a)
-            user_jobs[uid] = {"ids": merged, "active": active}
+        with _list_lock(f"jobindex:{uid}"):
+            existing = user_jobs.get(uid) or {"ids": [], "active": []}
+            seen = {e[0] for e in slot["ids"]}
+            merged = slot["ids"] + [
+                e for e in (existing.get("ids") or [])
+                if e[0] not in seen]
+            merged.sort(key=lambda e: e[1], reverse=True)
+            if uid == JOB_INDEX_ALL_KEY:
+                del merged[JOB_INDEX_GLOBAL_CAP:]
+                user_jobs[uid] = {"ids": merged}
+            else:
+                active = list(slot["active"])
+                for a in existing.get("active") or []:
+                    if a not in active:
+                        active.append(a)
+                user_jobs[uid] = {"ids": merged, "active": active}
     meta[JOB_INDEX_FLAG] = True
 
 
@@ -721,13 +787,14 @@ def _indexed_records(user_id: str, job_ids) -> list:
         else:
             dead.append(jid)
     if dead:
-        ent = user_jobs.get(user_id)
-        if ent:
-            ent["ids"] = [e for e in (ent.get("ids") or [])
-                          if e[0] not in dead]
-            ent["active"] = [a for a in (ent.get("active") or [])
-                             if a not in dead]
-            user_jobs[user_id] = ent
+        with _list_lock(f"jobindex:{user_id}"):
+            ent = user_jobs.get(user_id)
+            if ent:
+                ent["ids"] = [e for e in (ent.get("ids") or [])
+                              if e[0] not in dead]
+                ent["active"] = [a for a in (ent.get("active") or [])
+                                 if a not in dead]
+                user_jobs[user_id] = ent
     return records
 
 
@@ -744,11 +811,12 @@ def _indexed_active_records(user_id: str) -> list:
 def _prune_active(user_id: str, dead_ids):
     if not dead_ids:
         return
-    ent = user_jobs.get(user_id)
-    if ent and ent.get("active"):
-        ent["active"] = [a for a in ent["active"]
-                         if a not in dead_ids]
-        user_jobs[user_id] = ent
+    with _list_lock(f"jobindex:{user_id}"):
+        ent = user_jobs.get(user_id)
+        if ent and ent.get("active"):
+            ent["active"] = [a for a in ent["active"]
+                             if a not in dead_ids]
+            user_jobs[user_id] = ent
 
 image = (
     modal.Image.debian_slim(python_version="3.12")
@@ -11629,12 +11697,13 @@ def telegram_login_hash_ok(bot_token: str, payload: dict) -> bool:
 
 def _rate_limited(bucket: str, ident: str, limit: int, window: int = 60) -> bool:
     key = f"rl:{bucket}:{ident}"
-    record = meta.get(key) or {"start": _now(), "count": 0}
-    if _now() - record["start"] > window:
-        record = {"start": _now(), "count": 0}
-    record["count"] += 1
-    meta[key] = record
-    return record["count"] > limit
+    with _list_lock(key):
+        record = meta.get(key) or {"start": _now(), "count": 0}
+        if _now() - record["start"] > window:
+            record = {"start": _now(), "count": 0}
+        record["count"] += 1
+        meta[key] = record
+        return record["count"] > limit
 
 
 def sweep_expired_meta() -> int:
@@ -22670,13 +22739,16 @@ document.getElementById('go').onclick = async () => {{
         # the API list always reads the full library shape.
         total_videos = sum(1 for e in entries if e[2] != "image")
         total_images = len(entries) - total_videos
-        if recent:
-            picked_ids = [e[0] for e in entries
-                          if e[2] != "image"][:3]
-            picked_ids += [e[0] for e in entries
-                           if e[2] == "image"][:3]
-        else:
-            picked_ids = [e[0] for e in entries[:50]]
+        # Both cuts are per section, never one shared cut.
+        # The full list used to take the newest fifty jobs
+        # of any kind, so an account with fifty videos newer
+        # than its images saw those images in the studio and
+        # "No images yet" in the library they were saved to.
+        keep = 3 if recent else 50
+        picked_ids = [e[0] for e in entries
+                      if e[2] != "image"][:keep]
+        picked_ids += [e[0] for e in entries
+                       if e[2] == "image"][:keep]
         picked = _indexed_records(user["id"], picked_ids)
         picked.sort(key=lambda j: j["created_at"], reverse=True)
         active_records = _indexed_active_records(user["id"])
@@ -22781,13 +22853,13 @@ document.getElementById('go').onclick = async () => {{
         if _rate_limited("apikeycreate", user["id"], 10, 3600):
             raise HTTPException(status_code=429, detail="too many keys created, slow down")
         body = await request.json()
-        if api_key_active_count(api_keys, user["id"]) \
-                >= API_KEY_MAX_PER_ACCOUNT:
+        full_key, entry = api_key_create(
+            api_keys, user["id"], str(body.get("name") or ""),
+            max_active=API_KEY_MAX_PER_ACCOUNT)
+        if entry is None:
             raise HTTPException(
                 status_code=422,
                 detail=f"an account can hold {API_KEY_MAX_PER_ACCOUNT} live API keys. Revoke one first")
-        full_key, entry = api_key_create(
-            api_keys, user["id"], str(body.get("name") or ""))
         return {"key": full_key, **api_key_public_view(entry)}
 
     @web.delete("/api/me/api-keys/{key_id}")
@@ -27947,14 +28019,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 keep.append(jid)
         if found:
             if keep != ids:
-                meta[f"claimq:{family}"] = keep
+                _rewrite_claim_queue(family, ids, keep)
             return found
         scanned = []
         for key in list(jobs.keys()):
             job = jobs.get(key)
             if job and match(job):
                 scanned.append(job)
-        meta[f"claimq:{family}"] = [j["id"] for j in scanned][-1000:]
+        _rewrite_claim_queue(
+            family, ids, [j["id"] for j in scanned])
         return scanned
 
     def _validate_audio_result(job: dict, body) -> dict:

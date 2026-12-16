@@ -89,6 +89,8 @@ def run_list_jobs(jobs, params):
         "JOB_INDEX_ALL_KEY": app.JOB_INDEX_ALL_KEY,
         "JOB_INDEX_GLOBAL_CAP": app.JOB_INDEX_GLOBAL_CAP,
         "JOB_INDEX_FLAG": app.JOB_INDEX_FLAG,
+        "_list_lock": app._list_lock,
+        "_note_claimable": lambda job: None,
         "require_user": lambda request, mf_session: {"id": "u1"},
         "mirror_status": lambda j: j,
         "public_job": lambda j, queue_position=None: {
@@ -147,7 +149,8 @@ check(len(small["jobs"]) == 5
 lj = func_src("list_jobs")
 ljc = func_src("list_jobs_core")
 check('request.query_params.get("recent") == "1"' in lj
-      and '[:3]' in ljc,
+      and 'keep = 3 if recent else 50' in ljc
+      and ljc.count('[:keep]') == 2,
       "list_jobs does not cut the recent payload per kind")
 
 # -- the served homepage builders, run in node ----------------------------
