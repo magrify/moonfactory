@@ -72,11 +72,40 @@ silent = pricing.per_second_estimate("kling3", "720p", 5, mode="text",
                                      controls={"audio": False})
 check(silent["sell_cents_per_second"] == 8.525, "kling3 silent moved")
 
+# Picker display (2026-12-15 follow-up): the shelf figure
+# menus and pricing payloads show for Kling 3.0 720p is the
+# real default text/image sound quote, not the reference
+# shelf row. Display only, so the shelf row and the reference
+# and silent charges above stay exact, and every other lane
+# still displays its frontier rate.
+shown = pricing.displayed_sell_cents_per_second("kling3", "720p")
+check(shown == 10.485, f"kling3 picker figure {shown}")
+check(min(pricing.displayed_sell_cents_per_second("kling3", r)
+          for r in ("720p", "1080p", "4K")) == 10.485,
+      "kling3 lowest picker rate moved")
+check(pricing.frontier_lane("kling3", "720p")["sell_cents_per_second"]
+      == 11.792, "kling3 shelf row moved")
+check(ref["balance_debit_cents"] == 59, "kling3 reference debit moved")
+check(pricing.public_pricing()["frontier_lanes"]["kling3"]["720p"]
+      ["sell_cents_per_second"] == 10.485, "public pricing picker figure")
+check(pricing.displayed_sell_cents_per_second("kling3", "720p", owner=True)
+      == 10.09, "kling3 owner display")
+for m, rs in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items():
+    for r in rs:
+        if (m, r) == ("kling3", "720p"):
+            continue
+        check(pricing.displayed_sell_cents_per_second(m, r)
+              == pricing.frontier_lane(m, r)["sell_cents_per_second"],
+              f"display moved {m} {r}")
+
 # App wiring pins.
 SRC = (ROOT / "platform" / "app.py").read_text()
 for needle in ("pricing.debit_balance_exact(user, charge)",
                "pricing.credit_balance_exact(owner, charge)",
-               '"balance_subcent_units"'):
+               '"balance_subcent_units"',
+               "pricing.displayed_sell_cents_per_second(\n"
+               "                    model_id, res, table[\"rates\"])",
+               '"sell_cents_per_second": displayed,'):
     check(needle in SRC, f"app missing {needle}")
 
 if failures:

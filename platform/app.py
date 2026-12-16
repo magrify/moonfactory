@@ -11402,9 +11402,8 @@ def api():
         sells = []
         for res in rates:
             try:
-                sells.append(pricing.frontier_lane(
-                    model_id, res, table["rates"]
-                )["sell_cents_per_second"])
+                sells.append(pricing.displayed_sell_cents_per_second(
+                    model_id, res, table["rates"]))
             except Exception:  # noqa: BLE001 - unpriced combo
                 continue
         return min(sells) if sells else None
@@ -11646,16 +11645,18 @@ def api():
                                            owner=owner)
                 for res in state["rates_cents_per_second"]
             }
+            displayed = {
+                res: pricing.displayed_sell_cents_per_second(
+                    model, res, table["rates"], owner=owner)
+                for res in frontier
+            }
             lanes[model] = {
                 "label": MODEL_LABELS[model],
                 "balance_debit_cents_per_second": {
-                    res: math.ceil(frontier[res]["sell_cents_per_second"])
+                    res: math.ceil(displayed[res])
                     for res in frontier
                 },
-                "sell_cents_per_second": {
-                    res: frontier[res]["sell_cents_per_second"]
-                    for res in frontier
-                },
+                "sell_cents_per_second": displayed,
                 "higgsfield_effective_cents_per_second": {
                     res: frontier[res]["higgsfield_effective_cents_per_second"]
                     for res in frontier

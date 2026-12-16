@@ -2478,6 +2478,30 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
     }
 
 
+def displayed_sell_cents_per_second(model: str, resolution: str,
+                                    rates=None,
+                                    owner: bool = False) -> float:
+    """The per-second figure menus and pricing payloads show.
+
+    This is the lane shelf rate, with one display correction:
+    Kling 3.0 at 720p defaults to a text job with model sound,
+    and text and image jobs really quote the variant rate from
+    per_second_estimate, below the reference route the shelf
+    row carries. Showing the shelf row there overstated the
+    default job. Display only: frontier_lane and every quote,
+    hold and settlement keep their exact existing prices, so
+    reference and silent jobs still charge what they charged.
+    """
+    if model == "kling3" and resolution == "720p":
+        return round(per_second_estimate(
+            model, resolution, 5, rates=rates, owner=owner,
+            mode="text", controls={"audio": True},
+        )["sell_cents_per_second"], 3)
+    return frontier_lane(
+        model, resolution, rates, owner=owner
+    )["sell_cents_per_second"]
+
+
 def creator_included_production_seconds() -> int:
     """Production seconds the Creator plan can include at the floor.
 
@@ -2508,7 +2532,8 @@ def public_pricing(owner: bool = False) -> dict:
     def _lane(model, res):
         picture = frontier_lane(model, res, owner=owner)
         out = {
-            "sell_cents_per_second": picture["sell_cents_per_second"],
+            "sell_cents_per_second": displayed_sell_cents_per_second(
+                model, res, owner=owner),
             "higgsfield_effective_cents_per_second":
                 picture.get("higgsfield_effective_cents_per_second"),
             "flat_per_clip": picture.get("cost_basis") == "flat_per_clip",
