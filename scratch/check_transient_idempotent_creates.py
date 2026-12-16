@@ -242,7 +242,10 @@ for label, outcomes in (
         ("502 json", [(502, b'{"detail":"bad gateway"}'), (200, ok_raw())]),
         ("504 string error", [(504, b'{"error":"Bad Gateway"}'),
                               (200, ok_raw())]),
-        ("503 empty", [(503, b""), (200, ok_raw())])):
+        ("503 empty", [(503, b""), (200, ok_raw())]),
+        ("500 html", [(500, b"<html>"), (200, ok_raw())]),
+        ("500 json", [(500, b'{"detail":"boom"}'),
+                      (200, ok_raw())])):
     client, sent, _ = scripted(outcomes)
     check(client.call("create_video", dict(APPROVED))["job"]["id"] == "job9"
           and len(sent) == 2 and len(set(sent)) == 1,
@@ -255,8 +258,7 @@ for label, outcomes, words in (
         ("400", [(400, b'{"detail":"bad"}')], "HTTP 400"),
         ("401", [(401, b'{}')], "valid API key"),
         ("409 html", [(409, b"<html>")], "not JSON"),
-        ("500 html", [(500, b"<html>")], "not JSON"),
-        ("500 json", [(500, b'{"detail":"boom"}')], "HTTP 500")):
+        ):
     client, sent, sleeps = scripted(outcomes + [(200, ok_raw())])
     exc = refused(lambda: client.call("create_video", dict(APPROVED)))
     check(isinstance(exc, cli.CliError) and words in str(exc)
@@ -284,16 +286,21 @@ for label, tool, args in (
 client, sent, sleeps = scripted([urllib.error.URLError("down")])
 exc = refused(lambda: client.call("create_video", dict(APPROVED)))
 check(len(sent) == 3 and len(set(sent)) == 1 and sleeps == [0.5, 1.0]
-      and str(exc) == "could not reach https://moonfactory.test: down",
+      and str(exc).startswith(
+          "could not reach https://moonfactory.test: down")
+      and "attempt-0001" in str(exc),
       f"transport exhaustion wrong: {len(sent)} {exc!r}")
 client, sent, _ = scripted([(503, b"<html>")])
 exc = refused(lambda: client.call("create_video", dict(APPROVED)))
-check(len(sent) == 3 and str(exc) == (
-    "the server answered HTTP 503 with a body that is not JSON"),
+check(len(sent) == 3 and str(exc).startswith(
+    "the server answered HTTP 503 with a body that is not JSON")
+    and "attempt-0001" in str(exc),
     f"gateway exhaustion wrong: {len(sent)} {exc!r}")
 client, sent, _ = scripted([(504, b'{"detail":"late"}')])
 exc = refused(lambda: client.call("create_video", dict(APPROVED)))
-check(len(sent) == 3 and str(exc) == "the server answered HTTP 504",
+check(len(sent) == 3
+      and str(exc).startswith("the server answered HTTP 504")
+      and "attempt-0001" in str(exc),
       f"gateway json exhaustion wrong: {len(sent)} {exc!r}")
 
 # Uploads never replay.

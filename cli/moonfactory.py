@@ -127,11 +127,34 @@ class _MultipartBody:
         self._parts[1].close()
 
 
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Never carry the customer key to another origin.
+
+    Finished files can redirect to signed storage. urllib
+    keeps Authorization across hosts by default, which would
+    hand that storage the customer's Moonfactory key. Same
+    scheme and host keeps it. Anything else drops it.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(
+            req, fp, code, msg, headers, newurl)
+        if new is None:
+            return None
+        old = urllib.parse.urlsplit(req.full_url)
+        target = urllib.parse.urlsplit(new.full_url)
+        if (old.scheme.lower(), old.netloc.lower()) != (
+                target.scheme.lower(), target.netloc.lower()):
+            new.remove_header("Authorization")
+        return new
+
+
 class Client:
     def __init__(self, base, api_key, opener=None, sleep=None):
         self.base = base.rstrip("/")
         self.api_key = api_key
-        self._open = opener or urllib.request.urlopen
+        self._open = opener or urllib.request.build_opener(
+            _SafeRedirectHandler()).open
         self._sleep = sleep or time.sleep
         self._id = 0
 
@@ -183,11 +206,19 @@ class Client:
             and (arguments.get("quote_token")
                  or tool == "add_character_element"))
         delays = _APPROVED_CREATE_RETRY_DELAYS if replayable else ()
+        unknown_note = (
+            f". The outcome is unknown. Keep idempotency key "
+            f"{arguments['idempotency_key']} and check your jobs "
+            f"before trying that exact attempt again"
+            if replayable else "")
         for attempt in range(len(delays) + 1):
             try:
                 status, raw = self._request("POST", "/mcp", payload)
-            except _TransportError:
+            except _TransportError as exc:
                 if attempt >= len(delays):
+                    if replayable:
+                        raise _TransportError(
+                            f"{exc}{unknown_note}") from exc
                     raise
                 self._sleep(delays[attempt])
                 continue
@@ -197,13 +228,17 @@ class Client:
                 message = None
             if not isinstance(message, dict):
                 # A gateway page or a cut body, not a tool
-                # answer. Only the gateway statuses replay.
-                if status in _GATEWAY_STATUSES \
+                # answer. Gateway statuses and a bare 500 may
+                # mean the keyed core already ran, so only
+                # those replay the exact payload.
+                if (status in _GATEWAY_STATUSES or status == 500) \
                         and attempt < len(delays):
                     self._sleep(delays[attempt])
                     continue
                 raise CliError(f"the server answered HTTP {status} "
-                               "with a body that is not JSON")
+                               "with a body that is not JSON"
+                               + (unknown_note if status >= 500
+                                  else ""))
             result = message.get("result")
             result = result if isinstance(result, dict) else {}
             structured = result.get("structuredContent")
@@ -214,8 +249,15 @@ class Client:
                 rpc_error, dict) else None
             refused = rpc_error is not None \
                 or bool(result.get("isError"))
-            if status in _GATEWAY_STATUSES and not refused \
-                    and attempt < len(delays):
+            internal = status == 500 and rpc_error is not None \
+                and rpc_error.get("code") == -32603
+            if (((status in _GATEWAY_STATUSES or status == 500)
+                    and not refused)
+                    or internal) and attempt < len(delays):
+                # A 500 internal error is not a refusal. The
+                # keyed core may have created the job before
+                # the answer died, and the exact replay is
+                # how the server reports that one attempt.
                 self._sleep(delays[attempt])
                 continue
             if status == 401:
@@ -223,12 +265,15 @@ class Client:
                                "MOONFACTORY_API_KEY")
             if rpc_error is not None:
                 raise CliError(str(rpc_error.get("message")
-                                   or "the server refused the call"))
+                                   or "the server refused the call")
+                               + (unknown_note if internal else ""))
             if result.get("isError"):
                 raise CliError(str(structured.get("error")
                                    or "the tool refused the call"))
             if status >= 400:
-                raise CliError(f"the server answered HTTP {status}")
+                raise CliError(f"the server answered HTTP {status}"
+                               + (unknown_note if status >= 500
+                                  else ""))
             return structured
 
     def _upload(self, path, endpoint):
@@ -442,10 +487,18 @@ def _approve(quoted, args, ask=input, interactive=None):
 
 
 def _spend_args(args, quoted, ask=input, interactive=None):
+    # Approve first. An unspendable quote carries no token
+    # on purpose, and reading the token first turned its
+    # plain reason into a KeyError traceback.
+    ceiling = _approve(quoted, args, ask, interactive)
+    token = quoted.get("quote_token")
+    if not isinstance(token, str) or not token:
+        raise CliError("the quote came back without its token. "
+                       "Nothing was created")
     return {
-        "quote_token": quoted["quote_token"],
+        "quote_token": token,
         "confirm_spend": True,
-        "max_cents": _approve(quoted, args, ask, interactive),
+        "max_cents": ceiling,
         "idempotency_key": args.idempotency_key or uuid.uuid4().hex,
     }
 

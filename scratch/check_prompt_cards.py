@@ -106,7 +106,7 @@ check("white-space:pre-wrap" in css,
 
 # -- the payloads serve the real stored prompt -----------------------------
 
-check('"prompt": job["prompt"],' in SRC,
+check('"prompt": job.get("prompt") or "",' in SRC,
       "the owner's job payload no longer serves the full prompt")
 check('(job.get("prompt") or "")[:200]' not in SRC,
       "the gallery payload still truncates the prompt at 200")

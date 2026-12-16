@@ -295,6 +295,40 @@ def _job_lock(job_id: str) -> threading.RLock:
     return _JOB_LOCKS[stripe % len(_JOB_LOCKS)]
 
 
+_FINISH_LOCKS: dict = {}
+_FINISH_LOCKS_GUARD = threading.Lock()
+
+
+def _finish_lock(job_id: str) -> threading.RLock:
+    with _FINISH_LOCKS_GUARD:
+        lock = _FINISH_LOCKS.get(str(job_id))
+        if lock is None:
+            lock = threading.RLock()
+            _FINISH_LOCKS[str(job_id)] = lock
+        return lock
+
+
+def _finished_file_locked(fn):
+    """One finishing chain per job at a time (2026-12-16).
+
+    A card asks for its poster and its file together. On a job
+    whose bytes have not landed yet both requests used to run
+    the same download and ffmpeg stages over the same paths,
+    so one could truncate a file the other was checking or
+    serve a half-written copy under a year-long immutable
+    cache. The lock is reentrant and keyed by the exact job,
+    so poster to processed nesting works and a long finish
+    never makes an unrelated job wait. The body re-checks
+    what exists once inside, so the waiter serves the finished
+    file instead of making it again.
+    """
+    @functools.wraps(fn)
+    def locked(job, *args, **kwargs):
+        with _finish_lock((job or {}).get("id") or ""):
+            return fn(job, *args, **kwargs)
+    return locked
+
+
 def _user_lock(user_id: str) -> threading.RLock:
     with _USER_LOCKS_GUARD:
         lock = _USER_LOCKS.get(user_id)
@@ -400,6 +434,16 @@ def _merge_user_record(base: dict, stored: dict, new: dict) -> dict:
                 base.get(key) or [], stored[key], value)
         else:
             merged[key] = _copy.deepcopy(value)
+    for key, value in base.items():
+        # A field the caller deleted stays deleted when the
+        # committed copy still holds what the caller read.
+        # Without this, any concurrent account save brought
+        # a claimed pending creation or a removed avatar
+        # version back. A concurrent change to that same
+        # field wins over the stale deletion.
+        if key != "_mf_base" and key not in new \
+                and stored.get(key) == value:
+            merged.pop(key, None)
     return merged
 
 
@@ -17145,7 +17189,7 @@ document.getElementById('go').onclick = async () => {{
     def public_job(job: dict, queue_position=None) -> dict:
         return {
             "id": job["id"],
-            "lane": job["lane"],
+            "lane": job.get("lane") or "",
             "model": (
                 "First frame" if job.get("kind") == "image"
                 else "Clip" if job.get("kind") in ("clip_job", "clip_output")
@@ -17171,24 +17215,26 @@ document.getElementById('go').onclick = async () => {{
             or job.get("result_duration")
             or job.get("billed_seconds"),
             "resolution": job.get("resolution"),
-            "prompt": job["prompt"],
-            "user_prompt": job.get("user_prompt") or job["prompt"],
+            "prompt": job.get("prompt") or "",
+            "user_prompt": job.get("user_prompt")
+            or job.get("prompt") or "",
             "camera_presets": job.get("camera_preset_names") or [],
             "camera_preset_ids": job.get("camera_presets") or [],
             "camera_look": job.get("camera_look") or {},
             "effect": job.get("effect_name"),
             "effect_id": job.get("effect"),
-            "status": job["status"],
+            "status": job.get("status") or "error",
             "error": job.get("error"),
-            "created_at": job["created_at"],
+            "created_at": job.get("created_at") or 0,
             "charged_cents": job.get("charged_cents", 0),
             "included_cost_cents": (
                 job.get("included_cost_cents")
                 or job.get("budget_cost_cents") or 0
             ),
             "free_tier": bool(job.get("free_tier")),
-            "has_file": job["status"] == "done",
-            "has_gif": bool(job.get("gif")) and job["status"] == "done",
+            "has_file": job.get("status") == "done",
+            "has_gif": bool(job.get("gif"))
+            and job.get("status") == "done",
             "has_custom_audio": bool(job.get("music_prompt")),
             "has_speech_script": bool(job.get("speech_script")),
             "voiceover_status": job.get("voiceover_status"),
@@ -22779,33 +22825,42 @@ document.getElementById('go').onclick = async () => {{
             offset = 0
             picked_ids = video_ids[:keep] + image_ids[:keep]
         picked = _indexed_records(user["id"], picked_ids)
-        picked.sort(key=lambda j: j["created_at"], reverse=True)
-        active_records = _indexed_active_records(user["id"])
+        picked.sort(key=lambda j: j.get("created_at") or 0,
+                    reverse=True)
+        # A section page is a pure history read (live defect,
+        # 2026-12-16). Show more used to fetch and mirror the
+        # whole active set again before it could answer, so
+        # stuck provider and kernel polls left the button
+        # disabled with no older work. The first list still
+        # mirrors every active job, and one job read still
+        # mirrors that job. Older pages show stored records.
+        active_records = [] if section else \
+            _indexed_active_records(user["id"])
         wanted = {j["id"]: j for j in picked}
         for j in active_records:
-            if j["status"] in ("queued", "running") \
+            if j.get("status") in ("queued", "running") \
                     and not j.get("short_parent") \
                     and not j.get("drama_parent") \
                     and not j.get("clone_parent"):
                 wanted[j["id"]] = j
-        mirrored = {jid: mirror_status(j)
-                    for jid, j in wanted.items()}
+        mirrored = dict(wanted) if section else {
+            jid: mirror_status(j) for jid, j in wanted.items()}
         # The active set keeps an id until a read observes its
         # record terminal; observing one here retires it, so
         # the set stays the handful of jobs really in flight.
         _prune_active(user["id"], {
             j["id"] for j in active_records
             if j["id"] in mirrored
-            and mirrored[j["id"]]["status"] not in (
+            and mirrored[j["id"]].get("status") not in (
                 "queued", "running")})
         active = sorted(
             (mirrored[j["id"]] for j in wanted.values()
-             if j["status"] in ("queued", "running")
-             and mirrored[j["id"]]["status"] in ("queued", "running")),
-            key=lambda j: j["created_at"])
+             if j.get("status") in ("queued", "running")
+             and mirrored[j["id"]].get("status")
+             in ("queued", "running")),
+            key=lambda j: j.get("created_at") or 0)
         positions = {j["id"]: i + 1 for i, j in enumerate(active)}
-        views = []
-        for j in picked:
+        def _view(j):
             job = mirrored[j["id"]]
             view = public_job(job, queue_position=positions.get(j["id"]))
             # The delete confirm words itself by whether the
@@ -22818,7 +22873,17 @@ document.getElementById('go').onclick = async () => {{
             # rides along instead of being fetched again per
             # view.
             view["in_gallery"] = gallery_visible(job, user)
-            views.append(view)
+            return view
+
+        # Each view reads its hold record and file facts.
+        # Fifty in series made a page wait on fifty remote
+        # round trips. They are independent reads, in order.
+        if len(picked) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=16) as pool:
+                views = list(pool.map(_view, picked))
+        else:
+            views = [_view(j) for j in picked]
         if recent:
             return {"jobs": views, "recent": True,
                     "total_videos": total_videos,
@@ -22830,9 +22895,15 @@ document.getElementById('go').onclick = async () => {{
             # this very read, so the next page starts after
             # the records that answered and the section is
             # that much shorter. Nothing repeats or is skipped.
+            missing = len(picked_ids) - len(picked)
+            if section == "videos":
+                total_videos -= missing
+            else:
+                total_images -= missing
+            out["total_videos"] = total_videos
+            out["total_images"] = total_images
             section_total = (total_videos if section == "videos"
-                             else total_images) \
-                - (len(picked_ids) - len(picked))
+                             else total_images)
             taken = offset + len(picked)
             out.update({
                 "section": section, "offset": offset,
@@ -25644,6 +25715,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data_volume.commit()
         return joined
 
+    @_finished_file_locked
     def ensure_processed(job: dict) -> Path:
         """Fetch the finished file if needed and produce the
         delivered file (music muxed, watermark for free-tier jobs;
@@ -25904,6 +25976,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return True
         return vcodec == "h264" and acodec in (None, "aac")
 
+    @_finished_file_locked
     def ensure_web_file(job: dict, src: Path) -> Path:
         """The copy of a finished video the players are
         served: always one phone browsers can actually play —
@@ -25978,6 +26051,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return src
         return web_path
 
+    @_finished_file_locked
     def ensure_poster(job: dict) -> Path:
         """The preview picture for a finished video, its first
         frame, cut with ffmpeg the first time anyone needs it and
@@ -26054,6 +26128,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return f"{scope}, max-age=3600"
         return f"{scope}, max-age=31536000, immutable"
 
+    @_finished_file_locked
     def ensure_image_file(job: dict) -> Path:
         """Fetch a finished start image from the worker once and
         cache it on the data Volume. Images are delivered as made:
@@ -45497,8 +45572,12 @@ async function loadMoreJobs(section, btn) {
       else libState.totalImages = libState.images.length;
     }
     renderLibrarySection(section);
-  } catch (e) { btn.disabled = false; }
-  libLoadingMore = false;
+  } catch (e) {
+    btn.textContent = 'Show more ' + section + '. Try again';
+  } finally {
+    btn.disabled = false;
+    libLoadingMore = false;
+  }
 }
 async function loadJobs(keepPages) {
   try {
