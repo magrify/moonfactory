@@ -42,6 +42,9 @@ annotations.
 | `get_short_options` | Script short voices, styles, limits, and caps | No |
 | `quote_short` | Quote a finished script. Length is an estimate | No |
 | `create_short` | Queue the exact quoted script with approval | 0 cents, one generation |
+| `get_clip_options` | Clip counts, lengths, captions, layouts, and limits | No |
+| `quote_clip` | Quote clipping one owned upload | No |
+| `create_clip` | Queue the exact quoted upload with approval | Yes |
 | `get_job` / `list_jobs` | Your own jobs and status | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
@@ -96,9 +99,10 @@ API key clients can download `GET /api/v1/jobs/{id}/file`.
 ChatGPT gets a library link. Its OAuth token works only at `/mcp`.
 
 Saved characters ride video and image requests by
-`character_id`. Picked outfits, props, and places ride video
-requests by `character_element_ids`. `list_characters` returns only ids,
-words, counts, and stored status. It never returns picture
+`character_id`. Picked outfits, props, and places ride both by
+`character_element_ids`. Image models must take reference pictures.
+`list_characters` returns only ids, words, counts, and
+stored status. It never returns picture
 data or hosted addresses. Creating and editing characters
 stays on the website.
 
@@ -113,6 +117,10 @@ generation, through a free slot or the paid daily cap. Length is
 an estimate. AI pictures can fall back to stock footage. A quote
 does not promise a finished file. A failure gives the
 generation back.
+
+Clip takes one owned upload id. Links stay on the website.
+It is a paid feature. The quote names the exact hold and rail.
+It counts no generation. The CLI can stream a local video first.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -222,6 +230,9 @@ python3 cli/moonfactory.py assembly create JOB_ID JOB_ID
 python3 cli/moonfactory.py short options
 python3 cli/moonfactory.py short quote --script-file script.txt
 python3 cli/moonfactory.py short create --input-file short.json
+python3 cli/moonfactory.py clip options
+python3 cli/moonfactory.py clip quote --file long-video.mp4
+python3 cli/moonfactory.py clip create --upload-id UPLOAD_ID
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats

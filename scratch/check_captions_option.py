@@ -96,9 +96,9 @@ check(SRC.count("lower_third_name: $('lower-third-name').value.trim()") == 2,
 check("caption_style = _clean_caption_style(body)" in SRC
       and "lower_third = _clean_lower_third(body)" in SRC,
       "the create endpoint does not clean the style and lower third")
-check(SRC.count('"caption_style": caption_style,') == 4,
+check(SRC.count('"caption_style": caption_style,') == 5,
       "the two generation job records do not store the caption style "
-      "(the other matches are the clip lane and shorts cleaner)")
+      "(the other matches are the Clip cleaner, Clip job, and shorts cleaner)")
 check(SRC.count('"lower_third": lower_third,') == 2,
       "both job creation paths do not store the lower third")
 check(SRC.count('"lower_third_status": None,') == 2,

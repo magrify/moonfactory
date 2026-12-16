@@ -36,7 +36,8 @@ ns=dict(vars(app)); ns.update({
    {"id":"t","task_id":"t","request_id":"t","status_url":"s",
     "data":{"id":"t","taskId":"t"}}),
 })
-for n in ("_image_params","_image_reference_cap","_image_reference_count",
+for n in ("_image_params","_image_reference_cap","_image_character",
+          "_image_character_prompt","_image_reference_count",
           "_image_controls","_submit_provider_image"):
     exec(source_of(n),ns)
 LANES=("nano_banana_21 nano_banana_3 nano_banana_pro nano_banana_2 "

@@ -31,6 +31,9 @@ from the customer API with the same key.
     moonfactory.py short options
     moonfactory.py short quote --script-file script.txt
     moonfactory.py short create --input-file short.json
+    moonfactory.py clip options
+    moonfactory.py clip quote --file long-video.mp4
+    moonfactory.py clip create --upload-id UPLOAD_ID
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
@@ -61,6 +64,36 @@ DEFAULT_BASE = "https://moonfactory.app"
 
 class CliError(Exception):
     pass
+
+
+class _MultipartBody:
+    """One file part, read in chunks instead of held in memory."""
+
+    def __init__(self, head, handle, tail):
+        self._parts = [head, handle, tail]
+        self._index = 0
+
+    def read(self, size=-1):
+        if size is None or size < 0:
+            chunks = []
+            while True:
+                chunk = self.read(1024 * 1024)
+                if not chunk:
+                    return b"".join(chunks)
+                chunks.append(chunk)
+        while self._index < len(self._parts):
+            part = self._parts[self._index]
+            if isinstance(part, bytes):
+                chunk, self._parts[self._index] = part[:size], part[size:]
+            else:
+                chunk = part.read(size)
+            if chunk:
+                return chunk
+            self._index += 1
+        return b""
+
+    def close(self):
+        self._parts[1].close()
 
 
 class Client:
@@ -114,42 +147,50 @@ class Client:
             raise CliError(f"the server answered HTTP {status}")
         return structured
 
-    def upload_template(self, path):
+    def _upload(self, path, endpoint):
         """Upload one local file through the customer API.
 
         The server owns every size, quota, kind, and duration
         check. MCP receives only the returned owned upload id.
+        The file streams, so a long Clip source is never held
+        whole in memory.
         """
         try:
-            with open(path, "rb") as handle:
-                data = handle.read()
+            handle = open(path, "rb")
+            size = os.fstat(handle.fileno()).st_size
         except OSError as exc:
             raise CliError(f"could not read {path}: {exc}")
         name = os.path.basename(path).replace('"', "").replace(
             "\r", "").replace("\n", "") or "upload"
         boundary = "moonfactory-" + uuid.uuid4().hex
         kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
-        body = (
+        head = (
             f"--{boundary}\r\n"
             f'Content-Disposition: form-data; name="file"; '
             f'filename="{name}"\r\n'
-            f"Content-Type: {kind}\r\n\r\n").encode() + data + (
-            f"\r\n--{boundary}--\r\n").encode()
+            f"Content-Type: {kind}\r\n\r\n").encode()
+        tail = f"\r\n--{boundary}--\r\n".encode()
+        body = _MultipartBody(head, handle, tail)
         request = urllib.request.Request(
-            self.base + "/api/v1/templates/upload", data=body,
+            self.base + endpoint, data=body,
             method="POST", headers={
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": (
                     "multipart/form-data; boundary=" + boundary),
+                "Content-Length": str(len(head) + size + len(tail)),
                 "Accept": "application/json",
             })
         try:
-            with self._open(request, timeout=300) as response:
-                status, raw = response.status, response.read()
-        except urllib.error.HTTPError as exc:
-            status, raw = exc.code, exc.read()
-        except urllib.error.URLError as exc:
-            raise CliError(f"could not reach {self.base}: {exc.reason}")
+            try:
+                with self._open(request, timeout=300) as response:
+                    status, raw = response.status, response.read()
+            except urllib.error.HTTPError as exc:
+                status, raw = exc.code, exc.read()
+            except urllib.error.URLError as exc:
+                raise CliError(
+                    f"could not reach {self.base}: {exc.reason}")
+        finally:
+            body.close()
         try:
             result = json.loads(raw or b"{}")
         except Exception:
@@ -158,6 +199,12 @@ class Client:
             raise CliError(str(result.get("detail")
                                or f"the upload answered HTTP {status}"))
         return result
+
+    def upload_template(self, path):
+        return self._upload(path, "/api/v1/templates/upload")
+
+    def upload_clip(self, path):
+        return self._upload(path, "/api/v1/clips/upload")
 
     def download(self, job_id, path):
         status, raw = self._request(
@@ -343,6 +390,24 @@ def run(args, client, ask=input, interactive=None):
             return quoted
         return client.call("create_short", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "clip":
+        if args.clip_command == "options":
+            return client.call("get_clip_options")
+        body = _input_body(args)
+        upload_id = args.upload_id
+        if args.file and upload_id:
+            raise CliError("pass --file or --upload-id, not both")
+        if args.file:
+            upload_id = client.upload_clip(args.file)["upload_id"]
+        inputs = _overlay(body, upload_id=upload_id)
+        if not inputs.get("upload_id"):
+            raise CliError("pass --file, --upload-id, or one "
+                           "--input object with an upload id")
+        quoted = client.call("quote_clip", inputs)
+        if args.clip_command == "quote":
+            return quoted
+        return client.call("create_clip", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "workflows":
         if args.workflow_command == "list":
             return client.call("list_workflows")
@@ -496,6 +561,24 @@ def build_parser():
                              help="file holding the finished script")
         command.add_argument("--input", default=None,
                              help="full short picks object as JSON")
+        command.add_argument("--input-file", default=None,
+                             help="file holding the full input JSON")
+        if name == "create":
+            _spend_flags(command)
+
+    clip = sub.add_parser("clip", help="clip one owned upload")
+    clips = clip.add_subparsers(dest="clip_command", required=True)
+    clips.add_parser("options", help="counts, lengths, and styles")
+    for name, help_text in (
+            ("quote", "exact Clip quote, creates nothing"),
+            ("create", "quote, ask, then queue one Clip job")):
+        command = clips.add_parser(name, help=help_text)
+        command.add_argument("--file", default=None,
+                             help="local video to upload first")
+        command.add_argument("--upload-id", default=None,
+                             help="an owned Clip upload id")
+        command.add_argument("--input", default=None,
+                             help="full Clip picks object as JSON")
         command.add_argument("--input-file", default=None,
                              help="file holding the full input JSON")
         if name == "create":

@@ -10233,6 +10233,33 @@ def character_element_prompt(prompt, elements):
                      if notes else "")
 
 
+def image_character_pictures(character, elements):
+    """Saved image references in send order.
+
+    The first character photo leads. Picked element pictures
+    follow in picked order. Remaining character photos fill
+    the room left by the user's own pictures.
+    """
+    photos = [im["b64"] for im in (character or {}).get("images") or []
+              if im.get("b64")]
+    picked = [(e.get("image") or {}).get("b64")
+              for e in elements or []]
+    return photos[:1] + [raw for raw in picked if raw] + photos[1:]
+
+
+def image_prompt_cap(body):
+    lane_id = str(body.get("image_model") or "house")
+    entry = controls.image_entry(lane_id) or {}
+    # A dynamically quoted size carries its route's own
+    # prompt cap, because the exact prompt is in the
+    # quote. The static square beside it keeps the cap
+    # its measured price was sold under.
+    return (pricing.DYNAMIC_IMAGE_PROMPT_MAX_CHARS
+            if pricing.is_dynamic_image_size(
+                lane_id, str(body.get("image_size") or ""))
+            else entry.get("prompt_max") or IMAGE_PROMPT_MAX_CHARS)
+
+
 # Clone adaptation (Jack's correction, 2026-11-26): a Clone
 # section clone runs on ANY model the user picks, the house
 # lanes included; the platform adapts what it sends, so the
@@ -13715,10 +13742,10 @@ document.getElementById('go').onclick = async () => {{
         """The account's saved characters in the public shape.
 
         No picture bytes, hosted addresses, verdicts, or
-        weights leave here. Agents use character ids in
-        video and image requests, and element ids in video
-        requests. This read calls no provider and changes
-        nothing, so training status is the stored status.
+        weights leave here. Agents use character and
+        element ids in video and image requests. This read
+        calls no provider and changes nothing, so training
+        status is the stored status.
         """
         return {"characters": [
             _public_character(c) for c in user.get("characters") or []],
@@ -21910,11 +21937,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 status_code=401, detail="sign in to Moonfactory again")
         return user
 
-    def _api_create_account_checks(user: dict, bucket: str):
+    def _api_create_account_checks(user: dict, bucket: str,
+                                   limit: int = 10):
         """The account checks the website's create wrappers run,
         shared by the two v1 create endpoints: the same pace
         bucket, the same verified and past due refusals."""
-        if _rate_limited(bucket, user["id"], 10):
+        if _rate_limited(bucket, user["id"], limit):
             raise HTTPException(status_code=429, detail="too many jobs, slow down")
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
@@ -22101,7 +22129,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "image": "imagecreate",
                 "template": "templatecreate",
                 "short": "shortcreate",
-            }[kind])
+                "clip": "clipcreate",
+            }[kind], 6 if kind == "clip" else 10)
 
         def create_video(user, body):
             return _mcp_unwrap(create_job_core(user, body, base, ip))
@@ -22118,6 +22147,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
         def create_short(user, body):
             return _mcp_unwrap(create_short_core(
                 user, body, ip, script_only=True))
+
+        def create_clip(user, body):
+            return _mcp_unwrap(create_clip_core(
+                user, body, ip, upload_only=True))
 
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
@@ -22138,6 +22171,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "quote_short": lambda user, body: quote_short_core(
                 user, body, ip),
             "create_short": create_short,
+            "clip_options": _clip_options_core,
+            "quote_clip": lambda user, body: quote_clip_core(
+                user, body, ip),
+            "create_clip": create_clip,
             "get_job": get_job_core,
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
@@ -22245,16 +22282,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
     def _image_params(body: dict):
         prompt = (body.get("prompt") or "").strip()
-        lane_id = str(body.get("image_model") or "house")
-        entry = controls.image_entry(lane_id) or {}
-        # A dynamically quoted size carries its route's own
-        # prompt cap, because the exact prompt is in the
-        # quote. The static square beside it keeps the cap
-        # its measured price was sold under.
-        cap = (pricing.DYNAMIC_IMAGE_PROMPT_MAX_CHARS
-               if pricing.is_dynamic_image_size(
-                   lane_id, str(body.get("image_size") or ""))
-               else entry.get("prompt_max") or IMAGE_PROMPT_MAX_CHARS)
+        cap = image_prompt_cap(body)
         if not prompt or len(prompt) > cap:
             raise HTTPException(
                 status_code=422,
@@ -22272,6 +22300,51 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return int((entry.get("inputs") or {}).get("references") or 0)
         lane = pricing.IMAGE_LANES.get(lane_id) or {}
         return 4 if lane.get("references") else 0
+
+    def _image_character(body: dict, lane_id: str,
+                         account: dict = None):
+        """One owned character and its picked elements.
+
+        Quote and create share this read, so ownership,
+        element order, picture count, and lane refusal
+        cannot disagree. A schema read with no account has
+        no private character to resolve.
+        """
+        ids = body.get("character_element_ids")
+        if not body.get("character_id"):
+            if ids:
+                raise HTTPException(
+                    status_code=422, detail="pick a character first")
+            return None, []
+        if account is None:
+            return None, []
+        character = _find_character(
+            account, str(body["character_id"]))
+        if not character:
+            raise HTTPException(
+                status_code=404, detail="unknown character")
+        if not _image_reference_cap(lane_id):
+            raise HTTPException(
+                status_code=422,
+                detail="this image model does not take reference pictures")
+        try:
+            elements = picked_character_elements(character, ids)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return character, elements
+
+    def _image_character_prompt(body: dict, lane_id: str,
+                                account: dict, prompt: str):
+        character, elements = _image_character(
+            body, lane_id, account)
+        composed = character_element_prompt(prompt, elements)
+        cap = image_prompt_cap(body)
+        if len(composed) > cap:
+            raise HTTPException(
+                status_code=422,
+                detail=(f"keep the prompt and saved elements "
+                        f"under {cap} characters"))
+        return composed, character, elements
 
     def _image_reference_count(body: dict, lane_id: str,
                                account: dict = None) -> int:
@@ -22292,16 +22365,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 status_code=422,
                 detail="those pictures disagree. Add them again")
         count = len(refs) if refs is not None else int(stated or 0)
-        if body.get("character_id") and account is not None:
-            character = _find_character(
-                account, str(body["character_id"]))
-            if not character:
-                raise HTTPException(
-                    status_code=404, detail="unknown character")
+        character, elements = _image_character(
+            body, lane_id, account)
+        if character:
             cap0 = _image_reference_cap(lane_id)
-            count += min(max(0, cap0 - count), sum(
-                1 for im in character.get("images") or []
-                if im.get("b64")))
+            count += min(max(0, cap0 - count), len(
+                image_character_pictures(character, elements)))
         cap = _image_reference_cap(lane_id)
         if count > cap:
             raise HTTPException(
@@ -22555,6 +22624,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if size not in pricing.image_lane_sizes(
                     str(body["image_model"])):
                 raise HTTPException(status_code=400, detail="pick a size this model makes")
+            prompt, _character, _elements = _image_character_prompt(
+                body, str(body["image_model"]), user, prompt)
             picked_controls = _image_controls(
                 body, str(body["image_model"]), size, account=user)
             ref_count = _image_reference_count(
@@ -22605,6 +22676,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     True if is_owner(user) else ceiling_allows(user, raw)),
                 "balance_ok": pricing.balance_total_cents(user) >= charge,
             }
+        _image_character_prompt(body, "house", user, prompt)
         return {
             **pricing.image_quote(owner=is_owner(user)),
             "controls": _image_controls(body, "house", aspect, account=user),
@@ -22684,6 +22756,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise HTTPException(
                     status_code=400,
                     detail=f"this image model makes {', '.join(pricing.image_lane_sizes(lane_id))} images")
+            prompt, image_character, image_elements = \
+                _image_character_prompt(body, lane_id, user, prompt)
+            if image_elements:
+                # Saved words were gated when saved. The exact
+                # words sent still cross the create gate.
+                enforce_prompt_gate(user, lane_id, ip, prompt)
             picked_controls = _image_controls(
                 body, lane_id, size, user=user, ip=ip)
             # The 18+ gate (Jack, 2026-11-24): an uncensored
@@ -22857,15 +22935,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     raise HTTPException(
                         status_code=400,
                         detail="this image model does not take reference pictures")
-                if body.get("character_id"):
-                    character = _find_character(
-                        user, str(body["character_id"]))
-                    if not character:
-                        raise HTTPException(
-                            status_code=404, detail="unknown character")
-                    for im in character.get("images") or []:
-                        if im.get("b64"):
-                            reference_b64.append(im["b64"])
+                if image_character:
+                    reference_b64 = image_character_pictures(
+                        image_character, image_elements)
                 raw_refs = body.get("reference_images") or []
                 if not isinstance(raw_refs, list):
                     raise HTTPException(
@@ -24766,6 +24838,135 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "balance_cents": int(user.get("balance_cents", 0)),
         }
 
+    def _clean_clip_options(body: dict) -> dict:
+        """The one Clip pick cleaner for website, retry, and agents."""
+        # "auto" is a real clip count (2026-11-27, Jack's
+        # order): the job stores it as-is and the pipeline
+        # resolves it from the source itself, the duration
+        # cap plus the picker's strong moments (see
+        # clipping.auto_clip_cap and find_clips' min_score).
+        raw_count = body.get("clip_count")
+        if isinstance(raw_count, str) \
+                and raw_count.strip().lower() == "auto":
+            clip_count = "auto"
+        else:
+            try:
+                clip_count = int(raw_count or 3)
+            except (TypeError, ValueError):
+                clip_count = 3
+            if clip_count < 1 or clip_count > pricing.CLIP_MAX_CLIPS_PER_JOB:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"clip count must be between 1 and {pricing.CLIP_MAX_CLIPS_PER_JOB}")
+        length = body.get("length") or "medium"
+        if length not in clipping.LENGTH_RANGES:
+            raise HTTPException(status_code=422, detail="length must be auto, short, medium or long")
+        caption_style = body.get("caption_style") or clipping.NO_CAPTION_STYLE
+        if caption_style not in clipping.CAPTION_STYLES:
+            raise HTTPException(
+                status_code=422,
+                detail="caption style must be one of "
+                + ", ".join(clipping.CAPTION_STYLES.values()))
+        layout = body.get("layout") or "blur"
+        if layout == "crop":
+            # Jobs made before the no-crop rule (2026-11-27)
+            # carry "crop"; it renders as the blur fit now,
+            # the whole frame kept.
+            layout = "blur"
+        if layout not in clipping.LAYOUTS:
+            raise HTTPException(
+                status_code=422,
+                detail="layout must be one of "
+                + ", ".join(clipping.LAYOUTS.values()))
+        return {"clip_count": clip_count, "length": length,
+                "caption_style": caption_style, "layout": layout}
+
+    def _clip_upload_fact(user: dict, upload_id: str):
+        """One owned, existing Clip upload and its safe facts."""
+        rec = meta.get(f"clipupload:{upload_id}")
+        try:
+            duration = float((rec or {}).get("duration") or 0)
+        except (TypeError, ValueError):
+            duration = 0
+        if (not rec or rec.get("user_id") != user["id"]
+                or not Path(str(rec.get("path") or "")).exists()
+                or not 0 < duration <= pricing.CLIP_MAX_SOURCE_SECONDS):
+            raise HTTPException(
+                status_code=404, detail="unknown upload")
+        return rec, {
+            "upload_id": str(upload_id),
+            "bytes": int(rec.get("bytes") or 0),
+            "duration_seconds": duration,
+            "filename": rec.get("filename") or "",
+            "created_at": rec.get("created_at"),
+        }
+
+    def _clip_options_core(user: dict) -> dict:
+        return {
+            "paid": is_paid(user),
+            "clip_counts": ["auto"] + list(
+                range(1, pricing.CLIP_MAX_CLIPS_PER_JOB + 1)),
+            "lengths": [
+                {"id": key, "seconds": list(value)}
+                for key, value in clipping.LENGTH_RANGES.items()],
+            "caption_styles": [
+                {"id": key, "label": label}
+                for key, label in clipping.CAPTION_STYLES.items()],
+            "layouts": [
+                {"id": key, "label": label}
+                for key, label in clipping.LAYOUTS.items()],
+            "max_source_seconds": pricing.CLIP_MAX_SOURCE_SECONDS,
+            "max_upload_bytes": pricing.CLIP_MAX_UPLOAD_BYTES,
+            "source": "owned upload only",
+        }
+
+    def quote_clip_core(user: dict, body: dict, ip: str) -> dict:
+        """The real agent quote for one owned Clip upload.
+
+        Links stay on the website. A quote never fetches an
+        address or probes a remote file. Stable upload facts
+        and exact picks ride the signed quote. Create checks
+        the live record again through the website core.
+        """
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=403, detail="clipping is a paid feature")
+        if _rate_limited("clipquote", user["id"], 30):
+            raise HTTPException(
+                status_code=429, detail="too many quotes, slow down")
+        if body.get("url") or not body.get("upload_id"):
+            raise HTTPException(
+                status_code=422,
+                detail="upload your video first. Links stay on the website")
+        options = _clean_clip_options(body)
+        rec, upload = _clip_upload_fact(
+            user, str(body["upload_id"]))
+        enforce_prompt_gate(
+            user, "clip", ip, rec.get("filename") or "")
+        q = _clip_quote_for(user, upload["duration_seconds"])
+        account_balance = q.pop("balance_cents")
+        method = q["method"]
+        detail = ""
+        if not user.get("verified"):
+            detail = "verify your email before creating"
+        elif user.get("past_due"):
+            detail = "your subscription payment is past due"
+        elif not q["ceiling_ok"]:
+            detail = ("this job would exceed the total generation "
+                      "your payments cover. Top up first")
+        elif method == "insufficient":
+            detail = "your balance cannot cover this job. Top up first"
+        charge = 0 if method == "included" else q["balance_charge_cents"]
+        return {
+            **q, **options, "upload": upload,
+            "account_balance_cents": account_balance,
+            "balance_cents": charge,
+            "payment": {"method": method, "charge_cents": charge},
+            "generation_count": 0,
+            "spendable": not detail,
+            "detail": detail,
+        }
+
     @web.post("/api/clips/quote")
     async def quote_clip(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -24830,10 +25031,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             else UPLOAD_CAP_FREE_BYTES
         return _upload_bytes_retained(user["id"]) + incoming <= cap
 
-    @web.post("/api/clips/upload")
-    async def upload_clip_source(request: Request, file: UploadFile = File(...),
-                                 mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
+    async def _clip_upload_core(user: dict, file: UploadFile):
+        """The one validated Clip upload path for studio and CLI."""
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if not is_paid(user):
@@ -24882,6 +25081,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return {"upload_id": upload_id,
                 **_clip_quote_for(user, float(info["duration"]))}
 
+    @web.post("/api/clips/upload")
+    async def upload_clip_source(
+            request: Request, file: UploadFile = File(...),
+            mf_session: str = Cookie(default="")):
+        return await _clip_upload_core(
+            require_user(request, mf_session), file)
+
+    @web.post("/api/v1/clips/upload")
+    async def v1_upload_clip_source(
+            file: UploadFile = File(...),
+            authorization: str = Header(default="")):
+        # API keys only. An OAuth token bound to /mcp cannot upload.
+        return await _clip_upload_core(
+            require_api_user(authorization), file)
+
     @web.post("/api/clips")
     async def create_clip(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -24896,7 +25110,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="bot check failed")
         return create_clip_core(user, body, client_ip(request))
 
-    def create_clip_core(user: dict, body: dict, ip: str):
+    def create_clip_core(user: dict, body: dict, ip: str,
+                         upload_only: bool = False):
         """The one clipping creation path behind both create
         surfaces (the website's /api/clips and the job retry
         path, which rebuilds the body from the stored record
@@ -24906,53 +25121,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
         and the browser bot check."""
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="clipping is a paid feature")
-        # "auto" is a real clip count (2026-11-27, Jack's
-        # order): the job stores it as-is and the pipeline
-        # resolves it from the source itself, the duration
-        # cap plus the picker's strong moments (see
-        # clipping.auto_clip_cap and find_clips' min_score).
-        raw_count = body.get("clip_count")
-        if isinstance(raw_count, str) \
-                and raw_count.strip().lower() == "auto":
-            clip_count = "auto"
-        else:
-            try:
-                clip_count = int(raw_count or 3)
-            except (TypeError, ValueError):
-                clip_count = 3
-            if clip_count < 1 or clip_count > pricing.CLIP_MAX_CLIPS_PER_JOB:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"clip count must be between 1 and {pricing.CLIP_MAX_CLIPS_PER_JOB}")
-        length = body.get("length") or "medium"
-        if length not in clipping.LENGTH_RANGES:
-            raise HTTPException(status_code=422, detail="length must be auto, short, medium or long")
-        caption_style = body.get("caption_style") or clipping.NO_CAPTION_STYLE
-        if caption_style not in clipping.CAPTION_STYLES:
-            raise HTTPException(
-                status_code=422,
-                detail="caption style must be one of "
-                + ", ".join(clipping.CAPTION_STYLES.values()))
-        layout = body.get("layout") or "blur"
-        if layout == "crop":
-            # Jobs made before the no-crop rule (2026-11-27)
-            # carry "crop"; it renders as the blur fit now,
-            # the whole frame kept.
-            layout = "blur"
-        if layout not in clipping.LAYOUTS:
-            raise HTTPException(
-                status_code=422,
-                detail="layout must be one of "
-                + ", ".join(clipping.LAYOUTS.values()))
+        options = _clean_clip_options(body)
+        clip_count = options["clip_count"]
+        length = options["length"]
+        caption_style = options["caption_style"]
+        layout = options["layout"]
         upload_path = None
         source_url = None
         source_title = ""
+        if upload_only and (body.get("url")
+                            or not body.get("upload_id")):
+            raise HTTPException(
+                status_code=422,
+                detail="upload your video first. Links stay on the website")
         if body.get("upload_id"):
-            rec = meta.get(f"clipupload:{body['upload_id']}")
-            if not rec or rec.get("user_id") != user["id"]:
-                raise HTTPException(status_code=404, detail="unknown upload")
+            rec, upload = _clip_upload_fact(
+                user, str(body["upload_id"]))
             upload_path = rec["path"]
-            duration = float(rec["duration"])
+            duration = upload["duration_seconds"]
             source_title = rec.get("filename") or ""
         elif body.get("url"):
             try:
@@ -25056,7 +25242,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         jobs[job["id"]] = job
         _index_job(job)
         process_clip_job.spawn(job["id"])
-        return JSONResponse({**public_job(job), "quote": q}, status_code=202)
+        return JSONResponse({**public_job(job), "quote": {
+            key: value for key, value in q.items()
+            if key != "worst_case_cost_cents"}}, status_code=202)
 
     # -- Clone (2026-11-26) ------------------------------------------------
     # The Clone tab: ingest a source from any
@@ -34325,7 +34513,8 @@ nothing.</p>
 
 {"prompt": "A lighthouse at dusk", "image_model": "nano_banana_2", "image_size": "1K"}</pre>
 <p>Set image_model and image_size, or leave both out. The built in
-maker takes aspect_ratio.</p>
+maker takes aspect_ratio. Saved characters and picked elements can
+ride image models that take reference pictures.</p>
 
 <h2>Read your jobs</h2>
 <pre>GET /api/v1/jobs
@@ -34356,8 +34545,9 @@ match the website.</p>
 
 <h2>Agents and the command line</h2>
 <p>Agents can use remote MCP with the same key and balance. They
-can read models, quote jobs, and plan work. Planning charges
-nothing. Text templates cost 0 cents and one generation. Creates
+can read models, quote jobs, clip owned uploads, and plan work.
+Planning charges nothing. Text templates cost 0 cents and one
+generation. Creates
 need a fresh quote, your approval, a cents ceiling, and a one time
 attempt key. Approve one job at a time.</p>
 <pre>https://moonfactory.app/mcp</pre>
@@ -34673,6 +34863,12 @@ APP_HTML = (
         </select>
         <p><button class="btn secondary" id="image-help-btn" type="button">Improve my prompt</button></p>
         <p id="image-help-msg"></p>
+      </div>
+      <div id="image-character-wrap" style="display:none">
+        <label class="flabel" for="image-character">Saved character</label>
+        <select id="image-character"><option value="">None</option></select>
+        <div id="image-character-elements"></div>
+        <p class="muted"><a href="/library#characters">Manage characters in your library</a></p>
       </div>
       <div id="image-ref-wrap" style="display:none">
         <label class="flabel" for="image-ref-file" id="image-ref-label">Reference pictures</label>
@@ -36866,6 +37062,17 @@ function restoreCreateForm(d) {
       $('image-edit-prompt').value = b.prompt || '';
     } else {
       $('image-gen-prompt').value = b.prompt || '';
+    }
+    if (b.character_id && [...$('image-character').options]
+        .some(o => o.value === b.character_id)) {
+      $('image-character').value = b.character_id;
+      updateImageCharacterUI();
+      for (const input of $('image-character-elements')
+           .querySelectorAll('input')) {
+        input.checked = (b.character_element_ids || [])
+          .includes(input.value);
+      }
+      refreshImageQuote();
     }
     return;
   }
@@ -41741,7 +41948,7 @@ function pickedElementIds(boxId) {
   const box = $(boxId);
   return box ? [...box.querySelectorAll('input:checked')].map(x => x.value) : [];
 }
-function renderCharacterElements(boxId, character) {
+function renderCharacterElements(boxId, character, changed) {
   const box = $(boxId);
   if (!box) return;
   box.innerHTML = '';
@@ -41749,6 +41956,7 @@ function renderCharacterElements(boxId, character) {
     const label = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'checkbox'; input.value = e.id;
+    if (changed) input.addEventListener('change', changed);
     label.append(input, document.createTextNode(' ' + e.kind + ': ' + e.name));
     box.appendChild(label);
   }
@@ -41792,17 +42000,23 @@ async function makeCharacterPortrait(key, botId, msgId, done) {
   } catch (e) { msg(msgId, errText(e), 'err'); }
 }
 function renderCharacters() {
-  const sel = $('character');
-  const keep = sel.value;
-  sel.innerHTML = '<option value="">None</option>';
-  for (const c of characterData) {
-    const o = document.createElement('option');
-    o.value = c.id;
-    o.textContent = c.name + ' (' + c.image_count + ' image' + (c.image_count === 1 ? '' : 's') + ')';
-    sel.appendChild(o);
+  for (const sel of [$('character'), $('image-character')]) {
+    const keep = sel.value;
+    sel.innerHTML = '<option value="">None</option>';
+    for (const c of characterData) {
+      const o = document.createElement('option');
+      o.value = c.id;
+      o.textContent = c.name + ' (' + c.image_count + ' image' + (c.image_count === 1 ? '' : 's') + ')';
+      sel.appendChild(o);
+    }
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   }
-  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   updateCharacterUI();
+  updateImageCharacterUI();
+}
+function updateImageCharacterUI() {
+  const c = characterData.find(x => x.id === $('image-character').value);
+  renderCharacterElements('image-character-elements', c, refreshImageQuote);
 }
 function updateCharacterUI() {
   const c = characterData.find(x => x.id === $('character').value);
@@ -41825,6 +42039,7 @@ async function loadCharacters() {
   catch (e) { /* signed out or free account: the picker stays empty */ }
 }
 $('character').addEventListener('change', () => { updateCharacterUI(); fetchQuote(); });
+$('image-character').addEventListener('change', () => { updateImageCharacterUI(); refreshImageQuote(); });
 $('character-toggle').onclick = () => {
   const box = $('character-new');
   box.style.display = box.style.display === 'none' ? '' : 'none';
@@ -41973,6 +42188,7 @@ function buildImageSizes() {
   const refCap = lane && lane.inputs ? lane.inputs.references : null;
   $('image-ref-wrap').style.display =
     (lane && (lane.references_required || refCap)) ? '' : 'none';
+  $('image-character-wrap').style.display = refCap ? '' : 'none';
   $('image-ref-file').multiple = !!refCap;
   imageRefDataUrls = imageRefDataUrls.slice(0, refCap || 1);
   imageRefDataUrl = imageRefDataUrls[0] || null;
@@ -42028,7 +42244,13 @@ async function refreshImageQuote() {
     ? { prompt: promptText || 'image', aspect_ratio: $('image-size').value }
     : { prompt: dynamic ? promptText.trim() : promptText || 'image', image_model: lane.id, image_size: $('image-size').value };
   body.controls = readControls('image');
-  if (lane.inputs && lane.inputs.references) body.reference_count = imageRefDataUrls.length;
+  if (lane.inputs && lane.inputs.references) {
+    body.reference_count = imageRefDataUrls.length;
+    if ($('image-character').value) {
+      body.character_id = $('image-character').value;
+      body.character_element_ids = pickedElementIds('image-character-elements');
+    }
+  }
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
@@ -42132,7 +42354,9 @@ function buildImage() {
   const lane = imageLane();
   if (!lane) { msg('job-msg', 'Pick an image model first.', 'err'); return null; }
   if (lane.edit && !editSourceDataUrl) { msg('job-msg', 'Add the image you want edited first.', 'err'); return null; }
-  if (lane.references_required && !imageRefDataUrl) { msg('job-msg', 'Add the reference picture this model works from first.', 'err'); return null; }
+  if (lane.references_required && !imageRefDataUrl
+      && !(lane.inputs && lane.inputs.references
+           && $('image-character').value)) { msg('job-msg', 'Add the reference picture this model works from first.', 'err'); return null; }
   const promptText = lane.edit
     ? $('image-edit-prompt').value : $('image-gen-prompt').value;
   const body = lane.id === 'house'
@@ -42140,8 +42364,16 @@ function buildImage() {
     : { prompt: promptText, image_model: lane.id, image_size: $('image-size').value };
   body.controls = readControls('image');
   if (lane.edit) body.source_image = editSourceDataUrl;
-  if (lane.references_required) body.reference_images = imageRefDataUrls.length ? imageRefDataUrls : [imageRefDataUrl];
-  else if (lane.inputs && lane.inputs.references && imageRefDataUrls.length) body.reference_images = imageRefDataUrls;
+  if (lane.inputs && lane.inputs.references
+      && $('image-character').value) {
+    body.character_id = $('image-character').value;
+    body.character_element_ids = pickedElementIds('image-character-elements');
+  }
+  if (imageRefDataUrls.length
+      && (lane.references_required
+          || (lane.inputs && lane.inputs.references))) {
+    body.reference_images = imageRefDataUrls;
+  }
   if (dynamicImageSize(lane) && currentUser) {
     if (!imageQuote || imageQuote.key !== imageRequestKey(body)
         || imageQuote.expiresAt <= Date.now() / 1000) {

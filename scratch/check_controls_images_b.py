@@ -30,7 +30,8 @@ ns=dict(vars(app)); ns.update({
    {"id":"t","task_id":"t","code":1,"result":"t",
     "data":{"id":"t","taskId":"t"}}),
 })
-for n in ("_image_params","_image_reference_cap","_image_reference_count",
+for n in ("_image_params","_image_reference_cap","_image_character",
+          "_image_character_prompt","_image_reference_count",
           "_image_controls","_submit_provider_image"):
     exec(source_of(n),ns)
 LANES=("seedream55_unc seedream5pro_unc zimage_unc zimage_pro_unc "
@@ -152,7 +153,7 @@ out=run("grok_imagine_image","1K-3:2",{"expand_prompt":False})["input"]
 check(out["upsample_prompt"] is False and "resolution" not in out,f"grok {out}")
 out=run("qwen_edit_unc","match",{"seed":3},source="a")["input"]
 check(out["seed"]==3 and out["image_url"]=="https://m/a",f"qwen edit {out}")
-check("picked=picked_controls" in SRC and "imageRefDataUrls.length ? imageRefDataUrls" in SRC,
+check("picked=picked_controls" in SRC and "body.reference_images = imageRefDataUrls" in SRC,
       "quote create studio seams")
 check("image_raw_cents" not in source_of("public_job"),"job leak")
 if failures:

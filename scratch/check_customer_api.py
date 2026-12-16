@@ -222,7 +222,9 @@ check("adult_gate_refusal(" in image_core,
 # the bot check stays a website only step (the key is the API
 # credential check in its place).
 checks_src = func_src("_api_create_account_checks")
-check('_rate_limited(bucket, user["id"], 10)' in checks_src
+check("limit: int = 10" in checks_src
+      and '_rate_limited(bucket, user["id"], limit)' in checks_src
+      and '6 if kind == "clip" else 10' in func_src("_mcp_server")
       and 'user["verified"]' in checks_src
       and 'user.get("past_due")' in checks_src,
       "the API create checks drifted from the website's")

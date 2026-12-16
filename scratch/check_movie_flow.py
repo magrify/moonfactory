@@ -182,7 +182,9 @@ check("await api('/api/assemblies'" in html
 core = func_src("create_image_core")
 check('_image_reference_cap(lane_id)' in core,
       "image creation does not gate references on the lane flag")
-check("_find_character" in core,
+check("_image_character_prompt(" in core
+      and "_image_character(" in func_src("_image_character_prompt")
+      and "_find_character" in func_src("_image_character"),
       "image creation does not resolve the character server side")
 check("reference_b64" in core and "extra_refs" in core
       and "classify_input_images" in core,

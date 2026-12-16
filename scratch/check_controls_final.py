@@ -121,6 +121,7 @@ ns.update({
 for name in ("model_lowest_sell_rate", "model_price_tier", "config",
              "_house_video_guard", "public_job", "_api_job_params",
              "_quote_for", "_image_params", "_image_reference_cap",
+             "_image_character", "_image_character_prompt",
              "_image_reference_count", "_image_controls",
              "_image_payment", "quote_image_core", "_clip_quote_for"):
     exec(fn(name), ns)

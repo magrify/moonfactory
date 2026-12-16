@@ -66,7 +66,7 @@ import threading
 import time
 
 SERVER_NAME = "moonfactory"
-SERVER_VERSION = "1.3.0"
+SERVER_VERSION = "1.4.0"
 SUPPORTED_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 QUOTE_TOKEN_TTL_SECONDS = 15 * 60
 IDEMPOTENCY_TTL_SECONDS = 7 * 24 * 3600
@@ -294,6 +294,29 @@ def short_terms(quote) -> dict:
                        "the balance charge is 0 cents. This "
                        "short counts one generation and one of "
                        "today's paid shorts")}
+
+
+def clip_terms(quote) -> dict:
+    """Clip's exact account cost from the shared quote core."""
+    payment = quote.get("payment") or {}
+    method = payment.get("method")
+    cents = payment.get("charge_cents")
+    if quote.get("generation_count") != 0 \
+            or method not in ("included", "balance", "insufficient") \
+            or not isinstance(cents, (int, float)) \
+            or isinstance(cents, bool) or cents < 0 \
+            or quote.get("balance_cents") != cents \
+            or (method == "included" and cents != 0):
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "clipping is unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": cents, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "this clip cannot run right now")}
+    return {"balance_cents": cents, "spendable": True,
+            "detail": ("the included budget covers this job, so "
+                       "the balance charge is 0 cents"
+                       if method == "included" else "")}
 
 
 # -- agent workflows --------------------------------------------------------
@@ -694,6 +717,13 @@ class MoonfactoryMCP:
                                 "right now", status=503)
             quote = _core_call(core, user, body)
             terms = short_terms(quote)
+        elif kind == "clip":
+            core = self.service.get("quote_clip")
+            if not core:
+                raise ToolError("clip quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = clip_terms(quote)
         else:
             raise InvalidParams(f"unknown job kind: {kind}")
         return quote, terms
@@ -1302,6 +1332,36 @@ class MoonfactoryMCP:
             request["beat_sync"] = args["beat_sync"]
         return request
 
+    def _clip_request(self, args):
+        allowed = {"upload_id", "clip_count", "length",
+                   "caption_style", "layout", "quote_token",
+                   "confirm_spend", "max_cents",
+                   "idempotency_key"}
+        if set(args) - allowed:
+            raise InvalidParams(
+                "send an owned upload id and Clip picks only. "
+                "Links, paths, and file data are never accepted")
+        upload_id = args.get("upload_id")
+        if not isinstance(upload_id, str) or not re.fullmatch(
+                r"[A-Za-z0-9_-]{1,128}", upload_id.strip()):
+            raise InvalidParams(
+                "upload_id must be one owned Moonfactory upload id")
+        request = {"upload_id": upload_id.strip()}
+        if "clip_count" in args:
+            count = args["clip_count"]
+            if count != "auto" and (
+                    not isinstance(count, int)
+                    or isinstance(count, bool)):
+                raise InvalidParams(
+                    "clip_count must be auto or a whole number")
+            request["clip_count"] = count
+        for field in ("length", "caption_style", "layout"):
+            if field in args:
+                if not isinstance(args[field], str):
+                    raise InvalidParams(f"{field} must be text")
+                request[field] = args[field]
+        return request
+
     def _explainer_spec(self, user, args):
         template_id, spec, cleaned, _upload = self._clean_template(args)
         scenes = []
@@ -1518,6 +1578,21 @@ class MoonfactoryMCP:
             return self._approved_create(
                 user, args, "short", "short",
                 self._short_request(args))
+        if name == "get_clip_options":
+            if args:
+                raise InvalidParams("get_clip_options takes no inputs")
+            core = service.get("clip_options")
+            if not core:
+                raise ToolError("clipping is unavailable right now",
+                                status=503)
+            return _core_call(core, user)
+        if name == "quote_clip":
+            return self._quoted(user, "clip", "clip",
+                                self._clip_request(args))
+        if name == "create_clip":
+            return self._approved_create(
+                user, args, "clip", "clip",
+                self._clip_request(args))
         if name in ("create_video", "create_image"):
             kind = name.split("_", 1)[1]
             request = args.get("request")
@@ -1711,7 +1786,8 @@ _REQUEST = {
         "list_characters, and the model's own controls from "
         "list_models. Image fields include prompt, image_model, "
         "image_size, aspect_ratio, reference_images, source_image, "
-        "character_id, and the model's own controls. Unknown or "
+        "character_id, character_element_ids, and the model's own "
+        "controls. Unknown or "
         "unsupported picks refuse plainly, never silently."),
     "additionalProperties": True,
 }
@@ -1842,6 +1918,24 @@ _SHORT_INPUTS = {
 }
 
 
+_CLIP_INPUTS = {
+    "upload_id": {
+        "type": "string", "maxLength": 128,
+        "description": ("An owned Moonfactory Clip upload id. "
+                        "Never a URL, path, or file data.")},
+    "clip_count": {
+        "description": "Auto or one to six clips.",
+        "anyOf": [{"type": "string", "enum": ["auto"]},
+                  {"type": "integer", "minimum": 1, "maximum": 6}]},
+    "length": {"type": "string",
+               "enum": ["auto", "short", "medium", "long"]},
+    "caption_style": {"type": "string",
+                      "description": "A style from get_clip_options."},
+    "layout": {"type": "string",
+               "description": "A layout from get_clip_options."},
+}
+
+
 TOOLS = [
     _tool("list_models", "List models",
           "The real Moonfactory catalog for this account, with each "
@@ -1864,8 +1958,8 @@ TOOLS = [
           "and included budget. Charges nothing.",
           {}, [], read_only=True, idempotent=True),
     _tool("list_characters", "List saved characters",
-          "Your saved characters for video and image requests, "
-          "with element ids for video. No picture data. "
+          "Your saved characters and element ids for video and "
+          "image requests. No picture data. "
           "Charges nothing.",
           {}, [], read_only=True, idempotent=True),
     _tool("quote_video", "Quote a video",
@@ -1942,6 +2036,23 @@ TOOLS = [
           "idempotency key.",
           {**_SHORT_INPUTS, **_APPROVAL},
           ["script", *_APPROVAL],
+          destructive=True, idempotent=True),
+    _tool("get_clip_options", "Get Clip options",
+          "Clip counts, lengths, captions, layouts, and limits. "
+          "Charges nothing.",
+          {}, [], read_only=True, idempotent=True),
+    _tool("quote_clip", "Quote a Clip job",
+          "Quote clipping one owned upload. Links stay on the "
+          "website. Paid feature. Charges nothing.",
+          _CLIP_INPUTS, ["upload_id"],
+          read_only=True, idempotent=True),
+    _tool("create_clip", "Create a Clip job",
+          "SPENDS MONEY OR INCLUDED BUDGET. Queues the exact "
+          "quoted owned upload only with the fresh quote token, "
+          "the user's explicit approval, their cents ceiling, "
+          "and an idempotency key.",
+          {**_CLIP_INPUTS, **_APPROVAL},
+          ["upload_id", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("get_job", "Get a job",
           "One of the account's own jobs, with status and the "

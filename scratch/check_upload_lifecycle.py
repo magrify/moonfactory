@@ -46,7 +46,7 @@ def func_src(name, tree=TREE, src=SRC):
     return ""
 
 
-for name in ("upload_clip_source", "upload_editclone_source",
+for name in ("_clip_upload_core", "upload_editclone_source",
              "_template_upload_core"):
     body = func_src(name)
     check("_upload_quota_allows(user, size)" in body,

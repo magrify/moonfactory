@@ -175,7 +175,8 @@ check({t["name"] for t in tools} == {
     "quote_image", "create_video", "create_image",
     "quote_template", "render_template", "quote_assembly",
     "create_assembly", "get_short_options", "quote_short",
-    "create_short", "get_job",
+    "create_short", "get_clip_options", "quote_clip",
+    "create_clip", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
     "explainer_spec", "reverse_prompt"}, "the tool list moved")
@@ -377,8 +378,9 @@ def opener(request, timeout=None):
     if request.full_url.endswith("/file"):
         return FakeResponse(200, b"file-bytes")
     if request.full_url.endswith("/api/v1/templates/upload"):
-        check(b'name="file"' in request.data
-              and b"clip-bytes" in request.data
+        sent = request.data.read()
+        check(b'name="file"' in sent
+              and b"clip-bytes" in sent
               and "multipart/form-data" in (
                   request.headers.get("Content-type") or ""),
               "the CLI upload was not multipart")
