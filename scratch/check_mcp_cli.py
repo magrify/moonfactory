@@ -358,6 +358,7 @@ class FakeResponse:
 
 
 seen = []
+calls = []
 
 
 def opener(request, timeout=None):
@@ -369,10 +370,18 @@ def opener(request, timeout=None):
     message = json.loads(request.data)
     name = message["params"]["name"]
     args = message["params"]["arguments"]
-    if name.startswith("quote_") or name == "plan_workflow":
+    calls.append((name, args))
+    if name == "quote_template":
+        result = {"spendable": True, "balance_cents": 0,
+                   "quote_token": "tok",
+                   "quote": {"generation_count": 1,
+                             "duration_seconds": 6.5},
+                   "request": args}
+    elif name.startswith("quote_") or name == "plan_workflow":
         result = {"spendable": True, "balance_cents": 42,
                    "quote_token": "tok", "request": args.get("request")}
-    elif name.startswith("create_") or name == "execute_workflow":
+    elif name.startswith("create_") or name in (
+            "execute_workflow", "render_template"):
         check(args.get("confirm_spend") is True
               and args.get("quote_token") == "tok"
               and args.get("idempotency_key"),
@@ -428,6 +437,43 @@ args = parser.parse_args(["workflows", "run", "ad",
                           "--yes", "--max-cents", "42"])
 check(cli.run(args, client, interactive=False)["job"]["id"] == "job9",
       "a CLI workflow run failed")
+# Text templates quote and render through the same MCP approval.
+# This fake client makes no network call and queues no real job.
+fields = ('{"headline":"Why it works","points":["Fast","Simple"],'
+          '"aspect_ratio":"16:9","sfx":"subtle"}')
+before = len(calls)
+args = parser.parse_args(["template", "quote", "--template",
+                          "explainer", "--fields", fields])
+quoted = cli.run(args, client, interactive=False)
+check(quoted["balance_cents"] == 0
+      and quoted["quote"]["generation_count"] == 1
+      and [name for name, _ in calls[before:]] == ["quote_template"]
+      and calls[-1][1]["fields"]["sfx"] == "subtle",
+      "a CLI template quote created work or lost its fields")
+args = parser.parse_args(["template", "render", "--template",
+                          "explainer", "--fields", fields])
+try:
+    cli.run(args, client, interactive=False)
+    check(False, "a script rendered a template without approval")
+except cli.CliError:
+    pass
+check(calls[-1][0] == "quote_template",
+      "an unapproved CLI template reached render")
+args = parser.parse_args(["template", "render", "--template",
+                          "explainer", "--fields", fields,
+                          "--yes", "--max-cents", "0",
+                          "--idempotency-key", "template-cli-1"])
+check(cli.run(args, client, interactive=False)["job"]["id"] == "job9"
+      and calls[-1][0] == "render_template"
+      and calls[-1][1]["max_cents"] == 0
+      and calls[-1][1]["idempotency_key"] == "template-cli-1",
+      "an approved CLI template render lost its approval")
+args = parser.parse_args(["template", "quote", "--template", "explainer"])
+try:
+    cli.run(args, client, interactive=False)
+    check(False, "a CLI template quoted with no fields")
+except cli.CliError:
+    pass
 import tempfile  # noqa: E402
 with tempfile.TemporaryDirectory() as tmp:
     args = parser.parse_args(["job", "job9", "--download",
@@ -481,7 +527,8 @@ check("attempt_auto_reload" not in terms and "attempt_auto_reload" not in wiring
 docs = (ROOT / "docs" / "agents-mcp-cli.md").read_text()
 for fact in ("ChatGPT: not yet", "no field for a static header",
              "bearer_token_env_var", "${env:MOONFACTORY_API_KEY}",
-             "claude mcp add", "MOONFACTORY_API_KEY"):
+             "claude mcp add", "MOONFACTORY_API_KEY",
+             "template render", "0 balance cents and one generation"):
     check(fact in docs, f"the agent docs lost: {fact}")
 check("ChatGPT custom servers do not" in SRC,
       "the api docs claim or hide the ChatGPT limit")

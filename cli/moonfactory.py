@@ -22,10 +22,15 @@ from the customer API with the same key.
     moonfactory.py plan reference --input-file shots.json
     moonfactory.py plan explainer --template explainer --fields '{"headline":"Why it works","points":"Fast\\nSimple"}'
     moonfactory.py plan reverse-prompt --description "A red boat at dawn"
+    moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"sfx":"subtle"}'
+    moonfactory.py template render --template explainer --fields-file fields.json
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
 the create command's approval shape. There is no batch run.
+
+Template renders cost 0 balance cents and one generation. They
+still quote first and need the same clear approval.
 
 Spend safety: create and workflows run always quote first and
 print the exact cents. Interactively they ask before creating.
@@ -184,7 +189,9 @@ def _approve(quoted, args, ask=input, interactive=None):
         raise CliError("not a terminal. Pass --yes and "
                        "--max-cents. Nothing was created")
     print(json.dumps(quoted, indent=2), file=sys.stderr)
-    answer = ask(f"Create this job for {cents} balance cents? "
+    count = (quoted.get("quote") or {}).get("generation_count")
+    extra = f" and {count} generation" if count == 1 else ""
+    answer = ask(f"Create this job for {cents} balance cents{extra}? "
                  "[y/N] ").strip().lower()
     if answer not in ("y", "yes"):
         raise CliError("not approved. Nothing was created")
@@ -230,6 +237,24 @@ def run(args, client, ask=input, interactive=None):
         return client.call(f"create_{args.kind}", {
             "request": body,
             **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "template":
+        body = _input_body(args)
+        fields = None
+        if args.fields_file:
+            with open(args.fields_file) as handle:
+                fields = _json_object(handle.read(), "fields")
+        elif args.fields:
+            fields = _json_object(args.fields, "fields")
+        inputs = _overlay(body, template=args.template, fields=fields)
+        if not inputs.get("template") or not isinstance(
+                inputs.get("fields"), dict) or not inputs["fields"]:
+            raise CliError("pass --template and --fields JSON, "
+                           "--fields-file, or one --input object")
+        quoted = client.call("quote_template", inputs)
+        if args.template_command == "quote":
+            return quoted
+        return client.call("render_template", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "workflows":
         if args.workflow_command == "list":
             return client.call("list_workflows")
@@ -327,6 +352,27 @@ def build_parser():
         command.add_argument("kind", choices=("video", "image"))
         _request_flags(command)
         if name == "create":
+            _spend_flags(command)
+
+    template = sub.add_parser(
+        "template", help="text studio templates")
+    templates = template.add_subparsers(dest="template_command",
+                                        required=True)
+    for name, help_text in (
+            ("quote", "exact template quote, creates nothing"),
+            ("render", "quote, ask, then queue one template")):
+        command = templates.add_parser(name, help=help_text)
+        command.add_argument("--template", default=None,
+                             help="one text studio template")
+        command.add_argument("--fields", default=None,
+                             help="the template fields as JSON")
+        command.add_argument("--fields-file", default=None,
+                             help="file holding the template fields JSON")
+        command.add_argument("--input", default=None,
+                             help="full template and fields object as JSON")
+        command.add_argument("--input-file", default=None,
+                             help="file holding the full input JSON")
+        if name == "render":
             _spend_flags(command)
 
     workflows = sub.add_parser("workflows", help="agent workflows")

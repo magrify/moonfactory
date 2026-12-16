@@ -186,11 +186,18 @@ python3 cli/moonfactory.py plan scenes --brief "A bottle fills at a spring. A hi
 python3 cli/moonfactory.py plan reference --input-file shots.json
 python3 cli/moonfactory.py plan explainer --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"]}'
 python3 cli/moonfactory.py plan reverse-prompt --description "A red boat at dawn" --quote
+python3 cli/moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"aspect_ratio":"16:9","sfx":"subtle"}'
+python3 cli/moonfactory.py template render --template explainer --fields-file fields.json
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats
 and shots can use `--input` or `--input-file` JSON. Flags overlay
 the file.
+
+Template renders use the 13 text templates. Upload templates stay
+on the website. A render costs 0 balance cents and one generation.
+Explainer, diagram, kinetic, and stickman fields can take `sfx` as
+`off`, `subtle`, or `bold`.
 
 Creates quote first and print exact cents. Terminals ask first.
 Scripts need `--yes` and `--max-cents`. Reuse an idempotency key
