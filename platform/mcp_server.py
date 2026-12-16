@@ -65,7 +65,7 @@ import threading
 import time
 
 SERVER_NAME = "moonfactory"
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 SUPPORTED_PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 QUOTE_TOKEN_TTL_SECONDS = 15 * 60
 IDEMPOTENCY_TTL_SECONDS = 7 * 24 * 3600
@@ -75,8 +75,9 @@ INSTRUCTIONS = (
     "Moonfactory creates real video and image jobs on the "
     "account behind your API key and charges that account's "
     "normal balance. Always quote or plan first. Show the user "
-    "the exact cents and get their clear approval before any "
-    "create or execute call. Never set confirm_spend on your "
+    "the exact cents and any generation count, and get their "
+    "clear approval before any create, execute, or render call. "
+    "Never set confirm_spend on your "
     "own initiative. Reuse the same idempotency key only to "
     "retry the identical request. Planning tools charge "
     "nothing, read no media, and fetch no address. A plan is "
@@ -214,6 +215,36 @@ def image_terms(service, user, body, quote) -> dict:
                 "detail": "the balance cannot cover this image. "
                           "Top up first"}
     return {"balance_cents": cents, "spendable": True, "detail": ""}
+
+
+def template_terms(quote) -> dict:
+    """A text template's exact account cost, read only from the
+    shared quote core. The studio charges no balance cents, so
+    approval still matters: every render counts one generation,
+    an unpaid account spends a free slot, and a paid account
+    spends one daily template job. Anything else fails closed."""
+    payment = quote.get("payment") or {}
+    method = payment.get("method")
+    if quote.get("balance_cents") != 0 \
+            or payment.get("charge_cents") != 0 \
+            or quote.get("generation_count") != 1 \
+            or method not in ("free_generation",
+                              "paid_daily_template"):
+        return {"balance_cents": 0, "spendable": False,
+                "detail": "this template is unavailable right now"}
+    if quote.get("spendable") is not True:
+        return {"balance_cents": 0, "spendable": False,
+                "detail": str(quote.get("detail")
+                              or "this template cannot run right now")}
+    return {
+        "balance_cents": 0, "spendable": True,
+        "detail": ("the balance charge is 0 cents. This render "
+                   "spends one of the account's free generations"
+                   if method == "free_generation" else
+                   "the balance charge is 0 cents. This render "
+                   "counts one generation and one of today's "
+                   "paid template jobs"),
+    }
 
 
 # -- agent workflows --------------------------------------------------------
@@ -586,9 +617,18 @@ class MoonfactoryMCP:
         if kind == "video":
             quote = _core_call(self.service["quote_video"], user, body)
             terms = video_terms(self.service, user, request, quote)
-        else:
+        elif kind == "image":
             quote = _core_call(self.service["quote_image"], user, body)
             terms = image_terms(self.service, user, request, quote)
+        elif kind == "template":
+            core = self.service.get("quote_template")
+            if not core:
+                raise ToolError("template quotes are unavailable "
+                                "right now", status=503)
+            quote = _core_call(core, user, body)
+            terms = template_terms(quote)
+        else:
+            raise InvalidParams(f"unknown job kind: {kind}")
         return quote, terms
 
     def _quoted(self, user, token_kind, kind, request, extra=None):
@@ -617,6 +657,12 @@ class MoonfactoryMCP:
             })
             out["quote_expires_at"] = expires
             out["next_step"] = (
+                "Show the user the 0 balance cents and the one "
+                "generation count. Only after their clear "
+                "approval, render with this quote token, "
+                "confirm_spend true, a max_cents ceiling, and a "
+                "fresh idempotency key."
+                if kind == "template" else
                 "Show the user the exact cents. Only after their "
                 "clear approval, create with this quote token, "
                 "confirm_spend true, a max_cents ceiling, and a "
@@ -721,8 +767,10 @@ class MoonfactoryMCP:
                 "expires": self.now() + IDEMPOTENCY_TTL_SECONDS,
             }
             try:
-                create = self.service[
-                    "create_video" if kind == "video" else "create_image"]
+                create = self.service.get(f"create_{kind}")
+                if not create:
+                    raise ToolError(f"{kind} jobs are unavailable "
+                                    "right now", status=503)
                 job = _core_call(create, user, copy.deepcopy(request))
             except ToolError as exc:
                 self.store[store_key] = {
@@ -1100,7 +1148,7 @@ class MoonfactoryMCP:
                                cost["detail"])]})
         return out
 
-    def _explainer_spec(self, user, args):
+    def _clean_template(self, args):
         template_id = _text_arg(args, "template", 64, required=True)
         if template_id not in EXPLAINER_TEMPLATES:
             raise InvalidParams(
@@ -1109,8 +1157,8 @@ class MoonfactoryMCP:
         catalog = self.service.get("template_catalog")
         clean = self.service.get("template_clean")
         if not catalog or not clean:
-            raise ToolError("template specs are unavailable right "
-                            "now", status=503)
+            raise ToolError("templates are unavailable right now",
+                            status=503)
         spec = (catalog() or {}).get(template_id)
         if not spec:
             raise ToolError("that template is not in the studio "
@@ -1118,10 +1166,20 @@ class MoonfactoryMCP:
         fields = args.get("fields")
         if not isinstance(fields, dict) or not fields:
             raise InvalidParams("fields must be a non empty object")
+        if fields.get("upload_id"):
+            raise InvalidParams("text templates take no upload")
         try:
             cleaned = clean(template_id, copy.deepcopy(fields))
         except ValueError as exc:
             raise InvalidParams(str(exc))
+        return template_id, spec, cleaned
+
+    def _template_request(self, args):
+        template_id, _spec, cleaned = self._clean_template(args)
+        return {"template": template_id, **cleaned}
+
+    def _explainer_spec(self, user, args):
+        template_id, spec, cleaned = self._clean_template(args)
         scenes = []
         opening = cleaned.get("headline") or cleaned.get("title")
         if opening:
@@ -1163,28 +1221,27 @@ class MoonfactoryMCP:
                        "the template sets its length from these "
                        "fields when it renders. No length is "
                        "claimed here"),
-            "how_to_render": "Open Create in the Moonfactory "
-                             "studio, pick this template, and use "
-                             "these exact fields. The studio's "
-                             "normal template rules apply there. "
-                             "This surface does not render "
-                             "templates, run customer code, or "
-                             "fetch an address for a spec.",
+            "how_to_render": "Quote these exact fields with "
+                             "quote_template. Show the user the "
+                             "0 balance cents and the generation "
+                             "count. Only after clear approval, "
+                             "render_template queues the same "
+                             "studio job. No customer code runs "
+                             "and no address is fetched.",
             "checkpoints": [
                 {"id": "spec_review",
                  "state": "awaiting_user_review",
                  "detail": "Show the user the fields and scenes. "
                            "The studio field cleaning already "
                            "accepted them."},
-                {"id": "render", "state": "not_included",
-                 "detail": "A render is a studio job under its "
-                           "own rules, never a side effect of a "
-                           "free spec."}],
+                {"id": "render", "state": "quote_required",
+                 "detail": "A render needs its own fresh quote "
+                           "and approval, never a side effect "
+                           "of a free spec."}],
             "decision_log": [self._decision(
                 "spec export mapped to a real studio template",
-                "template rendering is compute with no shared "
-                "quote core on this surface, so it is not sold "
-                "or given away here")],
+                "planning stays free and separate from the "
+                "shared quote and render cores")],
         }
 
     def _reverse_prompt(self, user, args):
@@ -1307,6 +1364,13 @@ class MoonfactoryMCP:
         if name == "quote_image":
             return self._quoted(user, "image", "image",
                                 args.get("request"))
+        if name == "quote_template":
+            return self._quoted(user, "template", "template",
+                                self._template_request(args))
+        if name == "render_template":
+            return self._approved_create(
+                user, args, "template", "template",
+                self._template_request(args))
         if name in ("create_video", "create_image"):
             kind = name.split("_", 1)[1]
             request = args.get("request")
@@ -1564,6 +1628,20 @@ _PLAN_REQUEST = {
                     "keeps its own."),
 }
 _ASPECT = {"type": "string", "enum": ["16:9", "9:16", "1:1"]}
+_TEMPLATE_INPUTS = {
+    "template": {"type": "string",
+                 "enum": list(EXPLAINER_TEMPLATES)},
+    "fields": {"type": "object",
+               "description": ("The template's own fields, such as "
+                               "headline and points for explainer, "
+                               "title and data for chart, or title "
+                               "and lines for story. Points, lines, "
+                               "and words take one item per row or "
+                               "a list. Color, gif, and the laptop "
+                               "aspect ratio ride here too. No "
+                               "upload is accepted."),
+               "additionalProperties": True},
+}
 
 
 TOOLS = [
@@ -1611,6 +1689,26 @@ TOOLS = [
           "approval, their cents ceiling, and an idempotency key.",
           {"request": _REQUEST, **_APPROVAL},
           ["request", *_APPROVAL], destructive=True, idempotent=True),
+    _tool("quote_template", "Quote a text template",
+          "The exact shared core quote for one of the 12 text "
+          "only studio templates. The balance charge is 0 cents, "
+          "and the quote names the one generation count, the "
+          "free slot or paid daily template job, the real length, "
+          "and a signed token when the account can run it. "
+          "Charges nothing and creates nothing.",
+          _TEMPLATE_INPUTS, ["template", "fields"],
+          read_only=True, idempotent=True),
+    _tool("render_template", "Render a text template",
+          "CREATES A REAL JOB AND COUNTS ONE GENERATION. The "
+          "balance charge is 0 cents. Queues the exact quoted "
+          "studio template only with the fresh quote token, the "
+          "user's explicit approval, their cents ceiling, and an "
+          "idempotency key. An unpaid account spends one free "
+          "generation. A paid account spends one daily template "
+          "job.",
+          {**_TEMPLATE_INPUTS, **_APPROVAL},
+          ["template", "fields", *_APPROVAL],
+          destructive=True, idempotent=True),
     _tool("get_job", "Get a job",
           "One of the account's own jobs, with status and the "
           "authenticated file address. Charges nothing.",
@@ -1722,19 +1820,10 @@ TOOLS = [
           "A free original scene spec mapped to a real text only "
           "studio template, with the fields cleaned by that "
           "template's own rules. It is a spec export, not a "
-          "render. This surface runs no customer code, fetches no "
-          "address, and renders no template. Charges nothing.",
-          {"template": {"type": "string",
-                        "enum": list(EXPLAINER_TEMPLATES)},
-           "fields": {"type": "object",
-                      "description": ("The template's own fields, "
-                                      "such as headline and points "
-                                      "for explainer, title and "
-                                      "data for chart, or title "
-                                      "and lines for story. Points, "
-                                      "lines, and words take one "
-                                      "item per row or a list."),
-                      "additionalProperties": True}},
+          "render. Quote and render it separately with "
+          "quote_template and render_template. No customer code "
+          "runs and no address is fetched. Charges nothing.",
+          _TEMPLATE_INPUTS,
           ["template", "fields"], read_only=True, idempotent=True),
     _tool("reverse_prompt", "Reverse prompt and shot list",
           "Free deterministic assembly of a prompt and shot list "

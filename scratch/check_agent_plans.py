@@ -408,8 +408,9 @@ for node in ast.walk(TREE):
     if isinstance(node, ast.FunctionDef) and node.name == "_mcp_server":
         wiring = ast.get_source_segment(SRC, node) or ""
 check("HF_TEMPLATES" in wiring and "hf_clean_fields" in wiring
-      and "create_template_core" not in wiring,
-      "the app does not wire real templates, or renders them here")
+      and "quote_template_core" in wiring
+      and "create_template_core" in wiring,
+      "the app does not wire the shared template cores")
 docs = (ROOT / "docs" / "agents-mcp-cli.md").read_text()
 provenance = (ROOT / "docs" / "agent-workflows-provenance.md").read_text()
 for fact in ("plan_scenes", "breakdown_reference", "explainer_spec",

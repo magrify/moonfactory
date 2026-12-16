@@ -17,25 +17,27 @@ or a client's credential store, never in a committed file or a URL.
 
 Generation is always two calls:
 
-1. `quote_video`, `quote_image`, or `plan_workflow` charges nothing
-   and creates nothing. It returns the exact quote, the exact balance
-   cents, and a signed quote token (15 minutes) binding the account,
-   the exact request, the exact quote, and the cents. A paused lane,
-   a failed cost ceiling, or a balance that cannot cover the job gets
-   no token, so an agent can never trigger an auto reload it did not
-   price.
-2. `create_video`, `create_image`, or `execute_workflow` requires the
-   token, `confirm_spend: true`, a `max_cents` ceiling, and an
-   `idempotency_key`. The server quotes again under a per-account
+1. `quote_video`, `quote_image`, `quote_template`, or `plan_workflow`
+   charges nothing and creates nothing. It returns the exact quote,
+   the exact balance cents, and a signed quote token (15 minutes)
+   binding the account, the exact request, the exact quote, and the
+   cents. A paused lane, a failed cost ceiling, or a balance that
+   cannot cover the job gets no token, so an agent can never trigger
+   an auto reload it did not price.
+2. `create_video`, `create_image`, `render_template`, or
+   `execute_workflow` requires the token, `confirm_spend: true`, a
+   `max_cents` ceiling, and an `idempotency_key`. The server quotes
+   again under a per-account
    lock and refuses if anything moved. The same idempotency key with
    the same request replays the stored result and never charges
    twice; the same key with a different request is a conflict; a
    failed or midway attempt never silently retries.
 
-Tell your agent to show you the exact cents and wait for your clear
-approval before any create call. The server instructions say the same,
-and the create tools carry destructive annotations so clients that
-prompt on tool calls prompt on these.
+Tell your agent to show you the exact cents and any generation count,
+then wait for your clear approval before any create or render call.
+The server instructions say the same, and the create and render tools
+carry destructive annotations so clients that prompt on tool calls
+prompt on these.
 
 ## Tools
 
@@ -46,6 +48,8 @@ prompt on tool calls prompt on these.
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
+| `quote_template` | Exact quote for one of the 12 text-only studio templates | No |
+| `render_template` | Queue the exact quoted studio template with approval | 0 cents, one generation |
 | `get_job` / `list_jobs` | Your own jobs, status, authenticated file address | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
@@ -99,12 +103,15 @@ instead of dressing a template up as understanding.
   `explainer_energy`, `diagram`, `chart`, `bars3d`, `story`,
   `kinetic`, `title`, `promo`, `stat`, `laptopreveal`), with the
   fields cleaned by that template's own rules, so a spec the studio
-  would refuse refuses here too. It is not a render. Template
-  rendering is compute with no shared quote core on this surface,
-  so it is neither sold nor given away here, and no customer code
-  ever runs. Render in Create with the exact fields returned.
-  Scene times inside a template belong to the template and are not
-  invented.
+  would refuse refuses here too. The spec itself is not a render.
+  `quote_template` then reads the shared template quote core, and
+  approved `render_template` queues the website's one template
+  create core. The balance charge is 0 cents, exactly as in the
+  studio. Every render counts one generation. An unpaid account
+  spends one free generation, and a paid account spends one of its
+  daily template jobs. Upload templates and upload ids are not on
+  this text surface, and no customer code ever runs. Scene times
+  inside a template belong to the template and are not invented.
 - `reverse_prompt` assembles a prompt and shot list from a
   description and the metadata you supply. Nothing was seen and
   nothing is inferred. Missing fields are named. It quotes each

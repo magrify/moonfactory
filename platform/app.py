@@ -7515,6 +7515,28 @@ def hf_story_plan(title: str, lines: list) -> list:
     return spans
 
 
+def hf_template_duration(template_id: str, fields: dict,
+                         source_duration: float = 0.0) -> float:
+    """The one template length calculation behind quote and
+    create, so an approved quote can never name a different
+    film from the job the studio queues."""
+    if template_id == "story":
+        plan = hf_story_plan(fields["title"],
+                             fields["lines"].split("\n"))
+        return plan[-1]["b"]
+    if template_id == "kinetic":
+        return hf_kinetic_duration(len(fields["words"].split("\n")))
+    if template_id == "captions":
+        return source_duration
+    if template_id == "presenter":
+        # A placeholder from the script's length (about 150
+        # spoken words a minute); the claim path replaces it
+        # with the finished voiceover's real length before the
+        # composition is built.
+        return max(4.0, min(60.0, len(fields["script"].split()) / 2.5))
+    return float(HF_TEMPLATES[template_id]["duration"])
+
+
 def _hf_page(duration: float, accent: str, clips: str, timeline: str,
              width: int = 1080, height: int = 1920) -> str:
     """The shared composition shell: a fixed stage, the GSAP
@@ -21023,8 +21045,11 @@ document.getElementById('go').onclick = async () => {{
         ip = client_ip(request)
 
         def create_checks(user, kind):
-            _api_create_account_checks(
-                user, "jobcreate" if kind == "video" else "imagecreate")
+            _api_create_account_checks(user, {
+                "video": "jobcreate",
+                "image": "imagecreate",
+                "template": "templatecreate",
+            }[kind])
 
         def create_video(user, body):
             return _mcp_unwrap(create_job_core(user, body, base, ip))
@@ -21032,22 +21057,28 @@ document.getElementById('go').onclick = async () => {{
         def create_image(user, body):
             return _mcp_unwrap(create_image_core(user, body, ip))
 
+        def create_template(user, body):
+            return _mcp_unwrap(create_template_core(user, body, ip))
+
         return mcp_server.MoonfactoryMCP({
             "catalog": lambda user: _api_catalog(),
             "balance": _shared_balance_view,
             "quote_video": quote_job_core,
             "quote_image": quote_image_core,
+            "quote_template": lambda user, body: quote_template_core(
+                user, body, ip),
             "create_checks": create_checks,
             "create_video": create_video,
             "create_image": create_image,
+            "create_template": create_template,
             "get_job": get_job_core,
             "list_jobs": lambda user: list_jobs_core(user, False),
             "house_video_terms": _mcp_house_video_terms,
             "is_owner": is_owner,
-            # Explainer specs read the real studio templates and
-            # clean fields with the templates' own rules. No
-            # template render crosses this surface: rendering is
-            # compute with no shared quote core here.
+            # Specs, quotes, and approved renders all read the
+            # real studio templates and clean fields with the
+            # templates' own rules. The render itself is the
+            # website's one create_template_core, never a copy.
             "template_catalog": lambda: HF_TEMPLATES,
             "template_clean": hf_clean_fields,
         }, secret=_session_secret, store=meta, base_url=base)
@@ -24833,6 +24864,80 @@ document.getElementById('go').onclick = async () => {{
         return sum(1 for e in (ent.get("ids") or [])
                    if e[2] == "template" and e[1] >= day_start)
 
+    def quote_template_core(user: dict, body: dict, ip: str = "") -> dict:
+        """The real quote for one text only studio template.
+
+        Templates charge no balance cents on the website, and
+        this core does not invent a price for agents. It names
+        the exact account cost create_template_core will take
+        instead: one lifetime generation count on every job,
+        an atomic free slot for an unpaid account, or one of a
+        paid account's daily template jobs. Fields cross the
+        template's own cleaning and the illegal content gate
+        before a token can exist. Upload templates and upload
+        ids are absent on purpose, because text fields alone
+        cannot carry their file or its input verdict.
+        """
+        template_id = str(body.get("template") or "")
+        if template_id not in mcp_server.EXPLAINER_TEMPLATES:
+            raise HTTPException(
+                status_code=422,
+                detail="pick one of the text templates on the list")
+        if body.get("upload_id"):
+            raise HTTPException(
+                status_code=422,
+                detail="text template quotes take no upload")
+        try:
+            fields = hf_clean_fields(template_id, body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        enforce_prompt_gate(
+            user, "template", ip,
+            *[v for v in fields.values() if isinstance(v, str)])
+        spec = HF_TEMPLATES[template_id]
+        paid = is_paid(user)
+        free_used = free_jobs_total(user)
+        daily_used = _hf_daily_used(user)
+        detail = ""
+        if not user.get("verified"):
+            detail = "verify your email before creating"
+        elif user.get("past_due"):
+            detail = "your subscription payment is past due"
+        elif not paid and free_used >= FREE_CLIPS_TOTAL:
+            detail = (f"your free clips are used up. The free plan is "
+                      f"{FREE_CLIPS_TOTAL} clips in total")
+        elif not paid and int(meta.get("freecount:total") or 0) \
+                >= FREE_PLATFORM_TOTAL_CEILING:
+            detail = "the free tier is paused"
+        elif paid and daily_used >= TEMPLATE_DAILY_CAP_PAID:
+            detail = ("you have made your free titles for today, "
+                      "the rest wait until tomorrow")
+        aspect = fields.get("aspect_ratio") or "9:16"
+        return {
+            "template": template_id,
+            "template_name": spec["name"],
+            "fields": fields,
+            "duration_seconds": round(
+                hf_template_duration(template_id, fields), 2),
+            "aspect_ratio": aspect,
+            "resolution": ("1920x1080" if aspect == "16:9"
+                           else "1080x1920"),
+            "price_cents": 0,
+            "balance_cents": 0,
+            "payment": {
+                "method": ("paid_daily_template" if paid
+                           else "free_generation"),
+                "charge_cents": 0,
+            },
+            "generation_count": 1,
+            "free_jobs_used": free_used,
+            "free_jobs_limit": FREE_CLIPS_TOTAL,
+            "daily_used": daily_used,
+            "daily_cap": TEMPLATE_DAILY_CAP_PAID if paid else None,
+            "spendable": not detail,
+            "detail": detail,
+        }
+
     @web.get("/api/templates/config")
     def template_config(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -24933,13 +25038,15 @@ document.getElementById('go').onclick = async () => {{
         return create_template_core(user, body, client_ip(request))
 
     def create_template_core(user: dict, body: dict, ip: str):
-        """The one template creation path behind both create
-        surfaces (the website's /api/templates and the job
-        retry path, which rebuilds the body from the stored
-        record and calls this core directly with it): every
-        gate below the website wrapper runs here. The website
-        wrapper adds only its session auth, its pace limit,
-        and the browser bot check."""
+        """The one template creation path behind every create
+        surface (the website's /api/templates, an approved
+        text template render through MCP, and the job retry
+        path, which rebuilds the body from the stored record
+        and calls this core directly with it): every gate
+        below the wrappers runs here. The website wrapper adds
+        only its session auth, its pace limit, and the browser
+        bot check. MCP adds its API key auth, the same pace
+        bucket, and a fresh approved quote."""
         template_id = str(body.get("template") or "")
         try:
             fields = hf_clean_fields(template_id, body)
@@ -25044,24 +25151,8 @@ document.getElementById('go').onclick = async () => {{
                     status_code=429,
                     detail="you have made your free titles for today, the rest wait until tomorrow")
         spec = HF_TEMPLATES[template_id]
-        if template_id == "story":
-            plan = hf_story_plan(fields["title"],
-                                 fields["lines"].split("\n"))
-            duration = plan[-1]["b"]
-        elif template_id == "kinetic":
-            duration = hf_kinetic_duration(
-                len(fields["words"].split("\n")))
-        elif template_id == "captions":
-            duration = source_duration
-        elif template_id == "presenter":
-            # A placeholder from the script's length (about
-            # 150 spoken words a minute); the claim path
-            # replaces it with the finished voiceover's real
-            # length before the composition is built.
-            duration = max(4.0, min(
-                60.0, len(fields["script"].split()) / 2.5))
-        else:
-            duration = float(spec["duration"])
+        duration = hf_template_duration(
+            template_id, fields, source_duration)
         display = (
             fields.get("headline") or fields.get("caption")
             or fields.get("stat") or fields.get("title")
@@ -32889,7 +32980,9 @@ above. An agent can read the catalog, quote a job, plan an ad, a UGC
 video, a product shot, or a social post, and create the job only
 after you approve the exact cents. It can also plan scenes from a
 brief. It can break down shot words you supply. It can write a
-template spec and build a prompt from your description. Planning
+template spec and build a prompt from your description. It can
+quote and render the text templates from the studio. A template
+render charges no balance cents and counts one generation. Planning
 runs no model and charges nothing. Generation jobs are quoted
 one by one. You approve and create one job at a time. A quote charges
 nothing. A create

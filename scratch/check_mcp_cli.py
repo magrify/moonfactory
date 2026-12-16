@@ -172,7 +172,8 @@ _status, body = rpc(U1, "tools/list")
 tools = body["result"]["tools"]
 check({t["name"] for t in tools} == {
     "list_models", "get_model", "get_balance", "quote_video",
-    "quote_image", "create_video", "create_image", "get_job",
+    "quote_image", "create_video", "create_image",
+    "quote_template", "render_template", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
     "explainer_spec", "reverse_prompt"}, "the tool list moved")
