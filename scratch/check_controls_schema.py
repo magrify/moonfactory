@@ -235,6 +235,7 @@ check("raw_cost_cents" not in paused and "cap_cents" not in paused
 chain = {}
 chain_ns = {
     "jobs": {}, "HTTPException": PinHTTPException,
+    "_now": lambda: 1000.0,
     "controls": controls,
     "_chain_segment_file": lambda job, idx, url: "seg",
     "_chain_last_frame": lambda job, idx, path: "frame",

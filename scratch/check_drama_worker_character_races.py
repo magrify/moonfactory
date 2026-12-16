@@ -163,7 +163,8 @@ for name in ("_job_lock", "_worker_claim_locked",
              "_character_attempt", "_character_attempt_seen",
              "_character_attempt_note", "_character_edit_record",
              "_add_character_element_core",
-             "_add_character_images_core", "create_drama_core",
+             "_add_character_images_core", "_check_video_concurrency",
+             "create_drama_core",
              "retake_drama_core"):
     exec(textwrap.dedent(func_src(name)), ns)  # noqa: S102
 

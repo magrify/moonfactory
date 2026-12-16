@@ -130,7 +130,7 @@ check('"kind": "voice_clone"' in SRC,
       "clone children do not carry the voice_clone kind")
 check('not j.get("clone_parent")' in SRC,
       "clone children are not hidden from the library list")
-check(SRC.count('"voice_clone"))') >= 2
+check(SRC.count('"voice_clone"))') == 1
       and SRC.count("_check_video_concurrency(user") >= 3,
       "clone children are not excluded from the in-flight counters")
 

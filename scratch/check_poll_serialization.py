@@ -22,7 +22,7 @@ ns={"jobs":jobs,"_user_lock":lambda u:locks.setdefault(u,threading.RLock()),"_no
 "_poll_limit_for":lambda j:999999,"API_POLL_PROVIDERS":{"kie"},"mirror_api_status":mirror_api_status,
 "MODEL_UNAVAILABLE":"unavailable","settle_fal_job":lambda j:settles.append(j["id"]),
 "release_hold":lambda j:(releases.append(j["id"]),j.__setitem__("hold_released",True),jobs.__setitem__(j["id"],j))}
-for name in ("mirror_status","_poll_done","fail_fal_job"): exec(src(name),ns)
+for name in ("_poll_bound_start","_poll_final_signature","mirror_status","_poll_done","fail_fal_job"): exec(src(name),ns)
 job={"id":"a","user_id":"u","status":"running","provider":"kie","created_at":3999999.0}
 jobs["a"]=job; out=[]
 threads=[threading.Thread(target=lambda:out.append(ns["mirror_status"](dict(job)))) for _ in range(2)]

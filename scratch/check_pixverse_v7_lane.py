@@ -476,6 +476,7 @@ check(p["input"]["generate_audio_switch"] is False
 chain = {}
 chain_ns = {
     "jobs": {}, "HTTPException": _PinHTTPException,
+    "_now": lambda: 1000.0,
     "controls": app.controls,
     "_chain_segment_file": lambda job, idx, url: "seg",
     "_chain_last_frame": lambda job, idx, path: "frame",

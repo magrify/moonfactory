@@ -15829,6 +15829,7 @@ document.getElementById('go').onclick = async () => {{
         job["bytes"] = None
         job["last_poll"] = 0
         jobs[job["id"]] = job
+        _note_claimable(job)
         _comfy_maybe_trigger()
 
     def _queue_krea2_on_kaggle(job: dict):
@@ -15876,6 +15877,7 @@ document.getElementById('go').onclick = async () => {{
         job["bytes"] = None
         job["last_poll"] = 0
         jobs[job["id"]] = job
+        _note_claimable(job)
         _comfy_maybe_trigger()
 
     def _queue_longcat_on_kaggle(job: dict):
@@ -15910,6 +15912,7 @@ document.getElementById('go').onclick = async () => {{
         job["bytes"] = None
         job["last_poll"] = 0
         jobs[job["id"]] = job
+        _note_claimable(job)
         _comfy_maybe_trigger()
 
     # ------------------------------------------------------
@@ -16607,16 +16610,10 @@ document.getElementById('go').onclick = async () => {{
         is charged only for a delivered image."""
         if job["status"] not in ("queued", "running"):
             return job
-        if _now() - float(job.get("created_at") or _now()) > 1800:
-            # No image model takes half an hour (SpicyAPI's real
-            # jobs finish in ~15 seconds). A job still
-            # non-terminal here is orphaned: the provider never
-            # answered, or its answer never parsed. Fail it clean
-            # with a full refund rather than spin forever (the
-            # video lanes' _poll_retry_or_fail give-up pattern).
-            _fail_provider_image(
-                job, "the image took too long, nothing was charged")
-            return job
+        # The half hour bound lives in mirror_status, the
+        # only caller. It asks the provider one last time
+        # before failing, so an image that finished while
+        # nobody was reading is delivered, not refunded.
         if _now() - job.get("last_poll", 0) <= 8:
             return job
         job["last_poll"] = _now()
@@ -17155,13 +17152,26 @@ document.getElementById('go').onclick = async () => {{
                 _fail_stale_job(job)
             return job
         if job["status"] in ("queued", "running") and \
-                _now() - float(job.get("created_at") or _now()) \
+                _now() - _poll_bound_start(job) \
                 > _poll_limit_for(job):
-            # The universal bound: whatever the mirrors below
-            # make of a provider's answers, no job stays in a
-            # running state past its family's poll lifetime.
-            _fail_stale_job(job)
-            return job
+            # The universal bound, with one last look. Polling
+            # is driven by reads, so a job can finish while
+            # nobody is watching and first be read again past
+            # its bound. Failing it sight unseen refunded
+            # finished work. The first overdue read stamps
+            # what the job looked like and falls through to a
+            # real poll with the throttle cleared. A later
+            # overdue read that finds the same job in the same
+            # place fails it clean. Chain progress moves the
+            # stamp and starts the new segment its own bound,
+            # so a segment submitted late is never born dead.
+            signature = _poll_final_signature(job)
+            if job.get("poll_final_signature") == signature:
+                _fail_stale_job(job)
+                return job
+            job["poll_final_signature"] = signature
+            job["last_poll"] = 0
+            jobs[job["id"]] = job
         if job.get("kind") == "image" and job.get("image_model"):
             return mirror_provider_image(job)
         if job.get("kind") == "image":
@@ -18682,9 +18692,12 @@ document.getElementById('go').onclick = async () => {{
         seg_path = FILES_DIR / f"{job['id']}.seg{idx}.mp4"
         if seg_path.exists():
             return seg_path
-        if result_url == "stored://raw":
-            # OpenRouter's no-URL path already cached the file
-            # as the job's raw file.
+        if result_url == "stored://raw" or result_url.startswith(
+                "stored://raw/"):
+            # The no-URL path already cached the file as the
+            # job's raw file. A chained segment names its
+            # segment in the marker. Earlier segments are
+            # already cached under their own names by then.
             src = FILES_DIR / f"{job['id']}.raw.mp4"
             seg_path.write_bytes(src.read_bytes())
         elif result_url.startswith("https://"):
@@ -18790,6 +18803,7 @@ document.getElementById('go').onclick = async () => {{
                 # route, exactly as pricing snapshots it.
                 job["provider"] = "vidlab"
             job["chain_index"] = idx + 1
+            job["chain_segment_started_at"] = _now()
             jobs[job["id"]] = job
             submit_api_job(
                 job, {"seed": job.get("chain_seed"),
@@ -18806,6 +18820,16 @@ document.getElementById('go').onclick = async () => {{
 
     def _poll_done(job: dict, result_url: str, cost_cents=None,
                    duration=None):
+        if result_url == "stored://raw" and len(
+                job.get("chain_plan") or []) > 1:
+            # Every downloaded segment used to carry this one
+            # marker, so the duplicate check below read the
+            # second segment as the first and the chain never
+            # finished. The marker names its segment now. A
+            # chain already stuck with the plain marker banked
+            # moves again, because its next segment differs.
+            result_url = "stored://raw/%d" % int(
+                job.get("chain_index") or 0)
         if job.get("status") in ("done", "error") \
                 or result_url in (job.get("chain_results") or []):
             return
@@ -19007,6 +19031,29 @@ document.getElementById('go').onclick = async () => {{
         if job.get("provider") in URL_RESULT_PROVIDERS:
             return PROVIDER_POLL_LIMIT_SECONDS
         return HOUSE_POLL_LIMIT_SECONDS
+
+    def _poll_bound_start(job: dict) -> float:
+        """When the poll bound started counting. A chained
+        length submits its segments one after another inside
+        one job, so the current segment counts from its own
+        submission, never from a job created hours earlier."""
+        created = float(job.get("created_at") or _now())
+        if len(job.get("chain_plan") or []) > 1:
+            return max(created, float(
+                job.get("chain_segment_started_at") or 0))
+        return created
+
+    def _poll_final_signature(job: dict) -> list:
+        """Where a live job stands, for the bound's last look.
+        The segment, the banked results, and the task being
+        polled. A poll that changes none of these made no
+        progress worth another bound."""
+        return [int(job.get("chain_index") or 0),
+                len(job.get("chain_results") or []),
+                int(job.get("segments_done") or 0),
+                str(job.get("provider_task_id") or ""),
+                str(job.get("provider_request_id") or ""),
+                str(job.get("worker_job_id") or "")]
 
     def _fail_stale_job_locked(job: dict):
         """A job that outlived its poll bound fails clean on the
@@ -22032,8 +22079,13 @@ document.getElementById('go').onclick = async () => {{
             if (other.get("status") in ("queued", "running")
                     and other.get("provider") != "clip"
                     and not other.get("drama_parent")
+                    and not other.get("short_parent")
+                    and not other.get("clone_parent")
                     and other.get("kind") not in (
                         "clip_job", "clip_output", "voice_clone")):
+                # A short and its scene pictures are one job
+                # the customer started. Counting the pictures
+                # too filled a paid plan with a single short.
                 in_flight += 1
         if in_flight >= limit:
             raise HTTPException(
@@ -29780,6 +29832,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         other.pop("claim_token_hash", None)
                         other["requeued_at"] = _now()
                         jobs[other["id"]] = other
+                        _note_claimable(other)
         return {"ok": True}
 
     @web.get("/api/worker/comfy/jobs/next")
@@ -31858,19 +31911,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
              "lane": drama.DRAMA_MODEL_ID}, input_verdict)
         if refusal:
             raise HTTPException(status_code=400, detail=refusal)
-        limit = CONCURRENCY_PAID if is_paid(user) else CONCURRENCY_FREE
-        in_flight = 0
-        for other in _indexed_active_records(user["id"]):
-            if (other.get("status") in ("queued", "running")
-                    and other.get("provider") != "clip"
-                    and not other.get("drama_parent")
-                    and other.get("kind") not in (
-                        "clip_job", "clip_output", "voice_clone")):
-                in_flight += 1
-        if in_flight >= limit:
-            raise HTTPException(
-                status_code=429,
-                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
+        _check_video_concurrency(user)
         total_seconds = \
             drama.DRAMA_SHOT_COUNT * drama.DRAMA_SHOT_SECONDS
         est = _drama_estimate(user, total_seconds)
