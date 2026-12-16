@@ -39700,7 +39700,9 @@ async function refreshImageQuote() {
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
-    btn.textContent = 'Make image · $' + (q.price_cents / 100).toFixed(q.price_cents < 1 ? 4 : 2);
+    btn.textContent = 'Make image · $' + (q.price_cents < 1
+      ? (q.price_cents / 100).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
+      : (q.price_cents / 100).toFixed(2));
     $('image-shelf-note').textContent = lane.id === 'house'
       ? 'Made by Moonfactory itself, at the size picked.'
       : lane.free

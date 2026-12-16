@@ -14,10 +14,11 @@ model). These checks pin the wired state:
   rates ($0.0032 per image at 720p, $0.0057 at 1080p, read
   from Higgsfield's own model pages 2026-11-28);
 - the price shape is the standing one: the owner pays the raw
-  provider cost, a customer pays raw x FRONTIER_MIN_MARKUP
-  billed exact on the sub-cent ledger since 2026-12-15,
-  0.4 and 0.7125 cents, because whole-cent rounding lost
-  to Higgsfield on this cell alone;
+  provider cost, billed exact on the sub-cent ledger since
+  2026-12-15. Customer 720p stays raw x FRONTIER_MIN_MARKUP
+  at 0.4 cents. At 1080p the 1.25x floor yields where it
+  blocked undercutting, so raw plus Stripe's percentage fee
+  bills 0.5871 cents, never below raw;
 - the lane is a clean paid text to image lane at the $ tier,
   shaped over Higgsfield's six non-square ratios;
 - image submits dispatch it through the Higgsfield branch
@@ -106,19 +107,19 @@ for size, raw in (("720p", 0.32), ("1080p", 0.57)):
           f"soul2 raw cost at {size} drifted from Higgsfield's "
           "published rate")
     got_raw, debit = pricing.image_lane_price("soul2", size)
-    check(got_raw == raw
-          and abs(debit - raw * pricing.FRONTIER_MIN_MARKUP) < 1e-9,
-          f"soul2 customer debit at {size} is not raw x the "
-          "standard frontier markup")
+    expected = (raw * pricing.FRONTIER_MIN_MARKUP if size == "720p"
+                else raw / (1 - pricing.STRIPE_PCT))
+    check(got_raw == raw and abs(debit - expected) < 1e-9,
+          f"soul2 customer debit at {size} drifted from policy")
     raw_o, debit_o = pricing.image_lane_price(
         "soul2", size, owner=True)
     check(raw_o == raw and debit_o == raw,
           f"soul2 owner price at {size} is not the raw "
           "provider cost")
 check([pricing.image_lane_charge_cents("soul2", s)
-       for s in ("720p", "1080p")] == [0.4, 0.7125],
-      "soul2 customer charge is not exact x1.25 "
-      "(0.4 / 0.7125 cents, 2026-12-15)")
+       for s in ("720p", "1080p")] == [0.4, 0.5871],
+      "soul2 customer charge is not exact policy price "
+      "(0.4 / 0.5871 cents, 2026-12-15)")
 
 # --- the credential ------------------------------------------------------
 check(app.PROVIDER_KEY_ENV.get("higgsfield") == "HIGGSFIELD_API_KEY",

@@ -4053,7 +4053,25 @@ def image_lane_price(model: str, size: str, owner: bool = False,
         # is the customer price basis, set to match the
         # comparable uncensored lanes.
         return 0.0, 0.0
-    return raw, (raw if owner else raw * FRONTIER_MIN_MARKUP)
+    if owner:
+        return raw, raw
+    if model == "soul2" and size.partition("-")[0] == "1080p":
+        # Policy exception (Jack, 2026-12-15): the 1.25x
+        # floor yields where it blocks undercutting, never
+        # below raw and never a loss after fees. Soul 1080p
+        # raw is 0.57c; 1.25x is 0.7125c, above Higgsfield's
+        # 0.59-0.6146c monthly figures. This uses the same
+        # prepaid cost-plus-fees treatment as the video
+        # exceptions, raw grossed up by Stripe's 2.9%
+        # percentage only: 0.57 / 0.971 = 0.5870237c, which
+        # the exact ledger rounds up to 0.5871c. Stripe's
+        # fixed fee is a top-up-level cost, and the hard
+        # per-account ceiling never serves raw cost above
+        # payments net of the full card fee. Images incur no
+        # per-second video finishing cost, so none is added.
+        # Soul 720p already wins and stays at 1.25x.
+        return raw, raw / (1 - STRIPE_PCT)
+    return raw, raw * FRONTIER_MIN_MARKUP
 
 
 def image_lane_charge_cents(model: str, size: str,
@@ -4072,10 +4090,10 @@ def image_lane_charge_cents(model: str, size: str,
         model, size, owner=owner, reference_count=reference_count,
         picked=picked)
     if model in EXACT_IMAGE_LANES:
-        # Soul 2.0 only. Customer 0.4c at 720p and 0.7125c
-        # at 1080p, owner raw 0.32c and 0.57c. The 1.25x
-        # customer figure still clears Stripe fees on a
-        # prepaid balance. No winning image cell moves.
+        # Soul 2.0 only. Customer 0.4c at 720p and 0.5871c
+        # at 1080p, owner raw 0.32c and 0.57c. The exact
+        # ledger rounds the 1080p fee floor up, never down.
+        # No winning image cell moves.
         return exact_cents(debit)
     if owner:
         return int(round(debit))

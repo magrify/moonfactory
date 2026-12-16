@@ -19,11 +19,27 @@ def check(cond, msg):
     if not cond:
         failures.append(msg)
 
-# Soul exact, customer and owner.
+# Soul exact, customer and owner. The 1.25x floor yields
+# only at 1080p, where it blocked the monthly undercut:
+# 0.57 / 0.971 = 0.5870237c, exact ledger 0.5871c. No video
+# finishing cost rides an image. Soul 720p already won.
 check(pricing.image_lane_charge_cents("soul2", "720p") == 0.4, "soul 720")
-check(pricing.image_lane_charge_cents("soul2", "1080p") == 0.7125, "soul 1080")
+check(pricing.image_lane_charge_cents("soul2", "1080p") == 0.5871, "soul 1080")
 check(pricing.image_lane_charge_cents("soul2", "720p", owner=True) == 0.32, "soul owner")
+check(pricing.image_lane_charge_cents("soul2", "1080p", owner=True) == 0.57,
+      "soul 1080 owner")
 check(0.4 < 0.615, "soul 720 does not beat Higgsfield figure")
+check(0.5871 < 0.59 < 0.6146, "soul 1080 does not beat monthly figures")
+check(0.5871 * (1 - pricing.STRIPE_PCT) >= 0.57,
+      "soul 1080 below raw after Stripe percentage")
+for size in pricing.IMAGE_LANES["soul2"]["raw_cents"]:
+    tier = size.partition("-")[0]
+    check(pricing.image_lane_charge_cents("soul2", size)
+          == (0.4 if tier == "720p" else 0.5871),
+          f"soul variant moved {size}")
+    check(pricing.image_lane_charge_cents("soul2", size, owner=True)
+          == (0.32 if tier == "720p" else 0.57),
+          f"soul owner variant moved {size}")
 
 # Ledger: fraction survives whole-cent moves, refund exact.
 u = {"balance_cents": 500}
@@ -35,6 +51,10 @@ pricing.credit_balance_exact(u, 0.4)
 check(pricing.balance_total_cents(u) == 441, f"ledger refund {u}")
 check(isinstance(pricing.balance_total_cents({"balance_cents": 5}), int),
       "old record not int")
+pricing.debit_balance_exact(u, 0.5871)
+check(pricing.balance_total_cents(u) == 440.4129, f"soul ledger debit {u}")
+pricing.credit_balance_exact(u, 0.5871)
+check(pricing.balance_total_cents(u) == 441, f"soul ledger refund {u}")
 
 # No winning image cell cut: all non-exact charges equal the
 # pre-fix whole-cent formula.
@@ -105,7 +125,8 @@ for needle in ("pricing.debit_balance_exact(user, charge)",
                '"balance_subcent_units"',
                "pricing.displayed_sell_cents_per_second(\n"
                "                    model_id, res, table[\"rates\"])",
-               '"sell_cents_per_second": displayed,'):
+               '"sell_cents_per_second": displayed,',
+               "(q.price_cents / 100).toFixed(6)"):
     check(needle in SRC, f"app missing {needle}")
 
 if failures:
