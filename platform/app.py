@@ -14290,9 +14290,14 @@ document.getElementById('go').onclick = async () => {{
     @web.get("/api/characters")
     def list_characters(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        for c in user.get("characters") or []:
-            _refresh_character_training(user, c)
-        return _characters_core(user)
+        with _user_lock(user["id"]):
+            # Training refresh can refund or book cost. Reload
+            # and serialize it so concurrent reads cannot do
+            # either twice from stale character copies.
+            user = users.get(f"id:{user['id']}") or user
+            for c in user.get("characters") or []:
+                _refresh_character_training(user, c)
+            return _characters_core(user)
 
     @web.post("/api/characters")
     async def create_character(request: Request, mf_session: str = Cookie(default="")):
@@ -14943,6 +14948,13 @@ document.getElementById('go').onclick = async () => {{
         """Every per-second-lane failure surfaces as the same clean
         sentence; the provider's own words stay in an internal field
         the public job view never exposes."""
+        stored = jobs.get(job.get("id")) or {}
+        if stored.get("status") == "done" or stored.get("settled") \
+                or stored.get("hold_released") \
+                or stored.get("image_refunded"):
+            # A delivery or closed hold in the store wins over a
+            # stale failure, including one from another container.
+            job.clear(); job.update(stored); return
         if job.get("chain_results") and not job.get("settled") \
                 and not job.get("hold_released"):
             # A chained length that dies after at least one
@@ -16511,7 +16523,7 @@ document.getElementById('go').onclick = async () => {{
             jobs[job["id"]] = job
         return job
 
-    def mirror_status(job: dict) -> dict:
+    def mirror_status(job: dict, _locked: bool = False) -> dict:
         # Terminal records are inert (perf pin, Jack 2026-11-24):
         # every branch below exists to advance or bound a live
         # job, and each sub-mirror already refuses terminal
@@ -16524,6 +16536,22 @@ document.getElementById('go').onclick = async () => {{
         # records a list call walks past.
         if job.get("status") not in ("queued", "running"):
             return job
+        if not _locked:
+            # One poll pass at a time per account, on the stored
+            # record. Provider mirrors, house bounds, stale
+            # failure, Drama, settlement, and refunds now share
+            # this order: two reads cannot poll one job twice,
+            # submit one chain segment twice, count one poll
+            # error twice, or write a stale running copy over a
+            # delivery or refund. The account lock is reentrant,
+            # so Drama can mirror its shot and a create can check
+            # its start image. This process only: cross container
+            # atomicity is still infrastructure the store lacks.
+            with _user_lock(str(job.get("user_id") or "")):
+                stored = jobs.get(job.get("id")) or job
+                if stored.get("status") not in ("queued", "running"):
+                    return stored
+                return mirror_status(stored, _locked=True)
         if job.get("provider") == "clip":
             # Clip jobs run inside process_clip_job, whose runner
             # carries a 3600 second function timeout. A clip job
@@ -18332,6 +18360,16 @@ document.getElementById('go').onclick = async () => {{
         if job.get("status") in ("done", "error") \
                 or result_url in (job.get("chain_results") or []):
             return
+        stored = jobs.get(job.get("id")) or {}
+        if stored.get("status") == "done":
+            job.clear(); job.update(stored); return
+        if (stored.get("hold_released") or stored.get("image_refunded")) \
+                and job.get("hold_kind") != "drama" \
+                and job.get("kind") != "drama_retake":
+            # Refunded work never becomes a free delivery because
+            # a provider answer landed late. Drama cost only
+            # reconciliation is the named exception.
+            job.clear(); job.update(stored); return
         plan = job.get("chain_plan") or []
         if len(plan) > 1:
             idx = int(job.get("chain_index") or 0)
@@ -34308,27 +34346,34 @@ document.getElementById('login').addEventListener('submit', async event => {{
             body = await request.json()
         except Exception:
             body = {}
-        if body.get("request_id") and body.get("request_id") != job.get("provider_request_id"):
-            return {"received": True, "ignored": True}
-        if job["status"] in ("done", "error"):
-            return {"received": True, "duplicate": True}
-        if body.get("status") == "OK":
-            payload = body.get("payload") or {}
-            video = payload.get("video") or {}
-            if video.get("url"):
-                job["bytes"] = video.get("file_size")
-                _poll_done(job, video["url"],
-                           duration=payload.get("duration"))
+        # Same account serialization as polling, on the stored
+        # record: a callback and a poll cannot both finish,
+        # fail, settle, refund, or advance one chain.
+        with _user_lock(str(job.get("user_id") or "")):
+            job = jobs.get(job_id) or job
+            if job.get("provider") != "fal":
+                return {"received": True, "ignored": True}
+            if body.get("request_id") and body.get("request_id") != job.get("provider_request_id"):
+                return {"received": True, "ignored": True}
+            if job["status"] in ("done", "error"):
+                return {"received": True, "duplicate": True}
+            if body.get("status") == "OK":
+                payload = body.get("payload") or {}
+                video = payload.get("video") or {}
+                if video.get("url"):
+                    job["bytes"] = video.get("file_size")
+                    _poll_done(job, video["url"],
+                               duration=payload.get("duration"))
+                else:
+                    # No file in the payload: let the poller fetch the
+                    # result on its next pass.
+                    job["last_poll"] = 0
+                    jobs[job["id"]] = job
             else:
-                # No file in the payload: let the poller fetch the
-                # result on its next pass.
-                job["last_poll"] = 0
-                jobs[job["id"]] = job
-        else:
-            if body.get("error"):
-                job["provider_error"] = str(body.get("error"))[:200]
-                jobs[job["id"]] = job
-            fail_fal_job(job)
+                if body.get("error"):
+                    job["provider_error"] = str(body.get("error"))[:200]
+                    jobs[job["id"]] = job
+                fail_fal_job(job)
         return {"received": True}
 
     # -- operator -----------------------------------------------------------
