@@ -47,7 +47,7 @@ def func_src(name, tree=TREE, src=SRC):
 
 
 for name in ("upload_clip_source", "upload_editclone_source",
-             "upload_template_source"):
+             "_template_upload_core"):
     body = func_src(name)
     check("_upload_quota_allows(user, size)" in body,
           f"{name} enforces the retained-bytes cap while streaming")

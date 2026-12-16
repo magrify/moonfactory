@@ -7,8 +7,7 @@ accidental spend. The MCP module runs against mock cores here
 account isolation, workflows), the CLI runs against a mock HTTP
 opener, and the web app wiring is pinned by source: the same
 require_api_user auth, the same catalog, balance, quote, create,
-and job cores, the module shipped in both Modal images, and no
-OAuth claim anywhere. No Modal calls, no network, no jobs, no
+and job cores, plus the modules in both Modal images. No Modal calls, no network, no jobs, no
 spend.
 
 Run:  python3 scratch/check_mcp_cli.py
@@ -367,6 +366,13 @@ def opener(request, timeout=None):
           "the CLI dropped the Bearer key")
     if request.full_url.endswith("/file"):
         return FakeResponse(200, b"file-bytes")
+    if request.full_url.endswith("/api/v1/templates/upload"):
+        check(b'name="file"' in request.data
+              and b"clip-bytes" in request.data
+              and "multipart/form-data" in (
+                  request.headers.get("Content-type") or ""),
+              "the CLI upload was not multipart")
+        return FakeResponse(200, b'{"upload_id":"clip1","kind":"video"}')
     message = json.loads(request.data)
     name = message["params"]["name"]
     args = message["params"]["arguments"]
@@ -476,6 +482,17 @@ except cli.CliError:
     pass
 import tempfile  # noqa: E402
 with tempfile.TemporaryDirectory() as tmp:
+    Path(tmp, "source.mp4").write_bytes(b"clip-bytes")
+    args = parser.parse_args([
+        "template", "render", "--template", "captions",
+        "--file", f"{tmp}/source.mp4",
+        "--fields", '{"caption":"Watch this"}',
+        "--yes", "--max-cents", "0",
+        "--idempotency-key", "upload-cli-1"])
+    check(cli.run(args, client, interactive=False)["job"]["id"] == "job9"
+          and calls[-1][0] == "render_template"
+          and calls[-1][1]["upload_id"] == "clip1",
+          "the CLI upload did not reach the approved render")
     args = parser.parse_args(["job", "job9", "--download",
                               f"{tmp}/clip.mp4"])
     out = cli.run(args, client)
@@ -500,8 +517,10 @@ def func_src(name):
 check(SRC.count('"/platform/mcp_server.py"') == 2,
       "mcp_server.py is not shipped in both Modal images")
 check("import mcp_server" in SRC, "the app does not import the MCP module")
+check(SRC.count('"/platform/mcp_oauth.py"') == 2,
+      "mcp_oauth.py is not shipped in both Modal images")
 endpoint = func_src("mcp_endpoint")
-check("require_api_user(authorization)" in endpoint
+check("require_mcp_user(request, authorization)" in endpoint
       and "WWW-Authenticate" in endpoint
       and "mcp-protocol-version" in endpoint
       and "origin" in endpoint and "run_in_threadpool" in endpoint,
@@ -525,13 +544,13 @@ for helper in ("pricing.MEASURED_COST_CENTS", "ceiling_allows",
 check("attempt_auto_reload" not in terms and "attempt_auto_reload" not in wiring,
       "the agent surface can trigger an auto reload")
 docs = (ROOT / "docs" / "agents-mcp-cli.md").read_text()
-for fact in ("ChatGPT: not yet", "no field for a static header",
+for fact in ("### ChatGPT", "OAuth 2.1 sign in",
              "bearer_token_env_var", "${env:MOONFACTORY_API_KEY}",
              "claude mcp add", "MOONFACTORY_API_KEY",
              "template render", "0 balance cents and one generation"):
     check(fact in docs, f"the agent docs lost: {fact}")
-check("ChatGPT custom servers do not" in SRC,
-      "the api docs claim or hide the ChatGPT limit")
+check("ChatGPT can use OAuth sign in" in SRC,
+      "the api docs hide ChatGPT sign in")
 pricing_src = (ROOT / "platform" / "pricing.py").read_text()
 check('"nano_banana_2"' in pricing_src and '"seedance"' in SRC,
       "a workflow default lane is not real")

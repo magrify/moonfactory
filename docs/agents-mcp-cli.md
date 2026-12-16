@@ -34,9 +34,9 @@ annotations.
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
-| `quote_template` | Exact quote for one of the 13 text-only studio templates | No |
+| `quote_template` | Quote a studio template. Uploads use an owned id | No |
 | `render_template` | Queue the exact quoted studio template with approval | 0 cents, one generation |
-| `get_job` / `list_jobs` | Your own jobs, status, authenticated file address | No |
+| `get_job` / `list_jobs` | Your own jobs and status | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
 | `execute_workflow` | Execute the exact quoted plan with approval | Yes |
@@ -73,8 +73,8 @@ name their limits.
   `kinetic`, `title`, `promo`, `stat`, `laptopreveal`, or `stickman`. Template
   rules clean fields. A spec is not a render. Quote, then render
   after approval. Renders cost 0 cents and one generation. Unpaid accounts spend
-  a free generation. Paid accounts spend daily template jobs. Upload templates are not on
-  this surface. No customer code runs.
+  a free generation. Paid accounts spend daily template jobs. A spec stays text only.
+  No customer code runs.
 - `reverse_prompt` uses a description and supplied metadata.
   Nothing was seen or inferred. Missing fields are named. It quotes
   only when `quote` is true.
@@ -84,8 +84,13 @@ code or text is used.
 
 Request bodies match https://moonfactory.app/api-docs. Catalog
 controls name model fields. Unsupported picks refuse plainly.
-Finished files use `GET /api/v1/jobs/{id}/file` with the same Bearer
-key. The address alone opens nothing.
+API key clients can download `GET /api/v1/jobs/{id}/file`.
+ChatGPT gets a library link. Its OAuth token works only at `/mcp`.
+
+Upload templates are `captions`, `presenter`, and `showcase3d`.
+`laptopreveal` can take a screenshot. MCP takes only an owned
+`upload_id`. It never takes a URL, path, or file data. The CLI can
+upload a local file first through the customer API.
 
 Limits are 120 calls a minute per key. Create pace and jobs in
 flight match the website.
@@ -98,8 +103,8 @@ POST. GET and DELETE return 405. Every message needs auth. The
 
 ## Client setup, truthfully
 
-Use `Authorization: Bearer <key>`. Moonfactory has no OAuth server
-today.
+Most clients use `Authorization: Bearer <key>`. ChatGPT uses
+OAuth 2.1 sign in.
 
 ### Claude (claude.ai custom connector)
 
@@ -160,13 +165,13 @@ Use `.cursor/mcp.json` or `~/.cursor/mcp.json`. Cursor uses
 }
 ```
 
-### ChatGPT: not yet, and why
+### ChatGPT
 
-ChatGPT offers OAuth or no authentication.
-There is no field for a static header. API key servers cannot connect there today.
-Moonfactory will not expose unauthenticated spend or fake OAuth.
-Support needs real OAuth 2.1. Codex connects today, including in the
-ChatGPT desktop app.
+Add `https://moonfactory.app/mcp` as a custom MCP server. Pick
+OAuth. Sign in to Moonfactory and approve the connection.
+
+Access lasts 30 days. Revoke it in API settings. Creates still
+need a fresh quote and your approval in chat.
 
 ## CLI
 
@@ -188,14 +193,15 @@ python3 cli/moonfactory.py plan explainer --template explainer --fields '{"headl
 python3 cli/moonfactory.py plan reverse-prompt --description "A red boat at dawn" --quote
 python3 cli/moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"aspect_ratio":"16:9","sfx":"subtle"}'
 python3 cli/moonfactory.py template render --template explainer --fields-file fields.json
+python3 cli/moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
 ```
 
 `plan` charges and creates nothing. There is no batch run. Beats
 and shots can use `--input` or `--input-file` JSON. Flags overlay
 the file.
 
-Template renders use the 13 text templates. Upload templates stay
-on the website. A render costs 0 balance cents and one generation.
+Template renders use the text and upload templates above. Use
+`--file` or `--upload-id`. A render costs 0 balance cents and one generation.
 Explainer, diagram, kinetic, and stickman fields can take `sfx` as
 `off`, `subtle`, or `bold`.
 

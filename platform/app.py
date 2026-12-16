@@ -63,6 +63,7 @@ import llm_providers  # noqa: E402
 import shorts  # noqa: E402
 import drama  # noqa: E402
 import mcp_server  # noqa: E402
+import mcp_oauth  # noqa: E402
 
 app = modal.App("moonfactory")
 
@@ -592,6 +593,7 @@ image = (
     .add_local_file(str(Path(__file__).parent / "shorts.py"), "/platform/shorts.py")
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
+    .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
     .add_local_file(
         str(
             Path(__file__).parent.parent
@@ -679,6 +681,7 @@ clip_image = (
     .add_local_file(str(Path(__file__).parent / "shorts.py"), "/platform/shorts.py")
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
+    .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
     .add_local_dir(str(Path(__file__).parent / "clip_fonts"), "/platform/clip_fonts")
 )
 
@@ -11056,6 +11059,16 @@ def sweep_expired_meta() -> int:
                 if float(record.get("expires") or 0) < now:
                     del meta[key]
                     removed += 1
+            elif key.startswith((
+                    "mcpoauth:consent:", "mcpoauth:code:",
+                    "mcpoauth:access:", "mcpoauth:refresh:",
+                    "mcpoauth:grant:")):
+                # Clients stay valid while a connection may use
+                # them. Expired codes, tokens, and grants do not.
+                record = meta.get(key) or {}
+                if float(record.get("expires") or 0) < now:
+                    del meta[key]
+                    removed += 1
         except Exception:
             continue
     return removed
@@ -13182,6 +13195,7 @@ def api():
         user["pw"] = _hash_password(new_password)
         user.pop("pw_cleared_by_social_merge", None)
         user["session_epoch"] = uuid.uuid4().hex
+        user["oauth_epoch"] = uuid.uuid4().hex
         save_user(user)
         resp = JSONResponse({"status": "ok"})
         resp.set_cookie(
@@ -13290,6 +13304,7 @@ document.getElementById('go').onclick = async () => {{
         user["verified"] = True
         user.pop("pw_cleared_by_social_merge", None)
         user["session_epoch"] = uuid.uuid4().hex
+        user["oauth_epoch"] = uuid.uuid4().hex
         save_user(user)
         return {"status": "ok"}
 
@@ -21481,6 +21496,251 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(status_code=404, detail="no such API key")
         return {"revoked": True}
 
+    # -- ChatGPT MCP OAuth 2.1 -------------------------------------
+    # A narrow authorization server in platform/mcp_oauth.py.
+    # Sign in and consent use this app's real session. Dynamic
+    # client metadata takes only ChatGPT documents, public PKCE
+    # clients, one scope, and the exact /mcp resource. API keys
+    # keep working for the other clients and the CLI.
+
+    def _mcp_oauth_base() -> str:
+        configured = (os.environ.get("PUBLIC_BASE_URL")
+                      or "").rstrip("/")
+        return (configured if configured.startswith("https://")
+                else "https://moonfactory.app")
+
+    def _oauth_error_response(exc):
+        return JSONResponse(
+            exc.body(), status_code=exc.status,
+            headers={"Cache-Control": "no-store",
+                     "Pragma": "no-cache"})
+
+    async def _oauth_form(request: Request) -> dict:
+        raw = await request.body()
+        if len(raw) > 16384:
+            raise mcp_oauth.OAuthError(
+                "invalid_request", "that OAuth request is too large")
+        pairs = urllib.parse.parse_qsl(
+            raw.decode("utf-8", "replace"), keep_blank_values=True)
+        if len({key for key, _value in pairs}) != len(pairs):
+            raise mcp_oauth.OAuthError(
+                "invalid_request", "that OAuth request repeats a field")
+        return dict(pairs)
+
+    def _oauth_page(title: str, body: str, status: int = 200):
+        import html as _html
+        page = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{_html.escape(title)}</title><style>
+body{{margin:0;background:#0c0c0f;color:#f4f4f5;font:16px system-ui,sans-serif}}
+main{{max-width:460px;margin:8vh auto;padding:28px}}
+.card{{background:#171923;border:1px solid #303446;border-radius:20px;padding:28px}}
+h1{{font-size:28px;margin:0 0 16px}}p{{line-height:1.5;color:#c9cbd6}}
+label{{display:block;margin:16px 0 6px}}input{{box-sizing:border-box;width:100%;padding:12px;border-radius:10px;border:1px solid #454a61;background:#0c0c0f;color:white}}
+button{{border:0;border-radius:999px;padding:12px 20px;font-weight:700;cursor:pointer}}
+.primary{{background:#818cf8;color:#0c0c0f}}.secondary{{background:#252938;color:white}}
+.row{{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}}a{{color:#a5b4fc}}
+#msg{{color:#fda4af;min-height:24px}}
+</style></head><body><main><div class="card">{body}</div></main></body></html>"""
+        return HTMLResponse(
+            page, status_code=status,
+            headers={"Cache-Control": "no-store",
+                     "Pragma": "no-cache",
+                     "X-Frame-Options": "DENY"})
+
+    @web.get("/.well-known/oauth-protected-resource")
+    @web.get("/.well-known/oauth-protected-resource/mcp")
+    def mcp_protected_resource(request: Request):
+        return mcp_oauth.protected_resource_metadata(_mcp_oauth_base())
+
+    @web.get("/.well-known/oauth-authorization-server")
+    def mcp_authorization_server(request: Request):
+        return mcp_oauth.authorization_server_metadata(_mcp_oauth_base())
+
+    @web.get("/oauth/mcp/authorize")
+    def mcp_oauth_authorize(request: Request,
+                            mf_session: str = Cookie(default="")):
+        import html as _html
+        if _rate_limited("mcpoauthauthorize", client_ip(request), 60):
+            return _oauth_page(
+                "Slow down", "<h1>Slow down</h1><p>Try again soon.</p>",
+                status=429)
+        base = _mcp_oauth_base()
+        browser_bind = request.cookies.get("mf_mcp_bind") or ""
+        new_bind = not browser_bind
+        if new_bind:
+            browser_bind = pysecrets.token_urlsafe(32)
+
+        def bound(response):
+            if new_bind:
+                response.set_cookie(
+                    "mf_mcp_bind", browser_bind, max_age=600,
+                    httponly=True, samesite="lax", secure=True,
+                    path="/oauth/mcp")
+            return response
+
+        pairs = list(request.query_params.multi_items())
+        if len({key for key, _value in pairs}) != len(pairs):
+            return _oauth_page(
+                "Bad request",
+                "<h1>Bad request</h1><p>Start the connection again.</p>",
+                status=400)
+        try:
+            oauth_request = mcp_oauth.validate_authorization(
+                meta, dict(pairs), base)
+        except mcp_oauth.OAuthError as exc:
+            if exc.redirect:
+                return RedirectResponse(
+                    url=mcp_oauth.authorization_redirect(
+                        base, exc.redirect, exc.body(), exc.state),
+                    status_code=303,
+                    headers={"Cache-Control": "no-store"})
+            return _oauth_page(
+                "Bad request",
+                "<h1>Bad request</h1><p>"
+                + _html.escape(exc.description) + "</p>",
+                status=exc.status)
+        user = current_user(request, mf_session)
+        client_name = _html.escape(oauth_request["client_name"])
+        if not user:
+            return bound(_oauth_page("Sign in", f"""
+<h1>Sign in</h1>
+<p>{client_name} wants to use Moonfactory.</p>
+<form id="login">
+<label for="email">Email</label>
+<input id="email" type="email" autocomplete="email" required>
+<label for="password">Password</label>
+<input id="password" type="password" autocomplete="current-password" required>
+<p id="msg"></p>
+<div class="row"><button class="primary" type="submit">Sign in</button></div>
+</form>
+<p>Use another sign in in the <a href="/" target="_blank" rel="noopener">studio</a>. Then reload this page.</p>
+<script>
+document.getElementById('login').addEventListener('submit', async event => {{
+  event.preventDefault();
+  const r = await fetch('/api/login', {{method:'POST',
+    headers:{{'Content-Type':'application/json'}},
+    body:JSON.stringify({{email:document.getElementById('email').value,
+      password:document.getElementById('password').value}})}});
+  if (r.ok) {{ location.reload(); return; }}
+  let detail = 'Sign in failed.';
+  try {{ detail = (await r.json()).detail || detail; }} catch (e) {{}}
+  document.getElementById('msg').textContent = detail;
+}});
+</script>"""))
+        if not user.get("verified"):
+            return _oauth_page(
+                "Verify your email",
+                "<h1>Verify your email</h1>"
+                "<p>Then start the connection again.</p>",
+                status=403)
+        request_id = mcp_oauth.begin_consent(
+            meta, user["id"], oauth_request, browser_bind)
+        account = _html.escape(str(
+            user.get("email") or user.get("handle")
+            or "your account"))
+        return bound(_oauth_page("Connect ChatGPT", f"""
+<h1>Connect {client_name}?</h1>
+<p>{account}</p>
+<p>It can read your balance and jobs.</p>
+<p>It can quote jobs. Creates still need your approval in chat.</p>
+<p>Access lasts 30 days. Revoke it in API settings.</p>
+<form method="post" action="/oauth/mcp/authorize">
+<input type="hidden" name="request_id" value="{_html.escape(request_id, quote=True)}">
+<div class="row">
+<button class="primary" name="decision" value="allow" type="submit">Connect</button>
+<button class="secondary" name="decision" value="deny" type="submit">Cancel</button>
+</div></form>"""))
+
+    @web.post("/oauth/mcp/authorize")
+    async def mcp_oauth_authorize_post(
+            request: Request, mf_session: str = Cookie(default="")):
+        user = current_user(request, mf_session)
+        if not user or not user.get("verified"):
+            return _oauth_page(
+                "Sign in required",
+                "<h1>Sign in required</h1>"
+                "<p>Start the connection again.</p>",
+                status=401)
+        try:
+            form = await _oauth_form(request)
+            oauth_request, values = mcp_oauth.finish_consent(
+                meta, user["id"], form.get("request_id") or "",
+                form.get("decision") == "allow",
+                user.get("oauth_epoch") or "",
+                request.cookies.get("mf_mcp_bind") or "")
+        except mcp_oauth.OAuthError as exc:
+            return _oauth_page(
+                "Request expired",
+                "<h1>Request expired</h1>"
+                "<p>Start the connection again.</p>",
+                status=exc.status)
+        return RedirectResponse(
+            url=mcp_oauth.authorization_redirect(
+                _mcp_oauth_base(), oauth_request["redirect_uri"],
+                values, oauth_request["state"]),
+            status_code=303,
+            headers={"Cache-Control": "no-store"})
+
+    @web.post("/oauth/mcp/token")
+    async def mcp_oauth_token(request: Request):
+        if _rate_limited("mcpoauthtoken", client_ip(request), 300):
+            return _oauth_error_response(mcp_oauth.OAuthError(
+                "temporarily_unavailable", "too many token requests",
+                status=429))
+        try:
+            form = await _oauth_form(request)
+
+            def epoch_for_user(user_id):
+                account = users.get(f"id:{user_id}")
+                if not account or not account.get("verified"):
+                    return None
+                return str(account.get("oauth_epoch") or "")
+
+            if form.get("grant_type") == "authorization_code":
+                result = mcp_oauth.exchange_code(
+                    meta, form, _mcp_oauth_base(),
+                    epoch_for_user=epoch_for_user)
+            elif form.get("grant_type") == "refresh_token":
+                result = mcp_oauth.refresh_tokens(
+                    meta, form, _mcp_oauth_base(),
+                    epoch_for_user=epoch_for_user)
+            else:
+                raise mcp_oauth.OAuthError(
+                    "unsupported_grant_type",
+                    "only code and refresh grants are supported")
+        except mcp_oauth.OAuthError as exc:
+            return _oauth_error_response(exc)
+        return JSONResponse(
+            result, headers={"Cache-Control": "no-store",
+                             "Pragma": "no-cache"})
+
+    @web.post("/oauth/mcp/revoke")
+    async def mcp_oauth_revoke(request: Request):
+        try:
+            mcp_oauth.revoke_token(meta, await _oauth_form(request))
+        except mcp_oauth.OAuthError as exc:
+            return _oauth_error_response(exc)
+        return Response(status_code=200,
+                        headers={"Cache-Control": "no-store"})
+
+    @web.get("/api/me/mcp-connections")
+    def list_mcp_connections(request: Request,
+                             mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return {"connections": mcp_oauth.list_connections(
+            meta, user["id"])}
+
+    @web.delete("/api/me/mcp-connections/{grant_id}")
+    def delete_mcp_connection(grant_id: str, request: Request,
+                              mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not mcp_oauth.revoke_connection(meta, user["id"], grant_id):
+            raise HTTPException(status_code=404,
+                                detail="no such connection")
+        return {"revoked": True}
+
     # -- customer API (v1) -------------------------------------------------
     # The developer surface (2026-11-27): both competitors offer
     # one and Moonfactory was website only. There is no parallel
@@ -21515,6 +21775,29 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=401, detail="a valid API key is required")
         api_key_touch(api_keys, token)
+        return user
+
+    def require_mcp_user(request: Request, authorization: str):
+        """An API key or one resource bound OAuth access token."""
+        token = ""
+        if authorization and authorization.lower().startswith("bearer "):
+            token = authorization[7:].strip()
+        if not token.startswith(mcp_oauth.ACCESS_PREFIX):
+            return require_api_user(authorization)
+        grant = mcp_oauth.resolve_access(meta, token, _mcp_oauth_base())
+        if not grant:
+            raise HTTPException(
+                status_code=401, detail="sign in to Moonfactory again")
+        if _rate_limited("mcpoauth", grant["id"],
+                         API_KEY_RATE_LIMIT_PER_MINUTE):
+            raise HTTPException(
+                status_code=429,
+                detail="rate limit reached for this connection, slow down")
+        user = users.get(f"id:{grant['user_id']}")
+        if not user or str(user.get("oauth_epoch") or "") \
+                != str(grant.get("oauth_epoch") or ""):
+            raise HTTPException(
+                status_code=401, detail="sign in to Moonfactory again")
         return user
 
     def _api_create_account_checks(user: dict, bucket: str):
@@ -21614,12 +21897,8 @@ document.getElementById('go').onclick = async () => {{
     # require_api_user, so the per key pace limit, the account
     # checks, the gates, and the one balance are shared, never
     # copied. Auth runs on every message, initialize included.
-    # There is no OAuth here and none is claimed: clients that
-    # send a static Bearer header (Claude, Claude Code, Codex,
-    # Cursor) connect today, and a surface that only offers
-    # OAuth for custom servers (ChatGPT custom MCP) cannot until
-    # a real authorization server ships. The docs say exactly
-    # that.
+    # Static key clients and ChatGPT OAuth both resolve the
+    # same account and cores.
 
     def _mcp_house_video_terms(user: dict, body: dict, quote: dict) -> dict:
         """The balance cents and spendable fact behind a house
@@ -21697,7 +21976,7 @@ document.getElementById('go').onclick = async () => {{
             return json.loads(result.body)
         return result
 
-    def _mcp_server(request: Request):
+    def _mcp_server(request: Request, auth_kind: str = "api_key"):
         base = base_url(request)
         ip = client_ip(request)
 
@@ -21738,7 +22017,8 @@ document.getElementById('go').onclick = async () => {{
             # website's one create_template_core, never a copy.
             "template_catalog": lambda: HF_TEMPLATES,
             "template_clean": hf_clean_fields,
-        }, secret=_session_secret, store=meta, base_url=base)
+        }, secret=_session_secret, store=meta, base_url=base,
+            auth_kind=auth_kind)
 
     @web.post("/mcp")
     async def mcp_endpoint(request: Request,
@@ -21773,19 +22053,24 @@ document.getElementById('go').onclick = async () => {{
                     + ", ".join(mcp_server.SUPPORTED_PROTOCOLS)),
                 status_code=400)
         try:
-            user = require_api_user(authorization)
+            user = require_mcp_user(request, authorization)
         except HTTPException as exc:
             return JSONResponse(
                 mcp_server._rpc_error(None, -32001, str(exc.detail)),
                 status_code=exc.status_code,
-                headers={"WWW-Authenticate": "Bearer"}
+                headers={"WWW-Authenticate":
+                         mcp_oauth.challenge_header(_mcp_oauth_base())}
                 if exc.status_code == 401 else {})
         message, error = mcp_server.parse_message(await request.body())
         if error is not None:
             return JSONResponse(error, status_code=400)
         try:
             status, body = await run_in_threadpool(
-                _mcp_server(request).handle, user, message)
+                _mcp_server(
+                    request,
+                    "oauth" if authorization.lower().startswith(
+                        "bearer " + mcp_oauth.ACCESS_PREFIX)
+                    else "api_key").handle, user, message)
         except Exception:
             import traceback
             traceback.print_exc()
@@ -25538,8 +25823,47 @@ document.getElementById('go').onclick = async () => {{
         return sum(1 for e in (ent.get("ids") or [])
                    if e[2] == "template" and e[1] >= day_start)
 
+    def _template_upload_fact(user: dict, template_id: str,
+                              upload_id: str):
+        """One owned, existing upload in the kind a template needs.
+
+        The returned facts are safe to quote and stable enough for
+        a signed quote to refuse a changed record. The private path
+        never leaves the server.
+        """
+        kinds = {"captions": "video", "presenter": "image",
+                 "showcase3d": "image", "laptopreveal": "image"}
+        if template_id not in kinds:
+            if upload_id:
+                raise HTTPException(
+                    status_code=422,
+                    detail="that template takes no upload")
+            return None, None
+        if not upload_id:
+            if template_id == "laptopreveal":
+                return None, None
+            raise HTTPException(
+                status_code=422,
+                detail="upload your file first, then make it")
+        rec = meta.get(f"templateupload:{upload_id}")
+        if (not rec or rec.get("user_id") != user["id"]
+                or rec.get("kind") != kinds[template_id]
+                or not Path(str(rec.get("path") or "")).exists()):
+            raise HTTPException(
+                status_code=422,
+                detail="that upload could not be found")
+        fact = {
+            "upload_id": str(upload_id),
+            "kind": rec["kind"],
+            "bytes": int(rec.get("bytes") or 0),
+            "duration_seconds": round(
+                float(rec.get("duration") or 0), 2),
+            "created_at": rec.get("created_at"),
+        }
+        return rec, fact
+
     def quote_template_core(user: dict, body: dict, ip: str = "") -> dict:
-        """The real quote for one text only studio template.
+        """The real quote for one studio template.
 
         Templates charge no balance cents on the website, and
         this core does not invent a price for agents. It names
@@ -25548,19 +25872,18 @@ document.getElementById('go').onclick = async () => {{
         an atomic free slot for an unpaid account, or one of a
         paid account's daily template jobs. Fields cross the
         template's own cleaning and the illegal content gate
-        before a token can exist. Upload templates and upload
-        ids are absent on purpose, because text fields alone
-        cannot carry their file or its input verdict.
+        before a token can exist. An upload template names only
+        an owned upload already validated by the upload route.
+        Its stable facts ride the signed quote. Create checks it
+        again and classifies every image before counting.
         """
         template_id = str(body.get("template") or "")
-        if template_id not in mcp_server.EXPLAINER_TEMPLATES:
+        if template_id not in mcp_server.TEMPLATE_TEMPLATES:
             raise HTTPException(
                 status_code=422,
-                detail="pick one of the text templates on the list")
-        if body.get("upload_id"):
-            raise HTTPException(
-                status_code=422,
-                detail="text template quotes take no upload")
+                detail="pick one of the templates on the list")
+        upload_rec, upload_fact = _template_upload_fact(
+            user, template_id, str(body.get("upload_id") or ""))
         try:
             fields = hf_clean_fields(template_id, body)
         except ValueError as exc:
@@ -25591,8 +25914,12 @@ document.getElementById('go').onclick = async () => {{
             "template": template_id,
             "template_name": spec["name"],
             "fields": fields,
+            "upload": upload_fact,
             "duration_seconds": round(
-                hf_template_duration(template_id, fields), 2),
+                hf_template_duration(
+                    template_id, fields,
+                    float((upload_rec or {}).get("duration") or 0)), 2),
+            "duration_exact": template_id != "presenter",
             "aspect_ratio": aspect,
             "resolution": ("1920x1080" if aspect == "16:9"
                            else "1080x1920"),
@@ -25627,10 +25954,8 @@ document.getElementById('go').onclick = async () => {{
             "paid": is_paid(user),
         }
 
-    @web.post("/api/templates/upload")
-    async def upload_template_source(request: Request, file: UploadFile = File(...),
-                                     mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
+    async def _template_upload_core(user: dict, file: UploadFile):
+        """The one validated template upload path for studio and CLI."""
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if _rate_limited("templateupload", user["id"], 6):
@@ -25697,6 +26022,21 @@ document.getElementById('go').onclick = async () => {{
         return {"upload_id": upload_id,
                 "duration_seconds": round(duration, 2)}
 
+    @web.post("/api/templates/upload")
+    async def upload_template_source(
+            request: Request, file: UploadFile = File(...),
+            mf_session: str = Cookie(default="")):
+        return await _template_upload_core(
+            require_user(request, mf_session), file)
+
+    @web.post("/api/v1/templates/upload")
+    async def v1_upload_template_source(
+            file: UploadFile = File(...),
+            authorization: str = Header(default="")):
+        # API keys only. An OAuth token bound to /mcp cannot upload.
+        return await _template_upload_core(
+            require_api_user(authorization), file)
+
     @web.post("/api/templates")
     async def create_template(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -25732,11 +26072,16 @@ document.getElementById('go').onclick = async () => {{
         enforce_prompt_gate(
             user, "template", ip,
             *[v for v in fields.values() if isinstance(v, str)])
+        if template_id in ("captions", "presenter", "showcase3d",
+                           "laptopreveal"):
+            _template_upload_fact(
+                user, template_id, str(body.get("upload_id") or ""))
         upload_path = None
         source_duration = 0.0
         if template_id == "captions":
             rec = meta.get(f"templateupload:{body.get('upload_id') or ''}")
-            if not rec or rec.get("user_id") != user["id"]:
+            if (not rec or rec.get("user_id") != user["id"]
+                    or rec.get("kind") != "video"):
                 raise HTTPException(status_code=422, detail="upload your clip first, then make it")
             upload_path = rec["path"]
             source_duration = float(rec["duration"])
@@ -33555,10 +33900,9 @@ nothing. Text templates cost 0 cents and one generation. Creates
 need a fresh quote, your approval, a cents ceiling, and a one time
 attempt key. Approve one job at a time.</p>
 <pre>https://moonfactory.app/mcp</pre>
-<p>Claude, Claude Code, Codex, and Cursor can connect today because
-they send your key as a Bearer header. ChatGPT custom servers do not
-accept a static API key today. ChatGPT needs a real sign in flow.
-Setup steps and the command line live in the code repository.</p>
+<p>Claude, Claude Code, Codex, and Cursor can use your key.
+ChatGPT can use OAuth sign in. Setup steps and the command line
+live in the code repository.</p>
 
 <h2>Rules that still apply</h2>
 <p>Website guards also guard the API. Bad prompts are refused
@@ -35014,6 +35358,8 @@ APP_HTML = (
       </div>
       <p id="api-key-new" style="display:none;word-break:break-all"></p>
       <p id="api-key-msg"></p>
+      <p class="group-label">ChatGPT connections</p>
+      <div id="mcp-connections-list"></div>
       <p class="muted" style="font-size:13px;margin:12px 0 0">Base URL: <span style="word-break:break-all">https://moonfactory.app</span> <button class="btn secondary" id="api-base-copy" type="button" style="padding:2px 10px;font-size:12.5px;margin-left:4px">Copy</button> <a href="/api-docs" style="margin-left:8px">Read the API docs</a></p>
     </div>
   </div>
@@ -36194,6 +36540,7 @@ $('menu-billing').onclick = e => {
 $('menu-api').onclick = e => {
   e.preventDefault(); closeProfileMenu(); openPanel('panel-api');
   loadApiKeys();
+  loadMcpConnections();
 };
 document.querySelectorAll('[data-close-panel]').forEach(b => {
   b.onclick = () => closePanels();
@@ -37539,6 +37886,41 @@ async function loadApiKeys() {
       box.appendChild(row);
     }
   } catch (e) { /* signed out or unavailable: the section simply stays empty */ }
+}
+async function loadMcpConnections() {
+  const box = $('mcp-connections-list');
+  if (!box) return;
+  try {
+    const r = await api('/api/me/mcp-connections');
+    box.innerHTML = '';
+    if (!r.connections.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'No connections yet.';
+      box.appendChild(p);
+      return;
+    }
+    for (const c of r.connections) {
+      const row = document.createElement('div');
+      row.className = 'stat-row';
+      const label = document.createElement('span');
+      label.textContent = c.client_name || 'ChatGPT';
+      row.appendChild(label);
+      const btn = document.createElement('button');
+      btn.className = 'btn secondary';
+      btn.type = 'button';
+      btn.textContent = 'Revoke';
+      btn.onclick = async () => {
+        try {
+          await api('/api/me/mcp-connections/' + c.id, { method: 'DELETE' });
+          msg('api-key-msg', 'That connection is revoked.', 'ok');
+          loadMcpConnections();
+        } catch (e) { msg('api-key-msg', errText(e), 'err'); }
+      };
+      row.appendChild(btn);
+      box.appendChild(row);
+    }
+  } catch (e) { /* signed out or unavailable */ }
 }
 $('api-key-create').onclick = async () => {
   try {

@@ -54,7 +54,7 @@ assert html == m.build_hf_composition("explainer_pop", dict(wide))
 assert [c["kind"] for c in sfx["cues"]] == [
     "whoosh", "pop", "pop", "pop", "chime"]
 assert all(0 <= c["at"] < duration for c in sfx["cues"])
-assert "hf_template_duration(template_id, fields)" in APP
+assert "hf_template_duration(\n                    template_id, fields," in APP
 assert "duration = hf_template_duration(" in APP
 assert "Jobs queued before reading time" in APP
 

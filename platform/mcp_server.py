@@ -51,8 +51,9 @@ POST, JSON answers only (no server initiated streams, so GET is
 Codex, and Cursor negotiate today; a dual era client falls back
 to the handshake here. The 2026-07-28 stateless revision is not
 claimed. Auth is the existing customer API key as a Bearer
-header, resolved by the web app before this module runs, on
-every message including initialize.
+header, or a resource bound OAuth access token from
+platform/mcp_oauth.py. The web app resolves either before this
+module runs, on every message including initialize.
 """
 
 import base64
@@ -73,7 +74,7 @@ MAX_BODY_BYTES = 40 * 1024 * 1024
 
 INSTRUCTIONS = (
     "Moonfactory creates real video and image jobs on the "
-    "account behind your API key and charges that account's "
+    "account behind your sign in and charges that account's "
     "normal balance. Always quote or plan first. Show the user "
     "the exact cents and any generation count, and get their "
     "clear approval before any create, execute, or render call. "
@@ -408,17 +409,21 @@ _ROLE_CAMERA = {
     "close": "still hero framing with room around the subject",
 }
 
-# Text only templates that really exist in the studio picker.
-# Upload templates (captions, presenter, showcase) are absent on
-# purpose: a spec cannot carry their file, so it would promise a
-# job the fields alone cannot make. The catalog and the field
-# cleaning both come from the web app, so names, lengths, and
-# limits can never drift from the templates themselves.
+# Text templates that really exist in the studio picker. A free
+# spec stays text only. Quote and render also take the real upload
+# templates, but only by an owned upload id the web app already
+# validated. MCP never takes file bytes, local paths, or file URLs.
+# The catalog and field cleaning come from the web app, so names,
+# lengths, and limits can never drift from the templates.
 EXPLAINER_TEMPLATES = (
     "explainer", "explainer_pop", "explainer_energy", "diagram",
     "chart", "bars3d", "story", "kinetic", "title", "promo",
     "stat", "laptopreveal", "stickman",
 )
+UPLOAD_TEMPLATES = ("captions", "presenter", "showcase3d")
+TEMPLATE_TEMPLATES = EXPLAINER_TEMPLATES + UPLOAD_TEMPLATES
+UPLOAD_REQUIRED_TEMPLATES = UPLOAD_TEMPLATES
+UPLOAD_CAPABLE_TEMPLATES = UPLOAD_TEMPLATES + ("laptopreveal",)
 
 
 def _text_arg(args, field, limit, required=False):
@@ -599,12 +604,13 @@ def _core_call(fn, *args):
 
 class MoonfactoryMCP:
     def __init__(self, service: dict, secret, store, base_url: str,
-                 now=None):
+                 now=None, auth_kind="api_key"):
         self.service = service
         self._secret = secret if callable(secret) else (lambda: secret)
         self.store = store
         self.base_url = (base_url or "").rstrip("/")
         self.now = now or time.time
+        self.auth_kind = auth_kind
 
     # -- quoting and approval --
 
@@ -788,11 +794,17 @@ class MoonfactoryMCP:
             return job
         view = dict(job)
         job_id = view.get("id") or view.get("job_id")
-        if job_id:
+        if job_id and self.auth_kind == "oauth":
+            # The OAuth token is bound to /mcp. It must never be
+            # presented as a customer API credential.
+            view["library_url"] = self.base_url + "/library"
+            view["file_url_note"] = (
+                "Open the finished job in your Moonfactory library.")
+        elif job_id:
             view["file_url"] = (
                 f"{self.base_url}/api/v1/jobs/{job_id}/file")
             view["file_url_note"] = (
-                "Download with the same Bearer key. The address "
+                "Download with the same API key. The address "
                 "alone opens nothing.")
         return view
 
@@ -1128,12 +1140,13 @@ class MoonfactoryMCP:
                                cost["detail"])]})
         return out
 
-    def _clean_template(self, args):
+    def _clean_template(self, args, allow_upload=False):
         template_id = _text_arg(args, "template", 64, required=True)
-        if template_id not in EXPLAINER_TEMPLATES:
+        allowed = (TEMPLATE_TEMPLATES if allow_upload
+                   else EXPLAINER_TEMPLATES)
+        if template_id not in allowed:
             raise InvalidParams(
-                "template must be one of "
-                + ", ".join(EXPLAINER_TEMPLATES))
+                "template must be one of " + ", ".join(allowed))
         catalog = self.service.get("template_catalog")
         clean = self.service.get("template_clean")
         if not catalog or not clean:
@@ -1147,19 +1160,31 @@ class MoonfactoryMCP:
         if not isinstance(fields, dict) or not fields:
             raise InvalidParams("fields must be a non empty object")
         if fields.get("upload_id"):
-            raise InvalidParams("text templates take no upload")
+            raise InvalidParams(
+                "put upload_id beside fields, not inside them")
+        upload_id = _text_arg(args, "upload_id", 128)
+        if upload_id and (not allow_upload
+                          or template_id not in UPLOAD_CAPABLE_TEMPLATES):
+            raise InvalidParams("that template takes no upload")
+        if template_id in UPLOAD_REQUIRED_TEMPLATES and not upload_id:
+            raise InvalidParams(
+                "upload_id is required for that template")
         try:
             cleaned = clean(template_id, copy.deepcopy(fields))
         except ValueError as exc:
             raise InvalidParams(str(exc))
-        return template_id, spec, cleaned
+        return template_id, spec, cleaned, upload_id
 
     def _template_request(self, args):
-        template_id, _spec, cleaned = self._clean_template(args)
-        return {"template": template_id, **cleaned}
+        template_id, _spec, cleaned, upload_id = self._clean_template(
+            args, allow_upload=True)
+        request = {"template": template_id, **cleaned}
+        if upload_id:
+            request["upload_id"] = upload_id
+        return request
 
     def _explainer_spec(self, user, args):
-        template_id, spec, cleaned = self._clean_template(args)
+        template_id, spec, cleaned, _upload = self._clean_template(args)
         scenes = []
         opening = cleaned.get("headline") or cleaned.get("title")
         if opening:
@@ -1592,6 +1617,8 @@ def _tool(name, title, description, properties, required,
                         "destructiveHint": destructive,
                         "idempotentHint": idempotent,
                         "openWorldHint": False},
+        "_meta": {"securitySchemes": [
+            {"type": "oauth2", "scopes": ["moonfactory.mcp"]}]},
     }
 
 
@@ -1618,6 +1645,25 @@ _TEMPLATE_INPUTS = {
                                "also take sfx as off, subtle, or bold. No "
                                "upload is accepted."),
                "additionalProperties": True},
+}
+_RENDER_TEMPLATE_INPUTS = {
+    "template": {"type": "string",
+                 "enum": list(TEMPLATE_TEMPLATES)},
+    "fields": {
+        "type": "object",
+        "description": ("The template's own fields. Explainer takes "
+                        "headline and points. Captions takes caption. "
+                        "Presenter takes script and optional mouth_x "
+                        "and mouth_y. Showcase takes headline and "
+                        "optional subline. Color and gif ride here "
+                        "too."),
+        "additionalProperties": True},
+    "upload_id": {
+        "type": "string", "maxLength": 128,
+        "description": ("An owned Moonfactory template upload id. "
+                        "Required for captions, presenter, and "
+                        "showcase3d. Optional for laptopreveal. "
+                        "Never a URL, path, or file data.")},
 }
 
 
@@ -1666,13 +1712,13 @@ TOOLS = [
           "approval, their cents ceiling, and an idempotency key.",
           {"request": _REQUEST, **_APPROVAL},
           ["request", *_APPROVAL], destructive=True, idempotent=True),
-    _tool("quote_template", "Quote a text template",
-          "Quote one of 13 text only templates. 0 cents and one "
-          "generation. Names length and token when runnable. "
+    _tool("quote_template", "Quote a template",
+          "Quote a real studio template. Upload templates take "
+          "only an owned upload id. 0 cents and one generation. "
           "Charges nothing.",
-          _TEMPLATE_INPUTS, ["template", "fields"],
+          _RENDER_TEMPLATE_INPUTS, ["template", "fields"],
           read_only=True, idempotent=True),
-    _tool("render_template", "Render a text template",
+    _tool("render_template", "Render a template",
           "CREATES A REAL JOB AND COUNTS ONE GENERATION. The "
           "balance charge is 0 cents. Queues the exact quoted "
           "studio template only with the fresh quote token, the "
@@ -1680,7 +1726,7 @@ TOOLS = [
           "idempotency key. An unpaid account spends one free "
           "generation. A paid account spends one daily template "
           "job.",
-          {**_TEMPLATE_INPUTS, **_APPROVAL},
+          {**_RENDER_TEMPLATE_INPUTS, **_APPROVAL},
           ["template", "fields", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("get_job", "Get a job",

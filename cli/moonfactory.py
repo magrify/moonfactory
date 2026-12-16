@@ -24,6 +24,7 @@ from the customer API with the same key.
     moonfactory.py plan reverse-prompt --description "A red boat at dawn"
     moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"sfx":"subtle"}'
     moonfactory.py template render --template explainer --fields-file fields.json
+    moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
 
 Planning charges nothing and creates nothing. Planned jobs carry
 exact quotes when asked, and each one is created on its own with
@@ -41,6 +42,7 @@ the ceiling, and the idempotency key.
 
 import argparse
 import json
+import mimetypes
 import os
 import sys
 import urllib.error
@@ -104,6 +106,51 @@ class Client:
         if status >= 400:
             raise CliError(f"the server answered HTTP {status}")
         return structured
+
+    def upload_template(self, path):
+        """Upload one local file through the customer API.
+
+        The server owns every size, quota, kind, and duration
+        check. MCP receives only the returned owned upload id.
+        """
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except OSError as exc:
+            raise CliError(f"could not read {path}: {exc}")
+        name = os.path.basename(path).replace('"', "").replace(
+            "\r", "").replace("\n", "") or "upload"
+        boundary = "moonfactory-" + uuid.uuid4().hex
+        kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        body = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; '
+            f'filename="{name}"\r\n'
+            f"Content-Type: {kind}\r\n\r\n").encode() + data + (
+            f"\r\n--{boundary}--\r\n").encode()
+        request = urllib.request.Request(
+            self.base + "/api/v1/templates/upload", data=body,
+            method="POST", headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": (
+                    "multipart/form-data; boundary=" + boundary),
+                "Accept": "application/json",
+            })
+        try:
+            with self._open(request, timeout=300) as response:
+                status, raw = response.status, response.read()
+        except urllib.error.HTTPError as exc:
+            status, raw = exc.code, exc.read()
+        except urllib.error.URLError as exc:
+            raise CliError(f"could not reach {self.base}: {exc.reason}")
+        try:
+            result = json.loads(raw or b"{}")
+        except Exception:
+            result = {}
+        if status >= 400 or not result.get("upload_id"):
+            raise CliError(str(result.get("detail")
+                               or f"the upload answered HTTP {status}"))
+        return result
 
     def download(self, job_id, path):
         status, raw = self._request(
@@ -245,7 +292,13 @@ def run(args, client, ask=input, interactive=None):
                 fields = _json_object(handle.read(), "fields")
         elif args.fields:
             fields = _json_object(args.fields, "fields")
-        inputs = _overlay(body, template=args.template, fields=fields)
+        upload_id = getattr(args, "upload_id", None)
+        if getattr(args, "file", None) and upload_id:
+            raise CliError("pass --file or --upload-id, not both")
+        if getattr(args, "file", None):
+            upload_id = client.upload_template(args.file)["upload_id"]
+        inputs = _overlay(body, template=args.template, fields=fields,
+                          upload_id=upload_id)
         if not inputs.get("template") or not isinstance(
                 inputs.get("fields"), dict) or not inputs["fields"]:
             raise CliError("pass --template and --fields JSON, "
@@ -355,7 +408,7 @@ def build_parser():
             _spend_flags(command)
 
     template = sub.add_parser(
-        "template", help="text studio templates")
+        "template", help="studio templates")
     templates = template.add_subparsers(dest="template_command",
                                         required=True)
     for name, help_text in (
@@ -363,7 +416,7 @@ def build_parser():
             ("render", "quote, ask, then queue one template")):
         command = templates.add_parser(name, help=help_text)
         command.add_argument("--template", default=None,
-                             help="one text studio template")
+                             help="one studio template")
         command.add_argument("--fields", default=None,
                              help="the template fields as JSON")
         command.add_argument("--fields-file", default=None,
@@ -372,6 +425,10 @@ def build_parser():
                              help="full template and fields object as JSON")
         command.add_argument("--input-file", default=None,
                              help="file holding the full input JSON")
+        command.add_argument("--file", default=None,
+                             help="local clip or photo to upload first")
+        command.add_argument("--upload-id", default=None,
+                             help="an owned template upload id")
         if name == "render":
             _spend_flags(command)
 

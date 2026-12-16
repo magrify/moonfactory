@@ -1,12 +1,12 @@
-"""Local checks for text template quotes and MCP renders
+"""Local checks for template quotes and MCP renders
 (2026-12-16).
 
 The real template catalog, field cleaning, duration, quote core,
 and studio create core are extracted from app.py and run against
 local stores. Pins: all 13 text templates, 0 balance cents, one
 generation count, free slots, paid daily cap, signed approval,
-requote under lock, idempotency, account isolation, and no upload
-template. No Modal calls, network, worker, generation, or spend.
+requote under lock, idempotency, account isolation, and owned
+uploads only. No Modal calls, network, worker, generation, or spend.
 
 Run:  python3 scratch/check_template_mcp.py
 """
@@ -14,6 +14,7 @@ import ast
 import copy
 import re
 import secrets
+import tempfile
 import sys
 from pathlib import Path
 
@@ -104,7 +105,8 @@ for node in TREE.body:
         nodes.append(node)
     if isinstance(node, ast.FunctionDef) and node.name in wanted_funcs:
         nodes.append(node)
-for name in ("quote_template_core", "create_template_core"):
+for name in ("_template_upload_fact", "quote_template_core",
+             "create_template_core"):
     nodes.append(next(node for node in ast.walk(TREE)
                       if isinstance(node, ast.FunctionDef)
                       and node.name == name))
@@ -124,6 +126,12 @@ studio = {
     "save_user": lambda user: None,
     "_hf_maybe_trigger": lambda: triggers.append(True),
     "public_job": lambda job: copy.deepcopy(job),
+    "Path": Path,
+    "classify_input_images": lambda b64_images=None: {"ok": True},
+    "input_gate_refusal": lambda job, verdict: None,
+    "presenter_input_refusal": lambda verdict: None,
+    "_queue_audio_child": lambda stage, payload, job: {"id": "voice1"},
+    "DEFAULT_SPEECH_VOICE": "af_heart",
 }
 exec(compile(ast.Module(body=nodes, type_ignores=[]),
              "app.py template cores", "exec"), studio)  # noqa: S102
@@ -334,11 +342,79 @@ refused(moved_user, "render_template", {
 
 refused(paid, "quote_template",
         {"template": "presenter", "fields": {"script": "hi"}},
-        "an upload template quote")
+        "an upload template without an upload")
 refused(paid, "quote_template",
         {"template": "laptopreveal",
          "fields": {**FIELDS["laptopreveal"], "upload_id": "x"}},
-        "a text quote with an upload")
+        "an upload id hidden in fields")
+
+# -- owned uploads ----------------------------------------------------------
+
+upload_user = user("uploads", paid=True)
+with tempfile.TemporaryDirectory() as tmp:
+    clip = Path(tmp) / "clip.mp4"
+    photo = Path(tmp) / "photo.png"
+    clip.write_bytes(b"clip")
+    photo.write_bytes(b"photo")
+    meta["templateupload:clip1"] = {
+        "user_id": "uploads", "path": str(clip), "bytes": 4,
+        "kind": "video", "duration": 7.5, "created_at": 1}
+    meta["templateupload:photo1"] = {
+        "user_id": "uploads", "path": str(photo), "bytes": 5,
+        "kind": "image", "duration": 0.0, "created_at": 2}
+    meta["templateupload:other1"] = {
+        "user_id": "other", "path": str(photo), "bytes": 5,
+        "kind": "image", "duration": 0.0, "created_at": 3}
+    cases = (
+        ("captions", {"caption": "Watch this"}, "clip1"),
+        ("presenter", {"script": "Hello from Moonfactory."}, "photo1"),
+        ("showcase3d", {"headline": "The bottle"}, "photo1"),
+        ("laptopreveal", FIELDS["laptopreveal"], "photo1"),
+    )
+    for index, (template_id, fields, upload_id) in enumerate(cases):
+        item = {"template": template_id, "fields": fields,
+                "upload_id": upload_id}
+        quote = ok(upload_user, "quote_template", item)
+        check(quote["quote"]["upload"]["upload_id"] == upload_id
+              and "path" not in quote["quote"]["upload"]
+              and quote["balance_cents"] == 0,
+              f"{template_id} upload quote leaked or drifted")
+        if template_id == "captions":
+            check(quote["quote"]["duration_seconds"] == 7.5
+                  and quote["quote"]["duration_exact"],
+                  "captions did not quote the clip length")
+        if template_id == "presenter":
+            check(not quote["quote"]["duration_exact"],
+                  "presenter claimed an exact voice length")
+        result = ok(upload_user, "render_template", {
+            **item, "quote_token": quote["quote_token"],
+            "confirm_spend": True, "max_cents": 0,
+            "idempotency_key": f"upload-{index}"})
+        check(result["job"]["template"] == template_id
+              and result["job"]["charged_cents"] == 0,
+              f"{template_id} upload render failed")
+    refused(upload_user, "quote_template",
+            {"template": "showcase3d",
+             "fields": {"headline": "No"}, "upload_id": "other1"},
+            "another account upload")
+    refused(upload_user, "quote_template",
+            {"template": "captions",
+             "fields": {"caption": "No"}, "upload_id": "photo1"},
+            "a photo spent as a clip")
+    refused(upload_user, "quote_template",
+            {"template": "title", "fields": FIELDS["title"],
+             "upload_id": "photo1"},
+            "an upload on a text template")
+    # A changed upload record moves the signed quote.
+    item = {"template": "captions", "fields": {"caption": "Again"},
+            "upload_id": "clip1"}
+    quote = ok(upload_user, "quote_template", item)
+    meta["templateupload:clip1"]["duration"] = 8.0
+    refused(upload_user, "render_template", {
+        **item, "quote_token": quote["quote_token"],
+        "confirm_spend": True, "max_cents": 0,
+        "idempotency_key": "upload-moved"},
+        "a changed upload rendered past its quote")
 refused(paid, "quote_template",
         {"template": "title", "fields": {"headline": "ILLEGAL"}},
         "the illegal content gate did not run before a token")
@@ -358,7 +434,7 @@ check(tools["quote_template"]["annotations"]["readOnlyHint"]
            "max_cents", "idempotency_key"}
       == set(tools["render_template"]["inputSchema"]["required"])
       and tools["render_template"]["inputSchema"]["properties"]
-      ["template"]["enum"] == list(mcp_server.EXPLAINER_TEMPLATES),
+      ["template"]["enum"] == list(mcp_server.TEMPLATE_TEMPLATES),
       "template tool schemas or approval marks are wrong")
 
 
