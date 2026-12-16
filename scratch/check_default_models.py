@@ -18,7 +18,10 @@ for frag in ("const DEFAULT_VIDEO_MODEL = 'seedance';",
 assert "sel.value || SHORTS_ID" not in S
 assert "$('model').value = 'wan2.2'" not in S
 assert "o.disabled = !paid" not in S
-assert "localStorage" not in S and "sessionStorage" not in S
+assert "localStorage" not in S
+# Session storage holds only an in-flight portrait or sheet
+# attempt, never a model pick or default.
+assert "mf-' + name" in S and "'mf-sheet'" in S
 # Signed out, free, paid, and owner all read the same defaults.
 # Only paid_customer changes price and Generate. Owner pricing
 # stays in existing raw cost quote paths.

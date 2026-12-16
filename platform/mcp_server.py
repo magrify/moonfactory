@@ -60,6 +60,7 @@ import base64
 import copy
 import hashlib
 import hmac
+import inspect
 import json
 import math
 import re
@@ -724,13 +725,13 @@ def _user_lock(user_id):
         return _USER_LOCKS.setdefault(str(user_id), threading.Lock())
 
 
-def _core_call(fn, *args):
+def _core_call(fn, *args, **kwargs):
     """Run one shared core. Its HTTP shaped refusals (status_code
     plus detail, duck typed so this module needs no web
     framework) become tool errors with the same plain words the
     website and the customer API answer."""
     try:
-        return fn(*args)
+        return fn(*args, **kwargs)
     except ToolError:
         raise
     except Exception as exc:
@@ -739,6 +740,34 @@ def _core_call(fn, *args):
         if detail is not None and status is not None:
             raise ToolError(detail, status=status)
         raise
+
+
+def _create_checks(fn, user, kind, request):
+    """Run the app's pre-create checks, handing them the exact
+    quoted request when the callback accepts one, so a request
+    that can only refuse (a missing source, a full shelf, a
+    closed gate) refuses here, before any quote or idempotency
+    record exists. Older two argument callbacks keep working:
+    the shape is read from the signature, never guessed by
+    catching a TypeError the checks themselves might raise.
+    The request rides as a copy, so checking it can never move
+    the request the create core later runs."""
+    try:
+        params = list(inspect.signature(fn).parameters.values())
+    except (TypeError, ValueError):
+        params = []
+    kinds = inspect.Parameter
+    positional = [p for p in params if p.kind in (
+        kinds.POSITIONAL_ONLY, kinds.POSITIONAL_OR_KEYWORD)]
+    if len(positional) >= 3 or any(
+            p.kind is kinds.VAR_POSITIONAL for p in params):
+        return _core_call(fn, user, kind, copy.deepcopy(request))
+    if any(p.name == "request" and p.kind is kinds.KEYWORD_ONLY
+           for p in params) or any(
+            p.kind is kinds.VAR_KEYWORD for p in params):
+        return _core_call(fn, user, kind,
+                          request=copy.deepcopy(request))
+    return _core_call(fn, user, kind)
 
 
 class MoonfactoryMCP:
@@ -938,7 +967,12 @@ class MoonfactoryMCP:
                 f"cents, above the approved ceiling of "
                 f"{max_cents}. Nothing was created")
 
-        with _user_lock(user["id"]):
+        # The web app supplies its own account lock, so a web,
+        # customer API, and agent create for one account all
+        # serialize on the one lock. The module lock is only
+        # the standalone fallback.
+        lock = self.service.get("user_lock") or _user_lock
+        with lock(user["id"]):
             existing = self._existing_attempt(store_key, fingerprint)
             if existing is not None:
                 return existing
@@ -972,7 +1006,16 @@ class MoonfactoryMCP:
                     "the quote moved. Nothing was created. "
                     "Quote again", status=409)
             if self.service.get("create_checks"):
-                _core_call(self.service["create_checks"], user, kind)
+                # Still before either record below exists: a
+                # refusal here (a transient gate, a request
+                # that cannot run) writes no mcpquote or
+                # mcpidem record, so the same quote and key can
+                # succeed once the refusal clears. Nothing is
+                # released later instead, because once the
+                # create core starts it may already hold a
+                # charge.
+                _create_checks(self.service["create_checks"],
+                               user, kind, request)
             # One quote, one attempt: the quote id is claimed
             # for this exact idempotency record before the
             # create core runs, so the same approved quote

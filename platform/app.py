@@ -34,6 +34,7 @@ cached on the moonfactory-data Volume.
 
 import base64
 import datetime
+import functools
 import hashlib
 import hmac
 import json
@@ -241,6 +242,7 @@ _USER_DELTA_FIELDS = (
     "free_jobs_total")
 _USER_LOCKS: dict = {}
 _USER_LOCKS_GUARD = threading.Lock()
+_TEMPLATE_CLAIM_LOCK = threading.Lock()
 
 
 def _user_lock(user_id: str) -> threading.RLock:
@@ -337,6 +339,95 @@ class _UsersStore:
 
 
 users = _UsersStore(users)
+
+
+def _template_claim_locked(claim):
+    """One template claim at a time in the web container.
+
+    Selection, voice readiness, the queued re-read, and the
+    running stamp are one boundary, so two workers can never
+    be handed the same job with different claim tokens.
+    """
+    @functools.wraps(claim)
+    def locked(*args, **kwargs):
+        with _TEMPLATE_CLAIM_LOCK:
+            return claim(*args, **kwargs)
+    return locked
+
+
+def _account_create_locked(create):
+    """Run one create core on the committed account, alone.
+
+    The web app is one container, so the per-account RLock is
+    the create boundary: reload inside it, then every balance,
+    ceiling, concurrency, and daily-cap check and the debit or
+    job that follows see one account state. Website, customer
+    API, retry, MCP, and CLI share the cores and this lock.
+    Other accounts never wait. The lock is reentrant because
+    Clone enters the video core and MCP already holds it.
+    """
+    def locked(user, *args, **kwargs):
+        uid = str((user or {}).get("id") or "")
+        if not uid:
+            return create(user, *args, **kwargs)
+        with _user_lock(uid):
+            return create(users.get(f"id:{uid}") or user,
+                          *args, **kwargs)
+    locked.__name__ = create.__name__
+    return locked
+
+
+_RETRY_CLAIM_SECONDS = 900
+
+
+def _retry_child(parent: dict):
+    child = jobs.get(str((parent or {}).get("retry_child_id") or ""))
+    if (child and child.get("user_id") == parent.get("user_id")
+            and child.get("status") in ("queued", "running", "done")):
+        return child
+    return None
+
+
+def _claim_retry(parent: dict):
+    """Claim a failed job's retry, or name its live child.
+
+    Returns (child, token). A live or finished child is the
+    idempotent answer to a lost response. A fresh claim stops
+    a second tab creating and charging again while the first
+    create runs. An errored child may be retried again.
+    """
+    uid = str((parent or {}).get("user_id") or "")
+    with _user_lock(uid):
+        stored = jobs.get(parent["id"]) or parent
+        child = _retry_child(stored)
+        if child:
+            return child, None
+        if float(stored.get("retry_claimed_at") or 0) \
+                > _now() - _RETRY_CLAIM_SECONDS:
+            return None, None
+        token = pysecrets.token_hex(8)
+        stored["retry_claim"] = token
+        stored["retry_claimed_at"] = _now()
+        stored.pop("retry_child_id", None)
+        jobs[stored["id"]] = stored
+        return None, token
+
+
+def _finish_retry(parent_id: str, token: str, child_id=None):
+    first = jobs.get(parent_id) or {}
+    uid = str(first.get("user_id") or "")
+    if not uid or not token:
+        return
+    with _user_lock(uid):
+        stored = jobs.get(parent_id) or {}
+        if stored.get("retry_claim") != token:
+            return
+        stored.pop("retry_claim", None)
+        stored.pop("retry_claimed_at", None)
+        if child_id and child_id != parent_id:
+            stored["retry_child_id"] = child_id
+        jobs[parent_id] = stored
+
 
 # -- per-user job index (perf pass 3, Jack 2026-11-24) -------------------
 # Finding one user's jobs used to be a walk over EVERY record
@@ -13962,11 +14053,15 @@ document.getElementById('go').onclick = async () => {{
                        for v in SPEECH_VOICES],
             "training_ready": CHARACTER_TRAINING_READY}
 
-    def _save_character_core(user, profile, images):
+    def _save_character_core(user, profile, images, attempt=None):
         """Save one checked character. Caller holds the account
         lock and has crossed the paid, words, and count gates.
         Pictures are judged now and the verdict is stamped, so
         a saved picture never becomes an unjudged reference."""
+        if attempt:
+            for c in user.get("characters") or []:
+                if c.get("save_attempt") == attempt:
+                    return _public_character(c)
         stored = _store_character_images(images)
         character = {
             "id": pysecrets.token_hex(8),
@@ -13977,6 +14072,7 @@ document.getElementById('go').onclick = async () => {{
             "train_status": "none", "created_at": _now(),
             "input_verdict": classify_input_images(
                 b64_images=[im["b64"] for im in stored]),
+            **({"save_attempt": attempt} if attempt else {}),
         }
         user["characters"] = list(
             user.get("characters") or []) + [character]
@@ -14193,14 +14289,35 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
+        attempt = None
+        if body.get("source_job_id"):
+            source = jobs.get(str(body["source_job_id"]))
+            if (not source or source.get("user_id") != user["id"]
+                    or source.get("kind") != "image"
+                    or source.get("status") != "done"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="pick one of your finished image jobs")
+            attempt = "job:" + source["id"]
+        elif body.get("idempotency_key") is not None:
+            key = body["idempotency_key"]
+            if not isinstance(key, str) or not 8 <= len(key) <= 128:
+                raise HTTPException(
+                    status_code=422, detail="bad idempotency key")
+            attempt = "key:" + hashlib.sha256(key.encode()).hexdigest()
         with _user_lock(user["id"]):
             fresh = users.get(f"id:{user['id']}") or user
             _character_paid(fresh)
+            if attempt:
+                for c in fresh.get("characters") or []:
+                    if c.get("save_attempt") == attempt:
+                        return _public_character(c)
             if len(fresh.get("characters") or []) >= MAX_CHARACTERS:
                 raise HTTPException(
                     status_code=422,
                     detail=f"an account holds up to {MAX_CHARACTERS} characters")
-            return _save_character_core(fresh, profile, images)
+            return _save_character_core(
+                fresh, profile, images, attempt)
 
     def _character_edit_record(user: dict, character_id: str):
         """Fresh paid account and owned character, or refuse."""
@@ -21285,7 +21402,7 @@ document.getElementById('go').onclick = async () => {{
         return create_job_core(
             user, body, base_url(request), client_ip(request))
 
-    def _check_video_concurrency(user: dict) -> None:
+    def _check_video_concurrency(user: dict, noun: str = "videos") -> None:
         """Per-plan concurrency: a user can have several jobs in
         flight at once, up to their plan limit, and the studio
         list shows each one's position. No serial babysitting.
@@ -21303,7 +21420,7 @@ document.getElementById('go').onclick = async () => {{
         if in_flight >= limit:
             raise HTTPException(
                 status_code=429,
-                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
+                detail=f"you have {in_flight} {noun} in flight. Your plan allows {limit} at a time")
 
     def create_job_core(user: dict, body: dict, base: str, ip: str,
                         _trusted_no_auto_reload: bool = False,
@@ -22107,6 +22224,7 @@ document.getElementById('go').onclick = async () => {{
         if on_kaggle:
             _comfy_maybe_trigger()
         return JSONResponse(public_job(job), status_code=202)
+    create_job_core = _account_create_locked(create_job_core)
 
     @web.get("/api/jobs")
     def list_jobs(request: Request, mf_session: str = Cookie(default="")):
@@ -22757,11 +22875,37 @@ document.getElementById('login').addEventListener('submit', async event => {{
         base = base_url(request)
         ip = client_ip(request)
 
-        def create_checks(user, kind):
+        def create_checks(user, kind, request=None):
+            """Every transient refusal, before a quote is claimed.
+
+            MCP runs this under the account lock after requoting
+            and before writing its quote or idempotency record.
+            Concurrency and daily caps therefore refuse without
+            spending the approved quote or key. Cores repeat the
+            checks for website callers and as a last guard.
+            """
+            body = request if isinstance(request, dict) else {}
+            if kind in ("video", "clone"):
+                _check_video_concurrency(user)
+            elif kind == "image" and not body.get("image_model"):
+                _check_video_concurrency(user, "jobs")
+            elif kind == "template" and is_paid(user) \
+                    and _hf_daily_used(user) >= TEMPLATE_DAILY_CAP_PAID:
+                raise HTTPException(
+                    status_code=429,
+                    detail="you have made your free titles for today, the rest wait until tomorrow")
+            elif kind == "short" and is_paid(user) \
+                    and _shorts_daily_used(user) >= SHORTS_DAILY_CAP_PAID:
+                raise HTTPException(
+                    status_code=429,
+                    detail="you have made your free shorts for today, the rest wait until tomorrow")
             if kind == "assembly":
-                # create_assembly_core owns its tighter pace and
-                # the same account refusals. A second bucket
-                # would make agents differ from the website.
+                # The core's one tighter bucket, counted here
+                # instead so its 429 cannot consume the quote.
+                if _rate_limited("assemble", user["id"], 6):
+                    raise HTTPException(
+                        status_code=429,
+                        detail="too many jobs, slow down")
                 return
             _api_create_account_checks(user, {
                 "video": "jobcreate",
@@ -22783,7 +22927,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return _mcp_unwrap(create_template_core(user, body, ip))
 
         def create_assembly(user, body):
-            return public_job(create_assembly_core(user, body, ip))
+            return public_job(create_assembly_core(
+                user, body, ip, _trusted_rate_checked=True))
 
         def create_short(user, body):
             return _mcp_unwrap(create_short_core(
@@ -22814,6 +22959,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "quote_template": lambda user, body: quote_template_core(
                 user, body, ip),
             "create_checks": create_checks,
+            "user_lock": _user_lock,
             "reload_user": lambda uid: users.get(f"id:{uid}"),
             "create_video": create_video,
             "create_image": create_image,
@@ -23345,6 +23491,53 @@ document.getElementById('login').addEventListener('submit', async event => {{
             ),
         }
 
+    def _create_image_idempotent(create):
+        """One website image attempt, when the page names it.
+
+        Portrait and sheet creates carry a key minted with
+        their quote. The check and core run under the account
+        lock, so a double click, lost response, or resumed
+        page reads the first job back instead of charging a
+        second image. Ordinary creates without a key keep
+        their exact old path.
+        """
+        def locked(user, body, ip):
+            key = body.pop("idempotency_key", None)
+            if key is None:
+                return create(user, body, ip)
+            if not isinstance(key, str) or not 8 <= len(key) <= 128:
+                raise HTTPException(
+                    status_code=422, detail="bad idempotency key")
+            clean = {k: v for k, v in body.items() if k not in (
+                "challenge_id", "challenge_nonce", "turnstile_token")}
+            fingerprint = hashlib.sha256(json.dumps(
+                clean, sort_keys=True, default=str).encode()).hexdigest()
+            store_key = ("imageidem:" + user["id"] + ":"
+                         + hashlib.sha256(key.encode()).hexdigest())
+            with _user_lock(user["id"]):
+                record = meta.get(store_key) or {}
+                if float(record.get("expires") or 0) > _now():
+                    if record.get("fingerprint") != fingerprint:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="that attempt was for a different image")
+                    job = jobs.get(str(record.get("job_id") or ""))
+                    if job and job.get("user_id") == user["id"]:
+                        return {"job_id": job["id"], "id": job["id"],
+                                "status": job.get("status"),
+                                "idempotent_replay": True}
+                result = create(user, body, ip)
+                created = (json.loads(result.body)
+                           if isinstance(result, JSONResponse) else result)
+                job_id = (created or {}).get("job_id") \
+                    or (created or {}).get("id")
+                if job_id:
+                    meta[store_key] = {
+                        "fingerprint": fingerprint, "job_id": job_id,
+                        "expires": _now() + 7 * 86400}
+                return result
+        return locked
+
     @web.post("/api/images")
     async def create_image(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -23847,19 +24040,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     "charged_cents": charge}
         # Same in-flight limits as video jobs, counted together:
         # an image render is a render.
-        limit = CONCURRENCY_PAID if is_paid(user) else CONCURRENCY_FREE
-        in_flight = 0
-        for other in _indexed_active_records(user["id"]):
-            if (other.get("status") in ("queued", "running")
-                    and other.get("provider") != "clip"
-                    and not other.get("drama_parent")
-                    and other.get("kind") not in (
-                        "clip_job", "clip_output", "voice_clone")):
-                in_flight += 1
-        if in_flight >= limit:
-            raise HTTPException(
-                status_code=429,
-                detail=f"you have {in_flight} jobs in flight. Your plan allows {limit} at a time")
+        _check_video_concurrency(user, "jobs")
         u = usage(user)
         charged = 0
         used_budget = 0.0
@@ -23971,6 +24152,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return JSONResponse(
             {**public_job(job), "quote": pricing.image_quote(owner=is_owner(user))},
             status_code=202)
+    create_image_core = _account_create_locked(
+        _create_image_idempotent(create_image_core))
 
     @web.post("/api/jobs/{job_id}/regenerate")
     async def regenerate(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -24070,7 +24253,41 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 created["charged_cents"] = 0
         return created
 
+    def _idempotent_retry(create):
+        """One retry create until its child itself fails.
+
+        A lost response, second tab, or reload reads that
+        child back instead of creating and charging again.
+        """
+        @functools.wraps(create)
+        async def locked(job_id, request, mf_session=""):
+            user = require_user(request, mf_session)
+            parent = jobs.get(job_id)
+            if not parent or parent.get("user_id") != user["id"]:
+                raise HTTPException(
+                    status_code=404, detail="unknown job")
+            if parent.get("status") != "error":
+                return await create(job_id, request, mf_session)
+            child, token = _claim_retry(parent)
+            if child:
+                return public_job(child)
+            if not token:
+                raise HTTPException(
+                    status_code=409,
+                    detail="that retry is already starting")
+            try:
+                result = await create(job_id, request, mf_session)
+            except Exception:
+                _finish_retry(job_id, token)
+                raise
+            created = result if isinstance(result, dict) else {}
+            _finish_retry(job_id, token, created.get("id")
+                          or created.get("job_id"))
+            return result
+        return locked
+
     @web.post("/api/jobs/{job_id}/retry")
+    @_idempotent_retry
     async def retry_job(job_id: str, request: Request, mf_session: str = Cookie(default="")):
         """Retry an errored generation from its stored record
         (Jack, 2026-11-24): every error card in the studio and
@@ -25996,6 +26213,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return JSONResponse({**public_job(job), "quote": {
             key: value for key, value in q.items()
             if key != "worst_case_cost_cents"}}, status_code=202)
+    create_clip_core = _account_create_locked(create_clip_core)
 
     # -- Clone (2026-11-26) ------------------------------------------------
     # The Clone tab: ingest a source from any
@@ -27103,6 +27321,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "editclone_source_id": plan["source"]["id"],
                 "clone_mode": plan.get("clone_mode")},
             _trusted_char_verdict=char_verdict)
+    create_clone_core = _account_create_locked(create_clone_core)
 
     @web.post("/api/editclone/clone/quote")
     async def quote_editclone_clone(request: Request, mf_session: str = Cookie(default="")):
@@ -27860,6 +28079,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             jobs[job["id"]] = job
         _hf_maybe_trigger()
         return JSONResponse(public_job(job), status_code=202)
+    create_template_core = _account_create_locked(create_template_core)
 
 
     @web.post("/api/worker/hf/heartbeat")
@@ -27870,6 +28090,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return {"ok": True}
 
     @web.get("/api/worker/hf/jobs/next")
+    @_template_claim_locked
     def hf_next_job(x_api_key: str = Header(default=""),
                     x_claim_bind: str = Header(default=""),
                     x_hf_capabilities: str = Header(default="")):
@@ -27963,6 +28184,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 _restore_template_generation(job)
                 jobs[job["id"]] = job
                 return {"job": None}
+        stored = jobs.get(job["id"]) or {}
+        if stored.get("status") != "queued" \
+                or stored.get("generation_restored"):
+            return {"job": None}
         job["status"] = "running"
         job["stage"] = "Rendering now"
         job["claimed_at"] = _now()
@@ -29268,14 +29493,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "detail": "",
         }
 
-    def create_assembly_core(user: dict, body: dict, ip: str):
+    def create_assembly_core(user: dict, body: dict, ip: str,
+                             _trusted_rate_checked: bool = False):
         """Put them together (Jack, 2026-11-27): the one
         assembly creation path behind the website, retry,
         MCP, and CLI. The assembly job carries no charge and
         no free count. It is a finishing step on clips already
         paid for. The movie is a normal library job, and a
         movie built from a gallery-hidden clip stays hidden."""
-        if _rate_limited("assemble", user["id"], 6):
+        if not _trusted_rate_checked \
+                and _rate_limited("assemble", user["id"], 6):
             raise HTTPException(
                 status_code=429, detail="too many jobs, slow down")
         ids, sources, prompt = _assembly_plan(user, body, ip)
@@ -29320,6 +29547,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 status_code=502,
                 detail="assembly could not start. Try again") from exc
         return job
+    create_assembly_core = _account_create_locked(create_assembly_core)
 
     @web.post("/api/assemblies")
     async def create_assembly(request: Request, mf_session: str = Cookie(default="")):
@@ -29786,6 +30014,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 status_code=502,
                 detail="the short could not start. Try again") from exc
         return JSONResponse(public_job(job), status_code=202)
+    create_short_core = _account_create_locked(create_short_core)
 
     # -- short drama (Phase 1, 2026-11-19) ------------------------------
     # One paid picker entry in Create. The flow: the user gives
@@ -40607,7 +40836,7 @@ async function mfPollJob(id) {
     await new Promise(r => setTimeout(r, 3000));
     const j = await api('/api/jobs/' + id);
     if (j.status === 'done') return j;
-    if (j.status === 'error') throw new Error(j.error || 'that failed');
+    if (j.status === 'error') { const e = new Error(j.error || 'that failed'); e.jobStatus = 'error'; throw e; }
   }
   throw new Error('that is taking a long time. It still lands in your library when it finishes.');
 }
@@ -43502,6 +43731,13 @@ function renderCharacterElements(boxId, character, changed) {
   }
 }
 const portraitQuotes = {};
+function mfAttemptKey() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); }
+function mfPending(name, value) {
+  try {
+    if (value === undefined) return JSON.parse(sessionStorage.getItem('mf-' + name) || 'null');
+    if (value) sessionStorage.setItem('mf-' + name, JSON.stringify(value)); else sessionStorage.removeItem('mf-' + name);
+  } catch (e) { return null; }
+}
 async function priceCharacterPortrait(key, nameId, descId, noteId, btnId, msgId) {
   if (!currentUser) { openAuthPanel(); return; }
   if (!currentUser.paid_customer) { msg(msgId, 'Characters are a paid feature. Your setup stays here.', 'err'); return; }
@@ -43513,31 +43749,49 @@ async function priceCharacterPortrait(key, nameId, descId, noteId, btnId, msgId)
   try {
     const q = await api('/api/images/quote', { method: 'POST',
       headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
-    portraitQuotes[key] = { name, description, body, cents: q.price_cents };
+    portraitQuotes[key] = { name, description, body, cents: q.price_cents, attempt: mfAttemptKey() };
     $(noteId).textContent = 'Exact portrait price: $' + (q.price_cents / 100).toFixed(2) + '.';
     $(btnId).disabled = false;
     $(btnId).textContent = 'Make portrait · $' + (q.price_cents / 100).toFixed(2);
   } catch (e) { msg(msgId, errText(e), 'err'); }
 }
+async function finishCharacterPortrait(key, pending, msgId, done) {
+  let job;
+  try { job = await mfPollJob(pending.job_id); }
+  catch (e) { if (e.jobStatus === 'error') mfPending('portrait-' + key, null); throw e; }
+  const url = await mfJobImageDataUrl(job.id);
+  const c = await api('/api/characters', { method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ name: pending.name, description: pending.description,
+      source_job_id: job.id, images: [String(url).split(',', 2)[1]] }) });
+  mfPending('portrait-' + key, null);
+  portraitQuotes[key] = null;
+  await done(c);
+  msg(msgId, c.name + ' is saved and picked. Your setup is still here.', 'ok');
+}
 async function makeCharacterPortrait(key, botId, msgId, done) {
   const q = portraitQuotes[key];
-  if (!q) { msg(msgId, 'Price the portrait first.', 'err'); return; }
+  let pending = mfPending('portrait-' + key);
+  if (!q && !pending) { msg(msgId, 'Price the portrait first.', 'err'); return; }
+  if (q && q.busy) return;
+  if (q) q.busy = true;
   try {
-    const bot = await botFields(botId);
-    const r = await api('/api/images', { method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ ...q.body, ...bot }) });
+    if (!pending) {
+      pending = { attempt: q.attempt, body: q.body, name: q.name, description: q.description };
+      mfPending('portrait-' + key, pending);
+    }
+    if (!pending.job_id) {
+      const bot = await botFields(botId);
+      const r = await api('/api/images', { method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ...pending.body, idempotency_key: pending.attempt, ...bot }) });
+      pending.job_id = r.job_id || r.id;
+      mfPending('portrait-' + key, pending);
+    }
     msg(msgId, 'Making the portrait. Your setup stays here.', 'ok');
-    const job = await mfPollJob(r.job_id);
-    const url = await mfJobImageDataUrl(job.id);
-    const c = await api('/api/characters', { method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name: q.name, description: q.description,
-        images: [String(url).split(',', 2)[1]] }) });
-    portraitQuotes[key] = null;
-    await done(c);
-    msg(msgId, c.name + ' is saved and picked. Your setup is still here.', 'ok');
+    await finishCharacterPortrait(key, pending, msgId, done);
   } catch (e) { msg(msgId, errText(e), 'err'); }
+  finally { if (q) q.busy = false; }
 }
 function renderCharacters() {
   for (const sel of [$('character'), $('image-character')]) {
@@ -43585,6 +43839,8 @@ $('character-toggle').onclick = () => {
   box.style.display = box.style.display === 'none' ? '' : 'none';
 };
 $('character-save').onclick = async () => {
+  const btn = $('character-save'); if (btn.disabled) return;
+  btn.disabled = true; btn.dataset.attempt = btn.dataset.attempt || mfAttemptKey();
   try {
     const files = [...$('character-files').files].slice(0, 10);
     if (!files.length) { msg('job-msg', 'Pick at least one reference image for the character.', 'err'); return; }
@@ -43594,12 +43850,14 @@ $('character-save').onclick = async () => {
       images.push(String(dataUrl).split(',')[1]);
     }
     const c = await api('/api/characters', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name: $('character-name').value, description: $('character-description').value, images }) });
+      body: JSON.stringify({ name: $('character-name').value, description: $('character-description').value, images, idempotency_key: btn.dataset.attempt }) });
+    delete btn.dataset.attempt;
     msg('job-msg', 'Your character ' + c.name + ' is saved.', 'ok');
     $('character-new').style.display = 'none';
     await loadCharacters();
     $('character').value = c.id; updateCharacterUI();
   } catch (e) { msg('job-msg', errText(e), 'err'); }
+  finally { btn.disabled = false; }
 };
 $('character-train').onclick = async () => {
   try {
@@ -43615,6 +43873,8 @@ $('ec-portrait-price').onclick = () => priceCharacterPortrait('clone', 'ec-char-
 $('ec-portrait').onclick = () => makeCharacterPortrait('clone', 'botcheck4', 'ec-char-msg', async c => { await ecRefreshCharacters(); $('ec-character').value = c.id; ecUpdateSteps(); ecQuoteClone(); });
 for (const id of ['character-name', 'character-description']) $(id).addEventListener('input', () => { portraitQuotes.create = null; $('character-portrait').disabled = true; });
 for (const id of ['ec-char-name', 'ec-char-description']) $(id).addEventListener('input', () => { portraitQuotes.clone = null; $('ec-portrait').disabled = true; });
+if (mfPending('portrait-create')) makeCharacterPortrait('create', 'botcheck2', 'job-msg', async c => { await loadCharacters(); $('character').value = c.id; updateCharacterUI(); });
+if (mfPending('portrait-clone')) makeCharacterPortrait('clone', 'botcheck4', 'ec-char-msg', async c => { await ecRefreshCharacters(); $('ec-character').value = c.id; ecUpdateSteps(); ecQuoteClone(); });
 // Image mode: a small curated shelf alongside video, with the
 // same simplicity: a prompt, a model, a size, one button.
 let imageMode = false;
@@ -44279,7 +44539,14 @@ _CHARACTERS_LIBRARY_HTML = """
 """
 
 _CHARACTERS_LIBRARY_JS = r"""
-let libCharacters = [], libCharacterId = '', libSheetQuote = null;
+let libCharacters = [], libCharacterId = '', libSheetQuote = null, libSheetResumed = false;
+function libAttemptKey() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); }
+function libPending(value) {
+  try {
+    if (value === undefined) return JSON.parse(sessionStorage.getItem('mf-sheet') || 'null');
+    if (value) sessionStorage.setItem('mf-sheet', JSON.stringify(value)); else sessionStorage.removeItem('mf-sheet');
+  } catch (e) { return null; }
+}
 function charMsg(text) { $('lib-char-msg').textContent = text; }
 function charJson(method, body) { return { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) }; }
 async function charFiles(input, most) {
@@ -44336,14 +44603,19 @@ async function loadLibCharacters() {
     const data = await api('/api/characters'); libCharacters = data.characters || [];
     renderLibCharacters(data);
     if (libSelected()) selectLibCharacter(libCharacterId, data);
+    if (!libSheetResumed && libPending()) { libSheetResumed = true; finishLibSheet(libPending()).catch(e => charMsg(errText(e))); }
   } catch (e) { $('character-cards').innerHTML = '<p class="muted">Sign in to see your characters.</p>'; }
 }
 $('lib-char-save').onclick = async () => {
+  const btn = $('lib-char-save'); if (btn.disabled) return;
+  btn.disabled = true; btn.dataset.attempt = btn.dataset.attempt || libAttemptKey();
   try {
     const images = await charFiles($('lib-char-files'), 10);
-    const c = await api('/api/characters', charJson('POST', {name: $('lib-char-name').value, description: $('lib-char-desc').value, images}));
+    const c = await api('/api/characters', charJson('POST', {name: $('lib-char-name').value, description: $('lib-char-desc').value, images, idempotency_key: btn.dataset.attempt}));
+    delete btn.dataset.attempt;
     libCharacterId = c.id; charMsg(c.name + ' is saved.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
+  finally { btn.disabled = false; }
 };
 $('lib-char-update').onclick = async () => {
   const c = libSelected(); if (!c) return;
@@ -44370,23 +44642,36 @@ $('lib-sheet-price').onclick = async () => {
   const body = {prompt: 'Character sheet. Same person, front, side, back, and expressions. Plain background.', image_model: 'nano_banana_pro', image_size: sizes[0] || '1K', character_id: c.id};
   try {
     const q = await api('/api/images/quote', charJson('POST', body));
-    libSheetQuote = body; $('lib-sheet-make').disabled = false;
+    libSheetQuote = {...body, idempotency_key: libAttemptKey()}; $('lib-sheet-make').disabled = false;
     $('lib-sheet-make').textContent = 'Make sheet · $' + (q.price_cents / 100).toFixed(2);
   } catch (e) { charMsg(errText(e)); }
 };
-$('lib-sheet-make').onclick = async () => {
-  const c = libSelected(); if (!c || !libSheetQuote) return;
-  try {
+async function finishLibSheet(pending) {
+  if (!pending.job_id) {
     const bot = await botFields('botcheck6');
-    const r = await api('/api/images', charJson('POST', {...libSheetQuote, ...bot}));
-    charMsg('Making the sheet.');
-    for (let i = 0; i < 200; i++) {
-      await new Promise(x => setTimeout(x, 3000));
-      const j = await api('/api/jobs/' + r.job_id);
-      if (j.status === 'done') { await api('/api/characters/' + c.id + '/sheets', charJson('POST', {kind: 'image', job_id: j.id})); charMsg('Sheet saved.'); loadJobs(); loadLibCharacters(); return; }
-      if (j.status === 'error') throw new Error(j.error || 'That failed.');
+    const r = await api('/api/images', charJson('POST', {...pending.body, ...bot}));
+    pending.job_id = r.job_id || r.id; libPending(pending);
+  }
+  charMsg('Making the sheet.');
+  for (let i = 0; i < 200; i++) {
+    await new Promise(x => setTimeout(x, 3000));
+    const j = await api('/api/jobs/' + pending.job_id);
+    if (j.status === 'done') {
+      await api('/api/characters/' + pending.character_id + '/sheets', charJson('POST', {kind: 'image', job_id: j.id}));
+      libPending(null); libSheetQuote = null; charMsg('Sheet saved.'); loadJobs(); loadLibCharacters(); return;
     }
-  } catch (e) { charMsg(errText(e)); }
+    if (j.status === 'error') { libPending(null); throw new Error(j.error || 'That failed.'); }
+  }
+}
+$('lib-sheet-make').onclick = async () => {
+  const c = libSelected(); let pending = libPending();
+  if (!pending && (!c || !libSheetQuote)) return;
+  const btn = $('lib-sheet-make'); if (btn.disabled && !pending) return;
+  btn.disabled = true;
+  try {
+    if (!pending) { pending = {character_id: c.id, body: libSheetQuote}; libPending(pending); }
+    await finishLibSheet(pending);
+  } catch (e) { charMsg(errText(e)); btn.disabled = false; }
 };
 $('lib-video-link').onclick = async () => {
   const c = libSelected(); if (!c || !$('lib-video-sheet').value) return;

@@ -155,7 +155,7 @@ check({"quote_assembly", "create_assembly"} <= mcp_server.TOOL_NAMES,
       "assembly tools are not listed")
 check('"quote_assembly": lambda user, body: quote_assembly_core(' in SRC
       and '"create_assembly": create_assembly,' in SRC
-      and "public_job(create_assembly_core(user, body, ip))" in SRC,
+      and "create_assembly_core(\n                user, body, ip, _trusted_rate_checked=True)" in SRC,
       "the web app does not wire the one assembly core")
 
 quoted = ok("quote_assembly", {"job_ids": ["clip2", "clip1", "clip2"]})

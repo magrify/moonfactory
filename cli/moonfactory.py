@@ -58,20 +58,34 @@ the ceiling, and the idempotency key.
 """
 
 import argparse
+import http.client
 import json
 import math
 import mimetypes
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
 
 DEFAULT_BASE = "https://moonfactory.app"
 
+# Waits before each lost response replay of one approved
+# create, so two retries at most. Only a call already carrying
+# a signed quote token and an idempotency key ever replays.
+_APPROVED_CREATE_RETRY_DELAYS = (0.5, 1.0)
+_GATEWAY_STATUSES = (502, 503, 504)
+
 
 class CliError(Exception):
     pass
+
+
+class _TransportError(CliError):
+    """No answer arrived at all: the connection failed, timed
+    out, or died mid answer. Kept apart from a server refusal,
+    because only this shape may replay an approved create."""
 
 
 class _MultipartBody:
@@ -105,10 +119,11 @@ class _MultipartBody:
 
 
 class Client:
-    def __init__(self, base, api_key, opener=None):
+    def __init__(self, base, api_key, opener=None, sleep=None):
         self.base = base.rstrip("/")
         self.api_key = api_key
         self._open = opener or urllib.request.urlopen
+        self._sleep = sleep or time.sleep
         self._id = 0
 
     def _request(self, method, path, body=None):
@@ -122,38 +137,88 @@ class Client:
                 "MCP-Protocol-Version": "2025-11-25",
             })
         try:
-            with self._open(request, timeout=120) as response:
-                return response.status, response.read()
-        except urllib.error.HTTPError as exc:
-            return exc.code, exc.read()
+            try:
+                with self._open(request, timeout=120) as response:
+                    return response.status, response.read()
+            except urllib.error.HTTPError as exc:
+                return exc.code, exc.read()
         except urllib.error.URLError as exc:
-            raise CliError(f"could not reach {self.base}: {exc.reason}")
+            raise _TransportError(
+                f"could not reach {self.base}: {exc.reason}")
+        except (OSError, http.client.HTTPException) as exc:
+            # A timeout or a connection lost mid answer can
+            # arrive raw instead of wrapped in a URLError.
+            raise _TransportError(
+                f"could not reach {self.base}: {exc}")
 
     def call(self, tool, arguments=None):
         self._id += 1
-        status, raw = self._request("POST", "/mcp", {
+        payload = {
             "jsonrpc": "2.0", "id": self._id, "method": "tools/call",
             "params": {"name": tool, "arguments": arguments or {}},
-        })
-        try:
-            message = json.loads(raw or b"{}")
-        except Exception:
-            raise CliError(f"the server answered HTTP {status} "
-                           "with a body that is not JSON")
-        if status == 401:
-            raise CliError("a valid API key is required. Check "
-                           "MOONFACTORY_API_KEY")
-        if "error" in message:
-            raise CliError(str((message["error"] or {}).get("message")
-                               or "the server refused the call"))
-        result = message.get("result") or {}
-        structured = result.get("structuredContent") or {}
-        if result.get("isError"):
-            raise CliError(str(structured.get("error")
-                               or "the tool refused the call"))
-        if status >= 400:
-            raise CliError(f"the server answered HTTP {status}")
-        return structured
+        }
+        # One approved create whose answer was lost may replay,
+        # and nothing else may. The server claims the
+        # idempotency key before its create core runs, so the
+        # same token, key, and request can only replay the
+        # stored result or report that one attempt, never
+        # create or charge twice. The payload above is built
+        # once and resent exactly, never with a fresh key.
+        # Quotes and reads carry no token and key, uploads
+        # never pass through here, and a refusal the server
+        # actually answered is an answer, not a lost one.
+        replayable = bool(
+            isinstance(arguments, dict)
+            and arguments.get("quote_token")
+            and arguments.get("idempotency_key"))
+        delays = _APPROVED_CREATE_RETRY_DELAYS if replayable else ()
+        for attempt in range(len(delays) + 1):
+            try:
+                status, raw = self._request("POST", "/mcp", payload)
+            except _TransportError:
+                if attempt >= len(delays):
+                    raise
+                self._sleep(delays[attempt])
+                continue
+            try:
+                message = json.loads(raw or b"{}")
+            except Exception:
+                message = None
+            if not isinstance(message, dict):
+                # A gateway page or a cut body, not a tool
+                # answer. Only the gateway statuses replay.
+                if status in _GATEWAY_STATUSES \
+                        and attempt < len(delays):
+                    self._sleep(delays[attempt])
+                    continue
+                raise CliError(f"the server answered HTTP {status} "
+                               "with a body that is not JSON")
+            result = message.get("result")
+            result = result if isinstance(result, dict) else {}
+            structured = result.get("structuredContent")
+            structured = structured if isinstance(
+                structured, dict) else {}
+            rpc_error = message.get("error")
+            rpc_error = rpc_error if isinstance(
+                rpc_error, dict) else None
+            refused = rpc_error is not None \
+                or bool(result.get("isError"))
+            if status in _GATEWAY_STATUSES and not refused \
+                    and attempt < len(delays):
+                self._sleep(delays[attempt])
+                continue
+            if status == 401:
+                raise CliError("a valid API key is required. Check "
+                               "MOONFACTORY_API_KEY")
+            if rpc_error is not None:
+                raise CliError(str(rpc_error.get("message")
+                                   or "the server refused the call"))
+            if result.get("isError"):
+                raise CliError(str(structured.get("error")
+                                   or "the tool refused the call"))
+            if status >= 400:
+                raise CliError(f"the server answered HTTP {status}")
+            return structured
 
     def _upload(self, path, endpoint):
         """Upload one local file through the customer API.

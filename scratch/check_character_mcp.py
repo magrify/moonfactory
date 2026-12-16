@@ -333,7 +333,7 @@ args = cli.build_parser().parse_args([
     "--name", "Brass key"])
 check(cli.run(args, fake) == {"ok": "add_character_element"}
       and fake.calls[0][1]["kind"] == "prop", "CLI element moved")
-check("_save_character_core(fresh, profile, images)"
+check("_save_character_core(\n                fresh, profile, images, attempt)"
       in fn("create_character"), "website save core split")
 tools = {x["name"]: x for x in mcp_server.TOOLS}
 check(tools["quote_character"]["annotations"]["readOnlyHint"]
