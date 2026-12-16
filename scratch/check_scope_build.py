@@ -107,16 +107,16 @@ check(app.native_lengths("seedance") == list(range(4, 31)),
       "Seedance 2.5 natives are every whole second 4 to 30")
 check(app.native_lengths("grok") == list(range(1, 16)),
       "Grok natives are every whole second 1 to 15")
-check(app.offered_lengths("veo3") == [4, 6, 8, 60, 90, 120],
+check(app.offered_lengths("veo3") == [4, 6, 8, 30, 60, 90, 120],
       f"Veo offered = natives + composable long lengths, got "
       f"{app.offered_lengths('veo3')}")
 check(45 not in app.offered_lengths("veo3"),
       "45s has no exact Veo composition (all steps even): not offered")
-check(app.offered_lengths("hailuo23") == [6, 10, 60, 90, 120],
+check(app.offered_lengths("hailuo23") == [6, 10, 30, 60, 90, 120],
       "Hailuo offered = 6/10 + composable long lengths")
-check(app.offered_lengths("luma_ray32") == [5, 10, 45, 60, 90, 120],
+check(app.offered_lengths("luma_ray32") == [5, 10, 30, 45, 60, 90, 120],
       "Luma offered = 5/10 + all long lengths")
-check(app.offered_lengths("wan22_unc") == [5, 8, 45, 60, 90, 120],
+check(app.offered_lengths("wan22_unc") == [5, 8, 30, 45, 60, 90, 120],
       "Wan 2.2 uncensored offered = 5 and 8 + long lengths")
 check(app.offered_lengths("seedance") == list(range(4, 31)) + [45, 60, 90, 120],
       "Seedance 2.5 offered = 4..30 + long lengths")

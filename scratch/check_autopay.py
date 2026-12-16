@@ -318,9 +318,8 @@ check("the account surface exposes the saved card display",
 check("the billing panel shows the saved card and the rule",
       "autoreload-card" in SRC
       and "ending in " in SRC
-      and "turns auto reload on, so your work never stops "
-          "over balance" in SRC
-      and "turns on by itself the next time you pay" in SRC)
+      and "Paying saves your card and turns auto reload on." in SRC
+      and "It turns on when you pay again." in SRC)
 check("the panel carries the explicit auto reload switch "
       "(restored in round 2)",
       'id="autoreload-toggle"' in SRC

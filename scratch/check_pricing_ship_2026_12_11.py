@@ -31,8 +31,8 @@ full = app._pricing_page()
 page = full[full.index("<h1"):]
 check("<title>Moonfactory pricing</title>" in full, "title")
 total = len(app.MODELS) + len(pricing.IMAGE_LANES) + 1
-for want in (f"{total} selectable", "5 free watermarked clips",
-             "pay-per-video", "balance\nnever expires",
+for want in (f"{total} video and photo models", "5 free watermarked clips",
+             "Pay per video", "Balance never expires",
              "Paid models need a payment first", "Kling 4.0",
              "November 2026"):
     check(want in page, f"page missing {want!r}")

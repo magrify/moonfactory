@@ -302,7 +302,7 @@ check('kind == "assembly"' in retry
       and "create_assembly_core" in retry,
       "retry does not rebuild a failed movie from its picks")
 check('lane.get("references")' in retry
-      and "the pictures this one was made from were not kept" in retry,
+      and "the source pictures were not kept" in retry,
       "retry would rebuild a start frame without its pictures")
 
 # -- the render itself ------------------------------------------------------

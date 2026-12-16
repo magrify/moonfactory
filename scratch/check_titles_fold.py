@@ -50,12 +50,12 @@ check("tc.textContent = 'Title cards'" in catalog,
       "the entry is labeled with its plain name, the group marks it free")
 check("freeGroup.appendChild(tc)" in catalog,
       "the entry lands in the picker Free group")
-check("freeGroup.label = 'Free Models'" in catalog,
-      "the picker carries a Free Models group")
+check("freeGroup.label = 'Free Templates and Tools'" in catalog,
+      "the picker carries a Free Templates and Tools group")
 check("sel.appendChild(freeGroup)" in catalog,
       "the Free group lands in the model picker")
 check(catalog.index("sel.appendChild(freeGroup)")
-      < catalog.index(".filter(m => classOf(m) === cls)"),
+      < catalog.index(".filter(m => classOf(m) === cls && matches"),
       "the Free group leads the picker, ahead of the paid models")
 check(catalog.index("freeGroup.appendChild(tc)")
       < catalog.index("freeGroup.appendChild(sh)"),

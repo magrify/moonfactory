@@ -789,7 +789,7 @@ IMAGE_CONTROLS = {
         {"id": "picture_use", "type": "select",
          "label": "What your pictures are for", "optional": True,
          "sizes": ("web_1K", "web_2K"),
-         "help": "One picture can set the style or the subject. Two pictures set the style first and the subject second.",
+         "help": "One sets style or subject. Two set style, then subject.",
          "options": (("style", "Style picture"),
                      ("subject", "Subject picture"),
                      ("both", "Style then subject")),

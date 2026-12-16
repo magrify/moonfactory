@@ -3,7 +3,7 @@
   "name": "Dolly zoom",
   "group": "camera-moves",
   "source": "Freefield (neuregex/freefield, MIT), adapted to Moonfactory's Wan 2.2 worker",
-  "description": "The vertigo effect: dolly in while zooming out, subject holds size while the background warps.",
+  "description": "Subject holds size while the background warps.",
   "mechanism": "prompt",
   "lanes": [
     "draft",

@@ -58,9 +58,9 @@ def pin(cond, label):
         print("FAIL -", label)
 
 
-STRIP = ('<p class="muted" id="value-strip">Five free clips to start. '
-         'Paid clips carry no watermark. Your balance never expires, '
-         'and your finished videos stay in your library.</p>')
+STRIP = ('<p class="muted" id="value-strip">Five free clips. '
+         'Paid clips have no watermark. Balance never expires. '
+         'Videos stay saved.</p>')
 pin(STRIP in SRC, "value strip sits in the studio HTML, exact wording")
 pin('id="value-strip"' in SRC and "every price" not in STRIP.lower(),
     "value strip makes no every-price claim the Kling lanes falsify")

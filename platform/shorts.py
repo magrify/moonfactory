@@ -240,7 +240,7 @@ def length_plan(target_seconds: int) -> tuple:
         return SHORTS_LENGTH_PLANS[int(target_seconds)]
     except (KeyError, TypeError, ValueError):
         raise ValueError(
-            "pick one of the lengths on the list: "
+            "pick one of these lengths. "
             + ", ".join(str(t) for t in SHORTS_LENGTH_TARGETS))
 
 

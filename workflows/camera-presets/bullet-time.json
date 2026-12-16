@@ -3,7 +3,7 @@
   "name": "Bullet time",
   "group": "camera-moves",
   "source": "Freefield (neuregex/freefield, MIT), adapted to Moonfactory's Wan 2.2 worker",
-  "description": "The camera circles a near-frozen moment in slow motion. Prompt approximation on Wan 2.2; the true version is a dedicated LoRA route (see inventory).",
+  "description": "Circles an almost frozen moment. Wan 2.2 approximates it.",
   "mechanism": "prompt",
   "lanes": [
     "draft",

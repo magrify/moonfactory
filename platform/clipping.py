@@ -297,8 +297,8 @@ INVIDIOUS_INSTANCES = (
 )
 _INVIDIOUS_UA = {"User-Agent": "Mozilla/5.0 (Moonfactory clip fetch)"}
 LINK_DEAD_MESSAGE = (
-    "that link could not be read from our servers right now. "
-    "Upload the video file instead, uploads always work"
+    "that link could not be read. "
+    "Upload the video file instead"
 )
 
 

@@ -1052,9 +1052,8 @@ check("an owner renewal short of balance reads unpaid, "
 # saved card is gone.
 check("the crypto Creator note names the NOWPayments "
       "subscription",
-      "Creator renews on its own from the crypto you "
-      "keep in your NOWPayments balance. Keep at least "
-      "$20 there." in SRC
+      "Creator renews from your NOWPayments balance. "
+      "Keep at least $20 there." in SRC
       and "Creator by crypto is not available yet." in SRC)
 check("the Route E panel note survives only in the "
       "Terms, for legacy months",

@@ -166,9 +166,9 @@ check("timeout=PROMPT_HELP_BUDGET_SECONDS" in seg,
       "the endpoint names the wall clock cap")
 check("exc.timed_out" in seg,
       "the endpoint branches on a timed out call")
-check(seg.count("took too long to answer") == 2,
+check(seg.count("took too long. Your prompt did not change.") == 2,
       "both timeout paths fail with the plain too long line")
-check("did not answer, so your prompt was not changed" in seg,
+check("did not answer. Your prompt did not change." in seg,
       "the plain did not answer failure is unchanged")
 
 # --- the page wiring --------------------------------------------------------------
@@ -192,12 +192,11 @@ check("msg(msgId, errText(e), 'err')" in page,
       "the help action prints through errText")
 check("e.message" not in page,
       "no raw error text prints from either help action")
-check("took too long to answer, so your prompt was not "
-      "changed. Try again, or pick a different model." in SRC,
+check("took too long. Your prompt did not change. "
+      "Try another model." in SRC,
       "the server failure names the too long reason plainly")
-for frag in ("took too long to answer, so your prompt was "
-             "not changed. Try again, or pick a different "
-             "model.",):
+for frag in ("took too long. Your prompt did not change. "
+             "Try another model.",):
     check(":" not in frag and ";" not in frag,
           "the plain line follows the plain copy rules")
 check("ta.value = r.text" in page,

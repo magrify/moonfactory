@@ -227,7 +227,7 @@ check(not re.search(r"\b(kie|wiro|modal|piapi|ovhcloud|comfy)\b", flat),
 # New controls copy carries no colon, semicolon or dash. The
 # schema check above holds every label, help line and option.
 for words in ("this model takes no references or extra settings",
-              "Add references in the order the model should use them."):
+              "Add references in order."):
     check(words in SRC and not any(c in words for c in ":;—–-"),
           f"copy rule {words}")
 

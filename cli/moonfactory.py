@@ -181,9 +181,8 @@ def _approve(quoted, args, ask=input, interactive=None):
     if interactive is None:
         interactive = sys.stdin.isatty()
     if not interactive:
-        raise CliError("not a terminal, so nothing was created. "
-                       "Pass --yes with --max-cents to approve a "
-                       "ceiling in a script")
+        raise CliError("not a terminal. Pass --yes and "
+                       "--max-cents. Nothing was created")
     print(json.dumps(quoted, indent=2), file=sys.stderr)
     answer = ask(f"Create this job for {cents} balance cents? "
                  "[y/N] ").strip().lower()
@@ -276,7 +275,7 @@ def run(args, client, ask=input, interactive=None):
 
 def _spend_flags(parser):
     parser.add_argument("--yes", action="store_true",
-                        help="approve without asking; needs "
+                        help="approve without asking. Needs "
                              "--max-cents")
     parser.add_argument("--max-cents", type=float, default=None,
                         help="the most balance cents you approve")
@@ -410,8 +409,7 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     api_key = os.environ.get("MOONFACTORY_API_KEY", "")
     if not api_key:
-        print("Set MOONFACTORY_API_KEY to a key from your "
-              "Moonfactory account API area first.",
+        print("Set MOONFACTORY_API_KEY first.",
               file=sys.stderr)
         return 2
     try:

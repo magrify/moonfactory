@@ -6272,7 +6272,7 @@ URL_RESULT_PROVIDERS = (
     "fal", "beatapi", "kie", "cometapi", "piapi", "openrouter",
     "novita", "wavespeed", "eachlabs", "runway", "vidu", "minimax",
     "spicyapi", "hotapi", "wiro", "vidlab", "higgsfield",
-    "framehush", "unifically",
+    "framehush", "unifically", "toapis",
 )
 # Suppliers polled through mirror_api_status (fal and BeatAPI keep
 # their original mirror functions).
@@ -6280,7 +6280,7 @@ API_POLL_PROVIDERS = (
     "kie", "cometapi", "piapi", "openrouter", "novita",
     "wavespeed", "eachlabs", "runway", "vidu", "minimax",
     "spicyapi", "hotapi", "wiro", "vidlab", "higgsfield",
-    "framehush", "unifically",
+    "framehush", "unifically", "toapis",
 )
 # Bounded poll lifetimes, in seconds from job creation (the
 # universal safety net, 2026-11-17). The SpicyAPI lesson: a
@@ -9087,7 +9087,8 @@ MODEL_DURATION_STEPS = {
 # every whole second in it. Nothing is ever trimmed: nothing
 # below the model's real minimum, nothing between its steps.
 # Past the model's maximum, the universal longer lengths
-# (45, 60, 90, 120) are offered on every model, made in native
+# (30, 45, 60, 90, 120) are offered where exact native
+# segments can make them, made in native
 # segments that sum exactly to the ordered length, each
 # starting from the previous segment's last frame, joined into
 # one finished video.
@@ -9097,7 +9098,7 @@ MODEL_DURATION_STEPS = {
 # Past every model's own maximum, these longer lengths are
 # offered on every model, made in segments (Jack's length rule,
 # refined 2026-11-17).
-UNIVERSAL_LONG_LENGTHS = (45, 60, 90, 120)
+UNIVERSAL_LONG_LENGTHS = (30, 45, 60, 90, 120)
 # Lanes with a usable continuation route for chaining: the
 # segment after the first starts from the previous segment's
 # last frame, so the lane needs a start-image mode on its wired
@@ -9118,8 +9119,12 @@ UNIVERSAL_LONG_LENGTHS = (45, 60, 90, 120)
 # last frame, an image input, and spicy does not survive
 # image inputs on Kie, so the lane offers its native lengths
 # only.
+# Grok 1.5 Lite is also single clip only. Its wired route adds
+# an unpublished start picture charge, and every continuation
+# would send that picture.
 CHAIN_CONTINUATION_MODELS = tuple(
-    m for m in PER_SECOND_MODELS if m not in ("magi2", "grok_unc"))
+    m for m in PER_SECOND_MODELS
+    if m not in ("magi2", "grok_unc", "grok15_lite"))
 
 # Per-lane reference caps (images, videos, audios), raised from
 # the old flat platform cap to what each model actually supports
@@ -9396,20 +9401,54 @@ def _native_description(model: str) -> str:
     return f"clips of {low} to {high} seconds"
 
 
-def duration_plan(model: str, requested: int) -> dict:
+def _duration_shape(model: str, resolution=None, mode=None,
+                    fps=None) -> tuple:
+    """Real clip lengths for one size and input shape.
+
+    The first list is a single clip. The second is what a
+    continuation can make. They differ where a route limits
+    picture clips, a size, or a frame rate. Quote, create, and
+    config all read this one shape.
+    """
+    natives = native_lengths(model)
+    chain = list(natives)
+    if model in ("hailuo23", "hailuo23_fast", "hailuo20") \
+            and resolution == "1080p":
+        natives = chain = [6]
+    elif model == "luma_ray32":
+        natives = [5] if mode == "image" else [5, 10]
+        chain = [5]
+    elif model == "ltx25_fast" and (
+            resolution in ("2K", "4K") or fps in (48, 50)):
+        natives = chain = [6, 8, 10]
+    elif model == "vidu_q4":
+        if resolution in ("2K", "4K"):
+            natives = list(range(3 if mode == "image" else 1, 17))
+            chain = list(range(3, 17))
+        elif resolution:
+            natives = chain = list(range(3, 16))
+    elif model == "omni12" and resolution == "4K":
+        natives = chain = list(range(5, 16))
+    return natives, chain
+
+
+def duration_plan(model: str, requested: int, resolution=None,
+                  mode=None, fps=None) -> dict:
     """How a length is produced on a per-second lane: the native
     segment durations to generate, in order. The length must be
     one of the model's real native lengths, or one of the
-    universal longer lengths (45, 60, 90, 120) past its maximum,
+    universal longer lengths (30, 45, 60, 90, 120) past its maximum,
     which is made in native segments that sum EXACTLY to it and
     joined into one finished video, priced per second across
     the segments. NO TRIMMING, ever: nothing below the model's
     real minimum, nothing between its real steps, and
     generated_seconds always equals the ordered length. Raises
     ValueError for a length the model cannot make."""
-    natives = native_lengths(model)
+    natives, chain_lengths = _duration_shape(
+        model, resolution, mode, fps)
     native_min, native_max = natives[0], natives[-1]
-    steps = MODEL_DURATION_STEPS.get(model)
+    chain_min, chain_max = chain_lengths[0], chain_lengths[-1]
+    steps = chain_lengths != list(range(chain_min, chain_max + 1))
     if requested in natives:
         segments = [requested]
     elif requested in UNIVERSAL_LONG_LENGTHS and requested > native_max:
@@ -9419,41 +9458,37 @@ def duration_plan(model: str, requested: int) -> dict:
             # has no chained lengths (verification pass,
             # 2026-11-17).
             raise ValueError(
-                "motion transfer follows the motion video's own "
-                "length, up to 30 seconds; it makes no chained "
-                "lengths")
+                "motion transfer follows your video length, "
+                "up to 30 seconds")
         if model not in CHAIN_CONTINUATION_MODELS:
             raise ValueError(
-                "this model makes single clips of up to "
-                f"{native_max} seconds and has no continuation "
-                "route for longer videos")
+                "this model makes single clips up to "
+                f"{native_max} seconds")
         if steps:
-            segments = _step_composition(natives, requested)
+            segments = _step_composition(chain_lengths, requested)
         else:
             import math as _math
 
-            count = _math.ceil(requested / native_max)
+            count = _math.ceil(requested / chain_max)
             base = requested // count
             extra = requested - base * count
             segments = [base + 1] * extra + [base] * (count - extra)
-            if any(s < native_min or s > native_max for s in segments):
+            if any(s < chain_min or s > chain_max for s in segments):
                 segments = None
         if segments is None:
             raise ValueError(
-                f"this model makes {_native_description(model)}; "
-                f"{requested} seconds cannot be made from them "
-                "exactly")
+                f"this model makes {_native_description(model)}. "
+                f"It cannot make {requested} seconds exactly")
     elif requested < native_min:
         raise ValueError(
             f"this model's shortest clip is {native_min} seconds")
     elif requested > native_max:
         raise ValueError(
-            f"this model makes {_native_description(model)}; "
-            "longer videos come in 45, 60, 90 or 120 seconds")
+            "pick a length on the list")
     else:
         raise ValueError(
-            f"this model makes {_native_description(model)}; "
-            f"{requested} seconds is not one of its lengths")
+            f"this model makes {_native_description(model)}. "
+            f"{requested} seconds is not offered")
     generated = sum(segments)
     return {
         "requested": requested,
@@ -9466,17 +9501,18 @@ def duration_plan(model: str, requested: int) -> dict:
     }
 
 
-def offered_lengths(model: str) -> list:
+def offered_lengths(model: str, resolution=None, mode=None,
+                    fps=None) -> list:
     """The lengths the picker offers on this model: all of its
     real native lengths, plus the universal longer lengths
-    (45, 60, 90, 120) past its maximum that its native segments
+    (30, 45, 60, 90, 120) past its maximum that its native segments
     can sum to exactly. On lanes whose steps are all even (the
     Veo family, Hailuo), 45 seconds has no exact composition
     and is not offered: the no-trim rule wins that conflict."""
-    out = list(native_lengths(model))
+    out = list(_duration_shape(model, resolution, mode, fps)[0])
     for length in UNIVERSAL_LONG_LENGTHS:
         try:
-            duration_plan(model, length)
+            duration_plan(model, length, resolution, mode, fps)
             out.append(length)
         except ValueError:
             pass
@@ -10106,8 +10142,7 @@ def validate_camera_selection(body: dict):
         # the render, not prompt text: it cannot chain with prompt
         # recipes or with a second Fun Camera preset.
         raise ValueError(
-            "a Fun Camera preset is a single conditioned move and "
-            "cannot be combined with other camera moves"
+            "a Fun Camera preset cannot combine with other camera moves"
         )
     look_in = body.get("camera_look") or {}
     if not isinstance(look_in, dict):
@@ -11474,6 +11509,9 @@ def api():
         # is alphabetical by display name. Unpriced lanes
         # (price-paused) go last. See grouped_model_order.
         def entry_for(m):
+            resolutions = (
+                offered_resolutions(m["id"], tier_table["rates"])
+                if m["id"] in PER_SECOND_MODELS else [])
             return {
                 "id": m["id"],
                 "label": m["label"],
@@ -11523,12 +11561,17 @@ def api():
                 "lengths": (
                     offered_lengths(m["id"])
                     if m["id"] in PER_SECOND_MODELS else []),
+                "length_options": {
+                    resolution: {
+                        mode: offered_lengths(
+                            m["id"], resolution, mode)
+                        for mode in ("text", "image", "reference")
+                    } for resolution in resolutions
+                },
                 # The sizes this model can actually make at its
                 # published rates (Jack, 2026-11-19): the Size
                 # picker in the video form reads exactly these.
-                "resolutions": (
-                    offered_resolutions(m["id"], tier_table["rates"])
-                    if m["id"] in PER_SECOND_MODELS else []),
+                "resolutions": resolutions,
                 # The extra choices this model really offers,
                 # per size or per mode. Prices ride the pricing
                 # payload, never this one.
@@ -12050,7 +12093,7 @@ def api():
             # verifies the account as it sets the password.
             raise HTTPException(
                 status_code=403,
-                detail="verify your email first. Use the link from sign up, or reset your password to get a fresh one")
+                detail="verify your email first, or reset your password for a fresh link")
         resp = JSONResponse({"status": "ok", "user": public_user(user)})
         resp.set_cookie(
             "mf_session", _make_session(user["id"],
@@ -13483,7 +13526,8 @@ document.getElementById('go').onclick = async () => {{
             job["bill_generated_seconds"] = generated
             job["result_duration"] = generated
             job["segments_done"] = done_segs
-            if job.get("chain_cost_seen"):
+            job["result_url"] = job["chain_results"][-1]
+            if int(job.get("chain_cost_segments") or 0) == done_segs:
                 job["provider_cost_cents"] = round(
                     float(job.get("chain_cost_cents") or 0), 2)
             jobs[job["id"]] = job
@@ -15341,10 +15385,27 @@ document.getElementById('go').onclick = async () => {{
         duration plan, the resolution list and the billed
         reference checks still apply to a quote: a composition
         the model cannot produce at all has no price to show."""
+        raw_duration = body.get("duration_seconds")
+        if raw_duration is None:
+            raw_duration = 5
+        if isinstance(raw_duration, bool) or (
+                isinstance(raw_duration, float)
+                and not raw_duration.is_integer()):
+            raise HTTPException(status_code=422, detail="duration must be a whole number of seconds")
         try:
-            duration = int(body.get("duration_seconds") or 5)
+            duration = int(raw_duration)
         except (TypeError, ValueError):
             raise HTTPException(status_code=422, detail="duration must be a whole number of seconds")
+        _plan_resolution = body.get("resolution") or "720p"
+        _plan_refs = any(body.get(key) for key in (
+            "reference_image_urls", "reference_video_urls",
+            "reference_audio_urls"))
+        _plan_mode = ("reference" if _plan_refs else
+                      "image" if body.get("start_image_png_b64")
+                      else "text")
+        _raw_controls = body.get("controls")
+        _plan_fps = (_raw_controls.get("fps")
+                     if isinstance(_raw_controls, dict) else None)
         # The length menu (Jack, 2026-11-17, refined the same
         # day): the picker lists each model's real native
         # lengths. duration_plan maps the request onto native
@@ -15364,7 +15425,9 @@ document.getElementById('go').onclick = async () => {{
                     "generated_seconds": float(duration), "trim": False}
         else:
             try:
-                plan = duration_plan(model, duration)
+                plan = duration_plan(
+                    model, duration, _plan_resolution,
+                    _plan_mode, _plan_fps)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc))
         resolution = body.get("resolution") or "720p"
@@ -15390,7 +15453,7 @@ document.getElementById('go').onclick = async () => {{
             if ref_video_seconds <= 0 or ref_video_seconds > seconds_cap:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"reference_video_seconds (the total length of the reference videos, up to {int(seconds_cap)}) is required: it is part of the price",
+                    detail=f"reference_video_seconds is required, up to {int(seconds_cap)}. It is part of the price",
                 )
         start_image = body.get("start_image_png_b64") or None
         end_image = body.get("end_image_png_b64") or None
@@ -15582,9 +15645,8 @@ document.getElementById('go').onclick = async () => {{
                 or len(ref_audios) > cap_audios):
             raise HTTPException(
                 status_code=422,
-                detail=(f"this model takes up to {cap_images} reference "
-                        f"images, {cap_videos} reference videos and "
-                        f"{cap_audios} reference audio files"))
+                detail=(f"this model takes up to {cap_images} images, "
+                        f"{cap_videos} videos and {cap_audios} audio files"))
         _entry = controls.video_entry(model)
         if _entry is not None and model not in MOTION_MODELS:
             # Video wave A and B strictness. A migrated lane refuses
@@ -15670,12 +15732,6 @@ document.getElementById('go').onclick = async () => {{
             _seg = plan["segments"]
             def _no(detail):
                 raise HTTPException(status_code=422, detail=detail)
-            if model in ("hailuo23", "hailuo23_fast", "hailuo20") \
-                    and resolution == "1080p" and _seg != [6]:
-                _no("1080p on this model needs one 6 second clip")
-            if model == "luma_ray32" and (len(_seg) > 1 or (
-                    mode == "image" and _seg != [5])):
-                _no("this model makes one clip and a picture clip runs 5 seconds")
             if model == "ltx25_fast" and resolution in ("2K", "4K") \
                     and any(x > 10 for x in _seg):
                 _no("this size on this model runs up to 10 seconds a clip")
@@ -16472,10 +16528,10 @@ document.getElementById('go').onclick = async () => {{
             payload["seed"] = body["seed"]
         apply_video_controls(payload, job, params, "beatapi")
         headers = dict(_beatapi_headers())
-        # The job id doubles as the idempotency key: a retried
-        # submit within the supplier's window replays the first
-        # task instead of reserving twice.
-        headers["Idempotency-Key"] = job["id"]
+        # One key per segment. A retry replays that segment,
+        # never the first segment of a longer video.
+        headers["Idempotency-Key"] = (
+            f"{job['id']}-{int(job.get('chain_index') or 0)}")
         try:
             resp = requests.post(
                 f"{BEATAPI_BASE}/v1/videos/tasks",
@@ -16679,6 +16735,8 @@ document.getElementById('go').onclick = async () => {{
                 float(job.get("chain_cost_cents") or 0)
                 + float(cost_cents), 2)
             job["chain_cost_seen"] = True
+            job["chain_cost_segments"] = int(
+                job.get("chain_cost_segments") or 0) + 1
         job["segments_done"] = idx + 1
         job["status"] = "running"
         jobs[job["id"]] = job
@@ -16705,6 +16763,12 @@ document.getElementById('go').onclick = async () => {{
                 "controls_version": job.get("controls_version")
                 or controls.CONTROLS_VERSION,
             }
+            if job["model"] == "vidu_q3_mix":
+                # Mix takes reference images only. The last
+                # frame rides as its one reference.
+                params["mode"] = "reference"
+                params["reference_image_urls"] = [frame]
+                params["start_image"] = None
             for field in ("provider_task_id", "provider_request_id",
                           "provider_status_url",
                           "provider_response_url",
@@ -16733,6 +16797,9 @@ document.getElementById('go').onclick = async () => {{
 
     def _poll_done(job: dict, result_url: str, cost_cents=None,
                    duration=None):
+        if job.get("status") in ("done", "error") \
+                or result_url in (job.get("chain_results") or []):
+            return
         plan = job.get("chain_plan") or []
         if len(plan) > 1:
             idx = int(job.get("chain_index") or 0)
@@ -16749,11 +16816,14 @@ document.getElementById('go').onclick = async () => {{
             job["chain_results"] = (
                 job.get("chain_results") or []) + [result_url]
             job["segments_done"] = len(plan)
-            if job.get("chain_cost_seen"):
-                total = float(job.get("chain_cost_cents") or 0)
-                if cost_cents is not None:
-                    total += float(cost_cents)
-                cost_cents = total
+            if cost_cents is not None and int(
+                    job.get("chain_cost_segments") or 0) == idx:
+                cost_cents = float(
+                    job.get("chain_cost_cents") or 0) + float(cost_cents)
+            elif len(plan) > 1:
+                # A missing segment charge is not zero. Settle
+                # from the stored rates instead.
+                cost_cents = None
             duration = float(job.get("generated_seconds") or 0) \
                 or duration
         job["result_url"] = result_url
@@ -18902,7 +18972,8 @@ document.getElementById('go').onclick = async () => {{
             _submit_failed(job, f"media upload failed: {exc}")
         apply_video_controls(inp, job, params, "spicyapi")
         headers = dict(_api_headers("spicyapi"))
-        headers["Idempotency-Key"] = job["id"]
+        headers["Idempotency-Key"] = (
+            f"{job['id']}-{int(job.get('chain_index') or 0)}")
         data = _submit_post(
             job, f"{SPICYAPI_BASE}/api/v1/jobs/createTask",
             headers, {"model": slug, "input": inp})
@@ -20338,7 +20409,7 @@ document.getElementById('go').onclick = async () => {{
             if segments > 1 and not is_paid(user):
                 raise HTTPException(
                     status_code=403,
-                    detail="videos with more than one segment are a paid feature. Free accounts make single Draft clips")
+                    detail="longer videos need a payment")
         # Per-plan concurrency: a user can have several jobs in
         # flight at once, up to their plan limit, and the studio
         # list shows each one's position. No serial babysitting.
@@ -20354,7 +20425,7 @@ document.getElementById('go').onclick = async () => {{
         if in_flight >= limit:
             raise HTTPException(
                 status_code=429,
-                detail=f"you already have {in_flight} videos in flight. Your plan allows {limit} at a time, and one needs to finish before the next starts")
+                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
         if model in PER_SECOND_MODELS:
             # Model switching is paid-only (Amendment 3: any paying
             # customer), enforced here on the server before any
@@ -21603,7 +21674,7 @@ document.getElementById('go').onclick = async () => {{
             if not free_lane and not is_paid(user):
                 raise HTTPException(
                     status_code=402,
-                    detail="image models are for paid accounts. The image maker built into Moonfactory stays free to try")
+                    detail="image models need a payment. The built in maker is free")
             size = str(body.get("image_size") or "")
             if size not in pricing.image_lane_sizes(lane_id):
                 raise HTTPException(
@@ -22034,7 +22105,7 @@ document.getElementById('go').onclick = async () => {{
         if in_flight >= limit:
             raise HTTPException(
                 status_code=429,
-                detail=f"you already have {in_flight} jobs in flight. Your plan allows {limit} at a time, and one needs to finish before the next starts")
+                detail=f"you have {in_flight} jobs in flight. Your plan allows {limit} at a time")
         u = usage(user)
         charged = 0
         used_budget = 0.0
@@ -22385,7 +22456,7 @@ document.getElementById('go').onclick = async () => {{
                     # spend a price nobody was shown.
                     raise HTTPException(
                         status_code=422,
-                        detail="this size is priced fresh each time. Make it again in the studio so you see the exact price first")
+                        detail="this size needs a fresh price. Make it again in the studio")
                 if lane.get("edit") \
                         and parent.get("has_source_image"):
                     # Edit lanes never kept the source picture
@@ -22394,7 +22465,7 @@ document.getElementById('go').onclick = async () => {{
                     # from.
                     raise HTTPException(
                         status_code=422,
-                        detail="the picture this edit started from was not kept, so it cannot be retried. Make it again with the picture")
+                        detail="the source picture was not kept. Make it again with the picture")
                 if (_image_reference_cap(parent["image_model"])
                         or lane.get("references")) \
                         and parent.get("has_source_image"):
@@ -22405,7 +22476,7 @@ document.getElementById('go').onclick = async () => {{
                     # them; it refuses plainly like an edit.
                     raise HTTPException(
                         status_code=422,
-                        detail="the pictures this one was made from were not kept, so it cannot be retried. Make it again with the pictures")
+                        detail="the source pictures were not kept. Make it again with them")
                 new_body = {
                     "prompt": parent.get("prompt"),
                     "image_model": parent["image_model"],
@@ -23739,9 +23810,8 @@ document.getElementById('go').onclick = async () => {{
         return total
 
     UPLOAD_QUOTA_DETAIL = (
-        "your saved uploads are full. Finish or delete "
-        "something that uses an older upload, or wait for "
-        "old uploads to clear")
+        "your saved uploads are full. Delete older work "
+        "or wait for uploads to clear")
 
     def _upload_quota_allows(user: dict, incoming: int) -> bool:
         cap = UPLOAD_CAP_PAID_BYTES if is_paid(user) \
@@ -26336,7 +26406,7 @@ document.getElementById('go').onclick = async () => {{
             # words stay exactly as they were.
             raise HTTPException(
                 status_code=503,
-                detail=f"{llm_providers.draft_model_label(draft_model)} took too long to answer, so your prompt was not changed. Try again, or pick a different model.")
+                detail=f"{llm_providers.draft_model_label(draft_model)} took too long. Your prompt did not change. Try another model.")
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         except llm_providers.DraftModelUnavailable as exc:
@@ -26347,10 +26417,10 @@ document.getElementById('go').onclick = async () => {{
             if exc.timed_out:
                 raise HTTPException(
                     status_code=503,
-                    detail=f"{exc.label} took too long to answer, so your prompt was not changed. Try again, or pick a different model.")
+                    detail=f"{exc.label} took too long. Your prompt did not change. Try another model.")
             raise HTTPException(
                 status_code=503,
-                detail=f"{exc.label} did not answer, so your prompt was not changed. Pick another draft model and try again.")
+                detail=f"{exc.label} did not answer. Your prompt did not change.")
         except Exception:
             raise HTTPException(
                 status_code=503,
@@ -26640,7 +26710,7 @@ document.getElementById('go').onclick = async () => {{
                 # choice rule): the failure names the pick.
                 raise HTTPException(
                     status_code=422,
-                    detail=f"{exc.label} did not answer, so no script was written. Pick another draft model, or paste your script instead")
+                    detail=f"{exc.label} did not answer. Pick another model or paste a script")
             except Exception:
                 raise HTTPException(
                     status_code=422,
@@ -27272,9 +27342,8 @@ document.getElementById('go').onclick = async () => {{
             _drama_settle_finished(job, rec, user)
             job = jobs.get(job["id"]) or job
             job["status"] = "error"
-            job["error"] = ("The episode took too long and stopped. "
-                           "You were charged only for the finished "
-                           "shots.")
+            job["error"] = ("The episode stopped. You paid only "
+                           "for finished shots.")
             job["internal_error"] = \
                 "drama episode passed its poll time limit"
             job["stage"] = None
@@ -27329,9 +27398,8 @@ document.getElementById('go').onclick = async () => {{
                     shot["status"] = "failed"
                     job["status"] = "error"
                     job["error"] = (
-                        "One shot could not be made. Your finished "
-                        "shots are saved. Open the episode and try "
-                        "that shot again.")
+                        "One shot failed. Finished shots are "
+                        "saved. Try that shot again.")
                     job["stage"] = None
                     job["drama_state"] = "paused"
                     jobs[job["id"]] = job
@@ -27412,7 +27480,7 @@ document.getElementById('go').onclick = async () => {{
             # rule): the failure names the pick.
             raise HTTPException(
                 status_code=503,
-                detail=f"{exc.label} did not answer, so no draft was written. Pick another draft model and try again.")
+                detail=f"{exc.label} did not answer. Pick another model.")
         except Exception:
             raise HTTPException(
                 status_code=503,
@@ -27547,7 +27615,7 @@ document.getElementById('go').onclick = async () => {{
         if in_flight >= limit:
             raise HTTPException(
                 status_code=429,
-                detail=f"you already have {in_flight} videos in flight. Your plan allows {limit} at a time, and one needs to finish before the next starts")
+                detail=f"you have {in_flight} videos in flight. Your plan allows {limit} at a time")
         total_seconds = \
             drama.DRAMA_SHOT_COUNT * drama.DRAMA_SHOT_SECONDS
         est = _drama_estimate(user, total_seconds)
@@ -29332,9 +29400,7 @@ document.getElementById('go').onclick = async () => {{
             except Exception:
                 raise HTTPException(
                     status_code=502,
-                    detail="the cancellation could not be "
-                           "completed. Try again, or email "
-                           "support@magrify.com.")
+                    detail="cancellation failed. Try again or email support@magrify.com.")
             ends_at = _subscription_period_end(sub)
             rail = "card"
         if user.get("np_subscription_id"):
@@ -29677,9 +29743,8 @@ document.getElementById('go').onclick = async () => {{
                 _send_email(
                     user["email"],
                     "Your Moonfactory top up is still here",
-                    "You started a Moonfactory top up and did not "
-                    "finish it. Your balance never expires, and "
-                    "you can pick the checkout back up here.\n\n"
+                    "Your top up is unfinished. Balance never "
+                    "expires. Finish checkout here.\n\n"
                     + recovery_url + "\n\nMoonfactory")
         elif etype == "charge.refunded":
             # Reverse what the refunded payment granted
@@ -30652,7 +30717,7 @@ document.getElementById('go').onclick = async () => {{
             # job comes back only through the release flow.
             raise HTTPException(
                 status_code=409,
-                detail="this job is under a legal hold; release the hold before restoring it")
+                detail="this job is under a legal hold. Release it before restoring")
         job["removed"] = False
         jobs[job_id] = job
         _gallery_kick()
@@ -31839,30 +31904,23 @@ def _pricing_page() -> str:
     packs += " or $" + str(pricing.TOPUP_PACKS_CENTS[-1] // 100)
     body = f"""
 <h1 style="font-size:34px">Pricing</h1>
-<p>Choose from {total} selectable video and photo models and
-variants. That is {video} for video and {photo} for photos. Go
-pay-per-video or take a subscription plus top ups. Your balance
-never expires.</p>
+<p>{total} video and photo models and variants. {video} make
+video. {photo} make photos. Pay per video, or subscribe and top
+up.</p>
 <h2>Start free</h2>
-<p>Every verified account gets 5 free watermarked clips in total.
-They do not refill. Every generation counts toward the 5,
-including Clip and images. Paid models need a payment first, so
-the free clips run on the free lanes.</p>
+<p>5 free watermarked clips total. They do not refill. Every
+generation counts. Paid models need a payment first.</p>
 <h2>Pay as you go</h2>
-<p>Add {packs}, or your own amount of $5 or more. The money sits
-in your balance until you spend it. Your balance never expires.
-The exact price for your exact settings shows on the button
-before anything runs.</p>
+<p>Add {packs}, or $5 or more. Balance never expires. Exact prices
+show first.</p>
 <h2>Creator</h2>
 <p>Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It
-opens the full studio and carries an included budget for that
-month. Top ups work alongside it whenever you want more.</p>
+opens the full studio with a monthly budget. Top ups also
+work.</p>
 <h2>Against Higgsfield</h2>
-<p>Prices below are dollars per second of video. Moonfactory
-figures are the actual balance charge for the stated clip.
-Higgsfield figures come from its published November 2026 Plus
-plan credit counts at $59 for 1200 credits, with Flash at
-its published rate.</p>
+<p>Dollars per second. Moonfactory shows the actual clip charge.
+Higgsfield uses its November 2026 Plus credits at $59 for 1200.
+Flash uses its published rate.</p>
 <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15.5px">
 <thead><tr><th style="text-align:left;padding:10px 8px">Model</th><th style="text-align:left;padding:10px 8px">Moonfactory</th><th style="text-align:left;padding:10px 8px">Higgsfield</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
@@ -31872,7 +31930,7 @@ its published rate.</p>
     body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
     return _info_page(
         "Moonfactory pricing",
-        "Moonfactory pricing. 5 free clips, pay-per-video or a "
+        "Moonfactory pricing. 5 free clips, pay per video or a "
         "subscription plus top ups, and a balance that never expires.",
         body)
 
@@ -32529,30 +32587,25 @@ SUPPORT_HTML = _info_page(
     """
 <h1 style="font-size:34px">Support</h1>
 <p>Email us at <a href="mailto:support@magrify.com">support@magrify.com</a>.
-Support answers the same business day, via any channel, and email is
-the fastest.</p>
+Support answers the same business day.</p>
 
 <h2>What to include</h2>
 <ul>
 <li>The email address on your account.</li>
-<li>For a video problem, include the model's name, roughly when you ran it,
-and what went wrong. If a generation failed on our side, the balance
-is restored in credits. Tell us and we will check the job record.</li>
-<li>For a payment question, include the date and amount on your Stripe
-receipt. We can see purchases and balances, never your full card
-number.</li>
+<li>For a video problem, name the model and rough time. Say what
+went wrong. Jobs that fail on our side get balance back.</li>
+<li>For payment help, include the Stripe date and amount. We never
+see your full card number.</li>
 </ul>
 
 <h2>Common answers</h2>
 <ul>
-<li>The free tier is 5 clips per account, total. It does not refill.
-Any payment, a Creator plan or a single top-up, opens the full
-studio.</li>
+<li>Free is 5 clips total. It does not refill. Any payment opens
+the full studio.</li>
 <li>Clips are public in the <a href="/gallery">gallery</a> by
-default, under your handle only. Paying customers can opt out in the
-studio, and anyone can delete their own clips at any time.</li>
-<li>To report a gallery clip, use the Report button on the clip
-itself. Reports are reviewed by a person.</li>
+default, under your handle only. Paid accounts can opt out. You can
+delete your clips.</li>
+<li>Use Report on a gallery clip. A person reviews it.</li>
 <li>To delete your account and its data, email us from your account
 email and say so. See the <a href="/privacy">privacy policy</a>.</li>
 </ul>
@@ -32570,30 +32623,25 @@ HELP_PAGES = {
         "How Moonfactory works, from sign up and your free clips to your first video.",
         """
 <h1 style="font-size:34px">Getting started</h1>
-<p>Moonfactory makes short AI videos with sound from a prompt and,
-if you want one, a start image. Five things, in order.</p>
+<p>Make short AI videos with sound. Start with words, or add an
+image.</p>
 <ol>
-<li><strong>Start image (optional).</strong> Upload a picture, or
-describe one and we make it, or skip it and write text only.</li>
+<li><strong>Start image (optional).</strong> Upload one, describe
+one, or use text only.</li>
 <li><strong>Prompt.</strong> Say what happens in the video.</li>
-<li><strong>Model.</strong> Pick how it gets made. Moonfactory's own
-Wan 2.2 lane is the free one. The rest open with any payment.</li>
-<li><strong>Length.</strong> Pick how long. Every model starts at
-its own shortest clip.</li>
-<li><strong>Create.</strong> The exact price shows on the button
-before anything runs.</li>
+<li><strong>Model.</strong> Wan 2.2 is free. Payment opens the
+rest.</li>
+<li><strong>Length.</strong> Pick from that model's real
+lengths.</li>
+<li><strong>Create.</strong> The exact price shows first.</li>
 </ol>
 <h2>Your account</h2>
-<p>You need an account, with a verified email, before anything
-runs. The free tier is 5 clips per account, total, and it does not
-refill. Any payment, the Creator plan or a one-time top-up, opens
-the full studio. Every model, longer videos, images, characters,
-and the rest of this help center.</p>
+<p>Verify your email before creating. Free is 5 clips total. It
+does not refill. Any payment opens the full studio.</p>
 <h2>Your library</h2>
-<p>Everything you make lands in your library in the studio, ready
-to download. Clips are public in the <a href="/gallery">gallery</a>
-by default, under your handle only. Paying customers can opt out,
-and you can delete your own clips at any time.</p>
+<p>Your work lands in your library. Clips are public in the
+<a href="/gallery">gallery</a> by default, under your handle only.
+Paid accounts can opt out. You can delete your clips.</p>
 <p>Next, read <a href="/help/pricing">how pricing and billing work</a>.</p>
 """,
     ),
@@ -32605,34 +32653,27 @@ and you can delete your own clips at any time.</p>
 <h2>The short version</h2>
 <ul>
 <li>The free tier is 5 clips per account, total.</li>
-<li>The Creator plan is $20 a month and opens everything, with an
-included monthly budget for Moonfactory's own lane.</li>
-<li>A top up is a single payment of $5, $10, $20, $50, $100, or
-$250, or your own amount of $5 or more, added to your balance.
+<li>Creator is $20 a month. It opens everything, with a monthly
+budget for our own lane.</li>
+<li>Top up $5, $10, $20, $50, $100, or $250. Or pick $5 or more.
 Balance never expires.</li>
-<li>Frontier models are priced per second of video. The exact
-price for your exact settings shows on the Create button before
-anything runs.</li>
+<li>Frontier models price per second. The exact price shows
+first.</li>
 </ul>
 <h2>How a price is set</h2>
-<p>Each model runs on the cheapest route we have verified for it,
-and your price is that route's cost plus a small markup. You are
-never charged more than the price you saw. If a job fails, the
-charge comes back in full. If a job delivers less than it quoted,
-you are charged for what was delivered, never more.</p>
+<p>Each model uses our cheapest verified route. Price is cost plus
+a small markup. You never pay more than shown. Failed jobs are
+refunded. Short jobs cost only what was made.</p>
 <h2>The ceiling</h2>
-<p>An account is never served more generation cost than it has
-paid in. That rule runs before anything is dispatched, so a job
-that would cross it simply asks you to top up first.</p>
+<p>Generation cost cannot pass what you paid in. Jobs over that
+need a top up first.</p>
 <h2>Images and characters</h2>
-<p>Images are priced per image, shown on the button the same way.
-Training a character is one flat charge, shown before it starts,
-and refunded in full if the training does not finish.</p>
+<p>Images price per image. Character training is one flat charge.
+Failed training is refunded.</p>
 <h2>Refunds and receipts</h2>
-<p>Payments run through Stripe. We can see purchases and balances,
-never your full card number. For a payment question, email
+<p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
-the date and amount on your Stripe receipt.</p>
+the Stripe date and amount.</p>
 """,
     ),
     "lengths": (
@@ -32640,26 +32681,18 @@ the date and amount on your Stripe receipt.</p>
         "How video lengths work on Moonfactory. Real model lengths, and segments for longer videos.",
         """
 <h1 style="font-size:34px">Lengths and segments</h1>
-<p>Every model offers every length, starting at its own shortest
-clip. Longer than one single clip, your video is made in segments
-and joined into one finished video. Longer videos are priced per
-second across the segments, exactly like separate clips.</p>
+<p>Longer videos join clips together. You pay per second.</p>
 <h2>Why models start at different lengths</h2>
-<p>Each model makes clips in its own real lengths, and the picker
-shows exactly those. One model might make 4, 6, or 8 second clips
-and nothing between. Another makes any whole second from 4 to 30.
-Nothing is padded and nothing is trimmed. The length you pick is
-the length you get.</p>
+<p>Each model has real clip lengths. The picker shows only those.
+Nothing is padded or trimmed.</p>
 <h2>Longer videos</h2>
-<p>Past a model's longest single clip, the standard longer lengths
-(45, 60, 90, and 120 seconds) are made in segments. Each segment
-starts from the last frame of the one before it, so the finished
-video plays as one piece. A segment that fails partway still
-delivers the finished part, charged for what was made.</p>
+<p>Past one clip, 30, 45, 60, 90, and 120 seconds show where exact
+clips can make them. Some models offer fewer. Each clip starts from
+the last frame. If one fails, the finished part still delivers. You
+pay only for what was made.</p>
 <h2>Moonfactory's own lane</h2>
-<p>The Wan 2.2 lane built into Moonfactory works in segments of about
-5 seconds each, up to 12 segments. Pick the number of segments and the price
-follows the total length, the same rule as every other model.</p>
+<p>Wan 2.2 uses about 5 second clips, up to 12. Price follows total
+length.</p>
 """,
     ),
     "audio": (
@@ -32668,30 +32701,23 @@ follows the total length, the same rule as every other model.</p>
         """
 <h1 style="font-size:34px">Audio and lip sync</h1>
 <h2>Sound on everything</h2>
-<p>Every video is delivered with sound. Two fields in More options
-shape it.</p>
+<p>Every video has sound.</p>
 <ul>
-<li><strong>Music prompt.</strong> Describe the music and mood,
-and a music bed is made alongside your video.</li>
+<li><strong>Music prompt.</strong> Describe the music and
+mood.</li>
 <li><strong>Spoken line.</strong> The words a voice should say in
 the video.</li>
 </ul>
 <h2>Talking and lip sync</h2>
-<p>Some models speak natively. The voice and the picture are made
-together, so the mouth already matches. On models that do not
-speak, a voiceover is made from your spoken line, and lip sync is
-applied automatically so the mouth on screen matches the words.
-Lip sync is built in, never an extra. Whenever a job carries
-speech, the quote already includes it.</p>
+<p>Some models speak. Others get a voiceover. Lip sync is included
+when a job has speech.</p>
 <h2>Dubbing</h2>
-<p>The same rule covers dubbing. The voice track is your spoken
-line, and the mouth is matched to it. One honest limit. The voice
-is a generated voice. Moonfactory does not clone a real person's
-voice.</p>
+<p>Dubbing uses your spoken line and matches the mouth. Voice
+cloning can copy a voice from a short clip. Use only a voice you
+have the right to use.</p>
 <h2>If audio fails</h2>
-<p>Audio problems never block the video. If a voiceover or the lip
-sync cannot be made, the video still delivers, the job is marked
-so you can see what happened, and support can check the record.</p>
+<p>Audio trouble does not block the video. The job shows what
+happened.</p>
 """,
     ),
     "characters": (
@@ -32699,20 +32725,14 @@ so you can see what happened, and support can check the record.</p>
         "Save a character once and reuse it across videos, with optional training.",
         """
 <h1 style="font-size:34px">Characters</h1>
-<p>A character is a saved identity, a name plus reference images,
-saved once in More options and reused on any job.</p>
+<p>Save a name and reference images once. Reuse them on any
+job.</p>
 <h2>Using a character</h2>
-<p>Pick the character in More options before you create. Its first
-image becomes the video's start image when the job has none, and
-its images ride as references on the models that take references,
-so the same face shows up from video to video.</p>
+<p>Pick it in More options. Its first image can start the video.
+Other images ride as references where supported.</p>
 <h2>Training</h2>
-<p>With 10 reference images saved, you can train the character.
-Training is one flat charge, shown on the button before it starts,
-and it locks the identity in much harder than references alone.
-It runs in the background. The character shows as trained when it
-is ready. If training does not finish, the charge is refunded in
-full.</p>
+<p>Ten images unlock training. It is one flat charge, shown first.
+Failed training is refunded.</p>
 <h2>Limits</h2>
 <p>Up to 5 characters per account, up to 10 images each. Use
 images you have the right to use.</p>
@@ -32723,45 +32743,34 @@ images you have the right to use.</p>
         "Copy the motion from a reference video onto your subject image.",
         """
 <h1 style="font-size:34px">Motion transfer</h1>
-<p>Motion transfer takes two things. A subject image, and a short
-video whose motion you want to copy. Your subject performs that
-video's motion.</p>
+<p>Your subject copies motion from a short video.</p>
 <h2>How to run it</h2>
 <ol>
 <li>Pick the Wan Motion model.</li>
 <li>Add your subject as the start image.</li>
 <li>In More options, paste the motion video's link and its length
 in seconds (2 to 30).</li>
-<li>Create. The result follows the motion video's length, and the
-price follows that length like any other video.</li>
+<li>Create. Length and price follow the motion video.</li>
 </ol>
 <h2>Tips</h2>
-<p>Clear, full-body motion in the reference video copies best.
-The subject image should show the whole subject, facing the
-camera, in good light.</p>
+<p>Clear full body motion copies best. Show the whole subject in
+good light.</p>
 """,
     ),
     "images": (
         "Images",
-        "The image shelf. A few of the best image models, priced per image.",
+        "Dozens of image models, priced per image.",
         """
 <h1 style="font-size:34px">Images</h1>
-<p>The studio has two modes, Video and Image, at the top of the
-composer. Image mode is the same five things. A prompt, a model,
-a size, one button with the price on it.</p>
-<h2>The shelf</h2>
-<p>The shelf is small on purpose. A few of the best image models,
-not a wall of them. It carries the current Nano Banana models,
-OpenAI's current image model, Moonfactory's own image
-maker, and a few uncensored variants, marked with dollar signs
-so you can see the price class before you pick.</p>
+<p>Pick Image at the top. Add a prompt, model, and size.</p>
+<h2>The models</h2>
+<p>Dozens of image models sit under their own names. Dollar signs
+show price class.</p>
 <h2>Pricing</h2>
-<p>Images are priced per image at the size you pick. The charge
-lands only when your image is delivered. If it fails, the charge
-comes back in full.</p>
+<p>Images price per image. Failed images are refunded.</p>
 <h2>Use an image in a video</h2>
-<p>Every image you make is saved in your library. From the result,
-one click attaches it as the start image of a new video.</p>
+<p>Images save to your library. One click can start a video with
+one.</p>
 """,
     ),
     "faq": (
@@ -32773,22 +32782,17 @@ one click attaches it as the start image of a new video.</p>
 <p>5 per account, total. They do not refill. Any payment opens the
 full studio.</p>
 <h2>What happens if my video fails?</h2>
-<p>The charge comes back in full. If a long video fails partway,
-the finished segments still deliver and you are charged only for
-what was made.</p>
+<p>Failed jobs are refunded. A long video that stops partway costs
+only what was made.</p>
 <h2>Is my video public?</h2>
-<p>By default, yes, in the gallery, under your handle only.
-Paying customers can opt out in the studio, and you can delete
-your own clips at any time. Anyone can report a clip from its
-gallery page.</p>
+<p>Yes, under your handle only. Paid accounts can opt out. You can
+delete your clips. Anyone can report a clip.</p>
 <h2>Which models make real 4K?</h2>
-<p>Only the ones that list a 4K size, and only where the model
-genuinely publishes and delivers it. If a model tops out at 1080p,
-its picker says so. Nothing is labeled 4K that is not 4K.</p>
+<p>Only models that list and deliver 4K. Pickers show real
+sizes.</p>
 <h2>How long can a video be?</h2>
-<p>Up to 120 seconds on most models, made in segments past the
-model's longest single clip. See
-<a href="/help/lengths">lengths and segments</a>.</p>
+<p>Up to 120 seconds where exact clips can make it. See
+<a href="/help/lengths">lengths</a>.</p>
 <h2>Can I use my videos commercially?</h2>
 <p>The terms of service cover what you can do with what you make.
 See the <a href="/terms">terms</a>.</p>
@@ -32804,29 +32808,21 @@ HELP_INDEX_HTML = _info_page(
     "Guides and answers for Moonfactory. Getting started, pricing, lengths, audio, characters, motion transfer, and images.",
     """
 <h1 style="font-size:34px">Help center</h1>
-<p>Plain guides, one page per topic. If you cannot find your
-answer, email us. Contact is email only for now, and support
-answers the same business day.</p>
+<p>Short guides by topic. Support answers the same business
+day.</p>
 <ul>
-<li><a href="/help/getting-started">Getting started</a>, accounts,
-free clips, and your first video.</li>
-<li><a href="/help/pricing">Pricing and billing</a>, plans,
-top-ups, per-second pricing, and refunds.</li>
-<li><a href="/help/lengths">Lengths and segments</a>, how lengths
-work, and how longer videos are joined.</li>
-<li><a href="/help/audio">Audio and lip sync</a>, music, spoken
-lines, voiceover, and dubbing.</li>
-<li><a href="/help/characters">Characters</a>, save an identity
-once, reuse it, train it.</li>
-<li><a href="/help/motion-transfer">Motion transfer</a>, copy a
-video's motion onto your subject.</li>
-<li><a href="/help/images">Images</a>, the image shelf and
-what images cost.</li>
-<li><a href="/help/faq">FAQ</a>, the quick answers.</li>
+<li><a href="/help/getting-started">Getting started</a></li>
+<li><a href="/help/pricing">Pricing and billing</a></li>
+<li><a href="/help/lengths">Lengths and segments</a></li>
+<li><a href="/help/audio">Audio and lip sync</a></li>
+<li><a href="/help/characters">Characters</a></li>
+<li><a href="/help/motion-transfer">Motion transfer</a></li>
+<li><a href="/help/images">Images</a></li>
+<li><a href="/help/faq">FAQ</a></li>
 </ul>
 <h2>Contact support</h2>
 <p>Email <a href="mailto:support@magrify.com">support@magrify.com</a>,
-or use this form and it lands in the same inbox.</p>
+or use this form.</p>
 <form id="help-contact" style="max-width:520px">
 <label>Your email</label>
 <input id="hc-email" type="email" maxlength="200" required>
@@ -32864,57 +32860,36 @@ API_DOCS_HTML = _info_page(
     "Create video and image jobs from your own code with the Moonfactory API. Keys, endpoints, prices, and examples.",
     """
 <h1 style="font-size:34px">Moonfactory API</h1>
-<p>The API lets your own software use the same studio your account
-uses on the website. A job created through the API is a normal job.
-It lands in your library beside your website jobs, it follows the
-same rules, and it is charged the same prices.</p>
+<p>Use Moonfactory from your own software. Jobs, rules, and prices
+match the website.</p>
 
-<h2>Your balance covers everything</h2>
-<p>API jobs draw from the same balance you top up inside
-Moonfactory. There is no separate API wallet and no separate top
-up, and there is no API credit to buy. The balance on your account
-simply covers website jobs and API jobs alike, and you choose
-which surface spends it. Your plan, your included budget, and your
-free clips work the same way on both surfaces. Nothing about API
-use changes what a job costs.</p>
+<h2>One balance</h2>
+<p>API jobs use your Moonfactory balance, with no separate API wallet.
+Plan, budget, and free clips also match.</p>
 
 <h2>Getting a key</h2>
-<p>Sign in, open your account menu, and choose API. Give
-your key a name and create it. The full key shows one time only,
-on that one screen, so copy it somewhere safe right away. A key
-acts with the full power of your account, so keep it like a
-password and never share it. You can hold up to 20 live keys at
-once. Revoke a key in the same place whenever you want, and a
-revoked key stops working at once.</p>
+<p>Open your account menu and choose API. Name and create a key. It
+shows once, so copy it now. A key has full account power. Keep it
+secret. You can hold 20 live keys. Revoked keys stop at once.</p>
 
 <h2>Sending your key</h2>
 <p>Send your key on every call in the Authorization header, as a
 Bearer token.</p>
 <pre>Authorization: Bearer mf_live_your_key_here</pre>
-<p>Every call below starts from the same base address as the
-website.</p>
+<p>Base address.</p>
 <pre>https://moonfactory.app</pre>
 
 <h2>Models and prices</h2>
 <pre>GET /api/v1/models</pre>
-<p>The answer lists the video models and the image models, with
-the sizes and lengths each one makes and the rate your account
-pays. It is the same catalog the website serves, priced for your
-account.</p>
+<p>Models, sizes, lengths, and your rates.</p>
 
 <h2>Quote a job</h2>
 <pre>POST /api/v1/quote
 POST /api/v1/images/quote</pre>
-<p>Ask what a job would cost before you create it. A quote
-charges nothing and creates nothing. Send the same body you would
-send to create, and the answer is the same quote the website
-would show your account for the same inputs.</p>
-<p>Some image sizes are priced fresh for the exact prompt and
-settings. The catalog names them in dynamic_quote_sizes. Quote
-one first. The answer carries the exact cents, an
-image_quote_token and the time the price holds until. Send that
-token with the unchanged body when you create. A changed prompt,
-size or setting needs a fresh quote. An expired price charges
+<p>Send the create body. Quotes charge and create nothing.</p>
+<p>Some image sizes need fresh prices. The catalog calls them
+dynamic_quote_sizes. Quote first. Send image_quote_token with the
+unchanged body. Changes need a fresh quote. Expired prices charge
 nothing.</p>
 
 <h2>Create a video job</h2>
@@ -32922,89 +32897,58 @@ nothing.</p>
   -H "Authorization: Bearer mf_live_your_key_here" \\
   -H "Content-Type: application/json" \\
   -d '{"model": "seedance", "prompt": "A paper boat crosses a pond at dawn", "duration_seconds": 5, "resolution": "720p"}'</pre>
-<p>A created job answers with the job object and status 202. The
-job is already in your library, and its charge comes out of your
-balance the same way a website job charges it.</p>
+<p>Returns the job and status 202.</p>
 
 <h2>Create an image job</h2>
 <pre>POST /api/v1/images
 
 {"prompt": "A lighthouse at dusk", "image_model": "nano_banana_2", "image_size": "1K"}</pre>
-<p>Add image_model and image_size to pick a shelf model and a
-size, or leave them out to use the built in image maker, which
-takes an aspect_ratio field instead.</p>
+<p>Set image_model and image_size, or leave both out. The built in
+maker takes aspect_ratio.</p>
 
 <h2>Read your jobs</h2>
 <pre>GET /api/v1/jobs
 GET /api/v1/jobs/{job_id}
 GET /api/v1/jobs/{job_id}/file</pre>
-<p>List your jobs, read one job, and download a finished file. A
-job object carries its status, its model, its prompt, and what it
-charged. A job moves from queued to running to done, and a failed
-job carries a plain words error. The file call answers with the
-finished video or image once the job is done. Poll the job read
-every few seconds until the status is done.</p>
+<p>Jobs carry status, model, prompt, and charge. Poll every few
+seconds. Download when done. Failed jobs carry a plain error.</p>
 
 <h2>Read your balance</h2>
 <pre>GET /api/v1/balance</pre>
-<p>The answer shows your plan, your balance in cents, your free
-clips used and their limit, and your included budget for the
-period.</p>
+<p>Plan, balance cents, free clips, and included budget.</p>
 
 <h2>Errors</h2>
-<p>A failed call answers with an HTTP status and a JSON body with
-one field, detail, whose value says what went wrong in plain
-words.</p>
+<p>Errors return an HTTP status and detail.</p>
 <pre>{"detail": "a valid API key is required"}</pre>
 <ul>
 <li>401 means the key is missing, unknown, or revoked.</li>
 <li>402 means your balance or your paid in total cannot cover the job.</li>
-<li>403 means a rule refused the job, such as a paid only feature, a missing adult confirmation, or a suspended account.</li>
-<li>422 means the request itself is shaped wrong, such as an unknown model or a missing prompt.</li>
+<li>403 means a rule refused the job.</li>
+<li>422 means the request is wrong.</li>
 <li>429 means you are calling too fast. Slow down and try again.</li>
 <li>503 means the model is unavailable right now.</li>
 </ul>
 
 <h2>Limits</h2>
-<p>Each key may make 120 calls in a minute. Job creation shares
-the website pace limits, and the number of jobs you can have in
-flight follows your plan, counted across both surfaces together.
-There is no separate API price and no separate free tier. The
-free clips on your account are the same free clips, whichever
-surface spends them.</p>
+<p>120 calls a minute per key. Create pace and jobs in flight
+match the website.</p>
 
 <h2>Agents and the command line</h2>
-<p>Moonfactory also runs a remote MCP server for AI agents. It uses
-the same key, the same account, and the same balance as everything
-above. An agent can read the catalog, quote a job, plan an ad, a UGC
-video, a product shot, or a social post, and create the job only
-after you approve the exact cents. It can also plan scenes from a
-brief. It can break down shot words you supply. It can write a
-template spec and build a prompt from your description. It can
-quote and render the text templates from the studio. A template
-render charges no balance cents and counts one generation. Planning
-runs no model and charges nothing. Generation jobs are quoted
-one by one. You approve and create one job at a time. A quote charges
-nothing. A create
-needs the fresh quote, your clear approval, your cents ceiling, and
-a one time attempt key, so a retry never charges twice.</p>
+<p>Agents can use remote MCP with the same key and balance. They
+can read models, quote jobs, and plan work. Planning charges
+nothing. Text templates cost 0 cents and one generation. Creates
+need a fresh quote, your approval, a cents ceiling, and a one time
+attempt key. Approve one job at a time.</p>
 <pre>https://moonfactory.app/mcp</pre>
 <p>Claude, Claude Code, Codex, and Cursor can connect today because
 they send your key as a Bearer header. ChatGPT custom servers do not
-accept a static API key today. They offer OAuth or no sign in, so
-ChatGPT waits for a real Moonfactory sign in flow. We will not claim
-that surface before it truly works. The setup steps for each client
-and the command line client live in the Moonfactory code
-repository.</p>
+accept a static API key today. ChatGPT needs a real sign in flow.
+Setup steps and the command line live in the code repository.</p>
 
 <h2>Rules that still apply</h2>
-<p>Every guard on the website guards the API too. A prompt that
-breaks the rules is refused before anything is charged or
-created. Uploaded images are scanned the same way. Uncensored
-models need the one time adult confirmation on your account
-first, and that confirmation happens on the website. A job made
-through the API counts toward your free clips and your settled
-costs exactly like a website job.</p>
+<p>Website guards also guard the API. Bad prompts are refused
+before charge. Uploads are scanned. Uncensored models need adult
+confirmation on the website first.</p>
 """,
 )
 
@@ -33046,8 +32990,7 @@ APP_HTML = (
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Create your account</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
-  <p class="muted" id="auth-intro">Sign in or create an account and your
-  video starts right away, exactly as you built it.</p>
+  <p class="muted" id="auth-intro">Sign in and your video starts.</p>
   <div class="auth-providers" id="auth-oauth" style="display:none">
     <a class="auth-provider" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
     <a class="auth-provider" id="auth-x" href="/api/auth/x/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg><span>Continue with X</span></a>
@@ -33077,8 +33020,7 @@ APP_HTML = (
 
 <div id="adult-gate" class="card" style="display:none;max-width:640px;margin-left:auto;margin-right:auto">
   <h2>One quick check</h2>
-  <p class="muted">This model is for adults only. Confirm once and your
-  account never has to stop for it again.</p>
+  <p class="muted">This model is for adults only. Confirm once.</p>
   <p><label for="adult-confirm"><input type="checkbox" id="adult-confirm" style="width:auto;margin:0 6px 0 0">I confirm I am 18 years old or older.</label></p>
   <p>
     <button class="btn" id="adult-continue" type="button">Continue</button>
@@ -33099,8 +33041,8 @@ APP_HTML = (
     <div class="create-head">
       <h2 id="composer-heading">Create</h2>
     </div>
-    <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in or make a free account, and your video starts right away, exactly as you built it.</p>
-    <p class="muted" id="value-strip">Five free clips to start. Paid clips carry no watermark. Your balance never expires, and your finished videos stay in your library.</p>
+    <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
+    <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
 
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
@@ -33180,20 +33122,20 @@ APP_HTML = (
       </select>
       <p><button class="btn secondary" id="prompt-help-btn" type="button">Improve my prompt</button></p>
       <div id="magi2-help-opts" style="display:none">
-        <p class="muted">While MAGI-2 is picked, Improve my prompt rewrites with the MAGI-2 structure.</p>
+        <p class="muted">Improve my prompt uses the MAGI-2 structure.</p>
         <label class="muted"><input type="checkbox" id="prompt-help-zh"> Write the improved prompt in Chinese</label>
       </div>
       <p id="prompt-help-msg"></p>
     </div>
 
     <div id="magi2-tools" style="display:none">
-      <p class="muted" id="magi2-tips">MAGI-2 does its best work with a video character sheet for each character, a structured prompt written in Chinese, actions timed to a tenth of a second, every frame filled with the camera always moving, and references in a fixed order with a line saying what each one is for.</p>
+      <p class="muted" id="magi2-tips">Best with a video character sheet for each character. Use a structured Chinese prompt. Time actions to a tenth of a second. Fill every frame. Keep the camera moving. Order references and say what each is for.</p>
       <p><button class="btn secondary" id="magi2-structure-btn" type="button">Use the MAGI-2 prompt structure</button></p>
     </div>
 
     <div id="magi2-refs" style="display:none">
       <label class="flabel">References for MAGI-2</label>
-      <p class="muted">Add references in the order the model should use them. Write a short line for each one saying what it is for. The lines ride at the top of your prompt in this order.</p>
+      <p class="muted">Add references in order. Say what each is for. Those lines go atop your prompt.</p>
       <div id="magi2-ref-list"></div>
       <p>
         <button class="btn secondary" id="magi2-add-image" type="button">Add an image</button>
@@ -33215,7 +33157,7 @@ APP_HTML = (
 
     <div id="lane-refs" style="display:none">
       <label class="flabel">References</label>
-      <p class="muted">Add references in the order the model should use them. References ride the first clip when a longer video is made in segments.</p>
+      <p class="muted">Add references in order. They ride the first clip of a longer video.</p>
       <div id="lane-ref-list"></div>
       <p>
         <button class="btn secondary" id="lane-add-image" type="button">Add an image</button>
@@ -33321,7 +33263,7 @@ APP_HTML = (
       <div id="image-edit-wrap" style="display:none">
         <label class="flabel" for="image-edit-file">Image to edit (PNG or JPEG)</label>
         <input id="image-edit-file" type="file" accept="image/png,image/jpeg">
-        <p class="muted">This model edits one image you upload, following the instruction in the prompt. The result comes back at the same size as your image.</p>
+        <p class="muted">This model edits one uploaded image. The size stays the same.</p>
         <label class="flabel" for="image-edit-prompt">What should change in your image</label>
         <textarea id="image-edit-prompt" rows="3" placeholder="change the jacket to black leather, keep the face, the pose and the room exactly the same"></textarea>
         <label class="flabel" for="image-edit-draft-model">Improve my prompt</label>
@@ -33399,6 +33341,13 @@ APP_HTML = (
     <div class="row">
       <div class="grow">
         <label class="flabel" for="model">Model</label>
+        <select id="model-group" aria-label="Model group">
+          <option value="all">All groups</option>
+          <option value="free">Free templates and tools</option>
+          <option value="paid">Regular Models</option>
+          <option value="uncensored">Uncensored Models</option>
+        </select>
+        <input id="model-search" type="search" placeholder="Search models" aria-label="Search models">
         <select id="model">
           <option value="faceless_shorts">Faceless shorts</option>
         </select>
@@ -33431,7 +33380,7 @@ APP_HTML = (
           <option value="20">20 seconds</option>
           <option value="30">30 seconds</option>
         </select>
-        <p class="muted">Every model offers every length, starting at its own shortest clip. Longer than one single clip, your video is made in segments and joined into one finished video. Longer videos are priced per second across the segments, exactly like separate clips.</p>
+        <p class="muted">Longer videos join clips together. You pay per second.</p>
       </div>
       <div id="resolution-wrap" style="display:none">
         <label class="flabel" for="resolution">Size</label>
@@ -33468,7 +33417,7 @@ APP_HTML = (
           </select>
         </div>
       </div>
-      <p class="muted">These choices are for Kling 4.0 at 4K. Sound costs the same on or off. HDR and Dolby Vision cost more per second. A start picture governs the shape.</p>
+      <p class="muted">Kling 4.0 at 4K. Sound costs the same. HDR and Dolby Vision cost more. A start picture sets the shape.</p>
     </div>
     <div id="pixverse-v7-opts" style="display:none">
       <label class="flabel" for="pixverse-v7-audio">Model sound</label>
@@ -33476,7 +33425,7 @@ APP_HTML = (
         <option value="on" selected>On</option>
         <option value="off">Off</option>
       </select>
-      <p class="muted">Sound costs the same on or off. A start picture governs the shape.</p>
+      <p class="muted">Sound costs the same. A start picture sets the shape.</p>
     </div>
     <div id="motion-fields" style="display:none">
       <div id="motion-fields-story" style="display:none">
@@ -33484,7 +33433,7 @@ APP_HTML = (
         <input id="mf-story-title" type="text" maxlength="90" placeholder="The day the river sang">
         <label>Your story</label>
         <textarea id="mf-story-lines" rows="8" maxlength="1100" placeholder="First line of your story"></textarea>
-        <p class="muted">Write one line on each row. Use three to eight lines. Each line gets its own scene in a little animated town, with music made for the story.</p>
+        <p class="muted">One line per row. Use three to eight lines.</p>
       </div>
       <div id="motion-fields-sting" style="display:none">
         <label>Name or words for the sting</label>
@@ -33497,19 +33446,18 @@ APP_HTML = (
         <input id="mf-expl-headline" type="text" maxlength="90" placeholder="The one thing to remember">
         <label>Your points</label>
         <textarea id="mf-expl-points" rows="4" maxlength="1100" placeholder="First point, short and plain"></textarea>
-        <p class="muted">Write one point on each row. Use one to four points. The headline lands first, then each point arrives under it.</p>
+        <p class="muted">One point per row. Use one to four points.</p>
       </div>
       <div id="motion-fields-kinetic" style="display:none">
         <label>Your lines</label>
         <textarea id="mf-kinetic-words" rows="6" maxlength="300" placeholder="Short lines, a few words each"></textarea>
-        <p class="muted">Write one line on each row. Use two to six lines, each under 42 characters. Every line fills the screen on its own, and the last one lands in your accent color.</p>
+        <p class="muted">One line per row. Use two to six lines. Keep each under 42 characters.</p>
       </div>
       <div id="motion-fields-intro" style="display:none">
         <label>Name or words for the intro</label>
         <input id="mf-intro-headline" type="text" maxlength="90" placeholder="Your name or your big words">
         <label>Smaller line under it</label>
         <input id="mf-intro-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-        <p class="muted">The name holds on screen at the end, so the video you put after it starts under your name.</p>
       </div>
       <div id="motion-fields-outro" style="display:none">
         <label>Name or words for the end card</label>
@@ -33518,14 +33466,13 @@ APP_HTML = (
         <input id="mf-outro-subline" type="text" maxlength="120" placeholder="One short line says the rest">
         <label>Button words at the end</label>
         <input id="mf-outro-cta" type="text" maxlength="40" placeholder="Book now">
-        <p class="muted">The card holds on your name at the end of your video.</p>
       </div>
       <div id="motion-fields-chart" style="display:none">
         <label>Chart title</label>
         <input id="mf-chart-title" type="text" maxlength="90" placeholder="Bookings by month">
         <label>Your numbers</label>
         <textarea id="mf-chart-data" rows="6" maxlength="2000" placeholder="January, 120"></textarea>
-        <p class="muted">One point on each row, like January, 120. Use two to twelve points. A header row is fine, it gets skipped.</p>
+        <p class="muted">One point per row, like January, 120. Use two to twelve points. Headers are skipped.</p>
         <label>Or load a CSV file</label>
         <input id="mf-chart-file" type="file" accept=".csv,text/csv,text/plain">
       </div>
@@ -33534,77 +33481,69 @@ APP_HTML = (
         <input id="mf-turntable3d-headline" type="text" maxlength="90" placeholder="The mug that sells itself">
         <label>Smaller line under it</label>
         <input id="mf-turntable3d-subline" type="text" maxlength="120" placeholder="Now in five colors">
-        <p class="muted">A product stand turns in 3D while your words land over it. The stand and the plinth take your accent color.</p>
       </div>
       <div id="motion-fields-globe3d" style="display:none">
         <label>Headline</label>
         <input id="mf-globe3d-headline" type="text" maxlength="90" placeholder="We ship everywhere">
         <label>Smaller line under it</label>
         <input id="mf-globe3d-subline" type="text" maxlength="120" placeholder="Forty countries and counting">
-        <p class="muted">A wireframe globe turns while flight arcs hop between cities in your accent color.</p>
       </div>
       <div id="motion-fields-citypin3d" style="display:none">
         <label>Headline</label>
         <input id="mf-citypin3d-headline" type="text" maxlength="90" placeholder="Find us downtown">
         <label>Smaller line under it</label>
         <input id="mf-citypin3d-subline" type="text" maxlength="120" placeholder="Two blocks from the square">
-        <p class="muted">A map pin drops onto a little city while rings walk outward from it.</p>
       </div>
       <div id="motion-fields-house3d" style="display:none">
         <label>Headline</label>
         <input id="mf-house3d-headline" type="text" maxlength="90" placeholder="Built for you">
         <label>Smaller line under it</label>
         <input id="mf-house3d-subline" type="text" maxlength="120" placeholder="From the ground up in ninety days">
-        <p class="muted">A house builds itself piece by piece, slab to walls to roof, while your words land over it.</p>
       </div>
       <div id="motion-fields-bars3d" style="display:none">
         <label>Chart title</label>
         <input id="mf-bars3d-title" type="text" maxlength="90" placeholder="Bookings by month">
         <label>Your numbers</label>
         <textarea id="mf-bars3d-data" rows="6" maxlength="2000" placeholder="January, 120"></textarea>
-        <p class="muted">One point on each row, like January, 120. Use two to twelve points. The bars rise in 3D and carry your accent color.</p>
+        <p class="muted">One point per row, like January, 120. Use two to twelve points.</p>
       </div>
       <div id="motion-fields-presenter" style="display:none">
         <label>Your photo</label>
         <input id="mf-presenter-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted" id="mf-presenter-photo-note">Pick a clear photo, head and shoulders works best. Your photo is checked the same way every picture on Moonfactory is checked.</p>
+        <p class="muted" id="mf-presenter-photo-note">Use a clear head and shoulders photo. We check it first.</p>
         <label>What it says</label>
         <textarea id="mf-presenter-script" rows="5" maxlength="900" placeholder="Say the words your presenter speaks out loud"></textarea>
-        <p class="muted">The presenter speaks these words in the standard voice, and its mouth follows the speech. Keep it under about a minute of talking.</p>
+        <p class="muted">Standard voice. Keep it under about a minute.</p>
         <label>Mouth across the photo, percent</label>
         <input id="mf-presenter-mouth-x" type="number" min="5" max="95" step="1" value="50">
         <label>Mouth down the photo, percent</label>
         <input id="mf-presenter-mouth-y" type="number" min="5" max="95" step="1" value="68">
-        <p class="muted">Where the mouth sits on your photo. Fifty across is the middle. Sixty eight down suits most head and shoulders photos, nudge it until the mouth lands right.</p>
+        <p class="muted">50 across is the middle. 68 down fits most photos. Nudge it to the mouth.</p>
       </div>
       <div id="motion-fields-showcase3d" style="display:none">
         <label>Your product photo</label>
         <input id="mf-showcase3d-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted">Pick a clear photo of the product. Your photo is checked the same way every picture on Moonfactory is checked.</p>
+        <p class="muted">Use a clear product photo. We check it first.</p>
         <label>Headline</label>
         <input id="mf-showcase3d-headline" maxlength="90" placeholder="The words that land over it">
         <label>Smaller line under it</label>
         <input id="mf-showcase3d-subline" maxlength="120" placeholder="One short line">
-        <p class="muted">Your product assembles itself on a stand in 3D, piece by piece, while your words land over it.</p>
       </div>
       <div id="motion-fields-logodraw" style="display:none">
         <label>Headline</label>
         <input id="mf-logodraw-headline" maxlength="90" placeholder="The words that land under the mark">
-        <p class="muted">The Moonfactory mark draws itself in line art over a few seconds, ready to open a longer video.</p>
       </div>
       <div id="motion-fields-particles" style="display:none">
         <label>Headline</label>
         <input id="mf-particles-headline" type="text" maxlength="90" placeholder="We just hit ten thousand guests">
         <label>Smaller line under it</label>
         <input id="mf-particles-subline" type="text" maxlength="120" placeholder="Thank you to every one of you">
-        <p class="muted">A burst of sparks in your accent color goes off behind your words while embers rise through the scene.</p>
       </div>
       <div id="motion-fields-vectorscene" style="display:none">
         <label>Headline</label>
         <input id="mf-vectorscene-headline" type="text" maxlength="90" placeholder="Morning at the lake house">
         <label>Smaller line under it</label>
         <input id="mf-vectorscene-subline" type="text" maxlength="120" placeholder="Coffee is on at seven">
-        <p class="muted">A flat illustrated landscape. The sun rises in your accent color, hills settle into place, and a path draws itself while your words land in the sky.</p>
       </div>
       <div id="motion-fields-laptopreveal" style="display:none">
         <label>Headline</label>
@@ -33613,7 +33552,7 @@ APP_HTML = (
         <input id="mf-laptopreveal-subline" type="text" maxlength="90" placeholder="One clear reason to look">
         <label>Your points</label>
         <textarea id="mf-laptopreveal-points" rows="3" maxlength="160" placeholder="First point, short and plain"></textarea>
-        <p class="muted">Write one point on each row. Use up to three short points.</p>
+        <p class="muted">One point per row. Use up to three.</p>
         <label>Video shape</label>
         <select id="mf-laptopreveal-aspect">
           <option value="16:9" selected>Wide video</option>
@@ -33621,19 +33560,19 @@ APP_HTML = (
         </select>
         <label>Screenshot if you want one</label>
         <input id="mf-laptopreveal-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted">Your screenshot fills the laptop screen. Leave it empty and Moonfactory makes a clean product screen. Your picture is checked the same way every picture on Moonfactory is checked.</p>
+        <p class="muted">Leave it empty for a clean product screen. We check uploads first.</p>
       </div>
       <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
-      <p class="muted">A GIF of the first stretch of the finished video, for sharing where video does not play. It lands in your library with the video.</p>
+      <p class="muted">A GIF of the opening. It lands in your library.</p>
       <label>Accent color</label>
       <input id="mf-color" type="color" value="#6366f1" style="width:90px;height:44px;padding:2px">
-      <p class="muted">Free for everyone. Free accounts count it toward their five free clips.</p>
+      <p class="muted">Free. It can take a few minutes to start. Free accounts count it toward five clips.</p>
     </div>
     <p class="muted" id="model-note"></p>
     <p class="muted" id="segments-note"></p>
 
     <div id="titlecard-fields" style="display:none">
-    <p class="muted">Make a title card, a stat card or a promo card, or put captions over one of your clips. These are free. They run on spare computers, so one can take a few minutes to start.</p>
+    <p class="muted">Title, stat, and promo cards. Or caption a clip. Free, but may take a few minutes.</p>
     <label>Style</label>
     <select id="tpl-template">
       <optgroup label="Titles">
@@ -33677,10 +33616,10 @@ APP_HTML = (
     </div>
 
     <div id="shorts-fields" style="display:none">
-    <p class="muted">Make a short with a voice telling the story over stock footage or AI pictures, with captions and music built in. These are free. They run on our own computers, so one can take a few minutes.</p>
+    <p class="muted">Voice, captions, and music over stock or AI pictures. Free. It may take a few minutes.</p>
     <div id="short-script-wrap">
       <label>Your script</label>
-      <textarea id="short-script" rows="8" maxlength="2200" placeholder="Write your script here. It is split into scenes for you. The voice reads it exactly as written."></textarea>
+      <textarea id="short-script" rows="8" maxlength="2200" placeholder="Write your script. The voice reads it as written."></textarea>
       <p class="muted" id="short-script-length-note">Your video length is estimated from your script length.</p>
       <p class="muted" id="short-script-estimate"></p>
       <label>Improve my script</label>
@@ -33768,7 +33707,7 @@ APP_HTML = (
         <option value="painting">Painting</option>
         <option value="sketch">Simple sketch</option>
       </select>
-      <p class="muted" id="short-style-note">One picture is made for each line, all in the style you pick, and each one moves with a slow zoom or pan. AI pictures take longer than stock footage.</p>
+      <p class="muted" id="short-style-note">One moving picture per line. AI pictures take longer than stock.</p>
     </div>
     <label>Voice</label>
     <select id="short-voice">
@@ -33830,7 +33769,7 @@ APP_HTML = (
     <div id="short-music-custom-wrap" style="display:none">
       <label>Describe your music</label>
       <input id="short-music-custom" type="text" maxlength="300" placeholder="slow solo piano with soft rain behind it">
-      <p class="muted">Your music is made from your words for this short alone. Custom music is a paid feature.</p>
+      <p class="muted">Custom music is paid only.</p>
     </div>
     <label>Captions</label>
     <select id="short-captions">
@@ -33841,18 +33780,18 @@ APP_HTML = (
       <option value="pop">Pop</option>
       <option value="none">No captions</option>
     </select>
-    <p class="muted">Karaoke lights each word up as it is spoken. Pop makes each line of captions spring in.</p>
+    <p class="muted">Karaoke lights each word. Pop springs each line in.</p>
     <label style="font-weight:400;display:block">
       <input type="checkbox" id="short-beat-sync" style="width:auto;margin:0 6px 0 0">
       Cut on the beat</label>
-    <p class="muted">Each scene runs to the next beat of the music, so the cuts land on the beat.</p>
+    <p class="muted">Cuts land on the music beat.</p>
     <p class="muted" id="short-note">Free shorts count toward the five free clips on a free account.</p>
     <div id="botcheck5"></div>
     <p id="short-msg"></p>
     </div>
 
     <div id="drama-fields" style="display:none">
-    <p class="muted">Tell a short acted story. Write an idea or bring a script and we draft the people, the place, and four short shots. You check each one and mark what looks right before anything is made.</p>
+    <p class="muted">Write an idea or script. We draft people, place, and four shots. Check them first.</p>
     <div class="mode-toggle">
       <button class="btn" id="drama-mode-idea" type="button">Write my story</button>
       <button class="btn secondary" id="drama-mode-script" type="button">Use my script</button>
@@ -33956,12 +33895,12 @@ APP_HTML = (
       </div>
 
       <div id="house-more">
-        <label id="endimg-label">End image (PNG, optional, Production lane, the video steers to this final frame)</label>
+        <label id="endimg-label">End image (PNG, optional, Production lane)</label>
         <input id="endimg" type="file" accept="image/png">
       </div>
 
       <p class="group-label">Camera and look</p>
-      <label>Camera moves (optional, up to 3, applied in the order you pick them)</label>
+      <label>Camera moves (optional, up to 3 in order)</label>
       <div id="presets"><p class="muted">Loading camera presets...</p></div>
       <p class="muted" id="preset-chain"></p>
       <div id="camspeed-wrap" style="display:none">
@@ -34005,7 +33944,7 @@ APP_HTML = (
       <input id="motion-url" type="url" maxlength="1000" placeholder="https://... a short clip of the motion to copy">
       <label>Motion video length (seconds)</label>
       <input id="motion-seconds" type="number" min="2" max="30" step="1" placeholder="e.g. 8">
-      <p class="muted">Your subject image performs this video's motion. The result follows the motion video's length.</p>
+      <p class="muted">Length follows the motion video.</p>
       </div>
 
       <p class="group-label">Sound</p>
@@ -34065,12 +34004,12 @@ APP_HTML = (
         <option value="karaoke">Karaoke</option>
         <option value="pop">Pop</option>
       </select>
-      <p class="muted">Karaoke lights each word up as it is spoken. Pop makes each line of captions spring in.</p>
+      <p class="muted">Karaoke lights each word. Pop springs each line in.</p>
       <label>Lower third name (optional)</label>
       <input id="lower-third-name" type="text" maxlength="60" placeholder="A name or headline for the open">
       <label>Lower third smaller line (optional)</label>
       <input id="lower-third-sub" type="text" maxlength="80" placeholder="The line under the name">
-      <p class="muted">The lower third sits low on the frame for the first seconds, with or without captions.</p>
+      <p class="muted">Shows low on the frame for the first seconds.</p>
 
       <div id="detail-opts">
       <p class="group-label">Details</p>
@@ -34089,7 +34028,7 @@ APP_HTML = (
     <p id="job-msg"></p>
     <details class="more" id="mf1-fold">
       <summary>Make a movie</summary>
-      <p class="muted">Four steps, in order. Create your AI model, make a start frame with your product in their hand, generate clips on the model you like, then put them together into one movie in your library.</p>
+      <p class="muted">Create a model, add your product, make clips, then join them.</p>
       <div id="mf1-root"></div>
       <div id="botcheck-mf1"></div>
     </details>
@@ -34104,13 +34043,10 @@ APP_HTML = (
     </div>
     <div class="paywall">
       <p class="muted">The free plan is Wan 2.2 Draft clips, 5 per account total,
-      watermarked. Every model beyond Wan 2.2, the Production lane,
-      custom music and voiceover, effects, longer videos in segments,
-      clipping, and hiding your clips from the gallery live in the
-      paid studio, locked until an account has paid.</p>
-      <p class="muted">Any payment opens the paid studio, in one of two ways. Creator, a monthly
-      plan with an included generation budget. Or a single top up and
-      pay per video, no subscription.</p>
+      watermarked. Other models, Production, custom sound, effects,
+      longer videos, clipping, and gallery hiding are paid.</p>
+      <p class="muted">Any payment opens the paid studio. Pick Creator monthly, or
+      top up and pay per video.</p>
     </div>
     <p>
       <button class="btn" id="upgrade-creator">Get Creator, $20/month</button>
@@ -34124,7 +34060,7 @@ APP_HTML = (
     <div class="create-head">
       <h2>Clip</h2>
     </div>
-    <p class="muted">Paste a YouTube, Twitch or Kick link, or upload a file. You get vertical clips with captions and a hook on each one. If a link ever refuses to read, upload the file instead. Uploads always work.</p>
+    <p class="muted">Add a YouTube, Twitch, or Kick link, or upload a file. Get vertical captioned clips with hooks.</p>
     <label>Video link</label>
     <input id="clip-url" type="url" placeholder="https://www.youtube.com/watch?v=...">
     <label>Or upload a video file</label>
@@ -34176,7 +34112,7 @@ APP_HTML = (
     <div id="botcheck3"></div>
     <button class="btn gen" id="make-clips">Make clips</button>
     <p id="clip-msg"></p>
-    <p class="muted">Clip only content you own or have permission to use. Clipping is a paid feature. Creator plans use included clipping minutes, or you pay 5 cents per source minute from your balance.</p>
+    <p class="muted">Clip only content you own or may use. Paid only. Creator uses included minutes, or pay 5 cents per source minute.</p>
   </div>
 
   <h2 style="max-width:640px;margin:26px auto 6px">Your clips</h2>
@@ -34188,10 +34124,10 @@ APP_HTML = (
     <div class="create-head">
       <h2>Clone</h2>
     </div>
-    <p class="muted">Bring in a video from anywhere, keep just its hook, and clone it with your own AI character standing in for the original. Four steps, in order.</p>
+    <p class="muted">Add a video, keep its hook, and clone it with your character.</p>
     <div class="ec-step first" id="ec-step1">
       <div class="ec-step-head"><span class="ec-step-num">1</span><h3>Add a video</h3></div>
-      <p class="helper">Paste a link, upload a file, or pick a video you already have. Adding a video is free.</p>
+      <p class="helper">Paste a link, upload a file, or pick a saved video. Free.</p>
       <label for="ec-url">Video link</label>
       <input id="ec-url" type="url" placeholder="Paste a link from TikTok, YouTube, X, Instagram, anywhere">
       <div class="drop" id="ec-file-drop" tabindex="0" role="button" aria-label="Upload a video file">
@@ -34220,13 +34156,13 @@ APP_HTML = (
     </div>
     <div class="ec-step" id="ec-step2">
       <div class="ec-step-head"><span class="ec-step-num">2</span><h3>Choose your character</h3></div>
-      <p class="helper">Your character stands in for the person in the video. Making a character is free.</p>
+      <p class="helper">Your character replaces the person. Making one is free.</p>
       <label for="ec-character">Your characters</label>
       <select id="ec-character"><option value="">Choose a character</option></select>
       <label for="ec-char-name">New character name</label>
       <input id="ec-char-name" type="text" maxlength="60" placeholder="Name this character">
       <p><button class="btn secondary" id="ec-clone-char" type="button" disabled>Clone the character from this video</button></p>
-      <p class="muted" id="ec-clone-char-note">That reads the person out of your video, so it needs the video from step 1 first.</p>
+      <p class="muted" id="ec-clone-char-note">Add the step 1 video first.</p>
       <label>Or make one from your own pictures</label>
       <div class="drop" id="ec-char-drop" tabindex="0" role="button" aria-label="Add pictures of your character">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
@@ -34239,38 +34175,37 @@ APP_HTML = (
     </div>
     <div class="ec-step" id="ec-step3">
       <div class="ec-step-head"><span class="ec-step-num">3</span><h3>Trim the hook</h3></div>
-      <p class="helper">Keep just the first 5 seconds, the hook, as its own clip in your library. Free, and optional.</p>
+      <p class="helper">Keep the first 5 seconds as its own clip. Free and optional.</p>
       <p><button class="btn secondary" id="ec-hook" type="button" disabled>Keep only the hook</button></p>
-      <p class="muted" id="ec-hook-note">That cuts your video from step 1, so add it first.</p>
+      <p class="muted" id="ec-hook-note">Add the step 1 video first.</p>
       <p id="ec-hook-msg"></p>
     </div>
     <div class="ec-step" id="ec-step4">
       <div class="ec-step-head"><span class="ec-step-num">4</span><h3>Model and price</h3></div>
-      <p class="helper">Pick the model that makes your clone. Each model shows its price per second, and the exact total for your video shows here before you create.</p>
+      <p class="helper">Pick a model. The exact total shows here before you create.</p>
       <label for="ec-model">Model</label>
       <select id="ec-model"></select>
       <p class="muted" id="ec-feed"></p>
       <div id="ec-mode-row" hidden>
         <label for="ec-mode">Clone mode</label>
         <select id="ec-mode">
-          <option value="move">Move: my character performs the motion in a scene from their picture</option>
-          <option value="mix">Mix: my character performs the motion inside my video's own scene</option>
+          <option value="move">Move. New scene from their picture</option>
+          <option value="mix">Mix. Keep my video scene and replace the person</option>
         </select>
-        <p class="muted">Mix keeps your video's own room and replaces the person in it. Move builds a new scene around your character.</p>
       </div>
       <details class="more">
         <summary>Clone prompt</summary>
         <label for="ec-prompt">Clone prompt</label>
         <textarea id="ec-prompt" rows="5">Recreate Video1, replace only the original character with Image1. Strictly preserve 100% of Image1's face, hair, body, clothing and details. Match Video1's movements, expressions, camera angles, framing, lighting, background, timing and pacing. Seamless, photorealistic character replacement. No other changes.</textarea>
       </details>
-      <p class="under" id="ec-quote">Add a video in step 1 and pick a character in step 2, and the exact price for your video shows here.</p>
-      <p class="muted">Adding a video, trimming the hook and making a character are free. The clone itself is charged at the model's normal price, shown above before you create it.</p>
+      <p class="under" id="ec-quote">Add a video and character to see the exact price.</p>
+      <p class="muted">Setup is free. The clone uses the model price shown above.</p>
       <button class="btn gen" id="ec-clone" type="button">Clone the video</button>
       <p id="ec-clone-msg"></p>
     </div>
     <details class="more" id="mf2-fold">
       <summary>Make a movie</summary>
-      <p class="muted">Four steps, in order. Create your AI model, make a start frame with your product in their hand, generate clips on the model you like, then put them together into one movie in your library.</p>
+      <p class="muted">Create a model, add your product, make clips, then join them.</p>
       <div id="mf2-root"></div>
       <div id="botcheck-mf2"></div>
     </details>
@@ -34352,7 +34287,7 @@ APP_HTML = (
         <input id="topup-custom" type="number" min="5" step="1" inputmode="numeric" placeholder="25">
         <button class="btn secondary" id="topup-custom-btn" type="button">Use this amount</button>
       </div>
-      <p class="muted">The plan is optional. You can skip it and just top up credits and pay per video instead. Your balance never expires.</p>
+      <p class="muted">The plan is optional. You can skip it and just top up credits and pay per video instead.</p>
       <p class="group-label">Plan</p>
       <div class="plan-row">
         <button class="amount-card" type="button" id="amount-creator" aria-pressed="false"><span class="amount-big">$20</span><span class="amount-sub">Creator, monthly</span></button>
@@ -34865,7 +34800,7 @@ async function loadPresets() {
     }
     renderChain();
   } catch (e) {
-    $('presets').innerHTML = '<p class="muted">Camera presets could not load. Your prompt still works on its own.</p>';
+    $('presets').innerHTML = '<p class="muted">Camera presets could not load.</p>';
   }
 }
 function togglePreset(pid) {
@@ -34939,7 +34874,7 @@ function applyEffectGate() {
   const paid = !!(currentUser && currentUser.paid_customer);
   document.querySelectorAll('#effects .chip').forEach(b => { b.disabled = !paid; });
   if (!paid) {
-    $('effect-note').textContent = 'Effects unlock with any payment. Accounts that have never paid render on Wan 2.2 Draft.';
+    $('effect-note').textContent = 'Effects need a payment.';
   } else {
     renderEffects();
   }
@@ -34952,8 +34887,8 @@ function renderEffects() {
   });
   if (!currentUser || !currentUser.paid_customer) return;
   $('effect-note').textContent = selectedEffect
-    ? 'This effect acts on your start image. Pick one in the Start image section above. Your prompt above is who or what is in the photo. Effects price as a Production segment and render at 480p, delivered with the usual music bed.'
-    : 'Pick one effect and it transforms your start image into a short clip. Effects are a paid feature and price as a Production segment.';
+    ? 'Uses your start image and prompt. Production price. 480p with music.'
+    : 'Pick one effect for your start image. Paid only.';
 }
 function selectedLook() {
   const look = {};
@@ -34990,7 +34925,7 @@ $('signup').onclick = async () => {
       body: JSON.stringify(payload) });
     if (pendingCreate) {
       pendingCreate = null;
-      msg('auth-msg', 'Account created. Open the verification link in your email, then sign in. Your video is saved and starts as soon as you are back.', 'ok');
+      msg('auth-msg', 'Account created. Verify your email, then sign in. Your video is saved.', 'ok');
     } else {
       msg('auth-msg', 'Account created. Open the verification link in your email, then sign in.', 'ok');
     }
@@ -35042,7 +34977,7 @@ let restoredPending = null;
 
 function openAuthPanel() {
   $('auth-intro').textContent = pendingCreate
-    ? 'Sign in or create an account and your video starts right away, exactly as you built it.'
+    ? 'Sign in and your video starts.'
     : 'Sign in to keep going.';
   // The panel is a full screen overlay (see the #auth CSS):
   // it covers the viewport, scrolls itself from the top, and
@@ -35207,11 +35142,11 @@ function pendingOkText(d) {
     ? 'Job queued. Draft renders take roughly 6 to 13 minutes. Production takes about 25.'
     : 'Job queued. This model usually finishes in a few minutes.';
   if (d.kind === 'motion' || d.kind === 'title')
-    return 'Started. Free renders take a few minutes to start, and yours shows up in your videos below as soon as it is done.';
+    return 'Started. It may take a few minutes and will show below.';
   if (d.kind === 'short')
-    return 'Started. Your short shows up in your videos below as soon as it is done.';
+    return 'Started. Your short will show below.';
   if (d.kind === 'drama')
-    return 'Your episode is being made. It shows up in your videos below as one video when it is done.';
+    return 'Your episode is being made. It will show below.';
   return '';
 }
 // The 18+ gate (Jack, 2026-11-24): the uncensored scope
@@ -35339,9 +35274,9 @@ async function afterSignIn(u) {
     try {
       await api('/api/me/pending-create', { method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ pending_create: serializePending(d) }) });
-      msg('job-msg', 'Your creation is saved to your account. Verify your email, then sign in and it starts on its own.', 'ok');
+      msg('job-msg', 'Saved. Verify your email, then sign in to start it.', 'ok');
     } catch (e) {
-      msg('job-msg', 'That creation could not be saved, and this account is not verified yet. Verify your email and build it once more.', 'err');
+      msg('job-msg', 'That creation could not be saved. Verify your email and build it again.', 'err');
     }
     return;
   }
@@ -35364,7 +35299,7 @@ async function claimAndRestore() {
     // never on its own at sign-in.
     d.needsConfirm = true;
     restoreCreateForm(d);
-    msg('job-msg', 'Welcome back. A creation you started before signing in is back in the form. Check it over, then start it when you are ready.', 'ok');
+    msg('job-msg', 'Welcome back. Your creation is in the form. Check it, then start it.', 'ok');
     showRestoreConfirm();
     return;
   }
@@ -35373,7 +35308,7 @@ async function claimAndRestore() {
     // firing: the form fills, the draft runs, and the user
     // confirms the storyboard before anything generates.
     restoreCreateForm(d);
-    msg('job-msg', 'Welcome back. Your story is in the form and your episode draft is on its way.', 'ok');
+    msg('job-msg', 'Welcome back. Your episode draft is on its way.', 'ok');
     fireRestoredIfReady();
     return;
   }
@@ -35382,10 +35317,10 @@ async function claimAndRestore() {
     const names = { start_image: 'your start image', end_image: 'your end image',
       edit_image: 'the image to edit', captions_clip: 'your clip' };
     const parts = d.fileMissing.map(x => names[x] || 'your file');
-    msg('job-msg', 'Welcome back. Everything you typed is back in the form. '
-      + parts.join(' and ') + ' could not be carried over. Pick it again and your video starts.', 'err');
+    msg('job-msg', 'Welcome back. Your words are back. '
+      + parts.join(' and ') + ' could not be carried over. Pick it again.', 'err');
   } else {
-    msg('job-msg', 'Welcome back. Your video is starting, exactly as you built it.', 'ok');
+    msg('job-msg', 'Welcome back. Your video is starting.', 'ok');
     fireRestoredIfReady();
   }
 }
@@ -35409,11 +35344,11 @@ function showRestoreConfirm() {
         // The server dropped the payload at the gate: it
         // never fires and nothing was recorded.
         restoredPending = null;
-        msg('job-msg', 'That saved creation could not be started. Build it again from the form whenever you are ready.', 'err');
+        msg('job-msg', 'That saved creation could not start. Build it again.', 'err');
         return;
       }
       if (restoredPending) restoredPending.needsConfirm = false;
-      msg('job-msg', 'Your video is starting, exactly as you built it.', 'ok');
+      msg('job-msg', 'Your video is starting.', 'ok');
       fireRestoredIfReady();
     } catch (e) {
       btn.disabled = false;
@@ -35468,7 +35403,7 @@ function restoreCreateForm(d) {
   }
   setImageMode(false);
   if (d.kind === 'motion') {
-    $('model').value = b.template; updateModelUI();
+    selectCatalogModel(b.template);
     if (b.template === 'story') {
       $('mf-story-title').value = b.title || '';
       $('mf-story-lines').value = b.lines || '';
@@ -35480,7 +35415,7 @@ function restoreCreateForm(d) {
     return;
   }
   if (d.kind === 'title') {
-    $('model').value = TITLE_CARDS_ID; updateModelUI();
+    selectCatalogModel(TITLE_CARDS_ID);
     $('tpl-template').value = b.template || 'title'; tplShowFields();
     if (b.template === 'title') {
       $('tpl-title-headline').value = b.headline || '';
@@ -35499,7 +35434,7 @@ function restoreCreateForm(d) {
     return;
   }
   if (d.kind === 'short') {
-    $('model').value = SHORTS_ID; updateModelUI();
+    selectCatalogModel(SHORTS_ID);
     if (b.script) $('short-script').value = b.script;
     if (b.draft_model) $('short-draft-model').value = b.draft_model;
     if (b.voice) { $('short-voice').value = b.voice; syncShortCloneOpts(); }
@@ -35507,7 +35442,7 @@ function restoreCreateForm(d) {
     return;
   }
   if (d.kind === 'drama') {
-    $('model').value = DRAMA_ID; updateModelUI();
+    selectCatalogModel(DRAMA_ID);
     dramaShowMode(b.source_mode === 'script' ? 'script' : 'idea');
     if (b.source_mode === 'script') $('drama-script').value = b.source_text || '';
     else $('drama-idea').value = b.source_text || '';
@@ -35515,7 +35450,7 @@ function restoreCreateForm(d) {
     return;
   }
   // video
-  $('model').value = b.model || 'wan2.2'; updateModelUI();
+  selectCatalogModel(b.model || 'wan2.2');
   $('prompt').value = b.prompt || '';
   syncPromptCount();
   if (b.model === 'magi2') restoreMagi2Refs(b);
@@ -35557,7 +35492,7 @@ function showGuestStudio() {
   currentUser = null;
   $('nav-signin').style.display = '';
   $('composer-heading').textContent = 'Create';
-  $('composer-note').textContent = 'Build your video first. When you hit Create, you sign in or make a free account, and your video starts right away, exactly as you built it.';
+  $('composer-note').textContent = 'Build your video first. When you hit Create, you sign in. Your video then starts.';
   $('jobs').innerHTML = '<p class="muted">Your videos will show up here once you make one.</p>';
   showTab('create');
   updateModelUI();
@@ -35659,7 +35594,7 @@ function showStudio(u) {
   $('composer-heading').textContent = 'Create';
   $('composer-note').textContent = paidSurface
     ? 'The full studio. Every model, custom sound, longer clips.'
-    : 'The free plan. Wan 2.2, Draft lane, watermarked. Every other model and the paid features open with any payment.';
+    : 'Free plan. Wan 2.2 Draft, watermarked. Payment opens the rest.';
   genLabel(null);
   // Plan and money as stat rows (redesign, 2026-11-24): each
   // fact on its own labeled line, never one run-on sentence.
@@ -35672,7 +35607,7 @@ function showStudio(u) {
   } else if (u.paid_customer) {
     $('stat-mid-label').textContent = 'Billing';
     $('stat-mid').textContent = 'Pay per video';
-    note.style.display = ''; note.textContent = 'You pay per clip from your balance, and every paid feature is unlocked.';
+    note.style.display = ''; note.textContent = 'You pay per clip from your balance.';
   } else {
     $('stat-mid-label').textContent = 'Free clips used';
     $('stat-mid').textContent = u.free_jobs_used + ' of ' + u.free_jobs_limit;
@@ -35680,7 +35615,7 @@ function showStudio(u) {
   }
   $('stat-balance').textContent = '$' + (u.balance_cents / 100).toFixed(2);
   $('pw-current-row').style.display = u.has_password ? '' : 'none';
-  $('pw-note').textContent = u.has_password ? '' : 'You sign in with a provider, so this account has no password yet. Set one here to also sign in with your email.';
+  $('pw-note').textContent = u.has_password ? '' : 'No password yet. Set one to sign in with email too.';
   const alert = $('account-alert');
   if (u.verified) { alert.style.display = 'none'; alert.textContent = ''; }
   else { alert.style.display = ''; alert.textContent = 'Your email is not verified yet, so creating is off.'; }
@@ -35695,21 +35630,21 @@ function showStudio(u) {
     $('music').disabled = false;
     $('music-note').textContent = 'Describe the music and it is generated for this video.';
     $('speech').disabled = false;
-    $('speech-note').textContent = 'On models that talk, the model performs the line. On the rest, a voice speaks it over the video.';
+    $('speech-note').textContent = 'Talking models say it. Others get a voiceover.';
     $('speech-voice').disabled = false;
     syncCloneOpts();
     applyEffectGate();
   } else {
     opt.disabled = true; opt.checked = false;
-    $('gallery-note').textContent = 'Clips from accounts that have never paid always show in the gallery. Hiding them unlocks with any payment.';
+    $('gallery-note').textContent = 'Free clips always show in the gallery. Hiding them needs a payment.';
     prodOption.disabled = true;
     $('lane-note').textContent = '';
     if ([...$('model').options].some(o => o.value === 'wan2.2')) $('model').value = 'wan2.2';
-    $('model-note').textContent = 'Model switching unlocks with any payment. Accounts that have never paid render on Wan 2.2 Draft.';
+    $('model-note').textContent = 'Other models need a payment.';
     $('music').disabled = true; $('music').value = '';
-    $('music-note').textContent = 'Custom audio unlocks with any payment. Free clips get the house music track.';
+    $('music-note').textContent = 'Custom audio needs a payment. Free clips get house music.';
     $('speech').disabled = true; $('speech').value = '';
-    $('speech-note').textContent = 'Voiceover unlocks with any payment.';
+    $('speech-note').textContent = 'Voiceover needs a payment.';
     $('speech-voice').disabled = true;
     syncCloneOpts();
     selectedEffect = null;
@@ -35719,10 +35654,10 @@ function showStudio(u) {
   const segSel = $('segments');
   if (u.paid_customer) {
     segSel.disabled = false;
-    $('segments-note').textContent = 'Longer videos are priced per segment, exactly like separate clips, and the segments join into one finished video.';
+    $('segments-note').textContent = '';
   } else {
     segSel.disabled = true; segSel.value = '1';
-    $('segments-note').textContent = 'Videos with more than one segment unlock with any payment. Free accounts make single Draft clips.';
+    $('segments-note').textContent = 'Longer videos need a payment.';
   }
   buildSegmentsSeg();
   updateModelUI();
@@ -35787,18 +35722,18 @@ async function fetchQuote() {
         || laneRefsKey() !== refsKey
         || controlsKey(readControls('video')) !== controlsKey(want.controls)) return;
     if (r.lane_paused) { q.textContent = 'This model is temporarily unavailable.'; genBlocked('Model unavailable'); return; }
-    if (!r.ceiling_ok) { q.textContent = 'The exact price is $' + (r.balance_debit_cents / 100).toFixed(2) + '. This job would exceed the total generation your payments cover.'; genLabel(r.balance_debit_cents); return; }
+    if (!r.ceiling_ok) { q.textContent = 'The exact price is $' + (r.balance_debit_cents / 100).toFixed(2) + '. Your payments do not cover this job.'; genLabel(r.balance_debit_cents); return; }
     const p = r.payment || {};
     if (p.method === 'included') {
       q.textContent = 'The exact price is $' + (p.included_debit_cents / 100).toFixed(2) +
-        ' of your included budget, with $' + (p.included_budget_remaining_cents / 100).toFixed(2) + ' left. Nothing is charged to your balance.';
+        ' from included budget. $' + (p.included_budget_remaining_cents / 100).toFixed(2) + ' left. Balance is not charged.';
       genLabel(p.included_debit_cents);
     } else if (p.method === 'balance') {
       q.textContent = 'The exact price is $' + (p.charge_cents / 100).toFixed(2) + ' from your prepaid balance.';
       genLabel(p.charge_cents);
     } else {
       q.textContent = 'The exact price is $' + ((p.charge_cents || 0) / 100).toFixed(2) +
-        '. Your included budget is used up and your balance is $' + ((p.balance_cents || 0) / 100).toFixed(2) + ', so top up to run this.';
+        '. Budget is used up. Balance is $' + ((p.balance_cents || 0) / 100).toFixed(2) + '. Top up to run this.';
       genLabel(p.charge_cents || null);
     }
     // Where this lane undercuts Higgsfield, say so at the
@@ -35935,17 +35870,33 @@ function laneMode() {
   if (laneRefs.length || MOTION_MODELS.includes($('model').value)) return 'reference';
   return (startImageB64 || endImageB64) ? 'image' : 'text';
 }
+function refreshDurations() {
+  const entry = laneEntry();
+  if (!entry || isHouseModel(entry.id)
+      || MOTION_MODELS.includes(entry.id)) return [];
+  const bySize = (entry.length_options || {})[$('resolution').value] || {};
+  let durs = bySize[laneMode()] || entry.lengths || [];
+  const fps = readControls('video').fps;
+  if (entry.id === 'ltx25_fast' && [48, 50].includes(fps)) {
+    durs = durs.filter(v => v <= 10 || v >= 30);
+  }
+  fillSelect($('duration'), durs, v => LEN_WORDS[v] || (v + ' seconds'));
+  buildSegButtons($('duration-seg'), $('duration'), durs,
+    v => LEN_LABEL[v] || (v + 's'), fetchQuote);
+  return durs;
+}
 function refreshLaneUI() {
   const keep = readControls('video');
   syncLaneControlsUI();
   renderVideoControls(keep);
+  refreshDurations();
 }
 function renderVideoControls(keep) {
   const entry = ((catalogCfg && catalogCfg.models) || [])
     .find(x => x.id === $('model').value);
   renderControls('video', isHouseModel($('model').value) ? null : entry,
     { resolution: $('resolution').value, mode: laneMode() },
-    fetchQuote, keep || {});
+    () => { refreshDurations(); fetchQuote(); }, keep || {});
 }
 function renderImageControls(keep) {
   renderControls('image', imageLane(),
@@ -36015,9 +35966,8 @@ function buildSegButtons(box, sel, values, labelFn, onPick) {
   box.classList.toggle('off', !!sel.disabled);
 }
 function buildSegmentsSeg() {
-  const values = $('model').value === 'wan2.2'
-    ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-    : [1, 2, 3, 4, 6, 8, 9, 12];
+  const values = $('model').value === 'ltx25_unc'
+    ? [1] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
   if (!values.includes(Number($('segments').value))) $('segments').value = '1';
   buildSegButtons($('segments-seg'), $('segments'), values,
     v => (v * 5) + 's', updateHousePrice);
@@ -36088,27 +36038,27 @@ const MOTION_BLOCKS = {
   laptopreveal: 'motion-fields-laptopreveal'
 };
 const MOTION_NOTES = {
-  story: 'A little animated town tells your story, with music made for it. It renders free, so it can take a while to start.',
-  sting: 'Your words open the show inside a ring of light. It renders free, so it can take a while to start.',
-  explainer: 'A calm explainer. Your headline lands first, then each point arrives under it. It renders free, so it can take a while to start.',
-  explainer_pop: 'A bouncy explainer. Each point lands as a pill with a spring. It renders free, so it can take a while to start.',
-  explainer_energy: 'A loud, fast explainer for big claims. It renders free, so it can take a while to start.',
-  kinetic: 'Your lines, one at a time, filling the whole screen. The last line lands in your accent color. It renders free, so it can take a while to start.',
-  intro: 'Your name inside a ring of light, and it holds at the end so your content can start under it. It renders free, so it can take a while to start.',
-  outro: 'An end card that holds on your name, your line and your button words. It renders free, so it can take a while to start.',
-  chart: 'Your numbers become a bar chart that grows on screen. Paste them or load a CSV file. It renders free, so it can take a while to start.',
-  turntable3d: 'A product stand turns in 3D under your headline. It renders free, so it can take a while to start.',
-  globe3d: 'A turning globe with flight arcs hopping between cities. It renders free, so it can take a while to start.',
-  citypin3d: 'A map pin drops onto a little city and rings walk out from it. It renders free, so it can take a while to start.',
-  house3d: 'A house builds itself from the slab up while your words land over it. It renders free, so it can take a while to start.',
-  bars3d: 'Your numbers become bars that rise in 3D. It renders free, so it can take a while to start.',
-  presenter: 'Your photo talks. It speaks your script out loud and its mouth follows the words. It renders free, so it can take a while to start.',
-  showcase3d: 'Your product photo assembles itself on a stand in 3D, piece by piece, under your words. It renders free, so it can take a while to start.',
-  logodraw: 'The Moonfactory mark draws itself in line art over a few seconds, ready to open a longer video. It renders free, so it can take a while to start.',
-  diagram: 'Your points become steps in a diagram, and a signal walks from each step to the next as it lights up. It renders free, so it can take a while to start.',
-  particles: 'A burst of sparks in your accent color behind your words, with embers rising through the scene. It renders free, so it can take a while to start.',
-  vectorscene: 'A flat illustrated landscape with a rising sun and a path that draws itself, and your words land in the sky. It renders free, so it can take a while to start.',
-  laptopreveal: 'A laptop opens under your headline. Add a screenshot if you want one, then your points land in turn. It renders free, so it can take a while to start.'
+  story: 'A little animated town tells your story, with music.',
+  sting: 'Your words open the show inside a ring of light.',
+  explainer: 'A calm explainer. Headline first, then your points.',
+  explainer_pop: 'A bouncy explainer. Each point lands as a pill.',
+  explainer_energy: 'A loud, fast explainer for big claims.',
+  kinetic: 'Lines fill the screen one at a time. The last uses your accent color.',
+  intro: 'Your name inside a ring of light. It holds at the end.',
+  outro: 'An end card with your name, line, and button words.',
+  chart: 'Your numbers become a growing bar chart. Paste them or load a CSV.',
+  turntable3d: 'A product stand turns in 3D under your headline.',
+  globe3d: 'A turning globe with flight arcs between cities.',
+  citypin3d: 'A map pin drops onto a little city.',
+  house3d: 'A house builds itself while your words land over it.',
+  bars3d: 'Your numbers become bars that rise in 3D.',
+  presenter: 'Your photo speaks your script. Its mouth follows the words.',
+  showcase3d: 'Your product builds itself on a 3D stand.',
+  logodraw: 'The Moonfactory mark draws itself in line art.',
+  diagram: 'Your points become diagram steps. A signal lights each one.',
+  particles: 'Sparks burst behind your words as embers rise.',
+  vectorscene: 'A flat illustrated landscape. Sun, hills, and a path appear.',
+  laptopreveal: 'A laptop opens under your headline. Your points land in turn.'
 };
 function isMotionTemplate(id) { return MOTION_TEMPLATES.some(t => t.id === id); }
 function moneyC(c) { return '$' + (c / 100).toFixed(2); }
@@ -36119,6 +36069,11 @@ function buildCatalog() {
   // rebuild keeps the current pick, and a first build lands on
   // the shorts entry, whose form updateModelUI then shows.
   const keep = sel.value || SHORTS_ID;
+  const wantedGroup = ($('model-group') || {}).value || 'all';
+  const query = String((($('model-search') || {}).value || ''))
+    .trim().toLowerCase();
+  const matches = (id, label) => id === keep || !query
+    || (id + ' ' + label).toLowerCase().includes(query);
   sel.innerHTML = '';
   // The picker is grouped by class (Jack, 2026-11-19; labels
   // restyled 2026-11-20 to the draft picker's separators):
@@ -36138,28 +36093,29 @@ function buildCatalog() {
   // lanes) carry no tier and sit last under no separator. The
   // Free Models group is all zero cost and takes no separators.
   const freeGroup = document.createElement('optgroup');
-  freeGroup.label = 'Free Models';
+  freeGroup.label = 'Free Templates and Tools';
   // Title cards (the folded Titles lane). Picking the entry
   // swaps the composer to the template form; the jobs still
   // go out through /api/templates exactly as before.
   const tc = document.createElement('option');
   tc.value = TITLE_CARDS_ID;
   tc.textContent = 'Title cards';
-  freeGroup.appendChild(tc);
+  if (matches(tc.value, tc.textContent)) freeGroup.appendChild(tc);
   // Faceless shorts (the folded Shorts lane) ride the group
   // the same way: picking the entry swaps the composer to the
   // shorts form; jobs go out through /api/shorts.
   const sh = document.createElement('option');
   sh.value = SHORTS_ID;
   sh.textContent = 'Faceless shorts';
-  freeGroup.appendChild(sh);
+  if (matches(sh.value, sh.textContent)) freeGroup.appendChild(sh);
   for (const t of MOTION_TEMPLATES) {
     const o = document.createElement('option');
     o.value = t.id;
     o.textContent = t.name;
-    freeGroup.appendChild(o);
+    if (matches(o.value, o.textContent)) freeGroup.appendChild(o);
   }
-  sel.appendChild(freeGroup);
+  if ((wantedGroup === 'all' || wantedGroup === 'free')
+      && freeGroup.children.length) sel.appendChild(freeGroup);
   const classOf = m => m.picker_class
     || (m.uncensored ? 'uncensored' : 'paid');
   const byCost = (a, b) => {
@@ -36196,9 +36152,12 @@ function buildCatalog() {
   };
   for (const [cls, name] of [['paid', 'Regular Models'],
                              ['uncensored', 'Uncensored Models']]) {
+    if (wantedGroup !== 'all' && wantedGroup !== cls) continue;
     const members = catalogCfg.models
-      .filter(m => classOf(m) === cls).sort(byCost);
-    if (!members.length) continue;
+      .filter(m => classOf(m) === cls && matches(m.id, m.label))
+      .sort(byCost);
+    const showDrama = cls === 'paid' && matches(DRAMA_ID, 'Short drama');
+    if (!members.length && !showDrama) continue;
     const group = document.createElement('optgroup');
     group.label = name;
     const tiers = [[], [], [], [], []];
@@ -36208,21 +36167,42 @@ function buildCatalog() {
       group.appendChild(tierSeparator(t));
       for (const m of tiers[t]) {
         group.appendChild(modelOption(m));
-        if (cls === 'paid' && m.id === 'grok15')
+        if (showDrama && m.id === 'grok15')
           group.appendChild(dramaOption());
       }
     }
     for (const m of tiers[0]) {
       group.appendChild(modelOption(m));
-      if (cls === 'paid' && m.id === 'grok15')
+      if (showDrama && m.id === 'grok15')
         group.appendChild(dramaOption());
     }
+    if (showDrama && ![...group.querySelectorAll('option')]
+        .some(o => o.value === DRAMA_ID)) group.appendChild(dramaOption());
     sel.appendChild(group);
   }
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  else {
+    const first = [...sel.options].find(o => !o.dataset.tierSep);
+    if (first) sel.value = first.value;
+  }
   applyModelGates();
+  const picked = [...sel.options].find(o => o.value === sel.value);
+  if (picked && picked.disabled) {
+    const enabled = [...sel.options].find(
+      o => !o.disabled && !o.dataset.tierSep);
+    if (enabled) sel.value = enabled.value;
+  }
   updateModelUI();
   buildEditCloneModels();
+}
+function selectCatalogModel(id) {
+  if ($('model-group')) $('model-group').value = 'all';
+  if ($('model-search')) $('model-search').value = '';
+  buildCatalog();
+  if ([...$('model').options].some(o => o.value === id)) {
+    $('model').value = id;
+  }
+  updateModelUI();
 }
 function applyModelGates() {
   const sel = $('model');
@@ -36272,7 +36252,7 @@ function updateHousePrice() {
     ? pricingData.voice_clone_price_cents : 0;
   if (selectedEffect) {
     el.textContent = 'It costs ' + moneyC((jp.effects || 0) + cloneAdd) +
-      ' from your balance for this effect video. Creator members pay from their included budget instead.';
+      ' from your balance. Creator uses included budget.';
     genLabel((jp.effects || 0) + cloneAdd || null);
     return;
   }
@@ -36281,9 +36261,9 @@ function updateHousePrice() {
     : $('model').value === 'ltx25_unc' ? (jp.ltx_unc || 0)
     : $('model').value === 'hunyuan15' ? (jp.hunyuan15 || 0)
     : $('lane').value === 'production' ? (jp.production || 0) : (jp.draft || 0);
-  el.textContent = 'It costs ' + moneyC(per * segs + cloneAdd) + ' from your balance for ' +
+  el.textContent = 'It costs ' + moneyC(per * segs + cloneAdd) + ' from balance for ' +
     segs + (segs === 1 ? ' segment' : ' segments') + ' at ' + moneyC(per) +
-    ' per segment. Creator members pay from their included budget instead.';
+    ' each. Creator uses included budget.';
   genLabel(per * segs + cloneAdd);
 }
 // Motion picks swap the whole composer: the generation controls
@@ -36329,7 +36309,7 @@ function showTitleCardForm() {
     $('api-opts'), $('house-price'), $('botcheck2')];
   for (const el of hide) if (el) el.style.display = 'none';
   $('segments-note').textContent = '';
-  $('model-note').textContent = 'Title cards are free. They count toward the five free clips on a free account.';
+  $('model-note').textContent = '';
   $('quote').textContent = '';
   $('create').textContent = 'Make it for free';
   applyModelGates();
@@ -36349,7 +36329,7 @@ function showShortsForm() {
     $('api-opts'), $('house-price'), $('botcheck2')];
   for (const el of hide) if (el) el.style.display = 'none';
   $('segments-note').textContent = '';
-  $('model-note').textContent = 'Faceless shorts are free. They count toward the five free clips on a free account.';
+  $('model-note').textContent = '';
   $('quote').textContent = '';
   $('create').textContent = 'Make it for free';
   syncShortCloneOpts();
@@ -36372,7 +36352,7 @@ function showDramaForm() {
     $('api-opts'), $('house-price'), $('botcheck2')];
   for (const el of hide) if (el) el.style.display = 'none';
   $('segments-note').textContent = '';
-  $('model-note').textContent = 'Short drama is a paid episode of four shots with people who talk. Each episode counts toward your 5 free generations.';
+  $('model-note').textContent = '';
   $('quote').textContent = '';
   $('create').textContent = 'Make my episode';
   loadCharacters();
@@ -36436,12 +36416,12 @@ function syncLaneControlsUI() {
   }
   if (!imageMode && (inputs.end_frame || m === 'kling4')) {
     $('house-more').style.display = '';
-    $('endimg-label').textContent = 'End image (PNG, optional, the video steers to this final frame)';
+    $('endimg-label').textContent = 'End image (PNG, optional)';
   } else if (!imageMode && isHouseModel(m)) {
     const houseEnd = m === 'wan2.2' && $('lane').value === 'production';
     $('house-more').style.display = houseEnd ? '' : 'none';
     if (!houseEnd) { endImageB64 = null; $('endimg').value = ''; }
-    $('endimg-label').textContent = 'End image (PNG, optional, Production lane, the video steers to this final frame)';
+    $('endimg-label').textContent = 'End image (PNG, optional, Production lane)';
   } else if (!imageMode && migrated) {
     $('house-more').style.display = 'none';
   }
@@ -36686,7 +36666,7 @@ function updateModelUI() {
       $(id).style.display = 'none';
     }
     $('model-note').textContent = MOTION_NOTES[motion]
-      || 'It renders free, so it can take a while to start.';
+      || 'Free. It can take a few minutes to start.';
     $('house-price').textContent = '';
     genLabel(null);
     applyModelGates();
@@ -36711,9 +36691,9 @@ function updateModelUI() {
   if (api) {
     const entry = ((catalogCfg && catalogCfg.models) || []).find(x => x.id === m);
     if (m === 'wan_motion') {
-      $('model-note').textContent = 'Motion transfer. Add a subject image above, then paste a motion video link in More options. The result follows the motion video\u2019s length. A prompt is optional here. It only steers the result.';
+      $('model-note').textContent = 'Add a subject image and motion link. Length follows your video. Prompt is optional.';
     } else if (MOTION_MODELS.includes(m)) {
-      $('model-note').textContent = 'Motion transfer. Add a subject image above, then paste a motion video link in More options. The result follows the motion video\u2019s length and keeps its sound. Describe the scene in the prompt.';
+      $('model-note').textContent = 'Add a subject image and motion link. Length and sound follow your video. Describe the scene.';
     } else if (laneInputs(entry).references) {
       const c = entry.ref_caps || {};
       const parts = [['images', 'images'], ['videos', 'videos'],
@@ -36732,13 +36712,12 @@ function updateModelUI() {
     // both menus and says so, never keeping another lane
     // choices on screen.
     const entry = ((catalogCfg && catalogCfg.models) || []).find(x => x.id === m);
-    const durs = (entry && entry.lengths) || [];
     const res = (entry && entry.resolutions) || [];
-    fillSelect($('duration'), durs, v => LEN_WORDS[v] || (v + ' seconds'));
-    buildSegButtons($('duration-seg'), $('duration'), durs, v => LEN_LABEL[v] || (v + 's'), fetchQuote);
     fillSelect($('resolution'), res, v => resLabel(v));
     syncLaneControlsUI();
     renderVideoControls({});
+    const durs = MOTION_MODELS.includes(m)
+      ? ((entry && entry.lengths) || []) : refreshDurations();
     if (!durs.length || !res.length) {
       $('quote').textContent = 'This model is temporarily unavailable.';
       genBlocked('Model unavailable');
@@ -36763,6 +36742,8 @@ function updateModelUI() {
   updateCharacterUI();
 }
 $('model').addEventListener('change', updateModelUI);
+$('model-group').addEventListener('change', buildCatalog);
+$('model-search').addEventListener('input', buildCatalog);
 // The data video's CSV load: the file's text becomes the
 // numbers box, and the server parses it the same either way.
 $('mf-chart-file').addEventListener('change', () => {
@@ -36773,7 +36754,7 @@ $('mf-chart-file').addEventListener('change', () => {
   reader.readAsText(f);
 });
 $('duration').addEventListener('change', fetchQuote);
-$('resolution').addEventListener('change', () => { const keep = readControls('video'); syncLaneControlsUI(); renderVideoControls(keep); fetchQuote(); });
+$('resolution').addEventListener('change', () => { const keep = readControls('video'); syncLaneControlsUI(); renderVideoControls(keep); refreshDurations(); fetchQuote(); });
 $('kling4-audio').addEventListener('change', fetchQuote);
 $('pixverse-v7-audio').addEventListener('change', fetchQuote);
 $('kling4-picture').addEventListener('change', fetchQuote);
@@ -36996,13 +36977,13 @@ function billSync() {
   if (billMethod === 'crypto') {
     text = planOn
       ? (cfg.crypto_plan_configured
-          ? 'Creator renews on its own from the crypto you keep in your NOWPayments balance. Keep at least $20 there.'
+          ? 'Creator renews from your NOWPayments balance. Keep at least $20 there.'
           : 'Creator by crypto is not available yet.')
-      : 'Crypto checkout runs through NOWPayments. Your credit lands in your balance when the payment confirms, usually within the hour.';
+      : 'Crypto uses NOWPayments. Credit lands when payment confirms, usually within an hour.';
   } else if (planOn) {
     text = 'Creator by card is a subscription. It renews monthly on its own.';
   } else {
-    text = 'Paying saves your card and turns auto reload on, so your work never stops over balance. You can turn it off below at any time.';
+    text = 'Paying saves your card and turns auto reload on. You can turn it off below.';
   }
   note.textContent = text;
   note.style.display = text ? '' : 'none';
@@ -37099,7 +37080,7 @@ function renderPlanCancel(s) {
       || st.plan_paid_through);
     $('plan-cancel-line').textContent = d
       ? 'Your plan ends on ' + d + '. It does not renew.'
-      : 'Your plan ends at the end of the current paid period. It does not renew.';
+      : 'Your plan ends after this period. It does not renew.';
     return;
   }
   $('plan-keep-btn').style.display = 'none';
@@ -37117,7 +37098,7 @@ $('plan-cancel-btn').onclick = () => {
   const d = planDateText(st.plan_paid_through);
   $('plan-cancel-line').textContent = d
     ? 'Your plan stays active until ' + d + ', then it ends. The current period is not refunded.'
-    : 'Your plan stays active until the end of the current paid period, then it ends. The current period is not refunded.';
+    : 'Your plan stays active until this period ends. The current period is not refunded.';
 };
 $('plan-cancel-confirm').onclick = async () => {
   if (!planCancelArmed) return;
@@ -37129,7 +37110,7 @@ $('plan-cancel-confirm').onclick = async () => {
     const d = planDateText(r.plan_ends_at);
     msg('pay-msg', d
       ? 'Your plan will end on ' + d + '. It stays active until then.'
-      : 'Your plan will end at the end of the current paid period.', 'ok');
+      : 'Your plan will end after this period.', 'ok');
   } catch (e) { msg('pay-msg', errText(e), 'err'); }
 };
 $('plan-keep-btn').onclick = async () => {
@@ -37164,8 +37145,8 @@ function renderAutoReload(s) {
   $('autoreload-note').textContent = !has
     ? 'Auto reload is off. Save a card to turn it on.'
     : s.auto_reload_enabled
-      ? 'Auto reload is on. If your balance cannot cover a job, your saved card is charged once to cover it and the job goes ahead.'
-      : 'Auto reload is off. Flip the switch to turn it on. It also turns on by itself the next time you pay.';
+      ? 'Auto reload is on. A short balance charges your saved card once, then the job runs.'
+      : 'Auto reload is off. It turns on when you pay again.';
 }
 $('autoreload-toggle').addEventListener('change', async () => {
   const on = $('autoreload-toggle').checked;
@@ -37391,7 +37372,7 @@ function mfRootHtml(p) {
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
-  '<p class="muted">Describe the person, generate them on Nano Banana Pro, then save them as your model.</p>' +
+  '<p class="muted">Describe the person. Nano Banana Pro makes them.</p>' +
   '<label>Name for the new model</label>' +
   '<input id="' + p + '-char-name" type="text" maxlength="60" placeholder="Name this person">' +
   '<label>Describe the person</label>' +
@@ -37401,7 +37382,7 @@ function mfRootHtml(p) {
   '<div id="' + p + '-char-preview"></div>' +
   '<p class="group-label">Step 2 of 4</p>' +
   '<h3>Make a start frame</h3>' +
-  '<p class="muted">Upload a product photo, or pick one of your images. The × on a photo takes it out of this list; it never deletes the photo.</p>' +
+  '<p class="muted">Upload or pick a product photo. × only removes it here.</p>' +
   '<label>Product photo</label>' +
   '<input id="' + p + '-product-file" type="file" accept="image/png,image/jpeg">' +
   '<div id="' + p + '-product-grid" class="mfstrip"></div>' +
@@ -37412,7 +37393,7 @@ function mfRootHtml(p) {
   '<div id="' + p + '-frame-preview"></div>' +
   '<p class="group-label">Step 3 of 4</p>' +
   '<h3>Generate clips</h3>' +
-  '<p class="muted">Pick the model you like, write what happens, and generate as many clips as your movie needs.</p>' +
+  '<p class="muted">Pick a model and make your clips.</p>' +
   '<label>Model</label>' +
   '<select id="' + p + '-model"></select>' +
   '<div class="row"><div class="grow"><label>Length</label><select id="' + p + '-duration"></select></div>' +
@@ -37423,7 +37404,7 @@ function mfRootHtml(p) {
   '<p><button class="btn" id="' + p + '-clip-gen" type="button">Generate clip</button></p>' +
   '<p class="group-label">Step 4 of 4</p>' +
   '<h3>Put them together</h3>' +
-  '<p class="muted">Pick two or more of your finished clips, in the order they should play. Putting them together is free.</p>' +
+  '<p class="muted">Pick two or more clips in play order. Joining is free.</p>' +
   '<div id="' + p + '-assemble-grid" class="libgrid"></div>' +
   '<div id="' + p + '-assemble-picks"></div>' +
   '<p><button class="btn gen" id="' + p + '-assemble" type="button">Put them together</button></p>' +
@@ -37832,7 +37813,7 @@ async function mfAssemble(p) {
   if (!currentUser) { openAuthPanel(); return; }
   const picks = mfState[p].picks;
   if (picks.length < 2) {
-    mfMsg(p, 'Pick at least two finished clips to put together. One clip on its own is already a finished video.', 'err');
+    mfMsg(p, 'Pick at least two finished clips.', 'err');
     return;
   }
   const btn = $(p + '-assemble');
@@ -38458,7 +38439,7 @@ function jobCardEl(j) {
       if (j.aspect_ratio && j.model_id === 'wan2.2') html += '<br><span class="muted">Shape ' + j.aspect_ratio + '</span>';
       if (j.segments_total > 1) html += '<br><span class="muted">Segment ' + Math.min(j.segments_done + (j.status === 'done' ? 0 : 1), j.segments_total) + ' of ' + j.segments_total + (j.status === 'done' ? ' joined into one video' : '') + '</span>';
       if ((j.status === 'queued' || j.status === 'running') && j.queue_position) html += '<br><span class="muted">In line at #' + j.queue_position + ' of your running videos</span>';
-      if (j.partial) html += '<br><span class="muted">Finished shorter than planned. The later segments could not render, and you were charged only for the segments in this file.</span>';
+      if (j.partial) html += '<br><span class="muted">Finished shorter. You paid only for the clips in this file.</span>';
       if (isClipOut && j.score !== null && j.score !== undefined) html += '<br><span class="muted">Score ' + j.score + '</span>';
       if (j.stage && activeJob) html += '<br><span class="muted">' + j.stage + '</span>';
       if (activeJob) html += workBarHtml(j) + elapsedHtml(j);
@@ -38754,7 +38735,7 @@ $('make-clips').onclick = async () => {
     else { msg('clip-msg', 'Paste a link or upload a file first.', 'err'); return; }
     const r = await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload) });
-    msg('clip-msg', 'Clipping started. First we get the video, then we listen and transcribe it, pick the moments, and cut your clips.', 'ok');
+    msg('clip-msg', 'Clipping started. We will find and cut the best moments.', 'ok');
     loadJobs();
   } catch (e) { msg('clip-msg', errText(e), 'err'); }
   finally { btnDone(btn); }
@@ -38788,7 +38769,7 @@ const EC_FEED_LINES = {
   frames: 'Sends frames from your video plus your character picture to ',
   start: 'Starts from your character picture and follows your prompt on ',
   motion: 'Uses your character picture as the subject and your video as the motion guide on ',
-  animate: 'Sends your video and your character picture to our own worker, where your character performs your video\u2019s motion on ',
+  animate: 'Sends your video and your character picture to our own worker on ',
   text: 'Sends your prompt only to ',
 };
 // The model's price the way the studio prices read
@@ -39266,7 +39247,7 @@ async function ecQuoteClone() {
     // A standing helper, not an error: until the video and
     // the character exist there is nothing to price, and
     // the line says exactly what it is waiting for.
-    line.textContent = 'Add a video in step 1 and pick a character in step 2, and the exact price for your video shows here.';
+    line.textContent = 'Add a video and character to see the exact price.';
     ecCloneLabel(null);
     return;
   }
@@ -39385,7 +39366,7 @@ function syncMagi2UI() {
 }
 function magi2CharacterSheetLine(note) {
   if (!imageMode && $('model').value === 'magi2') {
-    note.textContent += ' On MAGI-2, a short video of this character can be its character sheet. Add it under References for MAGI-2 and mark it as the character sheet, and the model copies how they move and act.';
+    note.textContent += ' On MAGI-2, add a short character video and mark it as the character sheet.';
   }
 }
 $('prompt').addEventListener('input', syncPromptCount);
@@ -39606,7 +39587,7 @@ async function promptHelpMagi2(btn) {
   try {
     const r = await promptHelpCall({ text, kind: 'magi2', language: $('prompt-help-zh').checked ? 'zh' : 'en', draft_model: $('prompt-draft-model').value });
     if (r.unchanged) {
-      msg('prompt-help-msg', 'That model sent your prompt back unchanged. Try another model or add more to your prompt first.');
+      msg('prompt-help-msg', 'That model changed nothing. Try another model.');
       return;
     }
     ta.value = r.text;
@@ -39693,7 +39674,7 @@ async function dramaDraft() {
     dramaState = { dramaId: r.drama_id, title: r.title, summary: r.summary,
       people: r.entities.people, place: r.entities.place, shots: r.shots };
     dramaRenderBoard();
-    msg('drama-msg', 'Your episode is drafted. Check each person and the place, fix anything, and mark what looks right.', 'ok');
+    msg('drama-msg', 'Episode drafted. Check people and place, then mark what looks right.', 'ok');
   } catch (e) { msg('drama-msg', errText(e), 'err'); }
   finally { btnDone(btn); }
 }
@@ -39860,7 +39841,7 @@ async function dramaQuoteRefresh() {
   if (!line) return;
   if (!dramaState) { line.textContent = ''; return; }
   if (!dramaReady()) {
-    line.textContent = 'Give each person a picture and mark everyone and the place as looking right. Then the price shows here.';
+    line.textContent = 'Add pictures and mark all as looking right to see the price.';
     dramaQuote = null;
     if ($('model').value === DRAMA_ID && !$('create').dataset.holds)
       $('create').textContent = 'Make my episode';
@@ -39885,7 +39866,7 @@ async function dramaQuoteRefresh() {
 function buildDrama() {
   if (!dramaState) { msg('drama-msg', 'Write your episode first.', 'err'); return null; }
   if (!dramaReady()) {
-    msg('drama-msg', 'Each person needs a picture, and everyone and the place need to be marked as looking right.', 'err');
+    msg('drama-msg', 'Add pictures and mark all as looking right.', 'err');
     return null;
   }
   const s = dramaState;
@@ -40125,9 +40106,9 @@ shortShowMusicCustom();
 // carries the auto wording so first paint agrees before
 // this runs.
 const SHORT_SPLIT_PLACEHOLDERS = {
-  auto: 'Write your script here. It is split into scenes for you. The voice reads it exactly as written.',
+  auto: 'Write your script. The voice reads it as written.',
   lines: 'One line for each scene. The voice reads it exactly as written.',
-  sentences: 'Write your script here. Each sentence becomes its own scene. The voice reads it exactly as written.',
+  sentences: 'One sentence per scene. The voice reads it as written.',
   paragraphs: 'One paragraph for each scene. The voice reads it exactly as written.'
 };
 function syncShortSplitHint() {
@@ -40218,13 +40199,13 @@ function updateCharacterUI() {
   const note = $('character-note');
   const train = $('character-train');
   train.style.display = 'none';
-  if (!c) { note.textContent = 'Pick a saved character and it appears in this video. Its first image becomes the start image, and its images ride as references on models that take them.'; magi2CharacterSheetLine(note); return; }
-  if (c.train_status === 'training') note.textContent = c.name + ' is training. Training takes a while. The trained identity appears here when it is ready.';
-  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained. Its identity is locked in and reused on every job.';
-  else if (c.train_status === 'failed') note.textContent = 'Training did not finish for ' + c.name + ' and the charge was refunded. You can train again.';
+  if (!c) { note.textContent = 'A saved character can start the video and ride as references.'; magi2CharacterSheetLine(note); return; }
+  if (c.train_status === 'training') note.textContent = c.name + ' is training. It will appear here when ready.';
+  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready.';
+  else if (c.train_status === 'failed') note.textContent = 'Training failed for ' + c.name + '. The charge was refunded.';
   else note.textContent = c.name + ' is saved and ready to use.';
   if (c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) train.style.display = '';
-  else if (c.image_count < 10 && !c.has_lora) note.textContent += ' Add ' + (10 - c.image_count) + ' more images (10 total) to unlock training, which locks the identity in much harder.';
+  else if (c.image_count < 10 && !c.has_lora) note.textContent += ' Add ' + (10 - c.image_count) + ' more images (10 total) to unlock training.';
   magi2CharacterSheetLine(note);
 }
 async function loadCharacters() {
@@ -40398,7 +40379,7 @@ async function refreshImageQuote() {
   if (lane.id === 'stock') {
     btn.textContent = 'Make image';
     $('image-shelf-note').textContent =
-      'A real photo that matches your description, picked from the stock library.';
+      'A real stock photo that matches your words.';
     return;
   }
   // An edit lane's instruction lives in its own box inside
@@ -40416,7 +40397,7 @@ async function refreshImageQuote() {
     imageQuote = null;
     btn.textContent = 'Make image';
     $('image-shelf-note').textContent =
-      'Write your prompt to see the exact price for this size. The price is made fresh for your words and settings.';
+      'Write your prompt to see the exact price.';
     return;
   }
   const body = lane.id === 'house'
@@ -40437,18 +40418,18 @@ async function refreshImageQuote() {
     $('image-shelf-note').textContent = lane.id === 'house'
       ? 'Made by Moonfactory itself, at the size picked.'
       : dynamic
-        ? 'One image at the size picked. This is the exact price for your prompt and settings. It holds for a few minutes. If the image fails, the charge comes back in full.'
+        ? 'Exact price for a few minutes. Failed images are refunded.'
       : lane.free
         ? (lane.id === 'sdxl_ovh'
-          ? "This model is free. Moonfactory runs it on a shared free lane that makes two images a minute, so it can take a little while."
+          ? "Free. This shared lane makes two images a minute."
           : lane.id === 'flux1_schnell'
-          ? "This model is free. Moonfactory gets about 55 free images a day on it, shared across all users. They reset at midnight UTC."
-          : "This model is free. Moonfactory gets about 95 free images a day on it, shared across all users. They reset at midnight UTC.")
+          ? "Free. About 55 shared images a day. Resets at midnight UTC."
+          : "Free. About 95 shared images a day. Resets at midnight UTC.")
         : lane.edit
-        ? 'One edit of the image you uploaded, at its own size, charged only when it is delivered. If it fails, the charge comes back in full.'
+        ? 'One edit at its own size. Charged on delivery. Failures refund.'
         : lane.references_required
-        ? 'One image made from your reference picture, at the shape picked, charged only when it is delivered. If it fails, the charge comes back in full.'
-        : 'One image at the size picked, charged only when it is delivered. If it fails, the charge comes back in full.';
+        ? 'One image from your reference. Charged on delivery. Failures refund.'
+        : 'One image. Charged on delivery. Failures refund.';
   } catch (e) {
     if (seq !== imageQuoteSeq) return;
     imageQuote = null;
@@ -40625,7 +40606,7 @@ if (new URLSearchParams(location.search).get('verified')) {
   // the sign-in form opens in place, and anything saved at
   // sign-up fires after sign in (afterSignIn claims it).
   openAuthPanel();
-  $('auth-intro').textContent = 'Email verified. Sign in and anything you built starts right away.';
+  $('auth-intro').textContent = 'Email verified. Sign in to start.';
   msg('auth-msg', 'Email verified. You can sign in now.', 'ok');
 }
 refreshMe();
@@ -40675,9 +40656,8 @@ GALLERY_HTML = (
 </header>
 <div style="max-width:880px;margin:56px auto 22px">
   <h2>Community gallery</h2>
-  <p class="muted">Clips are public by default, and paying customers can
-  opt out in the studio. If a clip should not be here, use its Report
-  button and it will be reviewed.</p>
+  <p class="muted">Clips are public by default. Paid accounts can opt out.
+  Report clips that should not be here.</p>
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
@@ -41109,7 +41089,7 @@ fetch('/api/config').then(r => r.json()).then(c => { cfg = c; renderBotChecks();
 openAuthPanel();
 $('auth-back').style.display = 'none';
 if (new URLSearchParams(location.search).get('verified')) {
-  $('auth-intro').textContent = 'Email verified. Sign in and anything you built starts right away.';
+  $('auth-intro').textContent = 'Email verified. Sign in to start.';
   msg('auth-msg', 'Email verified. You can sign in now.', 'ok');
 }
 // A browser that already holds a session (signed in from

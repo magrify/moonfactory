@@ -78,7 +78,7 @@ for base, unc in pairs:
 # -- 2. Length plans (per-model native lists, 2026-11-17) ----------------
 # The picker lists each model's REAL native lengths (every whole
 # second in a maker's range, or exactly its steps), plus the
-# universal long lengths (45/60/90/120) past its maximum where an
+# universal long lengths (30/45/60/90/120) past its maximum where an
 # exact segment composition exists. Every offered length plans
 # EXACTLY: native segments sum to the ordered length, nothing is
 # trimmed, nothing over-generates. Anything else is refused.
@@ -93,7 +93,7 @@ for model in app.PER_SECOND_MODELS:
           f"{model}: offered lengths empty or unsorted {offered}")
     check(offered[:len(natives)] == natives,
           f"{model}: offered list does not start with its natives")
-    check(all(L in (45, 60, 90, 120) for L in offered[len(natives):]),
+    check(all(L in (30, 45, 60, 90, 120) for L in offered[len(natives):]),
           f"{model}: a non-universal length past the native maximum")
     for length in sorted(set(natives) | set(app.UNIVERSAL_LONG_LENGTHS)
                          | set(PROBES)):

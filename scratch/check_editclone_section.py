@@ -202,8 +202,8 @@ check("function ecUpdateSteps" in html
 check('id="ec-hook" type="button" disabled' in html
       and 'id="ec-clone-char" type="button" disabled' in html,
       "a source-bound control does not start disabled")
-for note in ("That reads the person out of your video",
-             "That cuts your video from step 1"):
+for note in ('id="ec-clone-char-note">Add the step 1 video first.',
+             'id="ec-hook-note">Add the step 1 video first.'):
     check(note in html, f"a waiting note is missing: {note!r}")
 
 # -- no error before an action, messages beside their step ----------------
@@ -262,11 +262,11 @@ check("This clone uses $" not in html
 check("Only clone videos you own or have permission to use."
       in html,
       "the rights line is missing from the source step")
-check("Adding a video, trimming the hook and making a "
-      "character are free." in html,
+check("Setup is free. The clone uses the model price shown above."
+      in html,
       "the price honesty line is missing from the create step")
-check("Adding a video is free." in html
-      and "Making a character is free." in html,
+check("pick a saved video. Free." in html
+      and "Making one is free." in html,
       "a free step is not labeled free")
 check("Only edit and clone content you own" not in html,
       "the old wall of text still renders")

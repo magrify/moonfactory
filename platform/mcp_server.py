@@ -545,20 +545,18 @@ def _chunk(items, count):
 def _checkpoints(quote_state, assembly=True):
     points = [
         {"id": "plan_review", "state": "awaiting_user_review",
-         "detail": "Show the user every scene and prompt. Change "
-                   "the inputs and plan again if anything is wrong."},
+         "detail": "Show every scene and prompt. Plan again if "
+                   "anything is wrong."},
         {"id": "quotes", "state": quote_state,
-         "detail": "Quotes come from the shared cores and charge "
-                   "nothing. A blocked or unquotable job has no "
-                   "token and no usable price."},
+         "detail": "Quotes charge nothing. Blocked jobs have no "
+                   "token or price."},
         {"id": "spend_approval", "state": "required_before_each_job",
          "detail": "The user approves the exact cents of each job. "
                    "No checkpoint here approves spend by itself."},
         {"id": "execution", "state": "not_started",
-         "detail": "Create one approved job at a time with its own "
-                   "quote token, ceiling, and idempotency key. "
-                   "Requote anything that refuses because the "
-                   "account moved."},
+         "detail": "Create one approved job at a time. Use its "
+                   "token, ceiling, and idempotency key. Requote "
+                   "refusals."},
         {"id": "output_review", "state": "after_each_job",
          "detail": "Read each finished job before spending on the "
                    "next one."},
@@ -657,16 +655,13 @@ class MoonfactoryMCP:
             })
             out["quote_expires_at"] = expires
             out["next_step"] = (
-                "Show the user the 0 balance cents and the one "
-                "generation count. Only after their clear "
-                "approval, render with this quote token, "
-                "confirm_spend true, a max_cents ceiling, and a "
-                "fresh idempotency key."
+                "Show 0 cents and one generation. After clear "
+                "approval, render with this token, confirm_spend "
+                "true, max_cents, and a fresh idempotency key."
                 if kind == "template" else
-                "Show the user the exact cents. Only after their "
-                "clear approval, create with this quote token, "
-                "confirm_spend true, a max_cents ceiling, and a "
-                "fresh idempotency key.")
+                "Show the exact cents. After clear approval, "
+                "create with this token, confirm_spend true, "
+                "max_cents, and a fresh idempotency key.")
         return out
 
 
@@ -682,14 +677,12 @@ class MoonfactoryMCP:
             return {**record["result"], "idempotent_replay": True}
         if record.get("status") == "failed":
             raise ToolError(
-                "that attempt already failed: "
+                "that attempt failed. "
                 + str(record.get("error") or "unknown")
-                + ". Use a fresh idempotency key for a new "
-                  "attempt", status=409)
+                + ". Use a fresh idempotency key", status=409)
         raise ToolError(
-            "that attempt is still running or died midway. "
-            "Read your jobs before trying again with a "
-            "fresh key", status=409)
+            "that attempt may still be running. Read your "
+            "jobs first", status=409)
 
     def _approved_create(self, user, args, token_kind, kind, request,
                          plan_inputs=None):
@@ -702,8 +695,8 @@ class MoonfactoryMCP:
                 or not isinstance(max_cents, (int, float)) \
                 or max_cents < 0:
             raise ToolError(
-                "max_cents is required: the most balance cents "
-                "the user approved")
+                "max_cents is required. Name the approved "
+                "cents ceiling")
         key = args.get("idempotency_key")
         if not isinstance(key, str) or not 8 <= len(key) <= 128:
             raise ToolError(
@@ -756,9 +749,8 @@ class MoonfactoryMCP:
                     or float(terms["balance_cents"]) != float(
                         claims.get("cents") or 0):
                 raise ToolError(
-                    "the quote moved since it was approved. "
-                    "Nothing was created. Quote again and get a "
-                    "fresh approval", status=409)
+                    "the quote moved. Nothing was created. "
+                    "Quote again", status=409)
             if self.service.get("create_checks"):
                 _core_call(self.service["create_checks"], user, kind)
             self.store[store_key] = {
@@ -800,9 +792,8 @@ class MoonfactoryMCP:
             view["file_url"] = (
                 f"{self.base_url}/api/v1/jobs/{job_id}/file")
             view["file_url_note"] = (
-                "Download with the same API key as a Bearer "
-                "header once the job is done. The address alone "
-                "opens nothing.")
+                "Download with the same Bearer key. The address "
+                "alone opens nothing.")
         return view
 
     # -- deterministic planning tools --
@@ -856,11 +847,9 @@ class MoonfactoryMCP:
             total = int(total)
         cost = {"quoted": True, "total_balance_cents": total,
                 "jobs": len(items),
-                "detail": "the sum of the exact shared core quotes "
-                          "above. Nothing is reserved. Each create "
-                          "quotes again and refuses if its price, "
-                          "rail, free count, ceiling, or balance "
-                          "moved, so requote any job that refuses"}
+                "detail": "Sum of exact quotes. Nothing is "
+                          "reserved. Creates quote again and refuse "
+                          "if terms moved."}
         owner = bool(self.service.get("is_owner",
                                       lambda u: False)(user))
         balance = None
@@ -973,11 +962,9 @@ class MoonfactoryMCP:
                 "checkpoints": _checkpoints(quote_state),
                 "decision_log": log,
                 "create_tool": "create_video",
-                "limits": "No model understood the brief, no audio "
-                          "or edit is planned, and the clips are "
-                          "not stitched. Continuity words ride in "
-                          "every prompt, but separate jobs can "
-                          "still drift."}
+                "limits": "No model read the brief. Audio and "
+                          "editing are not planned. Clips are not "
+                          "stitched and can drift."}
 
     def _breakdown_reference(self, user, args):
         if any(args.get(key) for key in
@@ -1054,9 +1041,8 @@ class MoonfactoryMCP:
                 s["end_seconds"] for s in timed) > duration:
             notes.append("a shot ends after the duration given")
         out = {"charges_nothing": True,
-               "analysis": "none. No video was watched, fetched, "
-                           "or measured. This breakdown holds only "
-                           "words and metadata the account supplied"
+               "analysis": "none. No video was watched or fetched. "
+                           "Only supplied words and metadata"
                            + (" and its own job record" if source
                               else ""),
                "title": title or None,
@@ -1064,12 +1050,9 @@ class MoonfactoryMCP:
                "aspect_ratio": aspect,
                "source_job": source, "shots": shots,
                "timing_notes": notes,
-               "studio_clone_note": "Clone in the studio works on "
-                                    "a real uploaded or linked "
-                                    "source behind its own paid "
-                                    "gates. That core is not on "
-                                    "this surface, so nothing here "
-                                    "claims its analysis"}
+               "studio_clone_note": "Studio Clone uses a real "
+                                    "source behind paid gates. "
+                                    "This tool does not."}
         if not shots:
             out.update({
                 "plan_state": "awaiting_shot_descriptions",
@@ -1128,12 +1111,9 @@ class MoonfactoryMCP:
             "plan_state": "awaiting_approval",
             "remake": {"subject": remake_subject, "scenes": scenes,
                        "cost": cost, "create_tool": "create_video",
-                       "duration_note": "each job runs the length "
-                                        "its request names, not "
-                                        "the reference shot length, "
-                                        "unless the request "
-                                        "overrides say so and the "
-                                        "lane allows it"},
+                       "duration_note": "Each job uses its request "
+                                        "length, unless overrides "
+                                        "and the lane allow another."},
             "checkpoints": _checkpoints(quote_state),
             "decision_log": [
                 self._decision("original remake, structure only",
@@ -1221,13 +1201,9 @@ class MoonfactoryMCP:
                        "the template sets its length from these "
                        "fields when it renders. No length is "
                        "claimed here"),
-            "how_to_render": "Quote these exact fields with "
-                             "quote_template. Show the user the "
-                             "0 balance cents and the generation "
-                             "count. Only after clear approval, "
-                             "render_template queues the same "
-                             "studio job. No customer code runs "
-                             "and no address is fetched.",
+            "how_to_render": "Quote with quote_template. Show "
+                             "0 cents and the generation count. "
+                             "Render only after clear approval.",
             "checkpoints": [
                 {"id": "spec_review",
                  "state": "awaiting_user_review",
@@ -1286,9 +1262,8 @@ class MoonfactoryMCP:
                                if quote_state == "ready"
                                else "prompt_ready"),
                 "charges_nothing": True,
-                "seen": "nothing. No image or video was read. This "
-                        "prompt is assembled only from the words "
-                        "supplied, with nothing inferred",
+                "seen": "nothing inferred. No media was read. Only supplied "
+                        "words were used",
                 "medium": medium, "prompt": base,
                 "supplied": supplied, "missing_fields": missing,
                 "shot_list": shots, "cost": cost,
@@ -1690,12 +1665,9 @@ TOOLS = [
           {"request": _REQUEST, **_APPROVAL},
           ["request", *_APPROVAL], destructive=True, idempotent=True),
     _tool("quote_template", "Quote a text template",
-          "The exact shared core quote for one of the 12 text "
-          "only studio templates. The balance charge is 0 cents, "
-          "and the quote names the one generation count, the "
-          "free slot or paid daily template job, the real length, "
-          "and a signed token when the account can run it. "
-          "Charges nothing and creates nothing.",
+          "Quote one of 12 text only templates. 0 cents and one "
+          "generation. Names length and token when runnable. "
+          "Charges nothing.",
           _TEMPLATE_INPUTS, ["template", "fields"],
           read_only=True, idempotent=True),
     _tool("render_template", "Render a text template",
@@ -1736,15 +1708,11 @@ TOOLS = [
           ["workflow", "subject", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("plan_scenes", "Plan scenes from a brief",
-          "Free deterministic planning. No model reads the brief. "
-          "Beats the user supplied win, else the brief splits by "
-          "sentence in order, else a structural template holds the "
-          "whole brief. Returns scenes, a shot list, approval "
-          "checkpoints, a decision log, and by default an exact "
-          "shared core quote and signed token per scene with a "
-          "total only when every scene is spendable. Charges "
-          "nothing, creates nothing, stitches nothing. Create "
-          "one approved scene at a time with create_video.",
+          "Free planning. No model reads the brief. Supplied "
+          "beats win. Else sentences split, or a template holds a short brief. Returns "
+          "scenes, checkpoints, and exact quotes by default. A "
+          "total needs every scene spendable. Charges nothing. "
+          "Create one approved scene at a time.",
           {"brief": {"type": "string", "maxLength": 2000},
            "beats": {"type": "array", "maxItems": MAX_PLAN_SCENES,
                      "items": {"type": "string", "maxLength": 600},
@@ -1766,15 +1734,10 @@ TOOLS = [
            "request": _PLAN_REQUEST},
           ["brief"], read_only=True),
     _tool("breakdown_reference", "Break down a reference",
-          "Free deterministic planning from shot words the user "
-          "supplied, plus the account's own job record when "
-          "source_job_id names one. No video is watched, fetched, "
-          "or measured, and no address is accepted. With no shots "
-          "it returns a blank manual breakdown template. With a "
-          "remake subject it plans an original structure only "
-          "remake, quoted per shot by default, created one "
-          "approved job at a time with create_video. Charges "
-          "nothing and creates nothing.",
+          "Free planning from supplied shot words. No video is "
+          "watched or fetched. No shots returns a blank template. "
+          "A remake subject plans an original remake. Charges "
+          "nothing. Create one approved job at a time.",
           {"title": {"type": "string", "maxLength": 200},
            "duration_seconds": {"type": "number", "minimum": 0,
                                 "maximum": 3600},
@@ -1817,21 +1780,15 @@ TOOLS = [
            "request": _PLAN_REQUEST},
           [], read_only=True),
     _tool("explainer_spec", "Explainer scene spec",
-          "A free original scene spec mapped to a real text only "
-          "studio template, with the fields cleaned by that "
-          "template's own rules. It is a spec export, not a "
-          "render. Quote and render it separately with "
-          "quote_template and render_template. No customer code "
-          "runs and no address is fetched. Charges nothing.",
+          "A free scene spec for a text only template. Fields use "
+          "template rules. This is not a render. Quote and render "
+          "separately. Charges nothing.",
           _TEMPLATE_INPUTS,
           ["template", "fields"], read_only=True, idempotent=True),
     _tool("reverse_prompt", "Reverse prompt and shot list",
-          "Free deterministic assembly of a prompt and shot list "
-          "from a description and metadata the user supplied. "
-          "Nothing was seen and nothing is inferred. Missing "
-          "fields are named. Quotes only when quote is true, per "
-          "shot through the shared core. Charges nothing and "
-          "creates nothing.",
+          "Build a prompt and shot list from supplied words. "
+          "Nothing was seen or inferred. Quotes only when quote "
+          "is true. Charges nothing.",
           {"description": {"type": "string", "maxLength": 1500},
            "medium": {"type": "string", "enum": ["video", "image"]},
            "aspect_ratio": _ASPECT,

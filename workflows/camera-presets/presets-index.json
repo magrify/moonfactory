@@ -293,7 +293,7 @@
       "name": "Dolly zoom",
       "group": "camera-moves",
       "source": "Freefield (neuregex/freefield, MIT), adapted to Moonfactory's Wan 2.2 worker",
-      "description": "The vertigo effect. The camera dollies in while zooming out, so the subject holds its size while the background warps.",
+      "description": "Subject holds size while the background warps.",
       "mechanism": "prompt",
       "lanes": [
         "draft",
@@ -921,7 +921,7 @@
       "name": "Bullet time",
       "group": "camera-moves",
       "source": "Freefield (neuregex/freefield, MIT), adapted to Moonfactory's Wan 2.2 worker",
-      "description": "The camera circles a moment that is almost frozen, in slow motion. On Wan 2.2 the prompt makes this, so it is an approximation.",
+      "description": "Circles an almost frozen moment. Wan 2.2 approximates it.",
       "mechanism": "prompt",
       "lanes": [
         "draft",

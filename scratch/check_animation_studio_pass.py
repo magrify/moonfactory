@@ -136,8 +136,8 @@ for frag in ("{ id: 'diagram', name: 'Diagram explainer' }",
              'id="mf-vectorscene-headline"', 'id="mf-vectorscene-subline"',
              "model === 'diagram'", "'particles', 'vectorscene'",
              'id="mf-gif"', "payload.gif = true",
-             "diagram: 'Your points become steps in a diagram",
-             "particles: 'A burst of sparks",
+             "diagram: 'Your points become diagram steps",
+             "particles: 'Sparks burst behind your words",
              "vectorscene: 'A flat illustrated landscape",
              "j.has_gif", "/gif\" download>Download GIF</a>"):
     assert frag in APP, frag

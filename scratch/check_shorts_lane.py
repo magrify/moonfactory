@@ -716,13 +716,11 @@ check("payload.split" in SRC,
 # the plain copy rule, and the box opens on the auto wording
 # because auto is the default pick.
 split_placeholders = {
-    "auto": "Write your script here. It is split into scenes "
-            "for you. The voice reads it exactly as written.",
+    "auto": "Write your script. The voice reads it as written.",
     "lines": "One line for each scene. The voice reads it "
              "exactly as written.",
-    "sentences": "Write your script here. Each sentence "
-                 "becomes its own scene. The voice reads it "
-                 "exactly as written.",
+    "sentences": "One sentence per scene. The voice reads it "
+                 "as written.",
     "paragraphs": "One paragraph for each scene. The voice "
                   "reads it exactly as written.",
 }

@@ -259,7 +259,7 @@ check("_settle_provider_image(job, url)" in stock_src
       "shared settle path")
 
 check("lane.id === 'stock'" in SRC
-      and "picked from the stock library" in SRC,
+      and "A real stock photo that matches your words." in SRC,
       "the studio shows the stock lane with no price and its "
       "own note")
 

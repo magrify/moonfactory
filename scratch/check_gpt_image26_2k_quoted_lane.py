@@ -489,9 +489,9 @@ for needle in ('"dynamic_quote_sizes": list(',
                "$('image-gen-prompt').addEventListener('input'",
                "The exact price is being checked",
                "dynamic_quote_sizes. Quote",
-               "image_quote_token and the time the price holds until",
+               "Send image_quote_token with the",
                'key.startswith("imagequote:")',
-               "this size is priced fresh each time",
+               "this size needs a fresh price",
                '"spicy_image_quotes.py"'):
     check(needle in SRC, f"surface missing {needle}")
 check(SRC.count('"spicy_image_quotes.py"') == 2, "both images carry it")

@@ -190,7 +190,7 @@ for hook in ("restoredFileArrived('start_image_png_b64'",
              "restoredFileArrived('source_image'",
              "restoredFileArrived('upload_id'"):
     check(hook in SRC, f"a file pick can complete a restored creation: {hook}")
-check("could not be carried over. Pick it again and your video starts."
+check("could not be carried over. Pick it again."
       in SRC, "the restored form names the missing file plainly")
 verified = SRC.split("get('verified')", 1)[1][:600]
 check("openAuthPanel();" in verified,
@@ -593,7 +593,7 @@ check(app.image_smallest_size(pricing.IMAGE_LANES["nano_banana_21"]) == "1K",
 # each model's offered resolutions (priced and accepted), the
 # form's Size select sits in the model row labeled Size, and
 # the aspect picker rides beside it for every video model.
-check('"resolutions": (' in SRC and "offered_resolutions" in SRC,
+check('"resolutions": resolutions,' in SRC and "offered_resolutions" in SRC,
       "the config serves offered resolutions per model")
 check(app.offered_resolutions(
     "seedance2", {"seedance2": {"480p": 1, "720p": 1, "1080p": 1, "4K": 1}})
@@ -644,8 +644,8 @@ catalog = SRC.split("function buildCatalog()", 1)[1].split(
 check("[['paid', 'Regular Models']," in catalog
       and "['uncensored', 'Uncensored Models']]" in catalog,
       "the video picker builds the Regular and Uncensored groups in order")
-check("freeGroup.label = 'Free Models';" in catalog,
-      "the video picker's free group is labeled Free Models")
+check("freeGroup.label = 'Free Templates and Tools';" in catalog,
+      "the video picker's free group is labeled Free Templates and Tools")
 check("rate_cents_per_second" in catalog and "picker_class" in catalog,
       "the video picker groups and sorts from the config class and rate")
 check("· Uncensored" not in catalog and "· Free" not in catalog,
