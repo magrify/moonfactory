@@ -224,6 +224,9 @@ for name in ("_image_params", "_image_reference_cap",
              "_dynamic_image_quote", "_stored_dynamic_quote",
              "_claim_dynamic_quote", "quote_image_core",
              "create_image_core", "_submit_provider_image",
+             "_restore_generation_once",
+             "_restore_free_shelf_image_generation",
+             "_restore_house_generation",
              "_settle_provider_image", "_fail_provider_image",
              "mirror_provider_image"):
     exec(fn(name), ns)

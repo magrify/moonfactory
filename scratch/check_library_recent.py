@@ -330,7 +330,10 @@ def run_retry(jobs_fixture, dramas_fixture, job_id, lanes=None):
         "FILES_DIR": Path("/nonexistent"),
         "DEFAULT_SPEECH_VOICE": "default",
         "CLONE_VOICE_ID": "clone",
-        "_restore_free_house_generation": lambda job: False,
+        "_restore_house_generation": lambda job: False,
+        "_restore_free_shelf_image_generation": lambda job: False,
+        "_drama_terminal_failure": lambda job, rec: False,
+        "_drama_close_terminal": lambda job, rec, user: job,
         "users": {},
     }
     exec(func_src("_drama_resume_checks"), ns)

@@ -11713,6 +11713,54 @@ def api():
             meta["freecount:total"] = \
                 int(meta.get("freecount:total") or 0) + 1
 
+    def _restore_generation_once(job: dict, eligible,
+                                 platform_slot: bool = False) -> bool:
+        """Give one failed generation count back, exactly once.
+
+        The caller names the exact job shape it counted. The
+        stored record is checked under the account lock, so a
+        worker failure, a poll bound, a later read, and a retry
+        cannot return the same count twice. Only a job served
+        from the free tier also returns a platform free slot.
+        A finished stored record is never touched.
+        """
+        if (not job or job.get("status") != "error"
+                or job.get("generation_restored")
+                or not eligible(job)):
+            return False
+        uid = str(job.get("user_id") or "")
+        job_id = str(job.get("id") or "")
+        if not uid or not job_id:
+            return False
+        with _user_lock(uid):
+            stored = jobs.get(job_id) or {}
+            if stored.get("generation_restored"):
+                job["generation_restored"] = True
+                return False
+            if stored and (
+                    stored.get("user_id") != uid
+                    or stored.get("status") == "done"
+                    or not eligible({**stored, "status": "error"})):
+                return False
+            owner = users.get(f"id:{uid}")
+            if not owner:
+                return False
+            u = usage(owner)
+            u["free_jobs"] = max(
+                0, int(u.get("free_jobs") or 0) - 1)
+            owner["free_jobs_total"] = max(
+                0, free_jobs_total(owner) - 1)
+            owner["usage"] = u
+            if platform_slot:
+                meta["freecount:total"] = max(
+                    0, int(meta.get("freecount:total") or 0) - 1)
+            save_user(owner)
+            job["generation_restored"] = True
+            if stored:
+                stored["generation_restored"] = True
+                jobs[job_id] = stored
+            return True
+
     def reserve_free_slot(user: dict):
         """Atomically claim one lifetime free generation
         (security fix, 2026-11-27, whole-record-money-race):
@@ -15632,9 +15680,32 @@ document.getElementById('go').onclick = async () => {{
         jobs[job["id"]] = job
         _gallery_feed_finished(job)
 
+    def _restore_free_shelf_image_generation(job: dict) -> bool:
+        """Give a failed free shelf image its generation back.
+
+        New free shelf records stamp free_tier only when the
+        account actually reserved one of its five and one
+        platform slot. The Kaggle Klein route is a house job
+        and keeps the house restore. A paid account on a free
+        lane, and every paid shelf lane, is not changed here.
+        """
+        def eligible(record):
+            lane = pricing.IMAGE_LANES.get(
+                record.get("image_model")) or {}
+            return bool(
+                record.get("kind") == "image"
+                and record.get("free_tier") is True
+                and record.get("provider") != "kaggle-comfy"
+                and lane.get("free"))
+
+        return _restore_generation_once(
+            job, eligible, platform_slot=True)
+
     def _fail_provider_image(job: dict, message: str):
         """A failed shelf image refunds its submit-time charge
-        in full: the customer pays only for a delivered image."""
+        in full: the customer pays only for a delivered image.
+        A free shelf image also gets its generation and its
+        platform free slot back, once."""
         if not job.get("image_refunded"):
             owner = users.get(f"id:{job['user_id']}")
             charge = float(job.get("image_charge_cents") or 0)
@@ -15645,6 +15716,13 @@ document.getElementById('go').onclick = async () => {{
         job["status"] = "error"
         job["error"] = message
         jobs[job["id"]] = job
+        if not _restore_free_shelf_image_generation(job) \
+                and job.get("free_tier") is True:
+            # A free Klein record converted to the house route
+            # before a queue failure reserved its slot already.
+            # Paid shelf jobs count only after a clean submit,
+            # so they never restore on this path.
+            _restore_house_generation(job)
 
     def mirror_provider_image(job: dict) -> dict:
         """Poll a shelf image job on the standard cadence. Any
@@ -17901,54 +17979,34 @@ document.getElementById('go').onclick = async () => {{
             job["status"] = "running"
             jobs[job["id"]] = job
 
-    def _restore_free_house_generation(job: dict) -> bool:
-        """Give one failed free house generation back, once.
+    def _restore_house_generation(job: dict) -> bool:
+        """Give one failed house generation back, once.
 
-        Free house video and image jobs claim one of the
-        shared five and one platform free slot before the
-        worker runs. A worker error, a dead worker bound, or
-        a retry of an older failed record must return both.
-        The stored stamp is checked under the account lock,
-        so duplicate failure handling cannot return either
-        count twice. Paid house jobs keep their existing
-        money restores and are not changed here.
+        House video and image jobs count one generation for
+        free and paid accounts alike. A free job also claimed
+        one platform free slot. A worker error, a dead worker
+        bound, or a retry of an older failed record returns
+        the account count, and the platform slot only for a
+        free job. The free_tier stamp and the house route keep
+        provider video and provider shelf records out. Kaggle
+        shelf images take the house shape and are included.
+        A delivered partial is done, so it keeps its count.
         """
-        if (not job or not job.get("free_tier")
-                or job.get("status") != "error"
-                or job.get("kind") not in (None, "image")
-                or job.get("generation_restored")):
-            return False
-        uid = str(job.get("user_id") or "")
-        job_id = str(job.get("id") or "")
-        if not uid or not job_id:
-            return False
-        with _user_lock(uid):
-            stored = jobs.get(job_id) or {}
-            if stored.get("generation_restored"):
-                job["generation_restored"] = True
+        def eligible(record):
+            if not isinstance(record.get("free_tier"), bool):
                 return False
-            if stored and (stored.get("user_id") != uid
-                           or not stored.get("free_tier")
-                           or stored.get("kind") not in (None, "image")
-                           or stored.get("status") == "done"):
-                return False
-            owner = users.get(f"id:{uid}")
-            if not owner:
-                return False
-            u = usage(owner)
-            u["free_jobs"] = max(
-                0, int(u.get("free_jobs") or 0) - 1)
-            owner["free_jobs_total"] = max(
-                0, free_jobs_total(owner) - 1)
-            owner["usage"] = u
-            meta["freecount:total"] = max(
-                0, int(meta.get("freecount:total") or 0) - 1)
-            save_user(owner)
-            job["generation_restored"] = True
-            if stored:
-                stored["generation_restored"] = True
-                jobs[job_id] = stored
-            return True
+            if record.get("kind") == "image":
+                return bool(
+                    record.get("provider") == "kaggle-comfy"
+                    or not record.get("image_model"))
+            return bool(
+                record.get("kind") is None
+                and record.get("provider") in (None, "kaggle-comfy")
+                and not record.get("hold_kind"))
+
+        return _restore_generation_once(
+            job, eligible,
+            platform_slot=bool((job or {}).get("free_tier")))
 
     def _restore_house_image(job: dict):
         """Rule 8 restore for a failed house (worker) image job:
@@ -17957,9 +18015,9 @@ document.getElementById('go').onclick = async () => {{
         off the account's ceiling total. Shared by the worker
         error path in mirror_image_status and the stale-job
         path in _fail_stale_job; the per-leg flags keep it
-        idempotent. A free job also gets its generation and
-        platform free slot back."""
-        _restore_free_house_generation(job)
+        idempotent. The generation count also returns,
+        with the platform free slot for a free job."""
+        _restore_house_generation(job)
         owner = users.get(f"id:{job['user_id']}")
         if not owner:
             return
@@ -17987,13 +18045,13 @@ document.getElementById('go').onclick = async () => {{
         """Restore every house video leg once.
 
         Balance, included budget cost and seconds, and the
-        dispatch time settled cost all return. A free job
-        also gets its generation and platform free slot
-        back. The per leg flags make worker failure, stale
+        dispatch time settled cost all return. The generation
+        count also returns, with the platform free slot for a
+        free job. The per leg flags make worker failure, stale
         failure, and a later read agree without restoring
         twice.
         """
-        _restore_free_house_generation(job)
+        _restore_house_generation(job)
         owner = users.get(f"id:{job['user_id']}")
         if not owner:
             return
@@ -23163,21 +23221,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if adult_refusal:
                 raise HTTPException(status_code=403, detail=adult_refusal)
             if free_lane:
-                free_reserved = False
-                if user["plan"] == "free" and not is_paid(user):
-                    # Atomic free-slot claim, as in create_job:
-                    # the cap check and the count are one step.
-                    slot_status, user = reserve_free_slot(user)
-                    if slot_status == "cap":
+                served_free = bool(
+                    user["plan"] == "free" and not is_paid(user))
+                if served_free:
+                    # A plain early check keeps a used up account
+                    # out of stock searches and picture checks.
+                    # The atomic claim runs below, after every
+                    # validation and search that can refuse, so
+                    # a refused create can never strand a slot.
+                    if free_jobs_total(user) >= FREE_CLIPS_TOTAL:
                         raise HTTPException(
                             status_code=403,
                             detail=f"your free clips are used up. The free plan is {FREE_CLIPS_TOTAL} clips in total")
-                    if slot_status == "ceiling":
+                    if int(meta.get("freecount:total") or 0) \
+                            >= FREE_PLATFORM_TOTAL_CEILING:
                         raise HTTPException(
                             status_code=503,
                             detail="the free tier is paused")
-                    served_free = True
-                    free_reserved = True
                 if lane["provider"] == "cloudflare" \
                         and not _cf_neuron_budget_allows(
                             _cf_neuron_estimate(lane_id, size)):
@@ -23197,8 +23257,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         # the shared daily free allowance is
                         # spent, and the route never spills to a
                         # paid one.
-                        if free_reserved:
-                            release_free_slot(user)
                         raise HTTPException(
                             status_code=503,
                             detail="the free image allowance is used up for today. It resets at midnight UTC")
@@ -23209,8 +23267,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     # pace (2 images a minute without a
                     # project key, 400 with one), and the
                     # route never spills to a paid one.
-                    if free_reserved:
-                        release_free_slot(user)
                     raise HTTPException(
                         status_code=503,
                         detail="the free SDXL lane is busy right now. Wait a few seconds and try again")
@@ -23431,6 +23487,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     raise HTTPException(
                         status_code=402,
                         detail=reload_fail_detail(reload_state, "your balance is too low for this image. Top up first"))
+            if served_free:
+                # The atomic claim is the last gate before the
+                # job exists. It rechecks the account and the
+                # platform ceiling under the account lock, so
+                # overlapping creates still cannot pass either.
+                slot_status, user = reserve_free_slot(user)
+                if slot_status == "cap":
+                    raise HTTPException(
+                        status_code=403,
+                        detail=f"your free clips are used up. The free plan is {FREE_CLIPS_TOTAL} clips in total")
+                if slot_status == "ceiling":
+                    raise HTTPException(
+                        status_code=503,
+                        detail="the free tier is paused")
+                free_reserved = True
             job_id = uuid.uuid4().hex[:16]
             if dynamic_quote:
                 # One quote, one job. The claim re-reads the
@@ -23449,6 +23520,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "created_at": _now(), "last_poll": 0,
                 "created_ip": ip,
                 "image_raw_cents": raw, "image_charge_cents": charge,
+                "free_tier": bool(served_free),
                 "controls": dict(picked_controls),
                 # House worker shelf lanes read the job seed.
                 **({"seed": picked_controls["seed"]}
@@ -23541,15 +23613,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 else:
                     _fail_provider_image(
                         job, "the image model is unavailable right now, nothing was charged")
-                    if free_reserved:
-                        release_free_slot(user)
                     raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
             # Provider shelf photos count toward the 5 free
             # too (the free counter rule, 2026-11-20), once
             # the image is actually submitted. A free lane
             # serving a free account is a free tier job, so
             # it also moves the platform free ceiling. (A slot
-            # reserved at the gate above is already counted.)
+            # reserved before the job is already counted.)
             if not free_reserved:
                 count_generation(user, free_job=served_free)
             save_user(user)
@@ -23694,7 +23764,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=404, detail="unknown job")
         if parent["status"] not in ("done", "error"):
             raise HTTPException(status_code=409, detail="job is still running")
-        if _restore_free_house_generation(parent):
+        if _restore_house_generation(parent):
             # An older free failure gives its slot back once,
             # before this retry claims its own.
             user = users.get(f"id:{user['id']}") or user
@@ -23842,8 +23912,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     status_code=403, detail="bot check failed")
             rec = dramas.get(parent.get("drama_id") or "")
             if not rec:
+                _drama_close_terminal(parent, None, user)
                 raise HTTPException(status_code=404,
                                     detail="episode not found")
+            if parent.get("settled") \
+                    or _drama_terminal_failure(parent, rec):
+                _drama_close_terminal(parent, rec, user)
+                raise HTTPException(
+                    status_code=409,
+                    detail="This episode is finished and cannot be made again from the same hold.")
             if not _drama_requeue_failed_shots(rec):
                 raise HTTPException(
                     status_code=409,
@@ -23921,7 +23998,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return created
 
         if kind == "image":
-            if _restore_free_house_generation(parent):
+            if (_restore_house_generation(parent)
+                    or _restore_free_shelf_image_generation(parent)):
                 user = users.get(f"id:{user['id']}") or user
             if parent.get("image_model"):
                 lane = pricing.IMAGE_LANES.get(
@@ -25154,27 +25232,32 @@ document.getElementById('login').addEventListener('submit', async event => {{
             child_ids = []
             if rec:
                 for shot in rec.get("shots") or []:
-                    if shot.get("child_job_id"):
-                        child_ids.append(shot["child_job_id"])
-                if rec.get("retake_child_id"):
-                    child_ids.append(rec["retake_child_id"])
+                    child_ids.extend(_drama_child_ids(shot))
+                for child_id in list(rec.get("retake_child_ids") or []) + [
+                        rec.get("retake_child_id"),
+                        rec.get("late_retake_child_id")]:
+                    if child_id:
+                        child_ids.append(child_id)
+                child_ids = list(dict.fromkeys(child_ids))
             if not job.get("settled"):
                 fresh = users.get(f"id:{user['id']}") or user
                 _drama_settle_finished(job, rec, fresh)
                 job = jobs.get(job_id) or job
+            if _drama_terminal_failure(job, rec):
+                _restore_drama_generation(job, rec)
+                job = jobs.get(job_id) or job
             for cid in child_ids:
                 child = jobs.get(cid)
                 if child:
-                    if child.get("kind") != "drama_retake" \
-                            and child.get("status") in (
-                                "queued", "running"):
-                        child = mirror_status(child)
+                    if child.get("kind") != "drama_retake":
+                        child = _drama_reconcile_child(
+                            child, cost_only=True)
                     if child.get("status") == "done" \
-                            and not child.get("settled") \
-                            and child.get("hold_kind") == "drama":
+                            and child.get("settled") \
+                            and child.get("kind") != "drama_retake":
                         # A normal shot is cost only. Its parent
                         # already settled the finished episode.
-                        settle_fal_job(child)
+                        pass
                     else:
                         # A retake carries its own paid hold.
                         # Deletion never polls or settles it, so
@@ -29706,6 +29789,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         jobs[job["id"]] = job
         _index_job(job)
         shot["child_job_id"] = job["id"]
+        shot.setdefault("child_job_ids", []).append(job["id"])
         shot["status"] = "making"
         dramas[rec["id"]] = rec
         try:
@@ -29719,12 +29803,228 @@ document.getElementById('login').addEventListener('submit', async event => {{
             pass
         return job
 
+    def _drama_child_ids(shot: dict) -> list:
+        """Every attempt kept for one shot, current last."""
+        ids = []
+        for child_id in list(shot.get("child_job_ids") or []) + [
+                shot.get("child_job_id")]:
+            if child_id and child_id not in ids:
+                ids.append(child_id)
+        return ids
+
+    def _drama_note_provider_cost(rec: dict, child: dict):
+        """Keep one finished child's cost on the episode record.
+
+        The provider figure is the actual reported charge when
+        the provider sent one. Raw cost is the accounting figure
+        capped at that child's quote. Keeping both by child id
+        means a replaced attempt or a retake cannot erase the
+        cost of work the provider really did.
+        """
+        if not rec or not child or child.get("status") != "done":
+            return
+        rec.setdefault("provider_costs", {})[child["id"]] = {
+            "provider_cost_cents": child.get("provider_cost_cents"),
+            "raw_cost_cents": child.get("raw_cost_cents"),
+            "billed_seconds": child.get("billed_seconds"),
+        }
+
+    def _drama_record_child_cost(child: dict,
+                                 cost_only: bool = False) -> dict:
+        """Settle a finished Drama child without breaking its quote.
+
+        A normal shot is already cost only because the parent
+        holds the episode money. A retake whose hold was returned
+        after a poll bound, or any child reconciled after the
+        parent settled, records its capped raw cost the same way
+        and moves no balance or included budget. An active retake
+        with its hold intact settles normally, capped at the
+        exact quote stamped at creation.
+        """
+        if child.get("status") != "done" or child.get("settled"):
+            return child
+        if cost_only and child.get("kind") == "drama_retake" \
+                and not child.get("hold_released"):
+            release_hold(child)
+        if not cost_only and not child.get("hold_released"):
+            settle_fal_job(child)
+            return child
+        hold_kind = child.get("hold_kind")
+        hold_amount = child.get("hold_amount")
+        child["hold_kind"] = "drama"
+        child["hold_amount"] = 0
+        child.pop("hold_released", None)
+        settle_fal_job(child)
+        child["hold_kind"] = hold_kind
+        child["hold_amount"] = hold_amount
+        child["hold_released"] = True
+        jobs[child["id"]] = child
+        return child
+
+    def _drama_provider_poll(child: dict) -> dict:
+        """Poll the child's own provider, past the wall clock bound."""
+        provider = child.get("provider")
+        if provider == "fal":
+            return mirror_fal_status(child)
+        if provider == "beatapi":
+            return mirror_beatapi_status(child)
+        if provider in API_POLL_PROVIDERS:
+            return mirror_api_status(child)
+        return child
+
+    def _drama_late_pollable(child: dict) -> bool:
+        """Whether an errored child may really have landed late.
+
+        Only a wall clock bound, repeated result fetch errors, or
+        repeated unreadable provider answers qualify. A provider
+        failure or a refused submit stays failed.
+        """
+        return bool(
+            (child.get("provider_task_id")
+             or child.get("provider_status_url"))
+            and (child.get("provider_error")
+                 == "provider job passed its poll time limit"
+                 or int(child.get("poll_errors") or 0) > 30
+                 or int(child.get("unparsed_polls") or 0) > 30))
+
+    def _drama_reconcile_child(child: dict, force: bool = False,
+                               cost_only: bool = False) -> dict:
+        """Read one Drama child from its provider and record cost.
+
+        Settlement forces the read, so the ordinary eight second
+        throttle and the wall clock bound cannot hide a shot that
+        just landed. An eligible errored child gets the same read.
+        If it is still not finished, its error stands. Cost only
+        reconciliation returns a retake hold before polling, so a
+        late result can never charge the customer again.
+        """
+        if not child:
+            return child
+        if child.get("status") == "done":
+            return _drama_record_child_cost(child, cost_only)
+        if cost_only and child.get("kind") == "drama_retake" \
+                and not child.get("settled") \
+                and not child.get("hold_released"):
+            release_hold(child)
+        was_error = child.get("status") == "error"
+        if was_error and not _drama_late_pollable(child):
+            return child
+        if child.get("status") not in ("queued", "running", "error"):
+            return child
+        error = child.get("error")
+        provider_error = child.get("provider_error")
+        if was_error:
+            child["status"] = "running"
+        if force:
+            child["last_poll"] = 0
+        child = _drama_provider_poll(child) or child
+        if child.get("status") == "done":
+            child["error"] = None
+            return _drama_record_child_cost(child, cost_only)
+        if was_error and child.get("status") in ("queued", "running"):
+            child["status"] = "error"
+            child["error"] = error
+            child["provider_error"] = provider_error
+            jobs[child["id"]] = child
+        return child
+
+    def _drama_reconcile_shots(job: dict, rec: dict,
+                               force: bool = False,
+                               cost_only: bool = False):
+        """Reconcile current and replaced shot attempts.
+
+        A late finished attempt can fill a shot that has no
+        finished current child. The parent still charges no more
+        than one quoted shot for it. After the parent has settled,
+        every child is cost only, so a late result records what
+        the provider did without another customer charge.
+        """
+        for shot in (rec or {}).get("shots") or []:
+            current_id = shot.get("child_job_id")
+            children = []
+            for child_id in _drama_child_ids(shot):
+                child = jobs.get(child_id)
+                if not child or child.get("drama_parent") != job["id"]:
+                    continue
+                child = _drama_reconcile_child(
+                    child, force=force,
+                    cost_only=cost_only or child_id != current_id)
+                children.append(child)
+                _drama_note_provider_cost(rec, child)
+            done = [child for child in children
+                    if child.get("status") == "done"]
+            if not done:
+                continue
+            chosen = next(
+                (child for child in done
+                 if child["id"] == current_id), done[-1])
+            if shot.get("status") != "done" \
+                    or chosen["id"] == current_id:
+                shot["child_job_id"] = chosen["id"]
+                shot["status"] = "done"
+                shot["billed_seconds"] = chosen.get("billed_seconds")
+                shot["provider_cost_cents"] = \
+                    chosen.get("provider_cost_cents")
+        if rec:
+            dramas[rec["id"]] = rec
+
+    def _drama_reconcile_late(job: dict, rec: dict):
+        """Cost only late reads for one episode a customer opened.
+
+        Lists stay inert. This runs only on the episode's own
+        read, keeps the provider throttle, and never polls the
+        active retake the driver owns.
+        """
+        if not rec:
+            return
+        if job.get("settled"):
+            _drama_reconcile_shots(job, rec, cost_only=True)
+        retake_ids = []
+        for child_id in list(rec.get("retake_child_ids") or []) + [
+                rec.get("late_retake_child_id")]:
+            if child_id and child_id not in retake_ids:
+                retake_ids.append(child_id)
+        for child_id in retake_ids:
+            if child_id == rec.get("retake_child_id"):
+                continue
+            child = jobs.get(child_id)
+            if not child or child.get("drama_parent") != job["id"]:
+                continue
+            child = _drama_reconcile_child(child, cost_only=True)
+            _drama_note_provider_cost(rec, child)
+        dramas[rec["id"]] = rec
+
+    def _drama_terminal_failure(job: dict, rec) -> bool:
+        """A Drama failure that cannot resume the same episode."""
+        if job.get("kind") != "drama" or job.get("status") != "error":
+            return False
+        if rec is None or job.get("drama_state") == "failed":
+            return True
+        if job.get("drama_state") != "paused":
+            return False
+        failed = [shot for shot in rec.get("shots") or []
+                  if shot.get("status") == "failed"]
+        return bool(failed) and all(
+            int(shot.get("lifetime_attempts") or 0)
+            >= DRAMA_SHOT_LIFETIME_ATTEMPTS for shot in failed)
+
+    def _restore_drama_generation(job: dict, rec) -> bool:
+        """Give a terminally failed episode its one count back.
+
+        Drama is paid only, so no platform free slot moves. A
+        paused episode that can still resume keeps its count,
+        because the same episode may yet deliver.
+        """
+        return _restore_generation_once(
+            job, lambda record: _drama_terminal_failure(record, rec))
+
     def _drama_settle_finished(job: dict, rec, user: dict):
         """Settle a drama parent for the shots that finished.
 
-        Child records are reconciled first, so a shot that
-        landed after the last driver pass is not lost on a
-        timeout or delete. Each finished shot bills no more
+        Current and replaced child records are force read
+        first, past the poll throttle and wall clock bound, so
+        a shot that landed late is not lost on a timeout or
+        delete. Each finished shot bills no more
         than its ordered length. New parents also carry the
         exact episode and shot quotes from creation, so a
         longer result, a higher provider report, or a rate
@@ -29734,19 +30034,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if job.get("settled"):
             return
         shots = (rec or {}).get("shots") or []
-        for shot in shots:
-            child = jobs.get(shot.get("child_job_id") or "")
-            if not child or child.get("drama_parent") != job["id"]:
-                continue
-            if child.get("status") in ("queued", "running"):
-                child = mirror_status(child)
-            if child.get("status") == "done":
-                shot["status"] = "done"
-                shot["billed_seconds"] = child.get("billed_seconds")
-                shot["provider_cost_cents"] = \
-                    child.get("provider_cost_cents")
         if rec:
-            dramas[rec["id"]] = rec
+            _drama_reconcile_shots(job, rec, force=True)
         done = [s for s in shots if s.get("status") == "done"]
         job["bill_generated_seconds"] = float(sum(
             max(0.0, min(
@@ -29770,6 +30059,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
             job["quoted_balance_debit_cents"] = min(
                 int(full_debit), int(shot_debit) * len(done))
         settle_fal_job(job)
+
+    def _drama_close_terminal(job: dict, rec, user: dict) -> dict:
+        """Settle and restore a terminally failed episode once.
+
+        A lifetime cap pause can still carry the parent hold.
+        Finished quoted shots settle, the rest returns, and the
+        one episode generation comes back. A resumable pause is
+        left alone.
+        """
+        if not _drama_terminal_failure(job, rec):
+            return job
+        if not job.get("settled"):
+            _drama_settle_finished(job, rec, user)
+            job = jobs.get(job["id"]) or job
+            job["status"] = "error"
+            jobs[job["id"]] = job
+        _restore_drama_generation(job, rec)
+        return jobs.get(job["id"]) or job
 
     def _drama_concat(parent_id: str, paths: list) -> Path:
         """Join the finished shot files into the one episode
@@ -29853,8 +30160,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
         and the episode reassembles without settling again."""
         child = jobs.get(rec.get("retake_child_id") or "")
         if child:
-            child = mirror_status(child)
-        if not child or child.get("status") == "error":
+            if child.get("status") in ("queued", "running") and \
+                    _now() - float(child.get("created_at") or _now()) \
+                    > PROVIDER_POLL_LIMIT_SECONDS:
+                # Read the provider once before the wall clock
+                # bound returns the hold. A result that landed
+                # settles at its quote and can still swap in.
+                child = _drama_reconcile_child(child, force=True)
+                if child.get("status") in ("queued", "running"):
+                    _fail_stale_job(child)
+            else:
+                child = mirror_status(child)
+                if child.get("status") == "error":
+                    child = _drama_reconcile_child(child, force=True)
+            _drama_note_provider_cost(rec, child)
+        if (not child or child.get("status") == "error"
+                or (child.get("status") == "done"
+                    and child.get("hold_released"))):
+            # A late retake found after its hold returned is
+            # recorded cost only. It never swaps in free and it
+            # never charges the customer again.
+            if child and _drama_late_pollable(child):
+                rec["late_retake_child_id"] = child["id"]
             job["status"] = "done"
             job["drama_state"] = "done"
             job["stage"] = None
@@ -29869,6 +30196,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                  if s["id"] == rec.get("retake_shot_id")), None)
             if shot is not None:
                 shot["child_job_id"] = child["id"]
+                if child["id"] not in (shot.get("child_job_ids") or []):
+                    shot.setdefault("child_job_ids", []).append(
+                        child["id"])
                 shot["billed_seconds"] = child.get("billed_seconds")
                 shot["provider_cost_cents"] = \
                     child.get("provider_cost_cents")
@@ -29912,7 +30242,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             job["status"] = "error"
             job["error"] = "This episode could not be finished."
             job["stage"] = None
+            job["drama_state"] = "failed"
             jobs[job["id"]] = job
+            if user:
+                _restore_drama_generation(job, rec)
             return job
         state = job.get("drama_state") or "making"
         if state != "retaking" and \
@@ -29930,6 +30263,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             jobs[job["id"]] = job
             rec["status"] = "failed"
             dramas[rec["id"]] = rec
+            _restore_drama_generation(job, rec)
             return job
         if state == "retaking":
             return _drama_drive_retake(job, rec, user)
@@ -29950,6 +30284,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     return job
                 if int(shot.get("lifetime_attempts") or 0) \
                         >= DRAMA_SHOT_LIFETIME_ATTEMPTS:
+                    _drama_reconcile_shots(job, rec, force=True)
+                    if shot.get("status") == "done":
+                        continue
                     shot["status"] = "failed"
                     job["status"] = "error"
                     job["error"] = (
@@ -29960,7 +30297,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     jobs[job["id"]] = job
                     rec["status"] = "paused"
                     dramas[rec["id"]] = rec
-                    return job
+                    return _drama_close_terminal(job, rec, user)
                 _drama_create_shot_job(user, job, rec, shot)
                 job["stage"] = \
                     f"Making shot {shot['index'] + 1} of 4"
@@ -29969,6 +30306,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             child = jobs.get(child_id)
             if child:
                 child = mirror_status(child)
+                if child.get("status") == "error":
+                    child = _drama_reconcile_child(child, force=True)
+                _drama_note_provider_cost(rec, child)
             if not child or child.get("status") == "error":
                 shot["attempts"] = int(shot.get("attempts") or 0) + 1
                 shot["lifetime_attempts"] = int(
@@ -30309,7 +30649,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 or job.get("kind") != "drama":
             raise HTTPException(status_code=404, detail="episode not found")
         job = mirror_status(job)
-        rec = dramas.get(job.get("drama_id") or "") or {}
+        rec = dramas.get(job.get("drama_id") or "")
+        if _drama_terminal_failure(job, rec):
+            job = _drama_close_terminal(job, rec, user)
+        if rec:
+            _drama_reconcile_late(job, rec)
+        rec = rec or {}
         retake = _drama_price_for(
             user, _drama_estimate(user, drama.DRAMA_SHOT_SECONDS))
         return {
@@ -30381,6 +30726,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         rec = dramas.get(job.get("drama_id") or "")
         if not rec:
             raise HTTPException(status_code=404, detail="episode not found")
+        if job.get("settled") or _drama_terminal_failure(job, rec):
+            _drama_close_terminal(job, rec, user)
+            raise HTTPException(
+                status_code=409,
+                detail="This episode is finished and cannot be made again from the same hold.")
         if not _drama_requeue_failed_shots(rec):
             raise HTTPException(
                 status_code=409,
@@ -30448,6 +30798,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         child["gallery_public"] = False
         jobs[child_id] = child
         rec["retake_child_id"] = child_id
+        rec.setdefault("retake_child_ids", []).append(child_id)
         rec["retake_shot_id"] = shot["id"]
         dramas[rec["id"]] = rec
         job["status"] = "running"

@@ -279,7 +279,7 @@ for kind, hold in (("balance", 220), ("included", 110.0)):
               "included settlement exceeded quoted debit")
 
 # House failure and partial restore every rail once.
-for name in ("_restore_free_house_generation",
+for name in ("_restore_generation_once", "_restore_house_generation",
              "_restore_house_video", "_settle_comfy_partial"):
     exec(textwrap.dedent(func_src(name)), bill_ns)
 owner = {"id": "u", "balance_cents": 0, "cost_settled_cents": 80.0,

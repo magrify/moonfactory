@@ -200,8 +200,18 @@ drama_ns = {
     "save_user": lambda owner: None,
     "drama": SimpleNamespace(DRAMA_SHOT_SECONDS=5),
     "mirror_status": mirror_child,
+    "mirror_api_status": mirror_child,
+    "mirror_fal_status": mirror_child,
+    "mirror_beatapi_status": mirror_child,
+    "API_POLL_PROVIDERS": {"kie"},
+    "DRAMA_SHOT_LIFETIME_ATTEMPTS": 6,
 }
-for name in ("release_hold", "settle_fal_job", "_drama_settle_finished"):
+for name in ("release_hold", "settle_fal_job", "_drama_child_ids",
+             "_drama_note_provider_cost", "_drama_record_child_cost",
+             "_drama_provider_poll", "_drama_late_pollable",
+             "_drama_reconcile_child", "_drama_reconcile_shots",
+             "_drama_terminal_failure", "_restore_drama_generation",
+             "_drama_settle_finished"):
     exec(textwrap.dedent(func_src(name)), drama_ns)
 
 
@@ -240,7 +250,12 @@ check(job["charged_cents"] == 0 and owner["balance_cents"] == 440,
 
 owner, job = drama_parent("partial")
 child = {"id": "landed", "user_id": "u", "drama_parent": "partial",
-         "status": "running"}
+         "status": "running", "provider": "kie",
+         "provider_task_id": "t", "model": "grok15",
+         "resolution": "720p", "duration_seconds": 5,
+         "reference_video_seconds": 0.0, "hold_kind": "drama",
+         "hold_amount": 0, "cap_raw_cents": 55.0,
+         "quoted_raw_cents": 50.0}
 jobs["landed"] = child
 rec = {"id": "d1", "shots": [
     {"status": "making", "child_job_id": "landed"},
@@ -388,7 +403,7 @@ house_ns = {
     "included_cost_used": lambda owner: owner["usage"]["included_cost_cents"],
     "save_user": lambda owner: None,
 }
-for name in ("_restore_free_house_generation", "_restore_house_image",
+for name in ("_restore_generation_once", "_restore_house_generation", "_restore_house_image",
              "_restore_house_video"):
     exec(textwrap.dedent(func_src(name)), house_ns)
 
@@ -422,18 +437,18 @@ paid = {"id": "paid", "user_id": "u", "status": "error",
 owner["cost_settled_cents"] = 10.0
 jobs["paid"] = copy.deepcopy(paid)
 house_ns["_restore_house_video"](paid)
-check(owner["balance_cents"] == 25 and owner["free_jobs_total"] == 3
+check(owner["balance_cents"] == 25 and owner["free_jobs_total"] == 2
       and meta["freecount:total"] == 8,
-      "paid house restore changed free counts")
+      "paid house restore did not return only its account count")
 for job in (
         {"id": "done", "user_id": "u", "status": "done", "free_tier": True},
         {"id": "template", "user_id": "u", "kind": "template",
          "status": "error", "free_tier": True}):
     jobs[job["id"]] = copy.deepcopy(job)
-    check(not house_ns["_restore_free_house_generation"](job),
+    check(not house_ns["_restore_house_generation"](job),
           "house restore touched a done or non house job")
-check("_restore_free_house_generation(parent)" in func_src("regenerate")
-      and "_restore_free_house_generation(parent)" in func_src("retry_job"),
+check("_restore_house_generation(parent)" in func_src("regenerate")
+      and "_restore_house_generation(parent)" in func_src("retry_job"),
       "older failed free house records do not restore before retry")
 
 if failures:
