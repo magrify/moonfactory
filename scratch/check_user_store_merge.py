@@ -71,7 +71,9 @@ class FakeDict(dict):
 
 
 ns = {"threading": threading, "_copy": _copy, "time": time}
-for name in ("_user_lock", "_user_snapshot", "_merge_user_record"):
+ns["MAX_CHARACTERS"] = 5
+for name in ("_user_lock", "_user_snapshot", "_merge_characters",
+             "_merge_user_record"):
     exec(func_src(name), ns)
 exec(class_src("_UsersStore"), ns)
 ns["_USER_DELTA_FIELDS"] = (

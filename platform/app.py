@@ -236,6 +236,7 @@ def api_key_touch(store, full_key: str, now=None) -> None:
 # leaves this module.
 import copy as _copy
 
+MAX_CHARACTERS = 5
 _USER_DELTA_FIELDS = (
     "balance_cents", "balance_subcent_units", "net_paid_cents",
     "cost_settled_cents",
@@ -273,6 +274,63 @@ def _user_snapshot(record: dict) -> dict:
     return snap
 
 
+def _merge_characters(base, stored, new):
+    """Three-way merge for the one list other containers write.
+
+    The web container holds the account lock, but the Clone
+    character worker and the training reconciler run in their
+    own containers, where that lock cannot reach. A changed
+    characters list used to win whole, so a character added
+    in one container while another saved its copy was lost,
+    and a deletion could come back. Characters merge by id
+    here, at the write choke point: an addition either side
+    made stays, a deletion either side made stays deleted,
+    and one character's fields merge the way the record's do,
+    so a training stamp and a profile edit compose. The cap
+    holds at this last boundary too. An addition that arrives
+    after the account filled is not stored, and its caller
+    re-reads and refuses plainly instead of naming a character
+    that is not there. Modal Dict offers no record compare and
+    swap, so two writes in the same instant can still race
+    between the re-read and the store. That window is now the
+    merge itself, not the minutes a worker spent on frames.
+    """
+    def by_id(items):
+        if not isinstance(items, list):
+            return None
+        out = {}
+        for item in items:
+            if not isinstance(item, dict) \
+                    or not isinstance(item.get("id"), str) \
+                    or not item["id"] or item["id"] in out:
+                return None
+            out[item["id"]] = item
+        return out
+
+    base_by, stored_by, new_by = by_id(base), by_id(stored), by_id(new)
+    if base_by is None or stored_by is None or new_by is None:
+        return _copy.deepcopy(new)
+    merged = []
+    for cid, kept in stored_by.items():
+        if cid in base_by and cid not in new_by:
+            continue  # the caller deleted it
+        if cid in base_by and cid in new_by:
+            kept = _copy.deepcopy(kept)
+            for field, value in new_by[cid].items():
+                if field not in base_by[cid] \
+                        or base_by[cid][field] != value:
+                    kept[field] = _copy.deepcopy(value)
+            for field in base_by[cid]:
+                if field not in new_by[cid]:
+                    kept.pop(field, None)
+        merged.append(_copy.deepcopy(kept))
+    for cid, added in new_by.items():
+        if cid not in base_by and cid not in stored_by \
+                and len(merged) < MAX_CHARACTERS:
+            merged.append(_copy.deepcopy(added))
+    return merged
+
+
 def _merge_user_record(base: dict, stored: dict, new: dict) -> dict:
     merged = _copy.deepcopy(stored)
     for key, value in new.items():
@@ -300,6 +358,10 @@ def _merge_user_record(base: dict, stored: dict, new: dict) -> dict:
                 else:
                     usage[ukey] = _copy.deepcopy(uval)
             merged[key] = usage
+        elif key == "characters" and isinstance(value, list) \
+                and isinstance(stored.get(key), list):
+            merged[key] = _merge_characters(
+                base.get(key) or [], stored[key], value)
         else:
             merged[key] = _copy.deepcopy(value)
     return merged
@@ -336,6 +398,16 @@ class _UsersStore:
                         value = _merge_user_record(base, stored, value)
                     self._raw[key] = value
                 return
+        if isinstance(value, dict) and value.get("id") \
+                and not key.startswith("id:"):
+            # Sign-in indexes mirror the committed record, never
+            # the caller's copy. A worker that read the account
+            # before a password change or logout and saved after
+            # used to put the old password and epoch back under
+            # the email index, which is the copy sign-in checks.
+            committed = self._raw.get(f"id:{value['id']}")
+            if committed is not None:
+                value = committed
         self._raw[key] = value
 
     def __contains__(self, key):
@@ -2142,6 +2214,15 @@ def process_editclone_job(job_id: str):
             characters.append(character)
             user["characters"] = characters
             _save_user_record(user)
+            committed = users.get(f"id:{job['user_id']}") or {}
+            if not any(c.get("id") == character["id"]
+                       for c in committed.get("characters") or []):
+                # Another container took the last place while
+                # the frames were read. The merge kept the cap,
+                # so this job fails plainly, with no card naming
+                # a character the account does not hold.
+                raise RuntimeError(
+                    "this account already holds the maximum of 5 characters")
             # The job's own library card shows the character's
             # middle frame as its picture.
             _shutil.copyfile(
@@ -14253,7 +14334,16 @@ document.getElementById('go').onclick = async () => {{
         user["characters"] = list(
             user.get("characters") or []) + [character]
         save_user(user)
-        return _public_character(character)
+        committed = users.get(f"id:{user['id']}") or {}
+        for c in committed.get("characters") or []:
+            if c.get("id") == character["id"] or (
+                    attempt and c.get("save_attempt") == attempt):
+                return _public_character(c)
+        # A worker took the last place first and the merge kept
+        # the cap. Refuse the way the count gate does.
+        raise HTTPException(
+            status_code=422,
+            detail=f"an account holds up to {MAX_CHARACTERS} characters")
 
     def _character_job_plan(user, body, ip):
         """Checked agent character plan from owned pictures.
@@ -14730,13 +14820,17 @@ document.getElementById('go').onclick = async () => {{
     def delete_character(character_id: str, request: Request,
                          mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        characters = user.get("characters") or []
-        kept = [c for c in characters if c.get("id") != character_id]
-        if len(kept) == len(characters):
-            raise HTTPException(status_code=404, detail="unknown character")
-        user["characters"] = kept
-        save_user(user)
-        return {"status": "deleted"}
+        with _user_lock(user["id"]):
+            user = users.get(f"id:{user['id']}") or user
+            characters = user.get("characters") or []
+            kept = [c for c in characters
+                    if c.get("id") != character_id]
+            if len(kept) == len(characters):
+                raise HTTPException(
+                    status_code=404, detail="unknown character")
+            user["characters"] = kept
+            save_user(user)
+            return {"status": "deleted"}
 
     @web.post("/api/characters/{character_id}/train")
     def train_character(character_id: str, request: Request,

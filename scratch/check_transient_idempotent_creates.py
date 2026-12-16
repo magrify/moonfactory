@@ -353,7 +353,8 @@ ns = {
     "_public_character": lambda c: {"id": c["id"], "name": c["name"]},
     "_store_character_images": lambda images: [{"b64": x} for x in images],
     "classify_input_images": lambda b64_images: "clean",
-    "save_user": lambda u: None,
+    "save_user": lambda u: users.__setitem__(f"id:{u['id']}", u),
+    "MAX_CHARACTERS": 5,
 }
 for name in ("_template_claim_locked", "_account_create_locked",
              "_retry_child", "_claim_retry", "_finish_retry",
