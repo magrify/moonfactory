@@ -822,30 +822,48 @@ _WORKER_ACCOUNTING_FIELDS = (
     "clone_charge_refunded", "charged_cents")
 
 
-def _claim_worker_job(job_id: str, kind: str):
-    """Claim one queued Clip or short job for this worker.
+def _claim_worker_job(job_id: str, kind):
+    """Claim one queued worker job for this container, once.
 
-    The stored record is re-read under the account lock. A
+    Modal Dict has no compare-and-swap on a record, but its
+    put with skip_if_exists is a server-side set if absent:
+    one claim key per job id, so of any number of containers
+    that start the same job exactly one wins the key and the
+    rest do no work. The stored record is checked before the
+    key is taken and again after, so a job the web bound
+    failed or refunded in between is never started, and a
     finished, failed, settled, refunded, restored, or already
-    running job is refused, so a duplicate spawn or a worker
-    that starts after the poll bound closed the job does no
-    work and delivers nothing. The lock is this process only:
-    cross container atomicity is infrastructure this store
-    does not offer, and this claim does not pretend otherwise.
+    running job never consumes work. These jobs spawn once at
+    creation and no path requeues the same id (a retry is a
+    new job), so a one-time key matches the life of the job;
+    the terminal save drops the key, and the re-check above
+    keeps a delayed duplicate from starting a closed job.
     """
+    kinds = (kind,) if isinstance(kind, str) else tuple(kind)
     first = jobs.get(job_id) or {}
     uid = str(first.get("user_id") or "")
     if not uid:
         return None
+
+    def claimable(stored):
+        return (stored.get("kind") in kinds
+                and stored.get("user_id") == uid
+                and stored.get("status") == "queued"
+                and not stored.get("settled")
+                and not stored.get("hold_released")
+                and not stored.get("generation_restored")
+                and not stored.get("clone_charge_refunded"))
+
     with _user_lock(uid):
         stored = jobs.get(job_id) or {}
-        if (stored.get("kind") != kind
-                or stored.get("user_id") != uid
-                or stored.get("status") != "queued"
-                or stored.get("settled")
-                or stored.get("hold_released")
-                or stored.get("generation_restored")
-                or stored.get("clone_charge_refunded")):
+        if not claimable(stored):
+            return None
+        if not meta.put(f"worker-claim:{job_id}",
+                        {"kind": stored.get("kind"), "at": _now()},
+                        skip_if_exists=True):
+            return None
+        stored = jobs.get(job_id) or {}
+        if not claimable(stored):
             return None
         stored["status"] = "running"
         stored["worker_attempt_at"] = _now()
@@ -863,7 +881,9 @@ def _save_worker_job(job: dict) -> bool:
     never be erased and paid twice. A stored job another path
     finished, failed, settled, released, or restored refuses
     the write outright, so a late worker never delivers after
-    a refund. Same process lock limits as the claim above.
+    a refund. The claim key keeps other containers out of the
+    job; the web bound can still close it from its own
+    container, which is what the stored check here catches.
     """
     uid = str((job or {}).get("user_id") or "")
     job_id = str((job or {}).get("id") or "")
@@ -884,6 +904,8 @@ def _save_worker_job(job: dict) -> bool:
                     and job.get("status") == "done")):
             return False
         jobs[job_id] = job
+        if job.get("status") in ("done", "error"):
+            meta.pop(f"worker-claim:{job_id}", None)
         return True
 
 
@@ -1878,7 +1900,8 @@ def process_editclone_job(job_id: str):
     import secrets as _secrets
     import shutil as _shutil
 
-    job = jobs.get(job_id)
+    job = _claim_worker_job(
+        job_id, ("edit_source", "hook_clip", "ec_character"))
     if not job:
         return
     try:
@@ -1894,7 +1917,8 @@ def process_editclone_job(job_id: str):
     def set_stage(stage, status="running"):
         job["stage"] = stage
         job["status"] = status
-        jobs[job_id] = job
+        if not _save_worker_job(job):
+            raise RuntimeError("the job was already closed")
 
     try:
         set_stage(EDITCLONE_STAGES[0])
@@ -1948,7 +1972,7 @@ def process_editclone_job(job_id: str):
             job["source_height"] = int(info["height"])
             job["bytes"] = dest.stat().st_size
             job["has_thumb"] = True
-            jobs[job_id] = job
+            _save_worker_job(job)
             stamp_content_hash(job, dest)
             classify_job_output(job, dest)
             # The clone dispatch needs the source at a public URL
@@ -1960,7 +1984,7 @@ def process_editclone_job(job_id: str):
                 job_id, dest.read_bytes())
             job["stage"] = "Done"
             job["status"] = "done"
-            jobs[job_id] = job
+            _save_worker_job(job)
         elif action == "hook":
             src_job = jobs.get(job.get("source_job_id") or "") or {}
             src = files_dir / f"{job.get('source_job_id')}.mp4"
@@ -1979,12 +2003,12 @@ def process_editclone_job(job_id: str):
             job["source_height"] = int(info["height"])
             job["bytes"] = dest.stat().st_size
             job["has_thumb"] = True
-            jobs[job_id] = job
+            _save_worker_job(job)
             stamp_content_hash(job, dest)
             classify_job_output(job, dest)
             job["stage"] = "Done"
             job["status"] = "done"
-            jobs[job_id] = job
+            _save_worker_job(job)
         elif action == "character":
             src_job = jobs.get(job.get("source_job_id") or "") or {}
             src = files_dir / f"{job.get('source_job_id')}.mp4"
@@ -2026,6 +2050,17 @@ def process_editclone_job(job_id: str):
                 "created_at": _now(),
                 "input_verdict": input_verdict,
             }
+            # Frames took a while: another container may have
+            # added a character, and the web bound may have
+            # closed this job. Fresh account, cap rechecked,
+            # and a closed job makes no character.
+            if not _save_worker_job(job):
+                raise RuntimeError("the job was already closed")
+            user = users.get(f"id:{job['user_id']}") or user
+            characters = user.get("characters") or []
+            if len(characters) >= 5:
+                raise RuntimeError(
+                    "this account already holds the maximum of 5 characters")
             characters.append(character)
             user["characters"] = characters
             _save_user_record(user)
@@ -2038,7 +2073,7 @@ def process_editclone_job(job_id: str):
             job["made_character_id"] = character["id"]
             job["stage"] = "Done"
             job["status"] = "done"
-            jobs[job_id] = job
+            _save_worker_job(job)
         else:
             raise RuntimeError(f"unknown editclone action {action}")
         data_volume.commit()
@@ -2054,7 +2089,7 @@ def process_editclone_job(job_id: str):
                 or "maximum of 5 characters" in str(exc):
             job["error"] = str(exc)[:200]
         job["internal_error"] = str(exc)[:300]
-        jobs[job_id] = job
+        _save_worker_job(job)
         data_volume.commit()
     finally:
         _shutil.rmtree(work, ignore_errors=True)
@@ -2083,7 +2118,7 @@ def process_assembly_job(job_id: str):
     were paid for when they were made."""
     import shutil as _shutil
 
-    job = jobs.get(job_id)
+    job = _claim_worker_job(job_id, "assembly")
     if not job:
         return
     try:
@@ -2098,7 +2133,8 @@ def process_assembly_job(job_id: str):
     def set_stage(stage, status="running"):
         job["stage"] = stage
         job["status"] = status
-        jobs[job_id] = job
+        if not _save_worker_job(job):
+            raise RuntimeError("the job was already closed")
 
     try:
         set_stage("Putting your clips together")
@@ -2122,19 +2158,19 @@ def process_assembly_job(job_id: str):
             f"{int(result['width'])}x{int(result['height'])}")
         job["bytes"] = dest.stat().st_size
         job["has_thumb"] = True
-        jobs[job_id] = job
+        _save_worker_job(job)
         stamp_content_hash(job, dest)
         classify_job_output(job, dest)
         job["stage"] = "Done"
         job["status"] = "done"
-        jobs[job_id] = job
+        _save_worker_job(job)
         data_volume.commit()
     except Exception as exc:  # noqa: BLE001
         job["status"] = "error"
         job["stage"] = None
         job["error"] = "the movie could not be put together, nothing was charged"
         job["internal_error"] = str(exc)[:300]
-        jobs[job_id] = job
+        _save_worker_job(job)
         try:
             data_volume.commit()
         except Exception:

@@ -131,7 +131,15 @@ check(getattr(refused(lambda: attempt(token2, "key-other-9")),
       "an unknown quote was spent under another key")
 
 # -- app accounting helpers ------------------------------------------
-jobs, users, meta = {}, {}, {"freecount:total": 10}
+class _Meta(dict):
+    def put(self, key, value, *, skip_if_exists=False):
+        if skip_if_exists and key in self:
+            return False
+        self[key] = value
+        return True
+
+
+jobs, users, meta = {}, {}, _Meta({"freecount:total": 10})
 locks = {}
 unindexed = []
 tmp = Path(tempfile.mkdtemp())
