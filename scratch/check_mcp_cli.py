@@ -103,7 +103,7 @@ service = {
     "create_video": create("video"),
     "create_image": create("image"),
     "get_job": get_job,
-    "list_jobs": lambda user: {"jobs": [{"id": f"own-{user['id']}"}]},
+    "list_jobs": lambda user, section=None, offset=0, page=None: {"jobs": [{"id": f"own-{user['id']}"}]},
     "house_video_terms": lambda user, body, quote: {
         "balance_cents": quote["job_price_cents"][
             body.get("lane") or "draft"] * int(body.get("segments") or 1),
@@ -362,8 +362,12 @@ class FakeResponse:
     def __init__(self, status, raw):
         self.status, self._raw = status, raw
 
-    def read(self):
-        return self._raw
+    def read(self, size=-1):
+        if size is None or size < 0:
+            raw, self._raw = self._raw, b""
+            return raw
+        raw, self._raw = self._raw[:size], self._raw[size:]
+        return raw
 
     def __enter__(self):
         return self

@@ -22712,7 +22712,7 @@ document.getElementById('go').onclick = async () => {{
             offset=request.query_params.get("offset") or 0)
 
     def list_jobs_core(user: dict, recent: bool, section=None,
-                       offset=0) -> dict:
+                       offset=0, page=None) -> dict:
         """The one job list behind both list surfaces (the
         website's /api/jobs and the customer API's /api/v1/jobs):
         the caller's own jobs only, in the website's own shape."""
@@ -22747,7 +22747,16 @@ document.getElementById('go').onclick = async () => {{
         # of any kind, so an account with fifty videos newer
         # than its images saw those images in the studio and
         # "No images yet" in the library they were saved to.
-        keep = 3 if recent else 50
+        # Agents name their own page size (2026-12-16), one
+        # to a hundred. The website and the customer API name
+        # none and keep fifty. A bad size falls back to fifty
+        # rather than cutting the library to nothing.
+        try:
+            keep = min(100, max(1, int(page))) if page else 50
+        except (TypeError, ValueError):
+            keep = 50
+        if recent:
+            keep = 3
         video_ids = [e[0] for e in entries if e[2] != "image"]
         image_ids = [e[0] for e in entries if e[2] == "image"]
         # Library pages past the first fifty (2026-12-16): the
@@ -22817,7 +22826,18 @@ document.getElementById('go').onclick = async () => {{
         out = {"jobs": views, "total_videos": total_videos,
                "total_images": total_images}
         if section:
-            out.update({"section": section, "offset": offset})
+            # A missing record was pruned from the index by
+            # this very read, so the next page starts after
+            # the records that answered and the section is
+            # that much shorter. Nothing repeats or is skipped.
+            section_total = (total_videos if section == "videos"
+                             else total_images) \
+                - (len(picked_ids) - len(picked))
+            taken = offset + len(picked)
+            out.update({
+                "section": section, "offset": offset,
+                "next_offset": taken if taken < section_total
+                else None})
         return out
 
     @web.get("/api/jobs/{job_id}")
@@ -23487,7 +23507,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 user, body, ip),
             "create_clone": create_clone,
             "get_job": get_job_core,
-            "list_jobs": lambda user: list_jobs_core(user, False),
+            "list_jobs": lambda user, section=None, offset=0,
+            page=None: list_jobs_core(
+                user, False, section=section, offset=offset,
+                page=page),
             "house_video_terms": _mcp_house_video_terms,
             "is_owner": is_owner,
             # Specs, quotes, and approved renders all read the
@@ -36989,7 +37012,10 @@ ride image models that take reference pictures.</p>
 GET /api/v1/jobs/{job_id}
 GET /api/v1/jobs/{job_id}/file</pre>
 <p>Jobs carry status, model, prompt, and charge. Poll every few
-seconds. Download when done. Failed jobs carry a plain error.</p>
+seconds. Download when done. Failed jobs carry a plain error.
+The list opens on your newest videos and images. Add section
+videos or images with an offset to read older work. The answer
+names both totals. next_offset names the next page.</p>
 
 <h2>Read your balance</h2>
 <pre>GET /api/v1/balance</pre>
@@ -45459,13 +45485,14 @@ async function loadMoreJobs(section, btn) {
   try {
     const r = await api('/api/jobs?section=' + section
       + '&offset=' + libState.offsets[section]);
-    libState.offsets[section] += r.jobs.length;
+    if (r.next_offset != null) libState.offsets[section] = r.next_offset;
+    else if (r.next_offset === undefined) libState.offsets[section] += r.jobs.length;
     const ids = new Set(libState[section].map(j => j.id));
     libState[section] = libState[section].concat(
       r.jobs.filter(j => !ids.has(j.id)));
     libState.totalVideos = r.total_videos || 0;
     libState.totalImages = r.total_images || 0;
-    if (!r.jobs.length) {
+    if (!r.jobs.length || r.next_offset === null) {
       if (section === 'videos') libState.totalVideos = libState.videos.length;
       else libState.totalImages = libState.images.length;
     }

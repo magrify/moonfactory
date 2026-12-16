@@ -150,7 +150,7 @@ check(len(small["jobs"]) == 5
 lj = func_src("list_jobs")
 ljc = func_src("list_jobs_core")
 check('request.query_params.get("recent") == "1"' in lj
-      and 'keep = 3 if recent else 50' in ljc
+      and "if recent:\n            keep = 3" in ljc
       and "video_ids[:keep] + image_ids[:keep]" in ljc,
       "list_jobs does not cut the recent payload per kind")
 

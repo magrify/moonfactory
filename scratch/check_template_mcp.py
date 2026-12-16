@@ -156,7 +156,7 @@ server = mcp_server.MoonfactoryMCP({
     "create_image": lambda user, body: {},
     "create_template": create_template,
     "get_job": lambda user, job_id: jobs[job_id],
-    "list_jobs": lambda user: {"jobs": []},
+    "list_jobs": lambda user, section=None, offset=0, page=None: {"jobs": []},
     "house_video_terms": lambda user, body, quote: {},
     "is_owner": lambda user: False,
     "template_catalog": lambda: studio["HF_TEMPLATES"],

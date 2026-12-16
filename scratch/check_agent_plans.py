@@ -115,7 +115,7 @@ server = mcp_server.MoonfactoryMCP({
     "balance": lambda user: {"balance_cents": state["balance"]},
     "quote_video": quote_video, "quote_image": quote_image,
     "create_video": create("video"), "create_image": create("image"),
-    "get_job": get_job, "list_jobs": lambda user: {"jobs": []},
+    "get_job": get_job, "list_jobs": lambda user, section=None, offset=0, page=None: {"jobs": []},
     "house_video_terms": lambda user, body, quote: {},
     "is_owner": lambda user: False,
     "template_catalog": lambda: studio["HF_TEMPLATES"],

@@ -20,6 +20,7 @@ from the customer API with the same key.
         "prompt": "A paper boat crosses a pond at dawn",
         "duration_seconds": 5, "resolution": "720p"}'
     moonfactory.py create video --request-file job.json
+    moonfactory.py jobs --section videos --offset 50
     moonfactory.py job JOB_ID --download clip.mp4
     moonfactory.py workflows list
     moonfactory.py workflows plan ad --subject "a steel bottle"
@@ -66,6 +67,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -80,6 +82,13 @@ _GATEWAY_STATUSES = (502, 503, 504)
 
 class CliError(Exception):
     pass
+
+
+def _drop(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
 
 
 class _TransportError(CliError):
@@ -285,18 +294,69 @@ class Client:
         return self._upload(path, "/api/v1/characters/upload")
 
     def download(self, job_id, path):
-        status, raw = self._request(
-            "GET", f"/api/v1/jobs/{job_id}/file")
-        if status >= 400:
+        """Stream one finished file to disk (2026-12-16).
+
+        A long video is never held whole in memory. Bytes land
+        in a part file beside the target and move over it only
+        once the whole answer arrived, so a cut download never
+        leaves a short file looking finished and never ruins
+        a file already there. A named length must match.
+        """
+        request = urllib.request.Request(
+            self.base + "/api/v1/jobs/"
+            + urllib.parse.quote(str(job_id), safe="") + "/file",
+            method="GET",
+            headers={"Authorization": f"Bearer {self.api_key}",
+                     "Accept": "*/*"})
+        try:
+            response = self._open(request, timeout=300)
+        except urllib.error.HTTPError as exc:
+            response = exc
+        except urllib.error.URLError as exc:
+            raise _TransportError(
+                f"could not reach {self.base}: {exc.reason}")
+        except (OSError, http.client.HTTPException) as exc:
+            raise _TransportError(
+                f"could not reach {self.base}: {exc}")
+        with response:
+            status = getattr(response, "status", None) \
+                or getattr(response, "code", 0)
+            if status >= 400:
+                try:
+                    detail = json.loads(
+                        response.read(65536)).get("detail")
+                except Exception:
+                    detail = None
+                raise CliError(str(
+                    detail or f"the file answered HTTP {status}"))
+            headers = getattr(response, "headers", None) or {}
             try:
-                detail = json.loads(raw).get("detail")
-            except Exception:
-                detail = None
-            raise CliError(str(detail or
-                               f"the file answered HTTP {status}"))
-        with open(path, "wb") as handle:
-            handle.write(raw)
-        return {"downloaded": path, "bytes": len(raw)}
+                named = int(headers.get("Content-Length"))
+            except (TypeError, ValueError):
+                named = None
+            part = f"{path}.part-{uuid.uuid4().hex}"
+            total = 0
+            try:
+                with open(part, "wb") as handle:
+                    while True:
+                        chunk = response.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        handle.write(chunk)
+                        total += len(chunk)
+                if named is not None and total != named:
+                    raise CliError(
+                        "the download arrived short. Nothing "
+                        "was kept. Try again")
+                os.replace(part, path)
+            except CliError:
+                _drop(part)
+                raise
+            except (OSError, http.client.HTTPException) as exc:
+                _drop(part)
+                raise CliError(
+                    f"the download did not finish: {exc}")
+        return {"downloaded": path, "bytes": total}
 
 
 def _request_body(args):
@@ -441,7 +501,12 @@ def run(args, client, ask=input, interactive=None):
         return client.call("create_character", {
             **inputs, **_spend_args(args, quoted, ask, interactive)})
     if args.command == "jobs":
-        return client.call("list_jobs", {"limit": args.limit})
+        return client.call("list_jobs", {
+            key: value for key, value in {
+                "limit": args.limit,
+                "section": getattr(args, "section", None),
+                "offset": getattr(args, "offset", 0) or None,
+            }.items() if value is not None})
     if args.command == "job":
         job = client.call("get_job", {"job_id": args.job_id})
         if args.download:
@@ -670,6 +735,12 @@ def build_parser():
 
     jobs = sub.add_parser("jobs", help="list your jobs")
     jobs.add_argument("--limit", type=int, default=20)
+    jobs.add_argument("--section", choices=("videos", "images"),
+                      default=None,
+                      help="page one section of your library")
+    jobs.add_argument("--offset", type=int, default=0,
+                      help="start here. Needs --section. The "
+                           "answer names next_offset")
     job = sub.add_parser("job", help="one job, or its file")
     job.add_argument("job_id")
     job.add_argument("--download", default=None,

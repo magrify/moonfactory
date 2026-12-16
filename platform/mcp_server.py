@@ -1938,15 +1938,45 @@ class MoonfactoryMCP:
             return self._job_view(
                 _core_call(service["get_job"], user, job_id))
         if name == "list_jobs":
-            result = _core_call(service["list_jobs"], user)
-            jobs = result.get("jobs") if isinstance(result, dict) else []
+            # The same library the website pages (2026-12-16).
+            # No section reads the newest jobs of either kind.
+            # One section with an offset walks older work a
+            # page at a time, and the totals are the whole
+            # library, never just the page that answered.
             limit = args.get("limit", 20)
+            section = args.get("section")
+            offset = args.get("offset", 0)
             if not isinstance(limit, int) or isinstance(limit, bool) \
                     or not 1 <= limit <= 100:
                 raise InvalidParams("limit must be 1 to 100")
-            return {"jobs": [self._job_view(j)
-                             for j in (jobs or [])[:limit]],
-                    "total": len(jobs or [])}
+            if section not in (None, "videos", "images"):
+                raise InvalidParams(
+                    "section must be videos or images")
+            if not isinstance(offset, int) \
+                    or isinstance(offset, bool) or offset < 0:
+                raise InvalidParams("offset must be 0 or more")
+            if offset and not section:
+                raise InvalidParams(
+                    "offset needs section videos or images")
+            result = _core_call(service["list_jobs"], user,
+                                section, offset, limit)
+            result = result if isinstance(result, dict) else {}
+            jobs = result.get("jobs") or []
+            out = {"jobs": [self._job_view(j)
+                            for j in jobs[:limit]]}
+            totals = [result.get("total_videos"),
+                      result.get("total_images")]
+            if all(isinstance(t, int) and not isinstance(t, bool)
+                   for t in totals):
+                out["total_videos"], out["total_images"] = totals
+                out["total"] = sum(totals)
+            else:
+                out["total"] = len(jobs)
+            if section:
+                out.update({
+                    "section": section, "offset": offset,
+                    "next_offset": result.get("next_offset")})
+            return out
         if name == "list_workflows":
             return {"workflows": [
                 {"id": key, **value} for key, value in WORKFLOWS.items()],
@@ -2495,9 +2525,15 @@ TOOLS = [
           {"job_id": {"type": "string"}}, ["job_id"],
           read_only=True, idempotent=True),
     _tool("list_jobs", "List jobs",
-          "The account's own jobs, newest surface first as the "
-          "library serves them. Charges nothing.",
-          {"limit": {"type": "integer", "minimum": 1, "maximum": 100}},
+          "The account's own jobs, newest first as the library "
+          "serves them. Totals cover the whole library. Send "
+          "section videos or images with an offset to page "
+          "older work. next_offset names the next page. "
+          "Charges nothing.",
+          {"limit": {"type": "integer", "minimum": 1, "maximum": 100},
+           "section": {"type": "string",
+                       "enum": ["videos", "images"]},
+           "offset": {"type": "integer", "minimum": 0}},
           [], read_only=True, idempotent=True),
     _tool("list_workflows", "List workflows",
           "The ad, UGC, product shot, and social workflows. "

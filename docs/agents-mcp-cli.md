@@ -51,7 +51,7 @@ annotations.
 | `create_clip` | Queue the exact quoted upload with approval | Yes |
 | `quote_clone` | Quote one owned finished video with one saved character | No |
 | `create_clone` | Queue the exact quoted Clone with approval | Yes, one generation |
-| `get_job` / `list_jobs` | Your own jobs and status | No |
+| `get_job` / `list_jobs` | Your own jobs and status. Totals cover the whole library. `section` videos or images with `offset` pages older work, and `next_offset` names the next page. The CLI takes `jobs --section videos --offset 50` | No |
 | `list_workflows` | `ad`, `ugc`, `product_shot`, `social` | No |
 | `plan_workflow` | One real job plan on a real lane, quoted exactly | No |
 | `execute_workflow` | Execute the exact quoted plan with approval | Yes |

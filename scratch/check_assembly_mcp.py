@@ -116,7 +116,7 @@ server = mcp_server.MoonfactoryMCP({
         "create_assembly_core"](user, body, "127.0.0.1")),
     "create_checks": lambda user, kind: None,
     "get_job": lambda user, job_id: jobs[job_id],
-    "list_jobs": lambda user: {"jobs": []},
+    "list_jobs": lambda user, section=None, offset=0, page=None: {"jobs": []},
     "house_video_terms": lambda user, body, quote: {},
     "is_owner": lambda user: False,
 }, secret="local-test-secret", store={},
