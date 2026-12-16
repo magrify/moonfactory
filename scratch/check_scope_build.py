@@ -77,10 +77,12 @@ check(app.MODEL_REF_VIDEO_SECONDS_CAP["wan_motion"] == 30.0,
       "motion driving video cap is 30s")
 
 # --- duration corrections -------------------------------------------------
-check(app.MODEL_DURATION_STEPS["wan22_unc"] == (5,),
-      "Wan 2.2 maker cap is 5s fixed")
-check(app.duration_plan("wan22_unc", 45)["segments"] == [5] * 9,
-      "Wan 2.2 45s chains nine 5s segments")
+check(app.MODEL_DURATION_STEPS["wan22_unc"] == (5, 8),
+      "Wan 2.2 wired route steps are 5 and 8")
+check(sum(app.duration_plan("wan22_unc", 45)["segments"]) == 45
+      and all(x in (5, 8) for x in
+              app.duration_plan("wan22_unc", 45)["segments"]),
+      "Wan 2.2 45s chains exact native segments")
 check(app.duration_plan("kling4", 30)["segments"] == [30], "Kling 4.0 native 30")
 check(app.MODEL_DURATION_BOUNDS["ltx25"] == (5, 20), "LTX-2.5 native cap 20")
 check(app.duration_plan("ltx25", 10)["segments"] == [10], "LTX-2.5 native 10")
@@ -90,7 +92,7 @@ check(all(s in (4, 6, 8) for s in app.duration_plan("veo3", 60)["segments"]),
 
 # --- length rule: per-model native lists + universal long lengths --------
 check(app.native_lengths("veo3") == [4, 6, 8], "Veo natives are 4/6/8 only")
-check(app.native_lengths("wan22_unc") == [5], "Wan 2.2 is fixed at 5")
+check(app.native_lengths("wan22_unc") == [5, 8], "Wan 2.2 natives are 5 and 8")
 check(app.native_lengths("hailuo23") == [6, 10], "Hailuo natives are 6/10")
 check(app.native_lengths("ltx25") == list(range(5, 21)),
       "LTX natives are every whole second 5 to 20")
@@ -107,8 +109,8 @@ check(app.offered_lengths("hailuo23") == [6, 10, 60, 90, 120],
       "Hailuo offered = 6/10 + composable long lengths")
 check(app.offered_lengths("luma_ray32") == [5, 10, 45, 60, 90, 120],
       "Luma offered = 5/10 + all long lengths")
-check(app.offered_lengths("wan22_unc") == [5, 45, 60, 90, 120],
-      "Wan 2.2 uncensored offered = its fixed 5 + long lengths")
+check(app.offered_lengths("wan22_unc") == [5, 8, 45, 60, 90, 120],
+      "Wan 2.2 uncensored offered = 5 and 8 + long lengths")
 check(app.offered_lengths("seedance") == list(range(4, 31)) + [45, 60, 90, 120],
       "Seedance 2.5 offered = 4..30 + long lengths")
 check(1 not in app.offered_lengths("seedance"), "no 1s on Seedance (min 4)")

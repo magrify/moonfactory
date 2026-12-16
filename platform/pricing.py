@@ -2155,6 +2155,8 @@ _REFERENCE_VIDEO_CENTS_PER_SECOND = {
                "2K": 82.0, "4K": 91.0},
 }
 _WAN26_FLASH_SILENT_CENTS_PER_SECOND = {"720p": 3.0, "1080p": 4.0}
+_SEEDANCE15PRO_UNC_SILENT_CENTS_PER_SECOND = {
+    "480p": 1.2, "720p": 2.6, "1080p": 5.2}
 _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
     "480p": 8.5, "720p": 18.5}
 # Video wave B exact cells, wired routes read 2026-12-15.
@@ -2247,6 +2249,20 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         customer_input = False
         sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
                       * FRONTIER_MIN_MARKUP)
+    elif model == "seedance15pro_unc" \
+            and controls.get("audio") is False:
+        raw_first = raw_rest = (
+            _SEEDANCE15PRO_UNC_SILENT_CENTS_PER_SECOND[resolution])
+        raw_input = 0.0
+        customer_input = False
+        sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                      * FRONTIER_MIN_MARKUP)
+    elif model == "minimax_h3_unc" and ref > 0:
+        # Reference inputs bill output seconds only. The
+        # shortest sold clip also reaches the task minimum.
+        raw_first = raw_rest = base_rate()
+        raw_input = 0.0
+        customer_input = False
     elif model == "wan26_flash" and controls.get("audio") is False:
         raw_first = raw_rest = (
             _WAN26_FLASH_SILENT_CENTS_PER_SECOND[resolution])

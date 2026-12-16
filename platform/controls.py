@@ -85,13 +85,13 @@ def _negative(builder, maximum):
     }
 
 
-def _camera_fixed():
+def _camera_fixed(builder="unifically"):
     return {
         "id": "camera_fixed", "type": "toggle",
         "label": "Keep the camera still", "group": "camera",
         "default": False, "send_default": True,
         "billing": {"kind": "included"},
-        "submit": {"builder": "unifically", "field": "camera_fixed"},
+        "submit": {"builder": builder, "field": "camera_fixed"},
     }
 
 
@@ -116,6 +116,33 @@ def _expansion(resolutions=None):
     if resolutions:
         record["resolutions"] = resolutions
     return record
+
+
+def _expand_toggle():
+    return {"id": "prompt_expansion", "type": "toggle",
+            "label": "Let the model expand the prompt",
+            "default": False, "send_default": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "spicyapi",
+                       "field": "enable_prompt_expansion"}}
+
+
+def _supplied_audio():
+    return {"id": "supplied_audio", "type": "text",
+            "label": "Sound file link", "group": "sound",
+            "help": "Paste a WAV or MP3 link for timing.",
+            "optional": True, "max_chars": 2048,
+            "chain": "refuse_chained",
+            "billing": {"kind": "included"},
+            "submit": {"builder": "spicyapi", "field": "audio_url"}}
+
+
+def _preset():
+    return {"id": "preset", "type": "select", "label": "Look",
+            "optional": True,
+            "options": (("tuned", "Tuned"), ("original", "Original")),
+            "billing": {"kind": "included"},
+            "submit": {"builder": "spicyapi", "field": "preset"}}
 
 
 # Video wave A, read from the exact wired routes on
@@ -398,6 +425,73 @@ VIDEO_CONTROLS = {
                      "inputs": {"references": ("images",)}},
     "magi2": {"controls": (), "inputs": {"end_frame": True,
               "references": ("images", "videos", "audios")}},
+    # Video uncensored wave, exact wired routes read
+    # 2026-12-15. Conflicting, unpriced or structured
+    # systems are absent. House uncensored lanes stay on
+    # the worker path, where no new control is proven.
+    "wan22_unc": {"controls": (_expand_toggle(),
+                               _seed("spicyapi", 2147483647)),
+                  "inputs": {"end_frame": True}},
+    "wan3_unc": {"controls": (_sound("spicyapi"), _expand_toggle(),
+                              _seed("spicyapi", 2147483647)),
+                 "inputs": {"end_frame": True}},
+    "minimax_h3_unc": {"controls": (_seed("hotapi"),),
+                       "inputs": {"end_frame": True,
+                                  "references": ("images", "videos")}},
+    "seedance25_unc": {"controls": (_sound("spicyapi"),
+                                    _seed("spicyapi", 2147483647)),
+                       "inputs": {"end_frame": True}},
+    "vidu_q3_unc": {"controls": (
+        _sound("spicyapi"),
+        {"id": "movement", "type": "select",
+         "label": "Movement", "group": "camera", "optional": True,
+         "options": (("auto", "Auto"), ("small", "Small"),
+                     ("medium", "Medium"), ("large", "Large")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "movement_amplitude"}}),
+        "inputs": {}},
+    "wan26_unc": {"controls": (
+        _negative("spicyapi", 500),
+        {"id": "shot_type", "type": "select", "label": "Shots",
+         "optional": True,
+         "options": (("single", "One shot"),
+                     ("multi", "Several shots")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi", "field": "shot_type"}},
+        _supplied_audio(), _seed("spicyapi", 2147483647)),
+        "inputs": {}},
+    "wan27_unc": {"controls": (_sound("spicyapi"),
+                               _negative("spicyapi", 500),
+                               _supplied_audio(), _seed("spicyapi")),
+                  "inputs": {}},
+    "wan3pro_unc": {"controls": (), "inputs": {"end_frame": True}},
+    "wan3prime_unc": {"controls": (_sound("spicyapi"),
+                                   _expand_toggle(),
+                                   _seed("spicyapi", 2147483647)),
+                      "inputs": {"end_frame": True}},
+    "wan22_lora_unc": {"controls": (_seed("spicyapi", 2147483647),),
+                       "inputs": {}},
+    "seedance2_unc": {"controls": (_sound("spicyapi"),
+                                   _seed("spicyapi")),
+                      "inputs": {"end_frame": True}},
+    "seedance2fast_unc": {"controls": (_sound("spicyapi"),
+                                       _seed("spicyapi")),
+                          "inputs": {"end_frame": True}},
+    "seedance2mini_unc": {"controls": (_sound("spicyapi"),
+                                       _seed("spicyapi")),
+                          "inputs": {"end_frame": True}},
+    "seedance15pro_unc": {"controls": (
+        _sound("spicyapi", variant=True),
+        _camera_fixed("spicyapi"), _seed("spicyapi")),
+        "inputs": {"end_frame": True}},
+    "ltx23_unc": {"controls": (_preset(), _seed("spicyapi")),
+                  "inputs": {}},
+    "ltx23_lora_unc": {"controls": (_preset(), _seed("spicyapi")),
+                       "inputs": {}},
+    "grok_unc": {"controls": (), "inputs": {}},
+    "grok15_unc": {"controls": (_sound("unifically", "audio"),),
+                   "inputs": {"references": ("images",)}},
 }
 IMAGE_CONTROLS = {}
 

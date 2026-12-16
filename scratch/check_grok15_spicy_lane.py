@@ -26,9 +26,9 @@ Pinned facts:
   post figure) for the owner; Higgsfield sells no
   uncensored Grok shelf, so no comparison figure exists;
 - the documented capability shape: any whole second from
-  1 to 30, the three resolutions, reference caps (14, 0, 0)
-  (corrected 2026-12-02: the UnificAlly route takes 1 to 14
-  reference images, matching xAI's published 1.5 maximum),
+  1 to 30, the three resolutions, reference caps (7, 0, 0)
+  (full controls audit 2026-12-15: the exact wired route
+  takes 1 to 7 ordered reference images),
   image-references-only membership, and NOT text-only;
 - the preset carried in the UnificAlly submit payload in
   text, image and reference modes alike, with the start
@@ -127,8 +127,8 @@ check("lane takes image references only",
       '"grok", "grok15", "grok15_unc", "happyhorse",' in src)
 check("duration bounds are the schema's 1-30",
       '"grok15_unc": (1, 30),' in src)
-check("reference caps are (14, 0, 0)",
-      '"grok15_unc": (14, 0, 0),' in src)
+check("reference caps are (7, 0, 0)",
+      '"grok15_unc": (7, 0, 0),' in src)
 check("lane declares native speech and audio",
       '"grok15_unc": {"native_speech": True, "native_audio": True,'
       in src)

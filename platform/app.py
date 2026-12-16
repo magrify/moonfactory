@@ -4313,6 +4313,27 @@ VIDEO_ASPECTS = {
                      "reference": _SIX_ASPECTS},
     "happyhorse10": {"text": _FIVE_ASPECTS, "image": (),
                      "reference": _FIVE_ASPECTS},
+    # Video uncensored shapes. A fieldless picture lane
+    # follows its picture. Auto on Wan 3.0 means the shape
+    # field is left out. Adaptive is a real route value.
+    **{m: {x: () for x in ("text", "image", "reference")}
+       for m in ("wan22_unc", "seedance25_unc", "vidu_q3_unc",
+                 "wan26_unc", "wan27_unc", "wan22_lora_unc",
+                 "ltx23_unc", "ltx23_lora_unc")},
+    **{m: {x: _FIVE_ASPECTS + ("auto",)
+           for x in ("text", "image", "reference")}
+       for m in ("wan3_unc", "wan3prime_unc")},
+    **{m: {x: _ADAPTIVE_ASPECTS
+           for x in ("text", "image", "reference")}
+       for m in ("seedance2_unc", "seedance2fast_unc",
+                 "seedance2mini_unc", "seedance15pro_unc")},
+    "wan3pro_unc": {m: _FIVE_ASPECTS + ("adaptive",)
+                    for m in ("text", "image", "reference")},
+    "grok_unc": {m: HOUSE_ASPECTS + ("2:3",)
+                 for m in ("text", "image", "reference")},
+    "grok15_unc": {"text": HOUSE_ASPECTS + ("2:3", "3:2"),
+                   "image": (),
+                   "reference": HOUSE_ASPECTS + ("2:3", "3:2")},
 }
 
 # Real size names where a platform tier token is only the
@@ -4333,6 +4354,8 @@ VIDEO_RESOLUTION_LABELS = {
     "h3_max_turbo": {"720p": "768p"},
     "vidu_q3_pro": {"480p": "540p"},
     "vidu_q3_turbo": {"480p": "540p"},
+    "minimax_h3_unc": {"720p": "768p"},
+    "vidu_q3_unc": {"480p": "540p"},
 }
 
 
@@ -4488,6 +4511,8 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "hailuo23": 3000, "runway_gen45": 1000,
     "pixverse_v6": 5000, "pixverse_v6_max": 5000,
     "vidu_q4": 5000,
+    "seedance25_unc": 5000, "seedance2_unc": 5000,
+    "wan26_unc": 1500,
 }
 # One reference instruction on the MAGI-2 flow: a short line
 # saying what that reference is for, sized like the other
@@ -6201,8 +6226,8 @@ LANE_AUDIO = {
                     "note": "Vidu Q3 native audio incl. speech; generate_audio on in the wired payload"},
     "minimax_h3_unc": {"native_speech": True, "native_audio": True,
                        "note": "H3 native audio incl. speech; audio is always on for this build, no silent mode exists"},
-    "wan26_unc": {"native_speech": True, "native_audio": True,
-                  "note": "Wan 2.6 generates native dialogue with lip sync in the same pass (Alibaba's documentation read 2026-12-02); the wired SpicyAPI route markets this endpoint for lip-sync video"},
+    "wan26_unc": {"native_speech": False, "native_audio": False,
+               "note": "silent on the wired route; supplied sound is timing only and post sound stays separate"},
     "wan27_unc": {"native_speech": True, "native_audio": True,
                   "note": "Wan 2.7 generates native dialogue, music and sound effects in the same pass (Alibaba's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route"},
     "wan3pro_unc": {"native_speech": True, "native_audio": True,
@@ -6221,10 +6246,10 @@ LANE_AUDIO = {
                           "note": "Seedance 2.0 Mini generates native dialogue with lip sync (ByteDance's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose own page words it as sound"},
     "seedance15pro_unc": {"native_speech": True, "native_audio": True,
                           "note": "Seedance 1.5 Pro generates native dialogue with precise lip sync (ByteDance Seed's release, read 2026-12-02); generate_audio on by default on the wired SpicyAPI route, whose own page words it as sound"},
-    "ltx23_unc": {"native_speech": True, "native_audio": True,
-                  "note": "LTX 2.3 is a joint audio-video model and this build returns a synchronized native audio track with dialogue from quoted lines (documentation read 2026-12-02)"},
-    "ltx23_lora_unc": {"native_speech": True, "native_audio": True,
-                       "note": "LTX 2.3 generates a native audio track with the picture, dialogue included (documentation read 2026-12-02); every clip carries its generated audio, no off switch on the wired route"},
+    "ltx23_unc": {"native_speech": False, "native_audio": False,
+               "note": "silent for product and pricing; the wired route returns no promised speech track"},
+    "ltx23_lora_unc": {"native_speech": False, "native_audio": False,
+               "note": "silent for product and pricing; the wired route returns no promised speech track"},
 }
 
 
@@ -8947,7 +8972,7 @@ MODEL_DURATION_BOUNDS = {
     "happyhorse10": (3, 15),
     # Uncensored lanes (2026-11-17), from each route's own
     # published schema or model page.
-    "wan22_unc": (5, 5),
+    "wan22_unc": (5, 8),
     # Wan 3.0 Spicy's own page accepts 2 to 30 whole seconds
     # (drift fix, 2026-11-17 catalog pass: the lane opened
     # at a 3 second minimum its page does not publish).
@@ -9008,9 +9033,9 @@ MODEL_DURATION_STEPS = {
     # Wan 2.2 is fixed at 5 seconds in the maker's own
     # documentation (duration verification, 2026-11-17); the
     # supplier build's schema also lists an 8 second option,
-    # but the maker cap governs the plan, so longer lengths
-    # chain 5 second segments.
-    "wan22_unc": (5,),
+    # and the full controls audit read both steps on
+    # the exact wired route, so both are sold.
+    "wan22_unc": (5, 8),
     "wan26_unc": (5, 10, 15),
     "wan3pro_unc": (5, 10, 15, 20, 25, 30),
     # Wan 2.2 Spicy LoRA accepts exactly 5 or 8 seconds (its
@@ -9199,10 +9224,10 @@ MODEL_REF_CAPS = {
     "grok_unc": (0, 0, 0),
     # Grok Imagine 1.5 spicy (2026-11-27): the lane is also
     # in IMAGE_REFS_ONLY_MODELS. Cap corrected 2026-12-02:
-    # the wired UnificAlly route takes 1 to 14 reference
-    # images for reference-to-video (its own model page,
-    # matching xAI's published maximum for 1.5), not 7.
-    "grok15_unc": (14, 0, 0),
+    # the wired UnificAlly route takes 1 to 7 ordered
+    # reference images on the exact wired route, read
+    # again in the full controls audit.
+    "grok15_unc": (7, 0, 0),
     "minimax_h3_unc": (4, 1, 0),
     "minimax_h3": (9, 3, 3), "magi2": (10, 5, 5),
     "vidlab15": (15, 0, 0),
@@ -9212,7 +9237,12 @@ MODEL_REF_CAPS = {
         "pixverse_v6", "runway_gen45", "vidlab2",
         "hailuo23_fast", "vidu_q3_pro", "vidu_q3_turbo",
         "skyreels_v4_fast", "skyreels_v4_std",
-        "pixverse_v6_max")},
+        "pixverse_v6_max", "wan22_unc", "wan3_unc",
+        "seedance25_unc", "vidu_q3_unc", "wan26_unc",
+        "wan27_unc", "wan3pro_unc", "wan3prime_unc",
+        "wan22_lora_unc", "seedance2_unc",
+        "seedance2fast_unc", "seedance2mini_unc",
+        "seedance15pro_unc", "ltx23_unc", "ltx23_lora_unc")},
 }
 MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8,
                         "seedance25_flash": 20}
@@ -9238,6 +9268,7 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     "happywan_prime": 45.0,
     "flux31_video": 160.0,
     "flux31_video_fast": 160.0,
+    "minimax_h3_unc": 600.0,
 }
 
 
@@ -15441,6 +15472,14 @@ document.getElementById('go').onclick = async () => {{
             if model == "vidlab15" and len(str(
                     body.get("speech_script") or "").split()) > 25:
                 _no("the spoken line on this model runs up to about 25 words")
+            if model == "minimax_h3_unc" and ref_videos and (
+                    ref_video_seconds < 0.5 or not all(
+                        isinstance(u, str)
+                        and u.startswith("https://")
+                        and u.split("?")[0].lower().endswith(
+                            (".mp4", ".mov"))
+                        for u in ref_videos)):
+                _no("reference video on this model needs an HTTPS MP4 or MOV link")
         elif _entry is not None:
             _legacy = {r.get("legacy")
                        for r in _entry.get("controls") or ()}
@@ -15639,6 +15678,14 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="that frame rate runs up to 10 seconds a clip")
+        _supplied = picked_controls.get("supplied_audio")
+        if _supplied and (not _supplied.startswith("https://")
+                          or not _supplied.split("?")[0].lower(
+                          ).endswith((".wav", ".mp3"))
+                          or picked_controls.get("audio") is False):
+            raise HTTPException(
+                status_code=422,
+                detail="the sound file needs an HTTPS WAV or MP3 link and model sound on")
         if picked_controls.get("audio") is False \
                 and (body.get("speech_script") or "").strip():
             raise HTTPException(
@@ -18613,12 +18660,18 @@ document.getElementById('go').onclick = async () => {{
             # The supplier spells the LTX-2.5 and Kling 3.0
             # top tier 4k.
             inp["resolution"] = "4k"
-        if model in SPICYAPI_AUDIO_MODELS and model != "kling3":
+        if model in SPICYAPI_AUDIO_MODELS and model not in (
+                "kling3", "wan3_unc", "wan3prime_unc", "wan27_unc",
+                "seedance25_unc", "seedance2_unc",
+                "seedance2fast_unc", "seedance2mini_unc",
+                "seedance15pro_unc", "vidu_q3_unc"):
             inp["generate_audio"] = True
         if model == "ltx25" and params["mode"] == "text":
             inp["aspect_ratio"] = params["aspect_ratio"]
         if model in SPICYAPI_ASPECT_MODELS and not (
-                model == "kling3" and params["mode"] == "image"):
+                model == "kling3" and params["mode"] == "image") \
+                and not (model in ("wan3_unc", "wan3prime_unc")
+                         and params["aspect_ratio"] == "auto"):
             # Kling 3.0 image jobs follow the start picture.
             # Its sound and other settings ride the shared
             # priced snapshot below.
@@ -18749,6 +18802,7 @@ document.getElementById('go').onclick = async () => {{
                         for u in params["reference_video_urls"]]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(inp, job, params, "hotapi")
         data = _submit_post(
             job, f"{HOTAPI_BASE}/v1/minimax-h3-spicy",
             _api_headers("hotapi"), inp)
@@ -19872,6 +19926,16 @@ document.getElementById('go').onclick = async () => {{
         # Everything downstream (the ceiling, the included
         # budget, the balance price, the dispatch) reads the
         # worker lane exactly as it does for Production.
+        if model in ("wan22_uncut", "ltx25_unc") and (
+                body.get("controls")
+                or body.get("reference_image_urls")
+                or body.get("reference_video_urls")
+                or body.get("reference_audio_urls")):
+            # No worker control or reference system is proven
+            # for these house lanes, so nothing is dropped.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no references or extra settings")
         if model == "wan22_uncut":
             if pricing.lane_paused("nsfw"):
                 raise HTTPException(

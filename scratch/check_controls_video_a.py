@@ -63,7 +63,7 @@ def bad(model, **body):
 
 # Schema, public allowlist and every migrated API lane.
 check(controls.validate_schema() is True, "schema")
-check(len(controls.VIDEO_CONTROLS) == 72, "migrated count")
+check(len(controls.VIDEO_CONTROLS) == 90, "migrated count")
 for lane in controls.VIDEO_CONTROLS:
     flat = repr(controls.public_video(lane))
     check(not any(x in flat for x in (

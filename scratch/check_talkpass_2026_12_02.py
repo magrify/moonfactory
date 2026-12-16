@@ -70,10 +70,10 @@ check("MAGI-2 cap still 15,000",
 SPEECH_TRUE = [
     "wan3", "wan3_prime", "wan3_unc", "wan3prime_unc",
     "wan3pro_unc", "wan25", "wan26", "wan26_flash",
-    "wan26_unc", "wan27", "wan27_unc", "seedance15pro",
+    "wan27", "wan27_unc", "seedance15pro",
     "seedance15pro_unc", "seedance2_mini", "seedance2_unc",
     "seedance2fast_unc", "seedance2mini_unc", "ltx25",
-    "ltx25_fast", "ltx23_unc", "ltx23_lora_unc",
+    "ltx25_fast",
     "pixverse_v6", "pixverse_v6_max", "happyhorse",
     "happyhorse10",
 ]
@@ -89,8 +89,11 @@ check("kling26_std stays silent as wired",
       in src)
 check("seedance2_mini no longer reads silent",
       "silent model on every route" not in src)
-check("grok15_unc reference caps are (14, 0, 0)",
-      '"grok15_unc": (14, 0, 0),' in src)
+# Full controls audit 2026-12-15 corrected the exact wired
+# routes. Wan 2.6 and LTX 2.3 uncensored are silent, and
+# Grok 1.5 uncensored takes seven reference images.
+check("grok15_unc reference caps are (7, 0, 0)",
+      '"grok15_unc": (7, 0, 0),' in src)
 
 print()
 if failures:

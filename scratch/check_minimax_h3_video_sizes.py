@@ -56,6 +56,7 @@ ns = {
     "_submit_post": lambda job, url, headers, payload: (
         sent.update(url=url, payload=payload) or {"id": "task"}),
     "jobs": {},
+    "apply_video_controls": app.apply_video_controls,
 }
 exec(func_src("submit_hotapi_job"), ns)
 
@@ -65,7 +66,7 @@ base = {"duration": 10, "resolution": "2K", "aspect_ratio": "16:9",
 for size, sent_size in (("480p", "480p"), ("720p", "768p"),
                         ("1080p", "1080p"), ("2K", "2k"), ("4K", "4k")):
     params = dict(base, resolution=size)
-    ns["submit_hotapi_job"]({"id": "job"}, {}, params, "A quiet street")
+    ns["submit_hotapi_job"]({"id": "job", "model": mid}, {}, params, "A quiet street")
     check(sent["payload"] == {
         "prompt": "A quiet street", "duration_seconds": 10,
         "resolution": sent_size, "ratio": "16:9"},
@@ -74,7 +75,7 @@ for size, sent_size in (("480p", "480p"), ("720p", "768p"),
 params = dict(base, mode="reference",
               reference_image_urls=["https://example.test/image.png"],
               reference_video_urls=["https://example.test/video.mp4"])
-ns["submit_hotapi_job"]({"id": "job"}, {}, params, "A quiet street")
+ns["submit_hotapi_job"]({"id": "job", "model": mid}, {}, params, "A quiet street")
 check(sent["payload"]["reference_image_urls"]
       == ["https://example.test/image.png"], "reference image")
 check(sent["payload"]["reference_video_urls"]
