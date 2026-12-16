@@ -169,6 +169,22 @@ def _enhance(builder, field="enhance_prompt"):
             "submit": {"builder": builder, "field": field}}
 
 
+def _prompt_toggle(builder, field, default=False, variant=False,
+                   label="Let the model expand the prompt"):
+    return {"id": "expand_prompt", "type": "toggle", "label": label,
+            "default": default, "send_default": True,
+            "billing": {"kind": "variant" if variant else "included"},
+            "submit": {"builder": builder, "field": field}}
+
+
+def _pixels(cid, label, maximum):
+    return {"id": cid, "type": "int", "label": label,
+            "help": "Pick both exact sides or leave both empty.",
+            "optional": True, "min": 256, "max": maximum,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "spicyapi", "field": cid}}
+
+
 # Video wave A, read from the exact wired routes on
 # 2026-12-15. Inputs name only media the studio may offer
 # and the validator may sell. Counts stay in the lane cap
@@ -609,6 +625,132 @@ IMAGE_CONTROLS = {
          "submit": {"builder": "vidlab", "field": ("extra", "mode")}},),
         "inputs": {"references": 15}, "prompt_max": 2000},
     "house": {"controls": (_seed("house", 999999999),), "inputs": {}},
+    # Image wave B, exact wired routes read 2026-12-15.
+    # Count above one, layers, masks, structured picture
+    # roles beyond the named long page picks, token priced
+    # expansions and fields or prices the route does not
+    # publish are absent, never guessed.
+    "seedream55_unc": {"controls": (), "inputs": {}},
+    "seedream5pro_unc": {"controls": (
+        {"id": "thinking", "type": "toggle",
+         "label": "Let the model think first",
+         "default": True, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "enable_thinking"}},
+        _format("spicyapi", ("jpeg", "png"))),
+        "inputs": {}, "prompt_max": 5000},
+    "zimage_unc": {"controls": (
+        _pixels("width", "Exact width in pixels", 1536),
+        _pixels("height", "Exact height in pixels", 1536),
+        _prompt_toggle("spicyapi", "enable_prompt_expansion",
+                       variant=True),
+        _seed("spicyapi", 2147483647)),
+        "inputs": {}, "prompt_max": 100000},
+    "zimage_pro_unc": {"controls": (
+        _pixels("width", "Exact width in pixels", 2560),
+        _pixels("height", "Exact height in pixels", 2560),
+        _prompt_toggle("spicyapi", "enable_prompt_expansion"),
+        _seed("spicyapi", 2147483647)),
+        "inputs": {}, "prompt_max": 100000},
+    "krea2_verite": {"controls": (_seed("house", 999999999),),
+                     "inputs": {}},
+    "longcat": {"controls": (_seed("house", 999999999),), "inputs": {}},
+    "qwen_edit_unc": {"controls": (_seed("spicyapi"),), "inputs": {}},
+    "midjourney_v7": {"controls": (_seed("vidlab"),),
+                      "inputs": {"references": 4}, "prompt_max": 20000},
+    "midjourney_v82": {"controls": (), "inputs": {}},
+    "midjourney_v81": {"controls": (), "inputs": {}},
+    "midjourney_v61": {"controls": (), "inputs": {}},
+    "midjourney_niji7": {"controls": (), "inputs": {}},
+    "midjourney_niji8": {"controls": (), "inputs": {}},
+    "qwen_image20": {"controls": (), "inputs": {"references": 3},
+                     "prompt_max": 800},
+    "qwen_image20_pro": {"controls": (
+        _negative("unifically", 500),
+        _prompt_toggle("unifically", "prompt_extend", default=True),
+        _seed("unifically")), "inputs": {}, "prompt_max": 800},
+    "qwen_image30": {"controls": (), "inputs": {}, "prompt_max": 20000},
+    "qwen_image30_pro": {"controls": (), "inputs": {},
+                         "prompt_max": 20000},
+    "wan27_image": {"controls": (_seed("vidlab"),),
+                    "inputs": {"references": 9}, "prompt_max": 5000},
+    "wan27_image_pro": {"controls": (_seed("vidlab"),),
+                        "inputs": {"references": 9}, "prompt_max": 5000},
+    "mai_image26": {"controls": (
+        _format("spicyapi", ("png", "jpeg", "webp")),),
+        "inputs": {}, "prompt_max": 5000},
+    "mai_image26_flash": {"controls": (
+        _format("spicyapi", ("png", "jpeg", "webp")),),
+        "inputs": {}, "prompt_max": 5000},
+    "mai_image27": {"controls": (), "inputs": {}},
+    "mai_image27_flash": {"controls": (), "inputs": {}},
+    "hunyuan_image35": {"controls": (_seed("vidlab"),),
+                        "inputs": {"references": 4}, "prompt_max": 20000},
+    "grok_imagine_image": {"controls": (
+        _prompt_toggle("unifically", "upsample_prompt", default=True,
+                       label="Let the model improve the prompt"),),
+        "inputs": {}},
+    "grok_imagine_image20": {"controls": (),
+                             "inputs": {"references": 3},
+                             "prompt_max": 20000},
+    "grok_imagine_image20_quality": {"controls": (), "inputs": {}},
+    "grok_imagine15_edit": {"controls": (),
+                            "inputs": {"references": 4},
+                            "prompt_max": 20000},
+    "grok_imagine_unc": {"controls": (
+        _prompt_toggle("unifically", "upsample_prompt", default=True,
+                       label="Let the model improve the prompt"),),
+        "inputs": {}},
+    "grok_imagine20_unc": {"controls": (
+        _prompt_toggle("unifically", "upsample_prompt", default=True,
+                       label="Let the model improve the prompt"),),
+        "inputs": {}},
+    "kling21_image": {"controls": (
+        {"id": "mode", "type": "select", "label": "Picture mode",
+         "default": "character", "send_default": True,
+         "options": (("character", "Keep the character"),
+                     ("restyle", "Restyle one picture"),
+                     ("portrait", "Portrait from one picture"),
+                     ("elements", "Combine element pictures")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically",
+                    "field": "reference_mode"}},
+        {"id": "fidelity", "type": "number",
+         "label": "How closely to follow the picture",
+         "help": "Leave it empty for the model choice.",
+         "optional": True, "min": 0, "max": 1,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically", "field": "fidelity"}},
+        {"id": "human_fidelity", "type": "number",
+         "label": "How closely to keep the face",
+         "help": "Portrait mode only. Leave it empty for the model choice.",
+         "optional": True, "min": 0, "max": 1,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "unifically",
+                    "field": "human_fidelity"}}),
+        "inputs": {"references": 4}},
+    "kling3_image": {"controls": (), "inputs": {"references": 10}},
+    "kling3_omni_image": {"controls": (), "inputs": {"references": 10}},
+    "kling4_image": {"controls": (
+        {"id": "picture_use", "type": "select",
+         "label": "What your pictures are for", "optional": True,
+         "sizes": ("web_1K", "web_2K"),
+         "help": "One picture can set the style or the subject. Two pictures set the style first and the subject second.",
+         "options": (("style", "Style picture"),
+                     ("subject", "Subject picture"),
+                     ("both", "Style then subject")),
+         "billing": {"kind": "included"}},),
+        "inputs": {"references": 10}},
+    "kling_o1_image": {"controls": (), "inputs": {"references": 10}},
+    "wan26_image": {"controls": (
+        _negative("unifically", 500),
+        _prompt_toggle("unifically", "prompt_extend", default=True),
+        _seed("unifically")),
+        "inputs": {"references": 4}, "prompt_max": 2000},
+    "zimage_turbo": {"controls": (
+        _prompt_toggle("unifically", "prompt_extend", variant=True),
+        _seed("unifically")), "inputs": {}, "prompt_max": 800},
 }
 
 _TYPES = ("toggle", "select", "int", "number", "text")

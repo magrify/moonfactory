@@ -648,9 +648,10 @@ check("video_preset" not in p["input"],
 
 IMG_SWAPS = {
     "grok_imagine_image": ("xai/grok-imagine-1.0-image",
-                           {"1K": 1.0, "2K": 1.0}),
+                           {"1K": 1.0}),
     "grok_imagine_image20_quality": ("xai/grok-imagine-2.0-image",
-                                     {"1K": 3.0, "2K": 4.0}),
+                                     {"1K": 3.0, "1.5K": 3.5,
+                                      "2K": 4.0}),
     "qwen_image20_pro": ("alibaba/qwen-image-2.0-pro",
                          {"square": 6.75}),
     "seedream40": ("bytedance/seedream-4.0",

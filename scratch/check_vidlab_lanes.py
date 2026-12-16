@@ -205,8 +205,9 @@ _nbp = pricing.IMAGE_LANES["nano_banana_pro"]["raw_cents"]
 check({k: _nbp[k] for k in ("1K", "2K", "4K")}
       == {"1K": 4.0, "2K": 4.0, "4K": 8.0},
       "nano_banana_pro VidLab prices drifted")
-check(pricing.IMAGE_LANES["grok_imagine15_edit"].get("edit") is True,
-      "grok_imagine15_edit lost its edit flag")
+check(pricing.IMAGE_LANES["grok_imagine15_edit"].get(
+          "references_required") is True,
+      "grok_imagine15_edit lost its required pictures")
 
 img_submit = func_src("_submit_provider_image")
 check('provider == "vidlab"' in img_submit

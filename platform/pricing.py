@@ -2746,7 +2746,7 @@ IMAGE_LANES = {
         "label": "Seedream 5.0 Pro · $$",
         "provider": "spicyapi",
         "uncensored": True,
-        "endpoint": "bytedance/seedream-5-0-pro/text-to-image",
+        "endpoint": "bytedance/seedream-5.0-pro/text-to-image",
         # SpicyAPI's own model page (read 2026-11-17): 1k $0.036,
         # 1.5k $0.040, 2k $0.072. The 1.5k tier was not wired.
         "raw_cents": {"1K": 3.6, "1.5K": 4.0, "2K": 7.2},
@@ -3309,7 +3309,10 @@ IMAGE_LANES = {
         # 2026-11-27: image prices follow cost).
         "label": "MAI Image 2.6 · $$", "provider": "spicyapi",
         "endpoint": "microsoft/mai-image-2.6/text-to-image",
-        "raw_cents": {"1K": 3.35, "2K": 3.35},
+        # Exact route size enum read 2026-12-15. There is no
+        # resolution tier or aspect field on this route.
+        "raw_cents": {z: 3.35 for z in ("1024x1024", "1024x1536",
+                      "1536x1024", "1344x768", "768x1344")},
     },
     "mai_image26_flash": {
         # Rerouted to SpicyAPI (route audit follow-up,
@@ -3324,7 +3327,8 @@ IMAGE_LANES = {
         "label": "MAI Image 2.6 Flash · $",
         "provider": "spicyapi",
         "endpoint": "microsoft/mai-image-2.6-flash/text-to-image",
-        "raw_cents": {"1K": 1.65, "2K": 1.65},
+        "raw_cents": {z: 1.65 for z in ("1024x1024", "1024x1536",
+                      "1536x1024", "1344x768", "768x1344")},
     },
     "mai_image27": {
         # MAI Image 2.7 (frontier sweep, 2026-11-27): Microsoft's
@@ -3373,7 +3377,9 @@ IMAGE_LANES = {
         "label": "Grok Imagine Image · $",
         "provider": "unifically",
         "endpoint": "xai/grok-imagine-1.0-image",
-        "raw_cents": {"1K": 1.0, "2K": 1.0},
+        # The route takes no resolution. The stable key names
+        # its one flat output, never a fake larger tier.
+        "raw_cents": {"1K": 1.0},
     },
     "grok_imagine_image20": {
         "label": "Grok Imagine Image 2.0 · $", "provider": "vidlab",
@@ -3390,15 +3396,14 @@ IMAGE_LANES = {
         "provider": "unifically",
         "endpoint": "xai/grok-imagine-2.0-image",
         "ua_style": "grok_quality",
-        "raw_cents": {"1K": 3.0, "2K": 4.0},
+        "raw_cents": {"1K": 3.0, "1.5K": 3.5, "2K": 4.0},
     },
     "grok_imagine15_edit": {
-        # An EDIT model: one source image plus an instruction,
-        # $0.02 flat. Like the Qwen edit lane, the output keeps
-        # the source image's size, so the only size is "match".
+        # Up to four input pictures at $0.02 flat, follow the
+        # first picture or one documented shape (2026-12-15).
         "label": "Grok Imagine 1.5 Edit · $", "provider": "vidlab",
         "endpoint": "grok-imagine-1.5-edit",
-        "edit": True,
+        "references": True, "references_required": True,
         "raw_cents": {"match": 2.0},
     },
     "grok_imagine_unc": {
@@ -3518,11 +3523,9 @@ IMAGE_LANES = {
         "raw_cents": {"1K": 2.52, "2K": 2.52, "4K": 5.04},
     },
     "kling4_image": {
-        # Standard mode only (its series / product-page /
-        # web-design long-image modes are not this surface),
-        # text-to-image only: the standard-mode reference
-        # surcharge is a flat per-reference fee the
-        # per-image price cannot express.
+        # Standard one image plus the one page long modes
+        # below the aspect expansion. Series and count above
+        # one wait for multiple file delivery.
         "label": "Kling 4.0 Image · $$$",
         "provider": "unifically",
         "endpoint": "kuaishou/kling-4.0-image",
@@ -3616,8 +3619,9 @@ IMAGE_SIZE_LABELS = {
                         "4K": "4096 x 4096"},
     "nano_banana_2": {"1K": "1024 x 1024", "2K": "2048 x 2048",
                       "4K": "4096 x 4096"},
-    "seedream55_unc": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
-                       "2K": "2048 x 2048"},
+    "seedream55_unc": {"1K": "Auto shape · 1K",
+                       "1.5K": "Auto shape · 1.5K",
+                       "2K": "Auto shape · 2K"},
     "seedream5pro_unc": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                          "2K": "2048 x 2048"},
     # Qwen Image Edit declares no sizes: the output keeps the
@@ -3691,7 +3695,15 @@ IMAGE_SIZE_LABELS = {
                           "2K": "2048 x 2048",
                           "4K": "4096 x 4096"},
     "kling4_image": {"2K": "2048 x 2048", "4K": "4096 x 4096",
-                     "8K": "8192 x 8192"},
+                     "8K": "8192 x 8192",
+                     "product_short_1K": "Short product page · 1K",
+                     "product_short_2K": "Short product page · 2K",
+                     "product_medium_1K": "Medium product page · 1K",
+                     "product_medium_2K": "Medium product page · 2K",
+                     "product_long_1K": "Long product page · 1K",
+                     "product_long_2K": "Long product page · 2K",
+                     "web_1K": "Web design page · 1K",
+                     "web_2K": "Web design page · 2K"},
     "kling_o1_image": {"1K": "1024 x 1024",
                        "2K": "2048 x 2048"},
     "wan26_image": {"square": "Square"},
@@ -3711,15 +3723,14 @@ IMAGE_SIZE_LABELS = {
     "qwen_image30_pro": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
     "wan27_image": {"square": "Square"},
     "wan27_image_pro": {"square": "Square"},
-    "mai_image26": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
-    "mai_image26_flash": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
     "hunyuan_image35": {"1K": "1024 x 1024", "2K": "2048 x 2048",
                         "4K": "4096 x 4096"},
-    "grok_imagine_image": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
+    "grok_imagine_image": {"1K": "Square"},
     "grok_imagine_image20": {"1K": "1024 x 1024",
                              "1.5K": "1536 x 1536",
                              "2K": "2048 x 2048"},
     "grok_imagine_image20_quality": {"1K": "1024 x 1024",
+                                     "1.5K": "1536 x 1536",
                                      "2K": "2048 x 2048"},
     "grok_imagine15_edit": {"match": "Same size as your image"},
     "ugc_image1": {"square": "Square"},
@@ -3814,15 +3825,15 @@ IMAGE_ASPECTS = {
     "kling21_image": ("21:9", "16:9", "9:16", "1:1", "4:3",
                       "3:4", "3:2", "2:3"),
     "kling3_image": ("16:9", "9:16", "1:1", "4:3", "3:4",
-                     "3:2", "2:3"),
+                     "3:2", "2:3", "21:9", "auto"),
     "kling3_omni_image": ("16:9", "9:16", "1:1", "4:3", "3:4",
-                          "3:2", "2:3"),
+                          "3:2", "2:3", "21:9", "auto"),
     "kling4_image": ("16:9", "9:16", "1:1", "4:3", "3:4",
-                     "3:2", "2:3"),
+                     "3:2", "2:3", "21:9", "auto"),
     "kling_o1_image": ("16:9", "9:16", "1:1", "4:3", "3:4",
-                       "3:2", "2:3"),
+                       "3:2", "2:3", "21:9", "auto"),
     "flux_kontext_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "midjourney_v7": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "midjourney_v7": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
     # CometAPI Midjourney lanes (2026-11-27): Midjourney
     # takes the same six non-square ratios through its
     # native --ar flag, and the relay prices by speed
@@ -3839,20 +3850,23 @@ IMAGE_ASPECTS = {
     # fast mode alone, as on the lane above.
     "midjourney_niji8": ("16:9", "9:16", "4:3", "3:4", "3:2",
                          "2:3"),
-    "qwen_image20": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "qwen_image20_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "qwen_image20": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
+    "qwen_image20_pro": ("16:9", "9:16", "4:3", "3:4"),
     "qwen_image30": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "qwen_image30_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "wan27_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "wan27_image_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "mai_image26": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "mai_image26_flash": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "hunyuan_image35": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
-    "grok_imagine_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "wan27_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
+    "wan27_image_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
+    "hunyuan_image35": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
+    "grok_imagine_image": ("16:9", "9:16", "3:2", "2:3"),
     "grok_imagine_image20": ("16:9", "9:16", "4:3", "3:4", "3:2",
-                             "2:3"),
+                             "2:3", "follow"),
     "grok_imagine_image20_quality": ("16:9", "9:16", "4:3", "3:4",
-                                     "3:2", "2:3"),
+                                     "3:2", "2:3", "2:1", "1:2",
+                                     "19.5:9", "9:19.5", "20:9",
+                                     "9:20", "21:9", "5:2", "auto"),
+    "grok_imagine15_edit": ("1:1", "16:9", "9:16", "3:2", "2:3"),
+    "wan26_image": ("2:3", "3:2", "3:4", "4:3", "9:16", "16:9"),
+    "zimage_turbo": ("2:3", "3:2", "3:4", "4:3", "9:16", "16:9"),
     # The UnificAlly NSFW channel's documented shapes for
     # Grok Imagine Image (its five ratios are 1:1 plus these
     # four; the plain tier is the square).
@@ -3872,6 +3886,15 @@ for _lane_id, _aspects in IMAGE_ASPECTS.items():
             _expanded[f"{_tier}-{_aspect}"] = _raw
     _lane["raw_cents"] = _expanded
 del _lane_id, _aspects, _lane, _expanded, _tier, _raw, _aspect
+
+# Kling 4.0 one page modes, exact route cells read
+# 2026-12-15. Added after the aspect expansion because a
+# long page must stay auto and takes no shaped size.
+IMAGE_LANES["kling4_image"]["raw_cents"].update({
+    "product_short_1K": 18.9, "product_short_2K": 22.68,
+    "product_medium_1K": 37.8, "product_medium_2K": 44.1,
+    "product_long_1K": 63.0, "product_long_2K": 69.3,
+    "web_1K": 44.1, "web_2K": 47.88})
 
 
 def image_size_label(lane_id: str, size: str) -> str:
@@ -3900,7 +3923,8 @@ def image_size_label(lane_id: str, size: str) -> str:
 # raw cents for each picture. A rate table replaces the text
 # tier when any picture rides. Lanes absent here include
 # their sold pictures in the one image price.
-IMAGE_REFERENCE_SURCHARGE_CENTS = {"seedream55": 0.57}
+IMAGE_REFERENCE_SURCHARGE_CENTS = {"seedream55": 0.57,
+                                   "kling4_image": 0.252}
 IMAGE_REFERENCE_RAW_CENTS = {
     "flux3_klein": {"0.6MP": 0.80, "1MP": 1.07, "2MP": 1.07,
                     "4MP": 1.61},
@@ -3910,15 +3934,25 @@ IMAGE_REFERENCE_RAW_CENTS = {
 
 
 def image_lane_price(model: str, size: str, owner: bool = False,
-                     reference_count: int = 0):
+                     reference_count: int = 0, picked=None):
     """(raw provider cost, customer debit) in cents per image."""
     raw = float(IMAGE_LANES[model]["raw_cents"][size])
+    # Exact prompt expansion variants read 2026-12-15.
+    if (picked or {}).get("expand_prompt"):
+        if model == "zimage_unc":
+            raw = 1.33
+        elif model == "zimage_turbo":
+            raw *= 2
     if reference_count:
         table = IMAGE_REFERENCE_RAW_CENTS.get(model)
         if table:
             raw = float(table[size.partition("-")[0]])
-        raw += (IMAGE_REFERENCE_SURCHARGE_CENTS.get(model, 0.0)
-                * int(reference_count))
+        # Kling 4.0 charges each standard reference. Its one
+        # page cells already carry their required pictures.
+        if not (model == "kling4_image" and size.startswith(
+                ("product_", "web_"))):
+            raw += (IMAGE_REFERENCE_SURCHARGE_CENTS.get(model, 0.0)
+                    * int(reference_count))
     if owner and IMAGE_LANES[model]["provider"] == "kaggle-comfy":
         # A lane on the house Kaggle worker (Krea 2 Verite)
         # costs the platform $0 on free compute, so the
@@ -3931,7 +3965,7 @@ def image_lane_price(model: str, size: str, owner: bool = False,
 
 def image_lane_charge_cents(model: str, size: str,
                             owner: bool = False,
-                            reference_count: int = 0) -> int:
+                            reference_count: int = 0, picked=None) -> int:
     """The final integer cents one shelf image debits, through
     the one shared rounding path (Jack, 2026-11-23): the image
     quote endpoint returns this figure and image creation
@@ -3942,7 +3976,8 @@ def image_lane_charge_cents(model: str, size: str,
     image_lane_price returns it (whole cents on every lane,
     so his rounding is the identity it has always been)."""
     _raw, debit = image_lane_price(
-        model, size, owner=owner, reference_count=reference_count)
+        model, size, owner=owner, reference_count=reference_count,
+        picked=picked)
     if owner:
         return int(round(debit))
     return customer_debit_cents(debit)

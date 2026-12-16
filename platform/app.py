@@ -14120,14 +14120,21 @@ document.getElementById('go').onclick = async () => {{
                     "prompt": prompt,
                     "image_url": _beatapi_media_url(
                         source_image, "edit-source")}
+            elif "mai-image" in endpoint:
+                # Exact size enum, one output. No resolution or
+                # aspect field exists on this route.
+                image_input = {"prompt": prompt, "size": size,
+                               "num_outputs": 1}
             elif "z-image" in endpoint:
                 # Z-Image has no resolution tiers: SpicyAPI takes
                 # independent width/height (256-1536 px each on
                 # the base tier, 256-2560 on Pro; the picker only
                 # offers sizes inside the lane's own range).
                 w, h = size.split("x", 1)
+                picked = job.get("controls") or {}
                 image_input = {"prompt": prompt,
-                               "width": int(w), "height": int(h)}
+                               "width": picked.get("width", int(w)),
+                               "height": picked.get("height", int(h))}
             else:
                 # SpicyAPI's Seedream examples use lowercase
                 # resolution values ("2k"). A shaped size key
@@ -14141,6 +14148,9 @@ document.getElementById('go').onclick = async () => {{
                                "resolution": tier.lower()}
                 if aspect:
                     image_input["aspect_ratio"] = aspect
+            controls.apply_controls(
+                image_input, "image", job["image_model"],
+                job.get("controls") or {}, "spicyapi")
             data = _submit_post(
                 job, f"{SPICYAPI_BASE}/api/v1/jobs/createTask",
                 headers, {"model": endpoint,
@@ -14158,7 +14168,8 @@ document.getElementById('go').onclick = async () => {{
             data = _submit_post(
                 job, f"{WIRO_BASE}/v1/Run/{endpoint}",
                 _wiro_headers(), {"prompt": prompt,
-                                  "resolution": size.lower()})
+                                  "resolution": size.lower(),
+                                  "aspectRatio": "auto"})
             task_id = (data.get("taskid") or data.get("taskId")
                        or data.get("id"))
             if not task_id:
@@ -14184,7 +14195,9 @@ document.getElementById('go').onclick = async () => {{
             if aspect == "follow":
                 aspect = ""
             image_input = {"prompt": prompt}
-            if job["image_model"] != "ugc_image1":
+            if job["image_model"] not in ("ugc_image1",
+                                          "midjourney_v7"):
+                # Midjourney V7 documents no count field.
                 image_input["n"] = 1
             if lane.get("edit"):
                 image_input["images"] = [_beatapi_media_url(
@@ -14198,7 +14211,9 @@ document.getElementById('go').onclick = async () => {{
                 image_input["images"] = [
                     _beatapi_media_url(ref, "edit-source")
                     for ref in reference_images]
-                if tier != "square":
+                if job["image_model"] == "midjourney_v7":
+                    image_input["quality"] = tier
+                elif tier not in ("square", "match"):
                     image_input["resolution"] = tier.lower()
                 if aspect:
                     image_input["aspect_ratio"] = aspect
@@ -14270,9 +14285,20 @@ document.getElementById('go').onclick = async () => {{
                 image_input["enable_nsfw"] = False
                 image_input["nsfw_check"] = False
             elif ua_style in ("mp", "kling_image"):
-                image_input["resolution"] = _tier.lower()
-                if lane.get("ua_mode"):
-                    image_input["mode"] = lane["ua_mode"]
+                if size.startswith(("product_", "web_")):
+                    # Kling 4.0 one page modes stay auto.
+                    parts = size.split("_")
+                    image_input["aspect_ratio"] = "auto"
+                    image_input["resolution"] = parts[-1].lower()
+                    if parts[0] == "product":
+                        image_input["mode"] = "product_page"
+                        image_input["page_length"] = parts[1]
+                    else:
+                        image_input["mode"] = "web_design"
+                else:
+                    image_input["resolution"] = _tier.lower()
+                    if lane.get("ua_mode"):
+                        image_input["mode"] = lane["ua_mode"]
             elif ua_style == "sized":
                 image_input["resolution"] = _tier
             elif ua_style == "kling_refimg":
@@ -14286,17 +14312,34 @@ document.getElementById('go').onclick = async () => {{
                 if not reference_images:
                     raise RuntimeError(
                         "this image route needs a reference picture")
-                image_input["reference_mode"] = \
-                    lane["ua_reference_mode"]
-                image_input["image_url"] = _beatapi_media_url(
-                    reference_images[0], "edit-source")
+                ref_mode = (job.get("controls") or {}).get(
+                    "mode") or lane["ua_reference_mode"]
+                image_input["reference_mode"] = ref_mode
+                if ref_mode == "elements":
+                    image_input["elements"] = [
+                        _beatapi_media_url(ref, "edit-source")
+                        for ref in reference_images]
+                else:
+                    image_input["image_url"] = _beatapi_media_url(
+                        reference_images[0], "edit-source")
             if reference_images and ua_style != "kling_refimg":
-                image_input["image_urls"] = [
-                    _beatapi_media_url(ref, "edit-source")
-                    for ref in reference_images]
+                urls = [_beatapi_media_url(ref, "edit-source")
+                        for ref in reference_images]
+                if size.startswith("web_"):
+                    use = (job.get("controls") or {}).get(
+                        "picture_use") or "both"
+                    if use in ("style", "both"):
+                        image_input["style_image_url"] = urls[0]
+                    if use == "subject":
+                        image_input["subject_image_url"] = urls[0]
+                    elif use == "both" and len(urls) > 1:
+                        image_input["subject_image_url"] = urls[1]
+                else:
+                    image_input["image_urls"] = urls
             controls.apply_controls(
                 image_input, "image", job["image_model"],
-                job.get("controls") or {}, "unifically")
+                {k: v for k, v in (job.get("controls") or {}).items()
+                 if k != "picture_use"}, "unifically")
             data = _submit_post(
                 job, f"{UNIFICALLY_BASE}/v1/tasks",
                 _api_headers("unifically"),
@@ -20801,6 +20844,31 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="raise prompt strength above one to use things to avoid")
+        def _bad(detail):
+            raise HTTPException(status_code=422, detail=detail)
+        if ("width" in picked) != ("height" in picked):
+            _bad("pick both exact sides or leave both empty")
+        if lane_id == "kling21_image":
+            mode = picked.get("mode") or "character"
+            if mode == "elements":
+                if (user is not None or count) and not 2 <= count <= 4:
+                    _bad("add two to four element pictures first")
+                if "fidelity" in picked or "human_fidelity" in picked:
+                    _bad("that setting works from one picture only")
+            elif count > 1 or (user is not None and count != 1):
+                _bad("add exactly one picture for this mode")
+            if "human_fidelity" in picked and mode != "portrait":
+                _bad("keeping the face works in portrait mode only")
+        if lane_id == "kling4_image" and str(size or "").startswith(
+                ("product_", "web_")):
+            if str(size).startswith("product_") and (count > 3 or (user is not None and not count)):
+                _bad("add one to three product pictures first")
+            if str(size).startswith("web_"):
+                use = picked.get("picture_use")
+                if count > 2 or (not count and use) or (
+                        count == 1 and use not in ("style", "subject")) \
+                        or (count == 2 and use not in (None, "both")):
+                    _bad("say what your pictures are for first")
         words = controls.gate_text_values("image", lane_id, picked)
         if user is not None and words:
             enforce_prompt_gate(user, lane_id, ip, *words)
@@ -20851,7 +20919,8 @@ document.getElementById('go').onclick = async () => {{
                 body, str(body["image_model"]), user)
             raw, debit = pricing.image_lane_price(
                 str(body["image_model"]), size, owner=is_owner(user),
-                reference_count=ref_count)
+                reference_count=ref_count,
+                picked=picked_controls)
             # The quote names the exact integer cents creation
             # will charge, through the one shared rounding path
             # (Jack, 2026-11-23): the displayed price and the
@@ -20859,7 +20928,8 @@ document.getElementById('go').onclick = async () => {{
             # 1.25x figure rounds up, never a cent short.
             charge = pricing.image_lane_charge_cents(
                 str(body["image_model"]), size, owner=is_owner(user),
-                reference_count=ref_count)
+                reference_count=ref_count,
+                picked=picked_controls)
             return {
                 "price_cents": charge,
                 "controls": picked_controls,
@@ -21185,7 +21255,8 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(status_code=400, detail=refusal)
             raw, debit = pricing.image_lane_price(
                 lane_id, size, owner=is_owner(user),
-                reference_count=len(reference_images))
+                reference_count=len(reference_images),
+                picked=picked_controls)
             reload_state = {}
             if not is_owner(user) and not ceiling_allows(user, raw):
                 attempt_auto_reload(user, reload_state)
@@ -21200,7 +21271,8 @@ document.getElementById('go').onclick = async () => {{
             # pays the provider's raw price untouched.
             charge = pricing.image_lane_charge_cents(
                 lane_id, size, owner=is_owner(user),
-                reference_count=len(reference_images))
+                reference_count=len(reference_images),
+                picked=picked_controls)
             # The owner never balance blocks (Jack, 2026-11-17):
             # no reload attempt and no refusal; the charge below
             # is taken from his balance whatever it holds.
@@ -21223,6 +21295,9 @@ document.getElementById('go').onclick = async () => {{
                 "created_ip": ip,
                 "image_raw_cents": raw, "image_charge_cents": charge,
                 "controls": dict(picked_controls),
+                # House worker shelf lanes read the job seed.
+                **({"seed": picked_controls["seed"]}
+                   if "seed" in picked_controls else {}),
                 "controls_version": controls.CONTROLS_VERSION,
                 "error": None,
                 # Whether the user supplied the source image an
@@ -39649,7 +39724,7 @@ function buildImage() {
     : { prompt: promptText, image_model: lane.id, image_size: $('image-size').value };
   body.controls = readControls('image');
   if (lane.edit) body.source_image = editSourceDataUrl;
-  if (lane.references_required) body.reference_images = [imageRefDataUrl];
+  if (lane.references_required) body.reference_images = imageRefDataUrls.length ? imageRefDataUrls : [imageRefDataUrl];
   else if (lane.inputs && lane.inputs.references && imageRefDataUrls.length) body.reference_images = imageRefDataUrls;
   return { kind: 'image', msgId: 'job-msg', body };
 }
