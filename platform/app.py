@@ -9862,6 +9862,94 @@ def character_references_allowed(model: str, end_image=None) -> bool:
             and model not in CHARACTER_REFERENCE_EXCLUDED_MODELS)
 
 
+# Characters hub (2026-12-16). One private character record is
+# adapted to each lane from its real caps. Reference lanes get
+# only the pictures that fit beside the user's own references.
+# Start image lanes get the first picture. Prompt only lanes get
+# no picture claim. No facial recognition template is made.
+CHARACTER_ELEMENT_KINDS = ("outfit", "prop", "location")
+# The old trainer can store weights, but no Moonfactory lane
+# consumes them today. Selling that would fake the result, so
+# training stays paused until a real lane uses the weights.
+CHARACTER_TRAINING_READY = False
+
+
+def adapt_character_references(model, urls, existing_images=0,
+                               existing_total=0):
+    """The character pictures that fit one video lane."""
+    if not character_references_allowed(model):
+        return []
+    room = ref_caps_for(model)[0] - max(0, int(existing_images or 0))
+    total = MODEL_REF_TOTAL_CAPS.get(model)
+    if total is not None:
+        room = min(room, total - max(0, int(existing_total or 0)))
+    return list(urls or [])[:max(0, room)]
+
+
+def character_adaptation(model):
+    """Plain internal name for how a character reaches a lane."""
+    if model in TEXT_ONLY_MODELS:
+        return "prompt_only"
+    if character_references_allowed(model):
+        return "references"
+    return "start_image"
+
+
+def clean_character_profile(body, current=None):
+    """Name, notes, and linked stock voice. Raises ValueError."""
+    current = current or {}
+    name = str(body.get("name", current.get("name") or "")).strip()
+    if not name or len(name) > 60:
+        raise ValueError("a character needs a name under 60 characters")
+    description = str(body.get(
+        "description", current.get("description") or "")).strip()
+    if len(description) > 500:
+        raise ValueError("keep character notes under 500 characters")
+    voice = str(body.get("voice", current.get("voice") or "")).strip()
+    if voice and voice not in SPEECH_VOICES:
+        raise ValueError("pick one of the listed voices")
+    return {"name": name, "description": description, "voice": voice}
+
+
+def clean_character_element(body):
+    kind = str(body.get("kind") or "").strip().lower()
+    name = str(body.get("name") or "").strip()
+    description = str(body.get("description") or "").strip()
+    if kind not in CHARACTER_ELEMENT_KINDS:
+        raise ValueError("pick an outfit, prop, or location")
+    if not name or len(name) > 60:
+        raise ValueError("an element needs a name under 60 characters")
+    if len(description) > 300:
+        raise ValueError("keep element notes under 300 characters")
+    return {"kind": kind, "name": name, "description": description}
+
+
+def picked_character_elements(character, ids):
+    """Only this character's own elements, in picked order."""
+    if ids is None:
+        return []
+    if not isinstance(ids, list) or len(ids) > 8:
+        raise ValueError("pick up to eight elements")
+    own = {e.get("id"): e for e in character.get("elements") or []}
+    out = []
+    for item in ids:
+        element = own.get(str(item))
+        if element is None:
+            raise ValueError("that element is not on this character")
+        if element not in out:
+            out.append(element)
+    return out
+
+
+def character_element_prompt(prompt, elements):
+    notes = []
+    for e in elements or []:
+        text = e.get("description") or e.get("name") or ""
+        notes.append(f"{e.get('kind')}: {e.get('name')}. {text}".strip())
+    return prompt + ("\nSaved elements. " + " ".join(notes)
+                     if notes else "")
+
+
 # Clone adaptation (Jack's correction, 2026-11-26): a Clone
 # section clone runs on ANY model the user picks, the house
 # lanes included; the platform adapts what it sends, so the
@@ -13205,17 +13293,50 @@ document.getElementById('go').onclick = async () => {{
     MIN_TRAIN_IMAGES = 10
 
     def _public_character(character: dict) -> dict:
+        # Private bytes, hosted addresses, verdicts, and weights
+        # never leave in this answer. Pictures use the owned
+        # image route below.
         return {
             "id": character["id"],
             "name": character["name"],
+            "description": character.get("description") or "",
+            "voice": character.get("voice") or "",
             "image_count": len(character.get("images") or []),
             "hosted_count": len([
                 im for im in character.get("images") or []
                 if im.get("fal_url")]),
+            "elements": [{
+                "id": e.get("id"), "kind": e.get("kind"),
+                "name": e.get("name"),
+                "description": e.get("description") or "",
+                "has_image": bool((e.get("image") or {}).get("b64")),
+            } for e in character.get("elements") or []],
+            "sheet_image_job_id": character.get("sheet_image_job_id"),
+            "sheet_video_job_id": character.get("sheet_video_job_id"),
             "train_status": character.get("train_status") or "none",
             "has_lora": bool(character.get("lora_url")),
+            "training_ready": CHARACTER_TRAINING_READY,
             "created_at": character.get("created_at"),
         }
+
+    def _character_paid(user):
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=403, detail="characters are a paid feature")
+
+    def _store_character_images(images):
+        stored = []
+        for raw in images:
+            try:
+                _validate_image_b64(raw, "character image")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            data = base64.b64decode(raw)
+            mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+            ext = "png" if mime == "image/png" else "jpg"
+            stored.append({"b64": raw, "fal_url": _fal_upload_bytes(
+                data, mime, f"character-{pysecrets.token_hex(4)}.{ext}")})
+        return stored
 
     def _find_character(user: dict, character_id: str):
         for c in user.get("characters") or []:
@@ -13301,7 +13422,13 @@ document.getElementById('go').onclick = async () => {{
         for c in user.get("characters") or []:
             _refresh_character_training(user, c)
         return {"characters": [
-            _public_character(c) for c in user.get("characters") or []]}
+            _public_character(c) for c in user.get("characters") or []],
+            "paid_customer": is_paid(user),
+            "limits": {"characters": MAX_CHARACTERS,
+                       "images": MAX_CHARACTER_IMAGES, "elements": 8},
+            "voices": [{"id": v, "label": SPEECH_VOICE_LABELS[v]}
+                       for v in SPEECH_VOICES],
+            "training_ready": CHARACTER_TRAINING_READY}
 
     @web.post("/api/characters")
     async def create_character(request: Request, mf_session: str = Cookie(default="")):
@@ -13313,9 +13440,13 @@ document.getElementById('go').onclick = async () => {{
         # character creation never crossed the gate.
         enforce_prompt_gate(user, "character", client_ip(request))
         body = await request.json()
-        name = (body.get("name") or "").strip()[:60]
-        if not name:
-            raise HTTPException(status_code=422, detail="a character needs a name")
+        try:
+            profile = clean_character_profile(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        name = profile["name"]
+        enforce_prompt_gate(user, "character", client_ip(request),
+                            name, profile["description"])
         images = body.get("images") or []
         if not isinstance(images, list) or not images:
             raise HTTPException(
@@ -13330,19 +13461,7 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail=f"an account holds up to {MAX_CHARACTERS} characters")
-        stored = []
-        for raw in images:
-            try:
-                _validate_image_b64(raw, "character image")
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
-            data = base64.b64decode(raw)
-            mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
-            ext = "png" if mime == "image/png" else "jpg"
-            hosted = _fal_upload_bytes(
-                data, mime,
-                f"character-{pysecrets.token_hex(4)}.{ext}")
-            stored.append({"b64": raw, "fal_url": hosted})
+        stored = _store_character_images(images)
         # The input classifier (security fix, 2026-11-27,
         # input-classifier-character-laundering): the
         # platform holds these pictures' bytes right here,
@@ -13356,6 +13475,9 @@ document.getElementById('go').onclick = async () => {{
         character = {
             "id": pysecrets.token_hex(8),
             "name": name,
+            "description": profile["description"],
+            "voice": profile["voice"],
+            "elements": [],
             "images": stored,
             "lora_url": None,
             "train_status": "none",
@@ -13364,6 +13486,128 @@ document.getElementById('go').onclick = async () => {{
         }
         characters.append(character)
         user["characters"] = characters
+        save_user(user)
+        return _public_character(character)
+
+
+    @web.get("/api/characters/{character_id}/image/{index}")
+    def character_image(character_id: str, index: int, request: Request,
+                        mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        character = _find_character(user, character_id)
+        images = (character or {}).get("images") or []
+        if not character or not 0 <= index < len(images):
+            raise HTTPException(status_code=404, detail="unknown character")
+        data = base64.b64decode(images[index].get("b64") or "")
+        if not data:
+            raise HTTPException(status_code=404, detail="unknown character")
+        mime = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
+        return Response(content=data, media_type=mime, headers={
+            "Cache-Control": "private, no-store"})
+
+    @web.patch("/api/characters/{character_id}")
+    async def update_character(character_id: str, request: Request,
+                               mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        _character_paid(user)
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        body = await request.json()
+        try:
+            profile = clean_character_profile(body, character)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        enforce_prompt_gate(user, "character", client_ip(request),
+                            profile["name"], profile["description"])
+        character.update(profile)
+        save_user(user)
+        return _public_character(character)
+
+    @web.post("/api/characters/{character_id}/images")
+    async def add_character_images(character_id: str, request: Request,
+                                   mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        _character_paid(user)
+        enforce_prompt_gate(user, "character", client_ip(request))
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        body = await request.json()
+        images = body.get("images") or []
+        if not isinstance(images, list) or not images:
+            raise HTTPException(status_code=422, detail="add at least one picture")
+        if len(character.get("images") or []) + len(images) > MAX_CHARACTER_IMAGES:
+            raise HTTPException(
+                status_code=422,
+                detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
+        character["images"] = list(character.get("images") or []) + \
+            _store_character_images(images)
+        character["input_verdict"] = classify_input_images(
+            b64_images=[im["b64"] for im in character["images"]])
+        save_user(user)
+        return _public_character(character)
+
+    @web.post("/api/characters/{character_id}/elements")
+    async def add_character_element(character_id: str, request: Request,
+                                    mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        _character_paid(user)
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        if len(character.get("elements") or []) >= 8:
+            raise HTTPException(status_code=422, detail="a character holds up to eight elements")
+        body = await request.json()
+        try:
+            element = clean_character_element(body)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        enforce_prompt_gate(user, "character", client_ip(request),
+                            element["name"], element["description"])
+        element["id"] = pysecrets.token_hex(6)
+        if body.get("image"):
+            element["image"] = _store_character_images([body["image"]])[0]
+            element["input_verdict"] = classify_input_images(
+                b64_images=[element["image"]["b64"]])
+        character["elements"] = list(character.get("elements") or []) + [element]
+        save_user(user)
+        return _public_character(character)
+
+    @web.delete("/api/characters/{character_id}/elements/{element_id}")
+    def delete_character_element(character_id: str, element_id: str,
+                                 request: Request,
+                                 mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        _character_paid(user)
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        kept = [e for e in character.get("elements") or []
+                if e.get("id") != element_id]
+        if len(kept) == len(character.get("elements") or []):
+            raise HTTPException(status_code=404, detail="unknown element")
+        character["elements"] = kept
+        save_user(user)
+        return _public_character(character)
+
+    @web.post("/api/characters/{character_id}/sheets")
+    async def link_character_sheet(character_id: str, request: Request,
+                                   mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        _character_paid(user)
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        body = await request.json()
+        kind = str(body.get("kind") or "")
+        job = jobs.get(str(body.get("job_id") or ""))
+        if kind not in ("image", "video") or not job \
+                or job.get("user_id") != user["id"] \
+                or job.get("status") != "done" \
+                or (job.get("kind") == "image") != (kind == "image"):
+            raise HTTPException(status_code=422, detail="pick one of your finished jobs")
+        character[f"sheet_{kind}_job_id"] = job["id"]
         save_user(user)
         return _public_character(character)
 
@@ -13386,6 +13630,10 @@ document.getElementById('go').onclick = async () => {{
         if not is_paid(user):
             raise HTTPException(
                 status_code=403, detail="characters are a paid feature")
+        if not CHARACTER_TRAINING_READY:
+            raise HTTPException(
+                status_code=503,
+                detail="training is paused until a model can use it")
         # The shared account gates (security fix, 2026-11-27,
         # train-character-account-gates-absent): training is
         # a paid provider submit and it crossed none of the
@@ -16330,13 +16578,27 @@ document.getElementById('go').onclick = async () => {{
                     and images[0].get("b64"):
                 body["start_image_png_b64"] = images[0]["b64"]
                 body["_character_start"] = True
+            try:
+                elements = picked_character_elements(
+                    character, body.get("character_element_ids"))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
             if character_references_allowed(
                     model, body.get("end_image_png_b64")):
                 hosted = [im["fal_url"] for im in images
                           if im.get("fal_url")]
-                if hosted:
-                    body["reference_image_urls"] = hosted + list(
-                        body.get("reference_image_urls") or [])
+                element_urls = [(e.get("image") or {}).get("fal_url")
+                                for e in elements]
+                element_urls = [u for u in element_urls if u]
+                urls = hosted[:1] + element_urls + hosted[1:]
+                existing = list(body.get("reference_image_urls") or [])
+                total = len(existing) + len(
+                    body.get("reference_video_urls") or []) + len(
+                    body.get("reference_audio_urls") or [])
+                fitted = adapt_character_references(
+                    model, urls, len(existing), total)
+                if fitted:
+                    body["reference_image_urls"] = fitted + existing
         if model in PER_SECOND_MODELS:
             if not is_paid(user):
                 raise HTTPException(status_code=403, detail="model switching is a paid feature")
@@ -20370,7 +20632,21 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(status_code=400, detail=refusal)
             if char_verdict:
                 body["_char_verdict"] = char_verdict
-            if char_images and not start_image:
+            try:
+                char_elements = picked_character_elements(
+                    character, body.get("character_element_ids"))
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            for element in char_elements:
+                refusal = input_gate_refusal(
+                    {"model": model, "lane": model},
+                    element.get("input_verdict"))
+                if refusal:
+                    raise HTTPException(status_code=400, detail=refusal)
+            prompt = character_element_prompt(prompt, char_elements)
+            if speech_script and not speech_voice and character.get("voice"):
+                speech_voice = character["voice"]
+            if char_images and not start_image and model not in TEXT_ONLY_MODELS:
                 start_image = char_images[0].get("b64")
                 body["start_image_png_b64"] = start_image
                 if start_image:
@@ -20380,9 +20656,20 @@ document.getElementById('go').onclick = async () => {{
                           if im.get("fal_url")]
                 if hosted and character_references_allowed(
                         model, end_image):
-                    existing = body.get("reference_image_urls") or []
-                    body["reference_image_urls"] = hosted + list(existing)
-                    magi2_char_images = len(hosted)
+                    existing = list(body.get("reference_image_urls") or [])
+                    element_urls = [
+                        (e.get("image") or {}).get("fal_url")
+                        for e in char_elements]
+                    element_urls = [u for u in element_urls if u]
+                    urls = hosted[:1] + element_urls + hosted[1:]
+                    total = len(existing) + len(
+                        body.get("reference_video_urls") or []) + len(
+                        body.get("reference_audio_urls") or [])
+                    fitted = adapt_character_references(
+                        model, urls, len(existing), total)
+                    body["reference_image_urls"] = fitted + existing
+                    magi2_char_images = len([
+                        u for u in fitted if u in hosted])
                     magi2_char_name = str(
                         character.get("name") or "").strip()
         try:
@@ -21474,8 +21761,10 @@ document.getElementById('go').onclick = async () => {{
             if not character:
                 raise HTTPException(
                     status_code=404, detail="unknown character")
-            count += sum(1 for im in character.get("images") or []
-                         if im.get("b64"))
+            cap0 = _image_reference_cap(lane_id)
+            count += min(max(0, cap0 - count), sum(
+                1 for im in character.get("images") or []
+                if im.get("b64")))
         cap = _image_reference_cap(lane_id)
         if count > cap:
             raise HTTPException(
@@ -22054,6 +22343,10 @@ document.getElementById('go').onclick = async () => {{
                             detail="a reference picture must be an uploaded image")
                     extra_refs.append(ref)
                 cap = _image_reference_cap(lane_id)
+                # A saved character adapts to the lane. The
+                # user's extra pictures keep their room.
+                reference_b64 = reference_b64[
+                    :max(0, cap - len(extra_refs))]
                 if len(reference_b64) + len(extra_refs) > cap:
                     raise HTTPException(
                         status_code=400,
@@ -24689,6 +24982,16 @@ document.getElementById('go').onclick = async () => {{
         else:
             aspect = "9:16"
         prompt = (body.get("prompt") or CLONE_PROMPT_TEMPLATE).strip()
+        try:
+            clone_elements = picked_character_elements(
+                character, body.get("character_element_ids"))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        prompt = character_element_prompt(prompt, clone_elements)
+        clone_element_urls = [
+            (e.get("image") or {}).get("fal_url")
+            for e in clone_elements]
+        clone_element_urls = [u for u in clone_element_urls if u]
         if model in HOUSE_MODEL_PRICING_LANE:
             # The house lanes: the clone is a house job, built
             # in the house body's own shape. The character
@@ -24776,7 +25079,8 @@ document.getElementById('go').onclick = async () => {{
             new_body["reference_video_urls"] = [
                 _editclone_hosted_source(src)]
             new_body["reference_video_seconds"] = round(ref_seconds, 2)
-            new_body["reference_image_urls"] = [char_url]
+            new_body["reference_image_urls"] = (
+                [char_url] + clone_element_urls)[:ref_caps_for(model)[0]]
         elif adaptation == "motion":
             if not char_b64:
                 raise HTTPException(
@@ -24802,7 +25106,8 @@ document.getElementById('go').onclick = async () => {{
             new_body["duration_seconds"] = _editclone_out_seconds(
                 natives, duration)
             new_body["reference_image_urls"] = (
-                [char_url] + frame_urls)[:cap_images]
+                [char_url] + clone_element_urls
+                + frame_urls)[:cap_images]
         elif adaptation == "start":
             if not char_b64:
                 raise HTTPException(
@@ -32846,8 +33151,8 @@ refunded. Short jobs cost only what was made.</p>
 <p>Generation cost cannot pass what you paid in. Jobs over that
 need a top up first.</p>
 <h2>Images and characters</h2>
-<p>Images price per image. Character training is one flat charge.
-Failed training is refunded.</p>
+<p>Images price per image. Character training is paused.
+We do not charge for it.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
@@ -32903,14 +33208,13 @@ happened.</p>
         "Save a character once and reuse it across videos, with optional training.",
         """
 <h1 style="font-size:34px">Characters</h1>
-<p>Save a name and reference images once. Reuse them on any
-job.</p>
+<p>Characters live in your library. They are private to you.</p>
 <h2>Using a character</h2>
-<p>Pick it in More options. Its first image can start the video.
-Other images ride as references where supported.</p>
+<p>Make or pick one in Create or Clone. Each model gets the
+photos it can really use. Add outfits, props, and locations.</p>
 <h2>Training</h2>
-<p>Ten images unlock training. It is one flat charge, shown first.
-Failed training is refunded.</p>
+<p>References work now. Training is paused until a model can
+use it. We do not charge for it.</p>
 <h2>Limits</h2>
 <p>Up to 5 characters per account, up to 10 images each. Use
 images you have the right to use.</p>
@@ -33527,7 +33831,7 @@ APP_HTML = (
         </select>
         <input id="model-search" type="search" placeholder="Search models" aria-label="Search models">
         <select id="model">
-          <option value="faceless_shorts">Faceless shorts</option>
+          <option value="seedance">Seedance 2.5</option>
         </select>
       </div>
       <div id="length-house">
@@ -34115,12 +34419,20 @@ APP_HTML = (
       <label>Saved character</label>
       <select id="character"><option value="">None</option></select>
       <p class="muted" id="character-note"></p>
+      <div id="character-elements"></div>
+      <p class="muted"><a href="/library#characters">Manage characters in your library</a></p>
       <div id="character-new" style="display:none">
         <label>Character name</label>
         <input id="character-name" type="text" maxlength="60" placeholder="e.g. Nova">
         <label>Reference images (up to 10)</label>
         <input id="character-files" type="file" accept="image/png,image/jpeg" multiple>
+        <label>Character notes</label>
+        <textarea id="character-description" rows="2" maxlength="500" placeholder="Look, age, style, and role"></textarea>
         <p><button class="btn secondary" id="character-save" type="button">Save character</button></p>
+        <p class="muted">No photos? Describe them above. Price shows first.</p>
+        <p><button class="btn secondary" id="character-portrait-price" type="button">Price portrait</button>
+        <button class="btn secondary" id="character-portrait" type="button" disabled>Make portrait</button></p>
+        <p class="muted" id="character-portrait-note"></p>
       </div>
       <p>
         <button class="btn secondary" id="character-toggle" type="button">New character</button>
@@ -34361,6 +34673,13 @@ APP_HTML = (
       </div>
       <input id="ec-char-files" type="file" accept="image/png,image/jpeg" multiple style="display:none">
       <p><button class="btn secondary" id="ec-make-char" type="button">Make character from my pictures</button></p>
+      <div id="ec-character-elements"></div>
+      <label for="ec-char-description">Or describe a new character</label>
+      <textarea id="ec-char-description" rows="2" maxlength="500" placeholder="Look, age, style, and role"></textarea>
+      <p class="muted">Nano Banana Pro makes the portrait. Price shows first.</p>
+      <p><button class="btn secondary" id="ec-portrait-price" type="button">Price portrait</button>
+      <button class="btn secondary" id="ec-portrait" type="button" disabled>Make portrait</button></p>
+      <p class="muted" id="ec-portrait-note"></p>
       <p id="ec-char-msg"></p>
     </div>
     <div class="ec-step" id="ec-step3">
@@ -35574,8 +35893,8 @@ function restoreCreateForm(d) {
   if (d.kind === 'image') {
     setImageMode(true);
     if (b.image_model) { $('image-model').value = b.image_model; buildImageSizes(); }
-    else if ([...$('image-model').options].some(o => o.value === 'house')) {
-      $('image-model').value = 'house'; buildImageSizes();
+    else if ([...$('image-model').options].some(o => o.value === DEFAULT_IMAGE_MODEL)) {
+      $('image-model').value = DEFAULT_IMAGE_MODEL; buildImageSizes();
     }
     if (b.image_size) $('image-size').value = b.image_size;
     if (b.aspect_ratio) $('image-size').value = b.aspect_ratio;
@@ -35640,7 +35959,7 @@ function restoreCreateForm(d) {
     return;
   }
   // video
-  selectCatalogModel(b.model || 'wan2.2');
+  selectCatalogModel(b.model || DEFAULT_VIDEO_MODEL);
   $('prompt').value = b.prompt || '';
   syncPromptCount();
   if (b.model === 'magi2') restoreMagi2Refs(b);
@@ -35746,13 +36065,16 @@ function isPaidSurface() {
 }
 // The Generate button carries the exact price, Direction C style:
 // the button is the quote. The line under it keeps the detail.
+const DEFAULT_VIDEO_MODEL = 'seedance';
+const DEFAULT_IMAGE_MODEL = 'nano_banana_pro';
+const FREE_VIDEO_MODEL = 'wan2.2';
 function genLabel(priceCents) {
   const b = $('create');
   // A quote landing mid submit never stomps the working
   // label: the button is showing its flow state until the
   // request settles and restores the label itself.
   if (b.dataset.holds) return;
-  if (!isPaidSurface()) { b.textContent = 'Make a free clip'; return; }
+  if (!isPaidSurface()) { b.textContent = $('model').value === FREE_VIDEO_MODEL || isMotionTemplate($('model').value) ? 'Make a free clip' : 'Generate'; return; }
   if (priceCents === null || priceCents === undefined) { b.textContent = 'Generate'; return; }
   b.textContent = 'Generate · $' + (priceCents / 100).toFixed(2);
 }
@@ -35762,7 +36084,7 @@ function genLabel(priceCents) {
 function genBlocked(text) {
   const b = $('create');
   if (b.dataset.holds) return;
-  if (!isPaidSurface()) { b.textContent = 'Make a free clip'; return; }
+  if (!isPaidSurface()) { b.textContent = 'Generate'; return; }
   b.textContent = text;
 }
 function showStudio(u) {
@@ -35829,8 +36151,7 @@ function showStudio(u) {
     $('gallery-note').textContent = 'Free clips always show in the gallery. Hiding them needs a payment.';
     prodOption.disabled = true;
     $('lane-note').textContent = '';
-    if ([...$('model').options].some(o => o.value === 'wan2.2')) $('model').value = 'wan2.2';
-    $('model-note').textContent = 'Other models need a payment.';
+    $('model-note').textContent = 'Paid models need a payment at Generate.';
     $('music').disabled = true; $('music').value = '';
     $('music-note').textContent = 'Custom audio needs a payment. Free clips get house music.';
     $('speech').disabled = true; $('speech').value = '';
@@ -35890,7 +36211,7 @@ async function fetchQuote() {
     want.reference_video_seconds = Number($('motion-seconds').value) || want.duration_seconds;
     want.start_image_png_b64 = startImageB64;
   }
-  if ($('character').value) want.character_id = $('character').value;
+  if ($('character').value) { want.character_id = $('character').value; want.character_element_ids = pickedElementIds('character-elements'); }
   if (want.model === 'magi2') Object.assign(want, magi2QuoteFields());
   if (want.model !== 'magi2') Object.assign(want, laneQuoteFields());
   const refsKey = laneRefsKey();
@@ -36261,7 +36582,7 @@ function buildCatalog() {
   // The picker opens on Faceless shorts (Jack, 2026-11-19): a
   // rebuild keeps the current pick, and a first build lands on
   // the shorts entry, whose form updateModelUI then shows.
-  const keep = sel.value || SHORTS_ID;
+  const keep = sel.value || DEFAULT_VIDEO_MODEL;
   const wantedGroup = ($('model-group') || {}).value || 'all';
   const query = String((($('model-search') || {}).value || ''))
     .trim().toLowerCase();
@@ -36399,24 +36720,13 @@ function selectCatalogModel(id) {
 }
 function applyModelGates() {
   const sel = $('model');
-  // A signed out visitor composes with the whole picker (entry
-  // flow, 2026-11-19): the account's gates land when they sign
-  // in, and the server enforces them on every create either
-  // way, so nothing here needs to narrow a guest's form.
   if (!currentUser) return;
-  const paid = !!currentUser.paid_customer;
-  // Motion templates, title cards, and faceless shorts stay open
-  // to everyone: they are free, and on a free account they count
-  // toward the five free clips, exactly as the title cards always
-  // have.
-  [...sel.options].forEach(o => { if (!o.dataset.tierSep && o.value !== 'wan2.2' && o.value !== TITLE_CARDS_ID && o.value !== SHORTS_ID && !isMotionTemplate(o.value)) o.disabled = !paid; });
-  if (!paid && sel.value !== 'wan2.2' && sel.value !== TITLE_CARDS_ID && sel.value !== SHORTS_ID && !isMotionTemplate(sel.value) && [...sel.options].some(o => o.value === 'wan2.2')) sel.value = 'wan2.2';
+  // Dec 4 default, restored 2026-12-16: every account can
+  // compose on the paid flagships. Free accounts meet the pay
+  // or free choice at Generate. Nothing disables or resets a
+  // pick here, so sign in and rebuilds keep the work intact.
+  [...sel.options].forEach(o => { if (!o.dataset.tierSep) o.disabled = false; });
 }
-// The price of the house-lane job being composed, from the served
-// pricing data, shown above the Create button before anything
-// runs (the line sat under the button until 2026-11-19, out of
-// the composer's view, which is why the form read as having no
-// cost estimate at all).
 function updateHousePrice() {
   const el = $('house-price');
   if (!el) return;
@@ -37631,9 +37941,10 @@ function mfRenderModels() {
       sel.appendChild(o);
     }
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
-    else if (cfg.default_model
-        && [...sel.options].some(o => o.value === cfg.default_model))
-      sel.value = cfg.default_model;
+    else {
+      const dflt = p === 'mf1' ? DEFAULT_VIDEO_MODEL : cfg.default_model;
+      if (dflt && [...sel.options].some(o => o.value === dflt)) sel.value = dflt;
+    }
     mfFillClipOpts(p);
   }
 }
@@ -38218,7 +38529,8 @@ function buildCreate() {
         reference_video_seconds: Number($('motion-seconds').value) || Number($('duration').value) }
     : {};
   const charFields = $('character').value
-    ? { character_id: $('character').value } : {};
+    ? { character_id: $('character').value,
+        character_element_ids: pickedElementIds('character-elements') } : {};
   const cloneFields = (!$('speech').disabled
       && $('speech-voice').value === 'clone' && cloneRefB64)
     ? { clone_reference_audio_b64: cloneRefB64,
@@ -38263,10 +38575,47 @@ function buildCreate() {
   return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
     msgId: 'job-msg', body: jobBody };
 }
+
+function paidCreatePick(d) {
+  if (!d || !currentUser || currentUser.paid_customer) return false;
+  if (d.kind === 'image') {
+    const lane = (cfg.image_models || []).find(m => m.id === (d.body.image_model || 'house'));
+    return !!(lane && !lane.free && lane.id !== 'stock');
+  }
+  if (d.kind === 'drama') return true;
+  return d.kind === 'video' && (d.body.model !== FREE_VIDEO_MODEL
+    || ['production', 'effects'].includes(d.body.lane));
+}
+function showPayOrFree(d) {
+  const old = $('pay-or-free'); if (old) old.remove();
+  const bar = document.createElement('div'); bar.id = 'pay-or-free';
+  const text = document.createElement('p');
+  text.textContent = 'This is a paid model. Your work stays here.';
+  const pay = document.createElement('button');
+  pay.className = 'btn'; pay.type = 'button'; pay.textContent = 'Pay';
+  pay.onclick = () => openPanel('panel-billing');
+  const free = document.createElement('button');
+  free.className = 'btn secondary'; free.type = 'button';
+  free.textContent = 'Choose free';
+  free.onclick = () => {
+    bar.remove();
+    if (d.kind === 'image') {
+      const lane = (cfg.image_models || []).find(m => m.free);
+      if (lane) { $('image-model').value = lane.id; buildImageSizes(); }
+    } else {
+      selectCatalogModel(FREE_VIDEO_MODEL);
+      if ($('lane')) $('lane').value = 'draft';
+      updateModelUI();
+    }
+    msg('job-msg', 'Free model picked. Your work is still here.', 'ok');
+  };
+  bar.append(text, pay, free); $('job-msg').after(bar);
+}
 $('create').onclick = async () => {
   const d = buildCreate();
   if (!d) return;
   if (!currentUser) { pendingCreate = d; openAuthPanel(); return; }
+  if (paidCreatePick(d)) { showPayOrFree(d); return; }
   restoredPending = null;
   await fireCreate(d);
 };
@@ -39067,6 +39416,7 @@ function buildEditCloneModels() {
 }
 let ecSource = null;
 let ecJobsCache = [];
+let ecCharactersCache = [];
 let ecHookDone = false;
 // The steps stand on the page from the first paint; this
 // only moves their state: a finished step fills its
@@ -39118,6 +39468,7 @@ function ecUpdateAdd() {
 async function ecRefreshCharacters() {
   try {
     const r = await api('/api/characters');
+    ecCharactersCache = r.characters || [];
     const sel = $('ec-character');
     const keep = sel.value;
     sel.innerHTML = '<option value="">Choose a character</option>';
@@ -39128,6 +39479,7 @@ async function ecRefreshCharacters() {
       sel.appendChild(o);
     }
     sel.value = keep;
+    renderCharacterElements('ec-character-elements', ecCharactersCache.find(c => c.id === sel.value));
     ecUpdateSteps();
   } catch (e) { /* refreshed again on the next action */ }
 }
@@ -39450,7 +39802,7 @@ async function ecQuoteClone() {
   }
   try {
     const r = await api('/api/editclone/clone/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ source_job_id: ecSource.id, character_id: $('ec-character').value, model: $('ec-model').value, mode: ecCloneMode() }) });
+      body: JSON.stringify({ source_job_id: ecSource.id, character_id: $('ec-character').value, character_element_ids: pickedElementIds('ec-character-elements'), model: $('ec-model').value, mode: ecCloneMode() }) });
     if (r.lane_paused) { line.textContent = 'This model is temporarily unavailable.'; ecCloneLabel(null); return; }
     const secs = ecSource.duration_seconds
       ? Math.round(ecSource.duration_seconds * 10) / 10 : null;
@@ -39479,7 +39831,7 @@ async function ecQuoteClone() {
     }
   } catch (e) { line.textContent = ''; ecCloneLabel(null); }
 }
-$('ec-character').addEventListener('change', () => { ecUpdateSteps(); ecQuoteClone(); });
+$('ec-character').addEventListener('change', () => { renderCharacterElements('ec-character-elements', ecCharactersCache.find(c => c.id === $('ec-character').value)); ecUpdateSteps(); ecQuoteClone(); });
 $('ec-model').addEventListener('change', () => { ecUpdateFeed(); ecQuoteClone(); });
 $('ec-mode').addEventListener('change', () => { ecQuoteClone(); });
 $('ec-clone').onclick = async () => {
@@ -39493,7 +39845,7 @@ $('ec-clone').onclick = async () => {
     msg('ec-clone-msg', 'Working on the bot check...');
     const bot = await botFields('botcheck4');
     await api('/api/editclone/clone', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ source_job_id: ecSource.id, character_id: characterId, prompt: $('ec-prompt').value, model: $('ec-model').value, mode: ecCloneMode(), ...bot }) });
+      body: JSON.stringify({ source_job_id: ecSource.id, character_id: characterId, character_element_ids: pickedElementIds('ec-character-elements'), prompt: $('ec-prompt').value, model: $('ec-model').value, mode: ecCloneMode(), ...bot }) });
     msg('ec-clone-msg', 'Your clone is being made. It shows in Your videos below when it is ready.', 'ok');
     loadJobs();
   } catch (e) { msg('ec-clone-msg', errText(e), 'err'); }
@@ -40378,6 +40730,61 @@ function buildShort() {
 // the account's characters; the create form rides along in More
 // options so the studio stays one calm card.
 let characterData = [];
+
+function pickedElementIds(boxId) {
+  const box = $(boxId);
+  return box ? [...box.querySelectorAll('input:checked')].map(x => x.value) : [];
+}
+function renderCharacterElements(boxId, character) {
+  const box = $(boxId);
+  if (!box) return;
+  box.innerHTML = '';
+  for (const e of (character && character.elements) || []) {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.value = e.id;
+    label.append(input, document.createTextNode(' ' + e.kind + ': ' + e.name));
+    box.appendChild(label);
+  }
+}
+const portraitQuotes = {};
+async function priceCharacterPortrait(key, nameId, descId, noteId, btnId, msgId) {
+  if (!currentUser) { openAuthPanel(); return; }
+  if (!currentUser.paid_customer) { msg(msgId, 'Characters are a paid feature. Your setup stays here.', 'err'); return; }
+  const name = $(nameId).value.trim();
+  const description = $(descId).value.trim();
+  if (!name || !description) { msg(msgId, 'Add a name and description first.', 'err'); return; }
+  const body = { prompt: 'Character portrait. ' + description + '. Clear face, plain background.',
+    image_model: MF_IMAGE_LANE, image_size: mfImageSize() };
+  try {
+    const q = await api('/api/images/quote', { method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+    portraitQuotes[key] = { name, description, body, cents: q.price_cents };
+    $(noteId).textContent = 'Exact portrait price: $' + (q.price_cents / 100).toFixed(2) + '.';
+    $(btnId).disabled = false;
+    $(btnId).textContent = 'Make portrait · $' + (q.price_cents / 100).toFixed(2);
+  } catch (e) { msg(msgId, errText(e), 'err'); }
+}
+async function makeCharacterPortrait(key, botId, msgId, done) {
+  const q = portraitQuotes[key];
+  if (!q) { msg(msgId, 'Price the portrait first.', 'err'); return; }
+  try {
+    const bot = await botFields(botId);
+    const r = await api('/api/images', { method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ ...q.body, ...bot }) });
+    msg(msgId, 'Making the portrait. Your setup stays here.', 'ok');
+    const job = await mfPollJob(r.job_id);
+    const url = await mfJobImageDataUrl(job.id);
+    const c = await api('/api/characters', { method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ name: q.name, description: q.description,
+        images: [String(url).split(',', 2)[1]] }) });
+    portraitQuotes[key] = null;
+    await done(c);
+    msg(msgId, c.name + ' is saved and picked. Your setup is still here.', 'ok');
+  } catch (e) { msg(msgId, errText(e), 'err'); }
+}
 function renderCharacters() {
   const sel = $('character');
   const keep = sel.value;
@@ -40396,13 +40803,15 @@ function updateCharacterUI() {
   const note = $('character-note');
   const train = $('character-train');
   train.style.display = 'none';
-  if (!c) { note.textContent = 'A saved character can start the video and ride as references.'; magi2CharacterSheetLine(note); return; }
+  renderCharacterElements('character-elements', c);
+  if (!c) { note.textContent = characterData.length ? 'A saved character can start the video and ride as references.' : 'No character yet. Make one here.'; if (!characterData.length) $('character-new').style.display = ''; magi2CharacterSheetLine(note); return; }
+  if (c.voice && $('speech-voice')) $('speech-voice').value = c.voice;
   if (c.train_status === 'training') note.textContent = c.name + ' is training. It will appear here when ready.';
   else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready.';
   else if (c.train_status === 'failed') note.textContent = 'Training failed for ' + c.name + '. The charge was refunded.';
   else note.textContent = c.name + ' is saved and ready to use.';
-  if (c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) train.style.display = '';
-  else if (c.image_count < 10 && !c.has_lora) note.textContent += ' Add ' + (10 - c.image_count) + ' more images (10 total) to unlock training.';
+  if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) train.style.display = '';
+  if (!c.training_ready) note.textContent += ' References work now. Training is paused.';
   magi2CharacterSheetLine(note);
 }
 async function loadCharacters() {
@@ -40424,7 +40833,7 @@ $('character-save').onclick = async () => {
       images.push(String(dataUrl).split(',')[1]);
     }
     const c = await api('/api/characters', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name: $('character-name').value, images }) });
+      body: JSON.stringify({ name: $('character-name').value, description: $('character-description').value, images }) });
     msg('job-msg', 'Your character ' + c.name + ' is saved.', 'ok');
     $('character-new').style.display = 'none';
     await loadCharacters();
@@ -40438,6 +40847,13 @@ $('character-train').onclick = async () => {
     loadCharacters();
   } catch (e) { msg('job-msg', errText(e), 'err'); }
 };
+
+$('character-portrait-price').onclick = () => priceCharacterPortrait('create', 'character-name', 'character-description', 'character-portrait-note', 'character-portrait', 'job-msg');
+$('character-portrait').onclick = () => makeCharacterPortrait('create', 'botcheck2', 'job-msg', async c => { await loadCharacters(); $('character').value = c.id; updateCharacterUI(); });
+$('ec-portrait-price').onclick = () => priceCharacterPortrait('clone', 'ec-char-name', 'ec-char-description', 'ec-portrait-note', 'ec-portrait', 'ec-char-msg');
+$('ec-portrait').onclick = () => makeCharacterPortrait('clone', 'botcheck4', 'ec-char-msg', async c => { await ecRefreshCharacters(); $('ec-character').value = c.id; ecUpdateSteps(); ecQuoteClone(); });
+for (const id of ['character-name', 'character-description']) $(id).addEventListener('input', () => { portraitQuotes.create = null; $('character-portrait').disabled = true; });
+for (const id of ['ec-char-name', 'ec-char-description']) $(id).addEventListener('input', () => { portraitQuotes.clone = null; $('ec-portrait').disabled = true; });
 // Image mode: a small curated shelf alongside video, with the
 // same simplicity: a prompt, a model, a size, one button.
 let imageMode = false;
@@ -40471,7 +40887,7 @@ function syncImagePromptCap() {
 }
 function buildImageModels() {
   const sel = $('image-model');
-  const keep = sel.value;
+  const keep = sel.value || DEFAULT_IMAGE_MODEL;
   sel.innerHTML = '';
   // The image picker carries the same class groups as the
   // video picker (Jack, 2026-11-19; labels restyled
@@ -40586,6 +41002,11 @@ async function refreshImageQuote() {
   // flow, so image jobs built from it carried an empty or
   // stale prompt until the image form got its own box,
   // 2026-11-19.)
+  if (!isPaidSurface() && !lane.free) {
+    btn.textContent = 'Make image';
+    $('image-shelf-note').textContent = 'Paid model. Payment or a free model at Generate.';
+    return;
+  }
   const promptText = lane.edit
     ? $('image-edit-prompt').value : $('image-gen-prompt').value;
   const dynamic = dynamicImageSize(lane);
@@ -41034,6 +41455,174 @@ if ('serviceWorker' in navigator) {
 # card, save, and delete code is the studio's own, sliced out
 # of APP_HTML when this module loads, so the two surfaces
 # share one source and cannot drift apart.
+
+_CHARACTERS_LIBRARY_HTML = """
+<section id="characters" style="max-width:640px;margin:30px auto 0">
+<h2>Characters</h2>
+<p class="muted">Private to your account. Use one in Create or Clone.</p>
+<div id="character-cards"><p class="muted">Loading...</p></div>
+<div id="character-create">
+<h3>New character</h3>
+<label>Name</label><input id="lib-char-name" maxlength="60">
+<label>Notes</label><textarea id="lib-char-desc" rows="2" maxlength="500"></textarea>
+<label>Photos, up to 10</label>
+<input id="lib-char-files" type="file" accept="image/png,image/jpeg" multiple>
+<p><button class="btn secondary" id="lib-char-save" type="button">Save character</button></p>
+<p class="muted">No photos? Make one from a description in Create.</p>
+</div>
+<div id="character-editor" style="display:none">
+<h3 id="lib-char-title"></h3>
+<label>Notes</label><textarea id="lib-edit-desc" rows="2" maxlength="500"></textarea>
+<label>Linked voice</label><select id="lib-char-voice"></select>
+<p><button class="btn secondary" id="lib-char-update" type="button">Save notes and voice</button></p>
+<label>Add photos</label>
+<input id="lib-add-files" type="file" accept="image/png,image/jpeg" multiple>
+<p><button class="btn secondary" id="lib-add-photos" type="button">Add photos</button></p>
+<h3>Outfits and elements</h3><div id="lib-elements"></div>
+<label>Type</label><select id="lib-element-kind">
+<option value="outfit">Outfit</option><option value="prop">Prop</option>
+<option value="location">Location</option></select>
+<label>Name</label><input id="lib-element-name" maxlength="60">
+<label>Notes</label><textarea id="lib-element-desc" rows="2" maxlength="300"></textarea>
+<label>Picture if you want one</label>
+<input id="lib-element-file" type="file" accept="image/png,image/jpeg">
+<p><button class="btn secondary" id="lib-element-save" type="button">Save element</button></p>
+<h3>Character sheet</h3>
+<p class="muted">Nano Banana Pro. Exact price shows first.</p>
+<p><button class="btn secondary" id="lib-sheet-price" type="button">Price sheet</button>
+<button class="btn secondary" id="lib-sheet-make" type="button" disabled>Make sheet</button></p>
+<label>Video sheet from your library</label><select id="lib-video-sheet"></select>
+<p><button class="btn secondary" id="lib-video-link" type="button">Link video sheet</button></p>
+<p class="muted">References work now. Training is paused until a model can use it.</p>
+<p><button class="btn secondary" id="lib-char-delete" type="button">Delete character</button></p>
+</div>
+<p id="lib-char-msg"></p>
+</section>
+"""
+
+_CHARACTERS_LIBRARY_JS = r"""
+let libCharacters = [], libCharacterId = '', libSheetQuote = null;
+function charMsg(text) { $('lib-char-msg').textContent = text; }
+function charJson(method, body) { return { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) }; }
+async function charFiles(input, most) {
+  const out = [];
+  for (const f of [...input.files].slice(0, most)) {
+    const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+    out.push(String(url).split(',', 2)[1]);
+  }
+  return out;
+}
+function libSelected() { return libCharacters.find(c => c.id === libCharacterId); }
+function renderLibCharacters(data) {
+  const box = $('character-cards'); box.innerHTML = '';
+  if (!data.paid_customer) box.innerHTML = '<p class="muted">Characters are a paid feature.</p>';
+  if (!libCharacters.length && data.paid_customer) box.innerHTML = '<p class="muted">No characters yet. Make one below.</p>';
+  for (const c of libCharacters) {
+    const card = document.createElement('div');
+    const img = document.createElement('img');
+    img.src = '/api/characters/' + c.id + '/image/0'; img.alt = '';
+    img.style.cssText = 'width:120px;height:120px;object-fit:cover;border-radius:16px';
+    const title = document.createElement('h3'); title.textContent = c.name;
+    const note = document.createElement('p'); note.className = 'muted';
+    note.textContent = c.image_count + ' photos. ' + c.elements.length + ' elements.';
+    const btn = document.createElement('button'); btn.className = 'btn secondary';
+    btn.textContent = 'Manage'; btn.onclick = () => selectLibCharacter(c.id, data);
+    card.append(img, title, note, btn); box.appendChild(card);
+  }
+  const voice = $('lib-char-voice'); voice.innerHTML = '<option value="">No linked voice</option>';
+  for (const v of data.voices || []) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.label; voice.appendChild(o); }
+}
+async function selectLibCharacter(id, data) {
+  libCharacterId = id; libSheetQuote = null; $('lib-sheet-make').disabled = true;
+  const c = libSelected(); if (!c) return;
+  $('character-editor').style.display = '';
+  $('lib-char-title').textContent = c.name;
+  $('lib-edit-desc').value = c.description || ''; $('lib-char-voice').value = c.voice || '';
+  const box = $('lib-elements'); box.innerHTML = '';
+  for (const e of c.elements) {
+    const row = document.createElement('p'); row.textContent = e.kind + ': ' + e.name + ' ';
+    const b = document.createElement('button'); b.className = 'btn secondary'; b.textContent = 'Delete';
+    b.onclick = async () => { try { await api('/api/characters/' + c.id + '/elements/' + e.id, {method: 'DELETE'}); loadLibCharacters(); } catch (x) { charMsg(errText(x)); } };
+    row.appendChild(b); box.appendChild(row);
+  }
+  try {
+    const r = await api('/api/jobs'); const sel = $('lib-video-sheet'); sel.innerHTML = '';
+    for (const j of (r.jobs || []).filter(j => j.kind !== 'image' && j.status === 'done')) {
+      const o = document.createElement('option'); o.value = j.id; o.textContent = String(j.prompt || 'Video').slice(0, 60); sel.appendChild(o);
+    }
+    if (c.sheet_video_job_id) sel.value = c.sheet_video_job_id;
+  } catch (e) {}
+}
+async function loadLibCharacters() {
+  try {
+    const data = await api('/api/characters'); libCharacters = data.characters || [];
+    renderLibCharacters(data);
+    if (libSelected()) selectLibCharacter(libCharacterId, data);
+  } catch (e) { $('character-cards').innerHTML = '<p class="muted">Sign in to see your characters.</p>'; }
+}
+$('lib-char-save').onclick = async () => {
+  try {
+    const images = await charFiles($('lib-char-files'), 10);
+    const c = await api('/api/characters', charJson('POST', {name: $('lib-char-name').value, description: $('lib-char-desc').value, images}));
+    libCharacterId = c.id; charMsg(c.name + ' is saved.'); loadLibCharacters();
+  } catch (e) { charMsg(errText(e)); }
+};
+$('lib-char-update').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  try { await api('/api/characters/' + c.id, charJson('PATCH', {description: $('lib-edit-desc').value, voice: $('lib-char-voice').value})); charMsg('Saved.'); loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+$('lib-add-photos').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  try { await api('/api/characters/' + c.id + '/images', charJson('POST', {images: await charFiles($('lib-add-files'), 10)})); charMsg('Photos added.'); loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+$('lib-element-save').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  try {
+    const files = await charFiles($('lib-element-file'), 1);
+    await api('/api/characters/' + c.id + '/elements', charJson('POST', {kind: $('lib-element-kind').value, name: $('lib-element-name').value, description: $('lib-element-desc').value, image: files[0] || null}));
+    charMsg('Element saved.'); loadLibCharacters();
+  } catch (e) { charMsg(errText(e)); }
+};
+$('lib-sheet-price').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  const lane = (cfg.image_models || []).find(m => m.id === 'nano_banana_pro');
+  const sizes = lane ? lane.sizes || [] : [];
+  const body = {prompt: 'Character sheet. Same person, front, side, back, and expressions. Plain background.', image_model: 'nano_banana_pro', image_size: sizes[0] || '1K', character_id: c.id};
+  try {
+    const q = await api('/api/images/quote', charJson('POST', body));
+    libSheetQuote = body; $('lib-sheet-make').disabled = false;
+    $('lib-sheet-make').textContent = 'Make sheet · $' + (q.price_cents / 100).toFixed(2);
+  } catch (e) { charMsg(errText(e)); }
+};
+$('lib-sheet-make').onclick = async () => {
+  const c = libSelected(); if (!c || !libSheetQuote) return;
+  try {
+    const bot = await botFields('botcheck6');
+    const r = await api('/api/images', charJson('POST', {...libSheetQuote, ...bot}));
+    charMsg('Making the sheet.');
+    for (let i = 0; i < 200; i++) {
+      await new Promise(x => setTimeout(x, 3000));
+      const j = await api('/api/jobs/' + r.job_id);
+      if (j.status === 'done') { await api('/api/characters/' + c.id + '/sheets', charJson('POST', {kind: 'image', job_id: j.id})); charMsg('Sheet saved.'); loadJobs(); loadLibCharacters(); return; }
+      if (j.status === 'error') throw new Error(j.error || 'That failed.');
+    }
+  } catch (e) { charMsg(errText(e)); }
+};
+$('lib-video-link').onclick = async () => {
+  const c = libSelected(); if (!c || !$('lib-video-sheet').value) return;
+  try { await api('/api/characters/' + c.id + '/sheets', charJson('POST', {kind: 'video', job_id: $('lib-video-sheet').value})); charMsg('Video sheet linked.'); loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+$('lib-char-delete').onclick = async () => {
+  const c = libSelected(); if (!c || !confirm('Delete this character?')) return;
+  try { await api('/api/characters/' + c.id, {method: 'DELETE'}); libCharacterId = ''; $('character-editor').style.display = 'none'; loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+"""
+
+
 def _library_html() -> str:
     S = APP_HTML
 
@@ -41106,6 +41695,7 @@ def _library_html() -> str:
               "\n$('jobs').addEventListener('click', jobBoxClick);"),
         "$('jobs').addEventListener('click', jobBoxClick);",
         "$('image-jobs').addEventListener('click', jobBoxClick);",
+        _CHARACTERS_LIBRARY_JS,
         """(async () => {
   try { cfg = await api('/api/config'); } catch (e) {}
   renderCryptoBilling();
@@ -41113,6 +41703,7 @@ def _library_html() -> str:
   renderBotChecks();
   window.addEventListener('load', renderBotChecks);
   loadJobs();
+  loadLibCharacters();
 })();
 """,
     ])
@@ -41166,7 +41757,8 @@ def _library_html() -> str:
         '  <p class="muted" style="margin:0">Everything you have '
         "made, most recent first.</p>\n"
         "</div>\n"
-        '<h2 style="max-width:640px;margin:30px auto 6px">'
+        + _CHARACTERS_LIBRARY_HTML
+        + '<h2 style="max-width:640px;margin:30px auto 6px">'
         "Your videos</h2>\n"
         '<div id="jobs" style="max-width:640px;margin:0 auto">'
         '<p class="muted">Loading...</p></div>\n'

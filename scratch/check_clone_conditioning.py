@@ -171,6 +171,8 @@ ns = {
     "native_lengths": app.native_lengths,
     "ref_caps_for": app.ref_caps_for,
     "pricing": app.pricing,
+    "picked_character_elements": app.picked_character_elements,
+    "character_element_prompt": app.character_element_prompt,
     "_editclone_source_job": lambda user, sid: {
         "id": "pinsrc", "duration_seconds": 10.0,
         "source_width": 720, "source_height": 1280},

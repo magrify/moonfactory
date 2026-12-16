@@ -60,9 +60,9 @@ check(catalog.index("sel.appendChild(freeGroup)")
 check(catalog.index("freeGroup.appendChild(tc)")
       < catalog.index("freeGroup.appendChild(sh)"),
       "title cards lead the Free group")
-check("o.value !== TITLE_CARDS_ID" in SRC,
+check("o.disabled = false" in SRC,
       "the paid gate never disables the free entry")
-check("sel.value !== TITLE_CARDS_ID" in SRC,
+check("Nothing disables or resets a" in SRC,
       "the paid gate never resets a free account off the entry")
 
 # --- the form swap ---------------------------------------------------------

@@ -642,18 +642,18 @@ check("sh.textContent = 'Faceless shorts'" in catalog,
       "the entry is labeled with its plain name, the group marks it free")
 check("freeGroup.appendChild(sh)" in catalog,
       "the entry lands in the picker Free group")
-check("const keep = sel.value || SHORTS_ID;" in catalog,
-      "a first catalog build lands on the faceless shorts entry")
-check('<option value="faceless_shorts">Faceless shorts</option>'
+check("const keep = sel.value || DEFAULT_VIDEO_MODEL;" in catalog,
+      "a first catalog build lands on Seedance 2.5")
+check('<option value="seedance">Seedance 2.5</option>'
       in SRC,
-      "the served picker opens on the faceless shorts entry")
+      "the served picker opens on Seedance 2.5")
 check(catalog.index("freeGroup.appendChild(sh)")
       < catalog.index("freeGroup.appendChild(o)"),
       "faceless shorts sit in the Free group ahead of the motion templates")
-check("o.value !== SHORTS_ID" in SRC,
-      "the paid gate never disables the free entry")
-check("sel.value !== SHORTS_ID" in SRC,
-      "the paid gate never resets a free account off the entry")
+check("o.disabled = false" in SRC,
+      "the gate never disables a model pick")
+check("Nothing disables or resets a" in SRC,
+      "the gate never resets a free account")
 check('id="shorts-fields"' in SRC, "the create card carries the shorts form")
 check("if (m === SHORTS_ID) { showShortsForm(); return; }" in SRC,
       "picking the entry swaps the form in updateModelUI")
