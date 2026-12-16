@@ -314,7 +314,11 @@ def finish_consent(store, user_id, request_id, allowed,
         index_key = "mcpoauth:user:" + str(user_id)
         index = [x for x in (store.get(index_key) or [])
                  if isinstance(x, str)]
-        store[index_key] = (index + [grant_id])[-50:]
+        store[index_key] = index + [grant_id]
+        # Dead grants leave the index. Live ones never do.
+        # Keeping only the newest fifty left older grants
+        # working, invisible, and impossible to disconnect.
+        _repair_user_index(store, user_id, current)
         code = secrets.token_urlsafe(32)
         store["mcpoauth:code:" + _digest(code)] = {
             **request,
@@ -331,6 +335,45 @@ def _grant(store, grant_id, current):
             or float(grant.get("expires") or 0) <= current:
         return None
     return grant
+
+
+def _live_user_grants(store, user_id, current):
+    """Every live grant one account holds, index or not.
+
+    The old index kept fifty ids, so a grant pushed out of it
+    still answered tokens while the account area could not
+    see or disconnect it. The grant records themselves are
+    the truth. A store that can list keys is read for them,
+    and the index still covers a store that cannot.
+    """
+    ids = [x for x in (store.get(
+        "mcpoauth:user:" + str(user_id)) or [])
+        if isinstance(x, str)]
+    # Only an index at the old cap can have lost a grant.
+    # Smaller accounts keep the cheap indexed read.
+    keys = []
+    if len(ids) >= 50:
+        try:
+            keys = list(store.keys())
+        except Exception:
+            keys = []
+    prefix = "mcpoauth:grant:"
+    ids += [key[len(prefix):] for key in keys
+            if isinstance(key, str) and key.startswith(prefix)]
+    grants = []
+    for grant_id in dict.fromkeys(ids):
+        grant = _grant(store, grant_id, current)
+        if grant and grant.get("user_id") == str(user_id):
+            grants.append(grant)
+    return sorted(grants,
+                  key=lambda g: float(g.get("created_at") or 0))
+
+
+def _repair_user_index(store, user_id, current):
+    grants = _live_user_grants(store, user_id, current)
+    store["mcpoauth:user:" + str(user_id)] = [
+        grant["id"] for grant in grants]
+    return grants
 
 
 def _issue_tokens(store, grant, current):
@@ -482,19 +525,16 @@ def revoke_token(store, params, now=None):
 
 def list_connections(store, user_id, now=None):
     current = _now(now)
-    out = []
-    for grant_id in store.get("mcpoauth:user:" + str(user_id)) or []:
-        grant = _grant(store, grant_id, current)
-        if grant and grant.get("user_id") == str(user_id):
-            out.append({
-                "id": grant["id"],
-                "client_name": grant.get("client_name") or "ChatGPT",
-                "scope": SCOPE,
-                "created_at": grant.get("created_at"),
-                "last_used_at": grant.get("last_used_at"),
-                "expires": grant.get("expires"),
-            })
-    return out
+    with _LOCK:
+        grants = _repair_user_index(store, user_id, current)
+    return [{
+        "id": grant["id"],
+        "client_name": grant.get("client_name") or "ChatGPT",
+        "scope": SCOPE,
+        "created_at": grant.get("created_at"),
+        "last_used_at": grant.get("last_used_at"),
+        "expires": grant.get("expires"),
+    } for grant in grants]
 
 
 def revoke_connection(store, user_id, grant_id, now=None):

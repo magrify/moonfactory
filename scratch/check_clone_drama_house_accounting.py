@@ -320,6 +320,7 @@ delete_ns.update({
     "_gallery_cache_clear": lambda job_id: None,
     "data_volume": SimpleNamespace(commit=lambda: None),
 })
+exec(func_src("_delete_own_child_jobs"), delete_ns)
 exec(textwrap.dedent(func_src("delete_job")), delete_ns)
 
 

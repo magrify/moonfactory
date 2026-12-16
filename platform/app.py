@@ -208,6 +208,28 @@ def api_key_revoke(store, user_id: str, key_id: str) -> bool:
     return False
 
 
+def api_key_revoke_all(store, user_id: str) -> int:
+    """Revoke every live API key one account holds.
+
+    A password reset is the compromise recovery path. It
+    already killed sessions and MCP OAuth grants, but a key
+    minted before the reset kept spending the account. The
+    same lock as create, revoke, and touch keeps a key minted
+    in the window from slipping past or vanishing from its
+    index. Other accounts and already revoked keys stay put.
+    """
+    revoked = 0
+    with _API_KEY_LOCK:
+        for digest in list(store.get(f"user:{user_id}") or []):
+            entry = store.get(digest)
+            if entry and entry.get("user_id") == user_id \
+                    and not entry.get("revoked"):
+                entry["revoked"] = True
+                store[digest] = entry
+                revoked += 1
+    return revoked
+
+
 def api_key_touch(store, full_key: str, now=None) -> None:
     """Stamp a key's last use, at most once every five minutes:
     the account area shows the fact, and a stamp per call would
@@ -3363,9 +3385,12 @@ def write_job_tombstone(job: dict) -> None:
 
 
 _JOB_FILE_SUFFIXES = (
-    ".mp4", ".web.mp4", ".raw.mp4", ".png", ".jpg",
-    ".gthumb.jpg", ".gthumb.tmp.jpg", ".poster.tmp.jpg",
-    ".gif", ".carry.png")
+    ".mp4", ".web.mp4", ".web.tmp.mp4", ".raw.mp4", ".png",
+    ".jpg", ".gthumb.jpg", ".gthumb.tmp.jpg",
+    ".poster.tmp.jpg", ".gif", ".carry.png", ".lipsync.mp4",
+    ".wordcheck.wav", ".wordfix.wav", ".wordfix.mp4",
+    ".captions.wav", ".captions.ass", ".captioned.mp4",
+    ".chain.mp4", ".chain.txt", ".shots.txt")
 
 
 def _job_file_manifest(job_id: str, job: dict = None) -> list:
@@ -3381,13 +3406,49 @@ def _job_file_manifest(job_id: str, job: dict = None) -> list:
              for suffix in _JOB_FILE_SUFFIXES]
     paths += [
         FILES_DIR / "beds" / f"{job_id}.wav",
+        FILES_DIR / "voice" / f"{job_id}.wav",
         FILES_DIR / "voice_clone" / f"{job_id}.wav",
         FILES_DIR / "audio_worker" / f"{job_id}.wav",
         FILES_DIR / "audio_worker" / f"{job_id}.source.wav",
     ]
-    if job and job.get("upload_path"):
-        paths.append(Path(job["upload_path"]))
-    return paths
+    # The cloning reference is the customer's own recording.
+    # Every format creation accepts is named, so the R2 copy
+    # goes too even when the volume copy is already gone.
+    paths += [FILES_DIR / "voice_refs" / f"{job_id}.{ext}"
+              for ext in ("wav", "mp3", "m4a", "ogg", "flac",
+                          "webm")]
+    # Numbered work has no fixed list. Chain segments and
+    # their frames, Clone frames, and Clone trims all start
+    # with the job id and a dot. A plain id only may glob, so
+    # a crafted id can never widen the sweep.
+    if job_id and all(c.isalnum() or c in "-_" for c in job_id):
+        try:
+            paths += [path for path in FILES_DIR.glob(
+                f"{job_id}.*") if path.is_file()]
+            paths += [path for path in (
+                FILES_DIR / "voice_refs").glob(f"{job_id}.*")
+                if path.is_file()]
+        except Exception:
+            pass
+    if job:
+        # A cloned voice child and a short picture child are
+        # this job's own work, never a shared audio cache.
+        for cid in job.get("clone_children") or []:
+            paths.append(
+                FILES_DIR / "voice_clone" / f"{cid}.wav")
+        for cid in job.get("short_picture_jobs") or []:
+            paths += [FILES_DIR / f"{cid}{suffix}"
+                      for suffix in (".png", ".jpg",
+                                     ".gthumb.jpg")]
+        if job.get("upload_path"):
+            paths.append(Path(job["upload_path"]))
+    seen = set()
+    out = []
+    for path in paths:
+        if str(path) not in seen:
+            seen.add(str(path))
+            out.append(path)
+    return out
 
 
 def _unlink_job_files(job_id: str, job: dict = None) -> list:
@@ -3415,6 +3476,35 @@ def legal_hold_active(job_id: str) -> bool:
     admin-restore-resurrects-legal-hold-content)."""
     hold = legal_holds.get(job_id)
     return bool(hold) and not hold.get("released")
+
+
+def _delete_own_child_jobs(job: dict) -> list:
+    """Delete child records only this job owns.
+
+    Voice clone children carry the words and the reference
+    line. Short picture children carry the scene prompts.
+    Deleting the parent used to leave both records behind
+    after their files went. Shared audio children stay. Their
+    content key can serve another job. A child whose parent
+    or account does not match, or one under its own legal
+    hold, is never touched.
+    """
+    gone = []
+    groups = ((job.get("clone_children") or [], "clone_parent"),
+              (job.get("short_picture_jobs") or [],
+               "short_parent"))
+    for ids, field in groups:
+        for cid in dict.fromkeys(ids):
+            child = jobs.get(cid)
+            if (not child or child.get(field) != job.get("id")
+                    or child.get("user_id") != job.get("user_id")
+                    or legal_hold_active(cid)):
+                continue
+            _unlink_job_files(cid, child)
+            del jobs[cid]
+            _unindex_job(child.get("user_id"), cid)
+            gone.append(cid)
+    return gone
 
 
 def place_legal_hold(job: dict, trigger: str, note: str = "") -> None:
@@ -14087,6 +14177,11 @@ document.getElementById('go').onclick = async () => {{
         user["session_epoch"] = uuid.uuid4().hex
         user["oauth_epoch"] = uuid.uuid4().hex
         save_user(user)
+        # Sessions and OAuth were not enough. A key minted
+        # before the reset is a standing way back in, so the
+        # recovery path revokes every live API key too. The
+        # customer mints fresh keys after signing in.
+        api_key_revoke_all(api_keys, user["id"])
         return {"status": "ok"}
 
     @web.post("/api/me/adult-confirm")
@@ -24798,9 +24893,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "speech_script": parent.get("speech_script"),
             "speech_voice": parent.get("speech_voice"),
             "captions": parent.get("captions"),
+            "caption_style": parent.get("caption_style"),
+            "lower_third": parent.get("lower_third"),
+            "negative_prompt": parent.get("negative_prompt"),
+            "seed": (parent.get("seed")
+                     if parent.get("seed") is not None
+                     else parent.get("chain_seed")),
             "model": parent.get("model") or DEFAULT_MODEL,
             "duration_seconds": parent.get("duration_seconds"),
             "resolution": parent.get("resolution"),
+            "native_audio": parent.get("native_audio"),
+            "dynamic_range": parent.get("dynamic_range"),
             "reference_video_seconds": parent.get("reference_video_seconds"),
             "reference_image_urls": parent.get("reference_image_urls"),
             "reference_video_urls": parent.get("reference_video_urls"),
@@ -24824,6 +24927,34 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # A saved character start already rides in the
             # references. Reference mode never sent it twice.
             new_body["start_image_png_b64"] = None
+        if parent.get("has_start_image") \
+                and not new_body.get("start_image_png_b64") \
+                and not any(new_body.get(key) for key in (
+                    "reference_image_urls",
+                    "reference_video_urls",
+                    "reference_audio_urls")):
+            # A per second lane kept the fact, not the frame.
+            # Making a prompt only video would sell a different
+            # job under the same retry, so say what is missing.
+            raise HTTPException(
+                status_code=422,
+                detail="the start picture was not kept. Make it again with the picture")
+        if new_body.get("speech_voice") == CLONE_VOICE_ID:
+            # The reference clip is kept under the original job,
+            # the same way a cloned voice short retries. Without
+            # it creation answered a bare 422 for a clip the
+            # customer had already given us.
+            ext = parent.get("clone_reference_ext")
+            ref = (FILES_DIR / "voice_refs"
+                   / f"{parent['id']}.{ext}") if ext else None
+            if ref is None or not ref.exists():
+                raise HTTPException(
+                    status_code=422,
+                    detail="the voice recording this video used was not kept, so it cannot be retried")
+            new_body["clone_reference_audio_b64"] = \
+                base64.b64encode(ref.read_bytes()).decode()
+            new_body["clone_reference_text"] = \
+                parent.get("clone_reference_text") or ""
         # A worker-side error earns free retries (Rule 8), capped.
         # The composed body goes to create_job_core directly
         # (2026-11-27 fix): a request._body substitution never
@@ -24981,6 +25112,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     detail="the words of this short were not kept, so it cannot be retried")
             new_body = {
                 "script": "\n".join(lines),
+                # The words are already written, so the topic
+                # writes nothing again. Stock pictures still
+                # search from it, so dropping it changed the job.
+                "topic": parent.get("short_topic") or "",
                 "split": parent.get("short_split") or "auto",
                 "voice": parent.get("speech_voice")
                 or DEFAULT_SPEECH_VOICE,
@@ -25191,26 +25326,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 **(parent.get("hf_fields") or {}),
                 **bot,
             }
-            if parent.get("template") == "captions":
-                if not parent.get("upload_path"):
+            upload_kinds = {"captions": "video",
+                            "presenter": "image",
+                            "showcase3d": "image",
+                            "laptopreveal": "image"}
+            if parent.get("template") in upload_kinds and (
+                    parent.get("upload_path")
+                    or parent.get("template") != "laptopreveal"):
+                # Every upload template, in the exact record
+                # shape creation checks. Captions used to retry
+                # with no kind and refuse itself. Presenter and
+                # showcase dropped their photo outright. A
+                # laptop reveal with no screenshot stays that way.
+                if not parent.get("upload_path") or not Path(
+                        str(parent["upload_path"])).exists():
                     raise HTTPException(
                         status_code=422,
-                        detail="the clip this title card was made from was not kept, so it cannot be retried")
+                        detail="the file this was made from was not kept, so it cannot be retried")
                 uid = pysecrets.token_hex(8)
                 meta[f"templateupload:{uid}"] = {
                     "user_id": user["id"],
                     "path": parent["upload_path"],
+                    "kind": upload_kinds[parent["template"]],
+                    "bytes": Path(
+                        str(parent["upload_path"])).stat().st_size,
                     "duration": float(
                         parent.get("source_duration") or 0),
-                }
-                new_body["upload_id"] = uid
-            if parent.get("template") == "laptopreveal" \
-                    and parent.get("upload_path"):
-                uid = pysecrets.token_hex(8)
-                meta[f"templateupload:{uid}"] = {
-                    "user_id": user["id"],
-                    "path": parent["upload_path"],
-                    "kind": "image", "duration": 0.0,
+                    "created_at": _now(),
                 }
                 new_body["upload_id"] = uid
             # The composed body goes to the creation core
@@ -26331,6 +26473,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     del jobs[cid]
                     _unindex_job(child.get("user_id"), cid)
                 if not legal_hold_active(cid):
+                    if child:
+                        _delete_own_child_jobs(child)
                     _unlink_job_files(cid, child)
             carry = FILES_DIR / f"{job_id}.carry.png"
             try:
@@ -26358,6 +26502,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # delete-job-leaves-file-derivatives) -- except a
         # held job's files, which the hold preserves.
         if not legal_hold_active(job_id):
+            _delete_own_child_jobs(job)
             _unlink_job_files(job_id, job)
         data_volume.commit()
         return {"status": "deleted"}
