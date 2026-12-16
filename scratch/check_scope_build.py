@@ -69,7 +69,7 @@ check(app.ref_caps_for("kling4") == (10, 0, 0),
       "Kling 4.0 caps 10/0/0 on the UnificAlly route "
       "(2026-11-27 catalog audit; the VidLab route's 1/1/0 "
       "surface is displaced)")
-check(app.ref_caps_for("kling3_omni") == (10, 5, 5), "Kling 3.0 Omni caps")
+check(app.ref_caps_for("kling3_omni") == (7, 0, 0), "Kling 3.0 Omni caps")
 check(app.ref_caps_for("wan3") == (10, 0, 5), "Wan 3.0 unpriced reference video stays unsold")
 check(app.MODEL_REF_VIDEO_SECONDS_CAP["seedance"] == 30.0,
       "Seedance 2.5 combined reference video cap is 30s")

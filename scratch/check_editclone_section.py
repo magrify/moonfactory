@@ -515,14 +515,16 @@ for model in ("seedance2_mini", "magi2",
 # Seedance 2.5 and Wan 3.0 joined frames 2026-12-15.
 # Their wired routes do not price reference video exactly,
 # so a clone sends still frames and never an unpriced clip.
-for model in ("veo3", "veo3_fast", "grok", "grok15",
+for model in ("veo3", "veo3_fast", "grok15",
               "vidu_q4", "kling_o1", "kling4", "seedance", "wan3"):
     check(adapt(model) == "frames",
           f"{model} should clone from frames, got {adapt(model)}")
-for model in ("veo3_lite", "grok15_lite", "kling3", "wan22_unc",
+for model in ("veo3_lite", "grok", "kling3", "wan22_unc",
               "hailuo23_fast", "ltx25"):
     check(adapt(model) == "start",
           f"{model} should clone from a start image, got {adapt(model)}")
+check(adapt("grok15_lite") == "text",
+      "unpriced Grok Lite start picture stays unsold")
 check(adapt("wan_motion") == "motion",
       "Wan Motion should clone as subject plus driving video")
 # The text branch has no lane today: a zero-cap entry outside

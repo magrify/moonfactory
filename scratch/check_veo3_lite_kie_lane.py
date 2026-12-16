@@ -75,8 +75,9 @@ check(entry.get("paid_only") is True,
       "veo3_lite is not paid_only (an API-cost lane is never free)")
 check("veo3_lite" in app.PER_SECOND_MODELS,
       "veo3_lite missing from PER_SECOND_MODELS")
-check("veo3_lite" in app.TEXT_IMAGE_ONLY_MODELS,
-      "veo3_lite lost its text/image-only shape")
+check("veo3_lite" not in app.TEXT_IMAGE_ONLY_MODELS
+      and app.ref_caps_for("veo3_lite") == (3, 0, 0),
+      "veo3_lite 4K references are not in the caps")
 check(app.MODEL_PROVIDER.get("veo3_lite") == "kie",
       "veo3_lite does not route to kie")
 check(app.provider_for("veo3_lite", "720p") == "kie",

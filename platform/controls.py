@@ -31,7 +31,7 @@ CONTROLS_VERSION = 1
 # Lane id to {"controls": (record, ...)}. Records are a tuple
 # with an id in each one, so a duplicate id is a test failure
 # instead of a silent overwrite.
-def _seed(builder, maximum=None):
+def _seed(builder, maximum=None, resolutions=None):
     record = {
         "id": "seed", "type": "int", "label": "Seed",
         "help": "Leave it empty for a fresh result.",
@@ -41,17 +41,38 @@ def _seed(builder, maximum=None):
     }
     if maximum is not None:
         record["max"] = maximum
+    if resolutions:
+        record["resolutions"] = resolutions
     return record
 
 
-def _sound(builder, field="generate_audio", variant=False):
-    return {
+def _sound(builder, field="generate_audio", variant=False,
+           resolutions=None):
+    record = {
         "id": "audio", "type": "toggle", "label": "Model sound",
         "help": "Turn it off for a silent clip from the model.",
         "group": "sound", "default": True, "send_default": True,
         "billing": {"kind": "variant" if variant else "included"},
         "submit": {"builder": builder, "field": field},
     }
+    if resolutions:
+        record["resolutions"] = resolutions
+    return record
+
+
+def _filtered_sound(resolutions=None):
+    record = {
+        "id": "allow_audio_filtered", "type": "toggle",
+        "label": "Allow filtered sound",
+        "help": "Leave it off unless you want a clip whose sound may be filtered.",
+        "group": "sound", "default": False, "send_default": True,
+        "billing": {"kind": "included"},
+        "submit": {"builder": "unifically",
+                   "field": "allow_audio_filtered"},
+    }
+    if resolutions:
+        record["resolutions"] = resolutions
+    return record
 
 
 def _negative(builder, maximum):
@@ -170,6 +191,85 @@ VIDEO_CONTROLS = {
                     "field": "watermark"}},
         _seed("unifically", 2147483647)),
         "inputs": {"end_frame": True}},
+
+    # Video wave B, exact wired routes read 2026-12-15.
+    # Structured shots, elements, characters, voices and
+    # source video systems with incomplete fields or prices
+    # are absent. See the internal wave ledger.
+    "kling26_motion": {"controls": (), "inputs": {}},
+    "kling3_motion": {"controls": (), "inputs": {}},
+    "kling3": {"controls": (
+        _sound("spicyapi", variant=True),
+        {"id": "guidance_scale", "type": "number",
+         "label": "Prompt strength", "optional": True,
+         "min": 0, "max": 1, "default": 0.5,
+         "help": "Leave it empty for the model choice.",
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "guidance_scale"}},
+        _negative("spicyapi", 2500),
+        {"id": "shot_type", "type": "select",
+         "label": "Shots", "optional": True,
+         "options": (("single", "One shot"),
+                     ("multi", "Several shots")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "shot_type"}}),
+        "inputs": {"end_frame": True}},
+    "kling4_flash": {
+        "controls": (_sound("unifically", "native_audio"),),
+        "inputs": {"references": ("images",)}},
+    "kling45_preview": {"controls": (),
+                        "inputs": {"end_frame": True}},
+    "kling3_omni": {
+        "controls": (_sound("unifically", "native_audio",
+                            variant=True,
+                            resolutions=("720p", "1080p")),),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "kling26_std": {"controls": (),
+                    "inputs": {"end_frame": True}},
+    "kling26_pro": {
+        "controls": (_sound("unifically", "native_audio",
+                            variant=True),),
+        "inputs": {"end_frame": True}},
+    "kling_o1": {"controls": (),
+                 "inputs": {"end_frame": True,
+                            "references": ("images",)}},
+    "kling21": {"controls": (), "inputs": {"end_frame": True}},
+    "kling21_master": {"controls": (), "inputs": {}},
+    "kling25_turbo": {"controls": (),
+                      "inputs": {"end_frame": True}},
+    "kling3_turbo": {"controls": (), "inputs": {}},
+    "veo3": {"controls": (),
+             "inputs": {"end_frame": True,
+                        "references": ("images",)}},
+    "veo3_fast": {"controls": (),
+                  "inputs": {"end_frame": True,
+                             "references": ("images",)}},
+    "veo3_lite": {
+        "controls": (_seed("unifically", resolutions=("4K",)),
+                     _filtered_sound(("4K",))),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "veo3_lite_relaxed": {
+        "controls": (_seed("unifically"), _filtered_sound()),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "omni12": {
+        "controls": (_seed("unifically", 2147483647),
+                     _filtered_sound()),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "omni11": {"controls": (),
+               "inputs": {"end_frame": True,
+                          "references": ("images", "videos")}},
+    "grok": {"controls": (), "inputs": {}},
+    "grok15": {"controls": (),
+               "inputs": {"references": ("images",)}},
+    "grok15_lite": {
+        "controls": (_sound("unifically", "audio"),),
+        "inputs": {}},
 }
 IMAGE_CONTROLS = {}
 

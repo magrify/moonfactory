@@ -4236,6 +4236,49 @@ VIDEO_ASPECTS = {
     "wan27": {"text": HOUSE_ASPECTS + ("4:3", "3:4"),
               "image": (),
               "reference": HOUSE_ASPECTS + ("4:3", "3:4")},
+    # Video wave B shapes. Fieldless frame modes follow the
+    # picture. Auto is sold only where the wired route lists
+    # it for a sold shape, never for a held source video.
+    "kling26_motion": {m: () for m in ("text", "image", "reference")},
+    "kling3_motion": {m: () for m in ("text", "image", "reference")},
+    "kling3": {"text": HOUSE_ASPECTS, "image": (),
+               "reference": HOUSE_ASPECTS},
+    "kling4_flash": {m: HOUSE_ASPECTS + (
+        "21:9", "4:3", "3:4", "auto")
+        for m in ("text", "image", "reference")},
+    "kling45_preview": {
+        "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4", "auto"),
+        "image": (),
+        "reference": HOUSE_ASPECTS + ("21:9", "4:3", "3:4", "auto")},
+    "kling3_omni": {m: HOUSE_ASPECTS
+                    for m in ("text", "image", "reference")},
+    "kling26_std": {"text": HOUSE_ASPECTS, "image": (),
+                    "reference": HOUSE_ASPECTS},
+    "kling26_pro": {"text": HOUSE_ASPECTS, "image": (),
+                    "reference": HOUSE_ASPECTS},
+    "kling_o1": {m: HOUSE_ASPECTS
+                 for m in ("text", "image", "reference")},
+    "kling21": {m: () for m in ("text", "image", "reference")},
+    "kling21_master": {m: () for m in ("text", "image", "reference")},
+    "kling25_turbo": {"text": HOUSE_ASPECTS, "image": (),
+                      "reference": HOUSE_ASPECTS},
+    "veo3": {m: ("9:16", "16:9")
+             for m in ("text", "image", "reference")},
+    "veo3_fast": {m: ("9:16", "16:9")
+                  for m in ("text", "image", "reference")},
+    "veo3_lite": {m: ("9:16", "16:9")
+                  for m in ("text", "image", "reference")},
+    "veo3_lite_relaxed": {m: ("9:16", "16:9")
+                          for m in ("text", "image", "reference")},
+    "omni12": {m: ("9:16", "16:9", "auto")
+               for m in ("text", "image", "reference")},
+    "omni11": {m: ("9:16", "16:9")
+               for m in ("text", "image", "reference")},
+    "grok15_lite": {
+        "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4", "3:2",
+                                 "2:3", "5:2", "auto"),
+        "image": (),
+        "reference": HOUSE_ASPECTS},
 }
 
 
@@ -4348,7 +4391,8 @@ MAGI2_PROMPT_MAX_CHARS = 15000
 PROMPT_MAX_CHARS_BY_MODEL = {
     "kling4": 8000,
     "kling4_flash": 8000,
-    "kling3": 5000,
+    "kling3": 2500,
+    "omni11": 5000,
     "wan3": 20000,
     "wan3_prime": 20000,
     # HappyWan family (2026-12-08): Alibaba's own limit for
@@ -5689,7 +5733,7 @@ MODEL_PROVIDER = {
     # stay wired below as spares.
     "veo3": "unifically",
     "veo3_fast": "kie",
-    "kling3_omni": "kie",
+    "kling3_omni": "unifically",
     # Veo 3.1 Lite rides Kie since 2026-11-25: Kie bills the
     # model flat per clip ($0.15 at 720p, $0.175 at 1080p,
     # native audio included) where the Eachlabs route billed
@@ -8748,8 +8792,8 @@ def kaggle_own_session_status(token: str, family: str):
 # 3-30; these narrow it to what each model actually accepts).
 MODEL_DURATION_BOUNDS = {
     "wan_motion": (2, 30),
-    "kling26_motion": (2, 30),
-    "kling3_motion": (2, 30),
+    "kling26_motion": (3, 30),
+    "kling3_motion": (3, 30),
     "seedance": (4, 30),
     "veo3": (4, 8),
     "veo3_fast": (4, 8),
@@ -9037,7 +9081,15 @@ MODEL_REF_CAPS = {
     # PixVerse V7 (2026-12-15): up to 30 reference images,
     # 5 reference videos and 5 reference audio files.
     "pixverse_v7": (30, 5, 5),
-    "kling3_omni": (10, 5, 5),
+    "kling3_omni": (7, 0, 0),
+    "kling3": (0, 0, 0),
+    "kling26_std": (0, 0, 0),
+    "kling26_motion": (0, 1, 0),
+    "kling3_motion": (0, 1, 0),
+    "veo3_lite": (3, 0, 0),
+    "omni12": (7, 0, 0),
+    "omni11": (10, 3, 0),
+    "grok": (0, 0, 0),
     # VidLab lanes (2026-11-23), from each model's published
     # input caps on the route.
     "seedance25_boost": (30, 10, 10),
@@ -9050,7 +9102,7 @@ MODEL_REF_CAPS = {
     "wan25": (0, 0, 0),
     "wan26": (0, 0, 0),
     "wan26_flash": (0, 0, 0),
-    "kling_o1": (4, 0, 0),
+    "kling_o1": (7, 0, 0),
     "minimax_h3_max": (4, 0, 0),
     "vidu_q3_mix": (4, 0, 0),
     "vidu_q4": (4, 0, 0),
@@ -9327,7 +9379,6 @@ RESOLUTION_ORDER = ("360p", "480p", "720p", "1080p", "2K", "4K")
 # cheapest tier where it carries none, so nobody pays for a
 # size distinction the job never transmits.
 SIZE_PICKER_SINGLE = {
-    "kling3": ("4K",),
     "happyhorse": ("720p",),
 }
 # Gemini Omni 1.2 and Seedance 2.0 Mini left this table
@@ -9407,7 +9458,7 @@ def grouped_model_order(models: list, rate_of) -> list:
 # they take a prompt or a start image, nothing else. Validation
 # refuses reference inputs for them with a clean 422.
 TEXT_IMAGE_ONLY_MODELS = (
-    "veo3_lite", "hailuo23", "luma_ray32", "ltx25", "ltx25_fast",
+    "hailuo23", "grok", "luma_ray32", "ltx25", "ltx25_fast",
     "pika22", "vidu_q2", "vidu_q3", "runway_gen45", "pixverse_v6",
     # Uncensored lanes whose published parameter sets have no
     # reference inputs, only a prompt and a start image (the
@@ -9429,7 +9480,7 @@ TEXT_IMAGE_ONLY_MODELS = (
     # start image, or frames only).
     "kling21_master", "kling25_turbo", "kling3_turbo",
     "seedance10", "hailuo20", "h3_max_turbo",
-    "veo3_lite_relaxed", "kling45_preview",
+    "kling45_preview",
 )
 # Models that take a prompt and nothing else on their wired
 # route: any image, video or audio input is refused at
@@ -9461,7 +9512,7 @@ CHARACTER_REFERENCE_EXCLUDED_MODELS = (
     "seedance2fast_unc", "seedance2mini_unc",
     "seedance15pro_unc", "ltx23_unc", "ltx23_lora_unc",
     "wan26_unc", "wan27_unc", "wan_motion", "kling26_motion",
-    "kling3_motion")
+    "kling3_motion", "veo3_lite")
 
 
 def character_references_allowed(model: str, end_image=None) -> bool:
@@ -9526,8 +9577,13 @@ def editclone_clone_adaptation(model: str) -> str:
         return "animate" if model == "wan2.2" else "start"
     if model in MOTION_MODELS:
         return "motion"
+    if model == "grok15_lite":
+        # Its start picture charge is not published, so a
+        # clone carries the prompt alone.
+        return "text"
     if model in TEXT_IMAGE_ONLY_MODELS or model == "kling3" \
-            or model in ("wan27", "wan3_prime") \
+            or model in ("wan27", "wan3_prime", "veo3_lite",
+                         "veo3_lite_relaxed") \
             or model in START_IMAGE_REQUIRED_MODELS:
         return "start"
     if model in IMAGE_REFS_ONLY_MODELS:
@@ -15067,15 +15123,6 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
-        if model == "kling26_pro" and end_image:
-            # The Pro lane sends native_audio on every job,
-            # and UnificAlly documents the end frame as not
-            # available with native_audio; refused rather
-            # than silently dropped, like the lanes above.
-            raise HTTPException(
-                status_code=422,
-                detail="this model takes no end frame",
-            )
         if model in ("flux31_video", "flux31_video_fast") and end_image:
             raise HTTPException(
                 status_code=422,
@@ -15101,15 +15148,6 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="this model takes a prompt or a start image only",
-            )
-        if model == "omni12" and ref_videos and not ref_images:
-            # The previous route rejected reference videos
-            # submitted without at least one reference image; the
-            # current route's behavior is unconfirmed, so the
-            # refusal stays rather than risk a silent drop.
-            raise HTTPException(
-                status_code=422,
-                detail="reference videos on this model need a reference image too",
             )
         if ref_images or ref_videos or ref_audios:
             mode = "reference"
@@ -15154,11 +15192,14 @@ document.getElementById('go').onclick = async () => {{
             # that length, and the reference seconds are not
             # billed on top: the output IS the reference length.
             driving = ref_video_seconds or float(duration)
+            # Kling motion routes document a 3 second driver.
+            # Wan Motion keeps its shipped 2 second floor.
+            driving_min = 2 if model == "wan_motion" else 3
             inputs_ready = bool(
                 start_image and not end_image
                 and len(ref_videos) == 1
                 and not ref_images and not ref_audios
-                and 2 <= driving <= 30)
+                and driving_min <= driving <= 30)
             if for_quote and not inputs_ready:
                 # A quote prices the pick from the length menu
                 # until the subject image and driving video exist:
@@ -15186,10 +15227,10 @@ document.getElementById('go').onclick = async () => {{
                     raise HTTPException(
                         status_code=422,
                         detail="motion transfer takes no other references")
-                if driving < 2 or driving > 30:
+                if driving < driving_min or driving > 30:
                     raise HTTPException(
                         status_code=422,
-                        detail="the motion video must be 2 to 30 seconds long")
+                        detail=f"the motion video must be {driving_min} to 30 seconds long")
                 duration = int(round(driving))
                 plan = {"segments": [duration],
                         "generated_seconds": float(duration), "trim": False}
@@ -15203,8 +15244,8 @@ document.getElementById('go').onclick = async () => {{
                         f"images, {cap_videos} reference videos and "
                         f"{cap_audios} reference audio files"))
         _entry = controls.video_entry(model)
-        if _entry is not None and model != "wan_motion":
-            # Video wave A strictness. A migrated lane refuses
+        if _entry is not None and model not in MOTION_MODELS:
+            # Video wave A and B strictness. A migrated lane refuses
             # media and older fields its wired route would
             # drop, instead of selling a silent narrowing.
             _legacy = {r.get("legacy")
@@ -15221,7 +15262,7 @@ document.getElementById('go').onclick = async () => {{
             if end_image and model in (
                     "wan3_prime", "seedance15pro",
                     "seedance10pro_fast", "seedance10", "wan25",
-                    "wan26", "wan26_flash"):
+                    "wan26", "wan26_flash", "grok", "grok15"):
                 raise HTTPException(
                     status_code=422,
                     detail="this model takes no end frame")
@@ -15245,6 +15286,33 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=422,
                     detail="this model takes a start image or references, not both")
+            if model == "grok15_lite" and len(plan["segments"]) > 1:
+                # A continuation would send the same unpriced
+                # start picture, so longer lengths stay unsold.
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model makes a single clip right now")
+            if model == "grok15_lite" and start_image:
+                # The wired route adds an unpublished charge
+                # for a start picture. It is not sold until
+                # that exact charge is known.
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes a prompt only right now")
+            if model == "veo3_lite" and ref_images \
+                    and resolution != "4K":
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference images on this model are for 4K")
+            if model in ("veo3_lite", "veo3_lite_relaxed") \
+                    and ref_images and plan["segments"] != [8]:
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference images on this model need one 8 second clip")
+            if model == "omni11" and ref_videos and not ref_images:
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference video on this model needs a reference image too")
             if model in ("seedance2", "seedance2_fast",
                          "seedance2_mini") and ref_audios \
                     and not (ref_images or ref_videos):
@@ -15254,6 +15322,10 @@ document.getElementById('go').onclick = async () => {{
         elif _entry is not None:
             _legacy = {r.get("legacy")
                        for r in _entry.get("controls") or ()}
+            if body.get("seed") is not None and "seed" not in _legacy:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no seed")
             if str(body.get("negative_prompt") or "").strip() \
                     and "negative_prompt" not in _legacy:
                 raise HTTPException(
@@ -15423,6 +15495,11 @@ document.getElementById('go').onclick = async () => {{
             })
         except controls.ControlError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        if model == "kling26_pro" and end_image \
+                and picked_controls.get("audio") is not False:
+            raise HTTPException(
+                status_code=422,
+                detail="turn the model sound off for an end frame on this model")
         if picked_controls.get("audio") is False \
                 and (body.get("speech_script") or "").strip():
             raise HTTPException(
@@ -17314,6 +17391,8 @@ document.getElementById('go').onclick = async () => {{
         "kling4_flash": ("kuaishou/kling-4.0-flash-video",
                          "kling_omni"),
         "kling_o1": ("kuaishou/kling-o1-video", "kling_omni"),
+        "kling3_omni": ("kuaishou/kling-3.0-omni-video",
+                        "kling_omni"),
         "omni12": ("google/gemini-omni-flash-1.2-video", "omni"),
         "hailuo23_fast": ("hailuo/minimax-2.3-fast", "hailuo"),
         "minimax_h3_max": ("hailuo/minimax-h3-max", "hailuo"),
@@ -17486,23 +17565,19 @@ document.getElementById('go').onclick = async () => {{
                    "mode": "pro" if model == "kling21_master"
                    else kling_mode,
                    "nsfw_check": False}
-            inp.update(_frames())
+            # Documented frame names, read 2026-12-15.
+            # Text shape rides only where the route lists
+            # it. Kling 2.1 and Master list no shape field.
+            # Pro sound is the priced shared setting, and
+            # validation allows its end frame only silent.
+            inp.update(_frames(("start_frame_url",
+                                "end_frame_url")))
             if model == "kling21_master":
-                inp.pop("end_image_url", None)
-            if model == "kling26_pro":
-                # The Pro lane sells speech: native_audio
-                # rides every job (UnificAlly documents it
-                # as pro-mode only and required for voices),
-                # the aspect ratio rides along (the supplier
-                # documents it for the text path and ignores
-                # it on a start-frame job), and the end
-                # frame goes away — the supplier documents
-                # end frames as unavailable with
-                # native_audio, and validation refuses one
-                # on this lane rather than dropping it.
-                inp["native_audio"] = True
+                inp.pop("end_frame_url", None)
+            if mode == "text" and model in (
+                    "kling26_std", "kling26_pro",
+                    "kling25_turbo"):
                 inp["aspect_ratio"] = params["aspect_ratio"]
-                inp.pop("end_image_url", None)
         elif style == "kling_turbo":
             inp = {"prompt": prompt,
                    "duration": params["duration"],
@@ -17510,7 +17585,7 @@ document.getElementById('go').onclick = async () => {{
                    "aspect_ratio": params["aspect_ratio"],
                    "nsfw_check": False}
             if params.get("start_image"):
-                inp["start_image_url"] = _m(params["start_image"],
+                inp["start_frame_url"] = _m(params["start_image"],
                                             "first-frame")
         elif style == "kling_omni":
             inp = {"prompt": prompt,
@@ -17535,24 +17610,20 @@ document.getElementById('go').onclick = async () => {{
                         params.get("dynamic_range") or "standard")
                     if mode == "image":
                         inp["aspect_ratio"] = "auto"
-            elif model == "kling4_flash":
-                inp["native_audio"] = True
             if mode == "reference" and \
                     params["reference_image_urls"]:
                 inp["video_mode"] = "elements"
                 inp["image_urls"] = _refs()
             elif mode == "image":
                 inp["video_mode"] = "start_end_frame"
-                if model == "kling4":
-                    # The documented frame names. The middle
-                    # frame list is a different control and
-                    # never carries the start or end frame.
-                    inp.update(_frames(("start_frame_url",
-                                        "end_frame_url")))
-                else:
-                    inp.update(_frames())
-                    if model == "kling4_flash":
-                        inp.pop("end_image_url", None)
+                # The documented frame names for every lane
+                # in this family. The middle frame list is a
+                # different control and never carries the
+                # start or end frame.
+                inp.update(_frames(("start_frame_url",
+                                    "end_frame_url")))
+                if model == "kling4_flash":
+                    inp.pop("end_frame_url", None)
         elif style == "kling_motion":
             # Kling motion control (2.6 / 3.0): the subject
             # image performs the reference video's motion.
@@ -17679,8 +17750,6 @@ document.getElementById('go').onclick = async () => {{
                    "resolution": "4k" if resolution == "4K"
                    else resolution,
                    "aspect_ratio": params["aspect_ratio"]}
-            if isinstance(body.get("seed"), int):
-                inp["seed"] = body["seed"]
             inp.update(_frames())
             if params["reference_image_urls"] and \
                     not params.get("start_image"):
@@ -18334,9 +18403,13 @@ document.getElementById('go').onclick = async () => {{
             # The supplier spells the LTX-2.5 and Kling 3.0
             # top tier 4k.
             inp["resolution"] = "4k"
-        if model in SPICYAPI_AUDIO_MODELS:
+        if model in SPICYAPI_AUDIO_MODELS and model != "kling3":
             inp["generate_audio"] = True
-        if model in SPICYAPI_ASPECT_MODELS:
+        if model in SPICYAPI_ASPECT_MODELS and not (
+                model == "kling3" and params["mode"] == "image"):
+            # Kling 3.0 image jobs follow the start picture.
+            # Its sound and other settings ride the shared
+            # priced snapshot below.
             inp["aspect_ratio"] = params["aspect_ratio"]
         try:
             # A text-mode job carries no opening frame: the
@@ -18352,6 +18425,7 @@ document.getElementById('go').onclick = async () => {{
                     params["end_image"], "last-frame")
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(inp, job, params, "spicyapi")
         headers = dict(_api_headers("spicyapi"))
         headers["Idempotency-Key"] = job["id"]
         data = _submit_post(
@@ -34674,11 +34748,16 @@ const RES_DIMS = {
 function resLabel(v) {
   const d = RES_DIMS[v];
   if (!d) return v;
+  const m = $('model') && $('model').value;
+  const up = ((m === 'veo3_lite' || m === 'veo3_lite_relaxed')
+      && (v === '1080p' || v === '4K'))
+    || (m === 'grok15_lite' && v === '1080p')
+    || (m === 'omni12' && v === '4K') ? ' upscaled' : '';
   const a = ($('aspect') && $('aspect').value) || '9:16';
-  if (a === '1:1') return d[1] + ' x ' + d[1];
-  if (a === '16:9') return d[0] + ' x ' + d[1];
-  if (a === '9:16') return d[1] + ' x ' + d[0];
-  return v;
+  if (a === '1:1') return d[1] + ' x ' + d[1] + up;
+  if (a === '16:9') return d[0] + ' x ' + d[1] + up;
+  if (a === '9:16') return d[1] + ' x ' + d[0] + up;
+  return v + up;
 }
 function fillSelect(sel, values, label) {
   const keep = sel.value;

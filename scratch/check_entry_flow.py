@@ -601,8 +601,8 @@ check(app.offered_resolutions(
     "a fully carried model offers every priced and accepted size")
 check(app.offered_resolutions(
     "kling3", {"kling3": {"480p": 1, "720p": 1, "1080p": 1, "4K": 1}})
-    == ["4K"],
-    "kling3 sells only the tier its submit transmits")
+    == ["720p", "1080p", "4K"],
+    "kling3 sells every tier its submit transmits")
 check(app.offered_resolutions(
     "kling4", {"kling4": {"720p": 1, "1080p": 1}}) == ["720p", "1080p"],
     "kling4 offers both tiers since the VidLab submit sends the size")

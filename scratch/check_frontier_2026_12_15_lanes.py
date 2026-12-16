@@ -206,10 +206,10 @@ check(params_for({"duration_seconds": 15, "resolution": "4K",
                  "vidu_q4")["mode"] == "reference",
       "vidu_q4 4K reference plan")
 
-check(refused("veo3_lite", {"duration_seconds": 8,
-                            "resolution": "4K",
-                            "reference_image_urls": ["r"]}),
-      "veo3_lite references stay refused lane-wide at 4K")
+check(params_for({"duration_seconds": 8, "resolution": "4K",
+                  "reference_image_urls": ["r"]},
+                 "veo3_lite")["mode"] == "reference",
+      "veo3_lite 4K 8 second references")
 check(refused("veo3_lite", {"duration_seconds": 8,
                             "resolution": "4K",
                             "aspect_ratio": "1:1"}),
@@ -291,7 +291,7 @@ check(p["input"]["resolution"] == "4k"
       and "image_url" not in p["input"],
       f"vidu_q4 4K reference payload {p}")
 
-p = drive("veo3_lite", body={"seed": 7}, resolution="4K",
+p = drive("veo3_lite", body={"seed": 7}, controls={"seed": 7, "allow_audio_filtered": False}, resolution="4K",
           duration=8, mode="image", start_image="s", end_image="e")
 check(p["model"] == "google/veo-3.1-lite"
       and p["input"]["resolution"] == "4k"

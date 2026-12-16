@@ -618,7 +618,7 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
                "4K": 10.45},
     # Gemini Omni 1.1 Flash via BeatAPI: $0.48 / $0.72 per
     # 8-second clip.
-    "omni11": {"720p": 6.0, "1080p": 9.0},
+    "omni11": {"720p": 6.0, "1080p": 9.0, "4K": 18.0},
     # Hailuo 2.3 via Kie (follow-up pass, 2026-11-16): Kie sells
     # it per clip, from $0.15 per 6 s 768p clip, carried as
     # $0.15/6 s = 2.5c/s at the 720p tier. Kie publishes no
@@ -1267,7 +1267,7 @@ MODEL_RESOLUTIONS = {
     "seedance2_mini": ("480p", "720p"),
     "veo3_lite": ("720p", "1080p", "4K"),
     "omni12": ("360p", "720p", "1080p", "4K"),
-    "omni11": ("720p", "1080p"),
+    "omni11": ("720p", "1080p", "4K"),
     "hailuo23": ("720p",),
     "ltx25": ("720p", "1080p", "4K"),
     "ltx25_fast": ("720p", "1080p", "4K"),
@@ -2151,6 +2151,19 @@ _REFERENCE_VIDEO_CENTS_PER_SECOND = {
 _WAN26_FLASH_SILENT_CENTS_PER_SECOND = {"720p": 3.0, "1080p": 4.0}
 _SEEDANCE25_FLASH_IMAGE_CENTS_PER_SECOND = {
     "480p": 8.5, "720p": 18.5}
+# Video wave B exact cells, wired routes read 2026-12-15.
+# Lane rows keep the frozen customer shelf basis. A snapshot
+# carries the raw cell a job really ordered. Silent is the
+# only new customer variant in these families. Kling 3.0 4K
+# costs the same either way, so its shelf does not move.
+# Kling 3.0 Omni 4K has no sound combination cell and sells
+# no sound pick there.
+_KLING3_CENTS_PER_SECOND = {
+    "720p": (6.72, 10.08), "1080p": (8.96, 13.44),
+    "4K": (33.6, 33.6)}
+_KLING3_OMNI_CENTS_PER_SECOND = {
+    "720p": (7.56, 10.08), "1080p": (10.08, 12.6),
+    "4K": (37.8, 37.8)}
 
 
 def _video_billing_snapshot(model, resolution, mode, controls,
@@ -2191,6 +2204,30 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         raw_first = raw_rest if mode == "image" else base_rate()
         raw_input = 0.0 if mode == "image" else base_rate()
         customer_input = mode != "image"
+    elif model in ("kling3", "kling3_omni") and mode:
+        cells = (_KLING3_CENTS_PER_SECOND if model == "kling3"
+                 else _KLING3_OMNI_CENTS_PER_SECOND)
+        silent, sounding = cells[resolution]
+        is_silent = controls.get("audio") is False
+        raw_first = raw_rest = silent if is_silent else sounding
+        raw_input = 0.0
+        customer_input = False
+        if is_silent and resolution != "4K":
+            sell = _ceil3(
+                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                * FRONTIER_MIN_MARKUP)
+    elif model == "kling26_pro" and controls.get("audio") is False:
+        raw_first = raw_rest = 6.3
+        raw_input = 0.0
+        customer_input = False
+        sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                      * FRONTIER_MIN_MARKUP)
+    elif model == "omni11" and ref > 0:
+        # The wired route says input route and reference
+        # count do not change its per second output price.
+        raw_first = raw_rest = base_rate()
+        raw_input = 0.0
+        customer_input = False
     elif model == "wan26_flash" and controls.get("audio") is False:
         raw_first = raw_rest = (
             _WAN26_FLASH_SILENT_CENTS_PER_SECOND[resolution])

@@ -136,14 +136,13 @@ check('"kling26_pro": ("kuaishou/kling-2.6-video", "kling_mode")'
       in SRC,
       "kling26_pro lost its UnificAlly model id / kling_mode style")
 submit = func_src("submit_unifically_job")
-check('if model == "kling26_pro":' in submit
-      and 'inp["native_audio"] = True' in submit
+check('"kling26_pro"' in submit
       and 'inp["aspect_ratio"] = params["aspect_ratio"]' in submit
-      and 'inp.pop("end_image_url", None)' in submit,
-      "the UnificAlly submit lost the kling26_pro native_audio "
-      "block")
-check('if model == "kling26_pro" and end_image:' in SRC,
-      "create validation lost the kling26_pro end-frame refusal")
+      and "apply_video_controls" in submit,
+      "the UnificAlly submit lost the kling26_pro priced "
+      "settings")
+check('model == "kling26_pro" and end_image' in SRC,
+      "create validation lost the kling26_pro end-frame rule")
 
 # -- pricing picture ---------------------------------------------------------
 

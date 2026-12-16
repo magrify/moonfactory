@@ -100,8 +100,8 @@ check('provider == "unifically"' in fn_source("submit_api_job"),
       "submit dispatch lost unifically")
 
 UA_MAP = literal_assign("UNIFICALLY_VIDEO_MODELS")
-check(isinstance(UA_MAP, dict) and len(UA_MAP) == 34,
-      f"UNIFICALLY_VIDEO_MODELS should hold 34 models, "
+check(isinstance(UA_MAP, dict) and len(UA_MAP) == 35,
+      f"UNIFICALLY_VIDEO_MODELS should hold 35 models, "
       f"found {len(UA_MAP or {})}")
 
 EXPECTED_MAP = {
@@ -143,6 +143,7 @@ EXPECTED_MAP = {
     "kling45_preview": ("kuaishou/kling-4.5-preview-video", "kling45"),
     "vidu_q4": ("vidu/q4", "vidu_q4"),
     "veo3_lite": ("google/veo-3.1-lite", "veo_lite"),
+    "kling3_omni": ("kuaishou/kling-3.0-omni-video", "kling_omni"),
 }
 check(UA_MAP == EXPECTED_MAP, "UNIFICALLY_VIDEO_MODELS drifted")
 
@@ -377,8 +378,8 @@ for model in ("kling26_motion", "kling3_motion"):
     check(model in app.MOTION_MODELS,
           f"{model} missing from MOTION_MODELS")
     check(model in app.LANE_AUDIO, f"{model} missing LANE_AUDIO")
-    check(app.native_lengths(model) == list(range(2, 31)),
-          f"{model} native lengths are not the 2-30 motion range")
+    check(app.native_lengths(model) == list(range(3, 31)),
+          f"{model} native lengths are not the 3-30 motion range")
     for res, raw in BASIS[model].items():
         check(app.provider_for(model, res, None) == "unifically",
               f"{model} {res} does not resolve to unifically")
@@ -593,7 +594,7 @@ check(p["model"] == "google/veo-3.1-quality"
 
 p = drive("kling21", mode="image", start_image="data:s")
 check(p["input"]["mode"] == "std"
-      and p["input"]["start_image_url"]
+      and p["input"]["start_frame_url"]
       == "https://media.example/first-frame.png",
       "kling21 payload")
 

@@ -45,7 +45,7 @@ def check(name, ok):
 
 
 CAPS = {
-    "kling4": 8000, "kling4_flash": 8000, "kling3": 5000,
+    "kling4": 8000, "kling4_flash": 8000, "kling3": 2500,
     "wan3": 20000, "wan3_prime": 20000, "wan3_unc": 20000,
     "wan3prime_unc": 20000, "wan3pro_unc": 20000,
     "wan25": 20000, "wan26": 20000, "wan26_flash": 20000,
