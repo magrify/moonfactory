@@ -322,7 +322,9 @@ def run_retry(jobs_fixture, dramas_fixture, job_id, lanes=None):
         "json": __import__("json"),
         "base64": __import__("base64"),
         "pricing": type("P", (), {
-            "IMAGE_LANES": lanes or {}})(),
+            "IMAGE_LANES": lanes or {},
+            "is_dynamic_image_size": staticmethod(
+                app.pricing.is_dynamic_image_size)})(),
         "pysecrets": __import__("secrets"),
         "meta": {},
         "FILES_DIR": Path("/nonexistent"),

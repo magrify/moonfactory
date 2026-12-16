@@ -56,11 +56,13 @@ import modal
 sys.path.insert(0, "/platform")
 import pricing  # noqa: E402
 import controls  # noqa: E402
+import spicy_image_quotes  # noqa: E402
 import clipping  # noqa: E402
 import fun_camera  # noqa: E402
 import llm_providers  # noqa: E402
 import shorts  # noqa: E402
 import drama  # noqa: E402
+import mcp_server  # noqa: E402
 
 app = modal.App("moonfactory")
 
@@ -567,6 +569,7 @@ image = (
                  "pillow==13.0.0")
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
     .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
+    .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
             / "worker-kaggle" / "hf_worker_kernel.py"),
@@ -588,6 +591,7 @@ image = (
     .add_local_file(str(Path(__file__).parent / "llm_providers.py"), "/platform/llm_providers.py")
     .add_local_file(str(Path(__file__).parent / "shorts.py"), "/platform/shorts.py")
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
+    .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_file(
         str(
             Path(__file__).parent.parent
@@ -656,6 +660,7 @@ clip_image = (
     )
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
     .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
+    .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
             / "worker-kaggle" / "comfy_worker_kernel.py"),
@@ -673,6 +678,7 @@ clip_image = (
     .add_local_file(str(Path(__file__).parent / "llm_providers.py"), "/platform/llm_providers.py")
     .add_local_file(str(Path(__file__).parent / "shorts.py"), "/platform/shorts.py")
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
+    .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_dir(str(Path(__file__).parent / "clip_fonts"), "/platform/clip_fonts")
 )
 
@@ -10520,6 +10526,20 @@ def sweep_expired_meta() -> int:
                 if now - float(record.get("last") or 0) > 3600:
                     del meta[key]
                     removed += 1
+            elif key.startswith("imagequote:"):
+                # A stored dynamic image quote carries the
+                # exact prompt it priced. Its life is minutes,
+                # so an expired record is deleted here rather
+                # than kept as a prompt nobody created.
+                record = meta.get(key) or {}
+                if float(record.get("expires_at") or 0) < now:
+                    del meta[key]
+                    removed += 1
+            elif key.startswith("mcpidem:"):
+                record = meta.get(key) or {}
+                if float(record.get("expires") or 0) < now:
+                    del meta[key]
+                    removed += 1
         except Exception:
             continue
     return removed
@@ -11579,10 +11599,18 @@ def api():
             ] + [
                 {"id": mid, "label": image_lane_name(mid),
                  "tier": image_lane_tier(mid),
-                 "sizes": list(lane["raw_cents"].keys()),
+                 "sizes": pricing.image_lane_sizes(mid),
+                 # Sizes with no shelf price. The exact debit
+                 # comes from a fresh quote for the exact
+                 # prompt and settings, never from this list.
+                 "dynamic_quote_sizes": list(
+                     pricing.DYNAMIC_IMAGE_SIZES.get(mid) or ()),
+                 "dynamic_quote_prompt_max_chars": (
+                     pricing.DYNAMIC_IMAGE_PROMPT_MAX_CHARS
+                     if pricing.DYNAMIC_IMAGE_SIZES.get(mid) else None),
                  "size_labels": {
                      s: pricing.image_size_label(mid, s)
-                     for s in lane["raw_cents"]},
+                     for s in pricing.image_lane_sizes(mid)},
                  "paid_only": not bool(lane.get("free")),
                  "free": bool(lane.get("free")),
                  "picker_order": lane.get("picker_order"),
@@ -14015,7 +14043,8 @@ document.getElementById('go').onclick = async () => {{
 
     def _submit_provider_image(job: dict, prompt: str,
                                source_image: str = None,
-                               reference_images=None):
+                               reference_images=None,
+                               dynamic_quote=None):
         """Submit one shelf image job to its provider, using the
         same transports as the video lanes. Payload shapes are
         the providers' minimal documented forms and are
@@ -14039,7 +14068,18 @@ document.getElementById('go').onclick = async () => {{
             # refunds) instead of silently dropping the pictures.
             raise RuntimeError(
                 "this image route takes no reference pictures")
-        if provider == "fal":
+        if dynamic_quote:
+            # A dynamically quoted size submits the stored
+            # request exactly as it was priced, with its quote
+            # and the job id as the idempotency key. Nothing
+            # is rebuilt from the job here, so no field can
+            # drift between the price and the spend. A stale
+            # quote raises its own error and the caller
+            # refunds in full.
+            job["provider_task_id"] = spicy_image_quotes.submit(
+                requests, SPICYAPI_BASE, _api_headers("spicyapi"),
+                dynamic_quote, job["id"])
+        elif provider == "fal":
             payload = {"prompt": prompt, "num_images": 1}
             if lane.get("fal_resolution"):
                 # Resolution-enum lanes (FLUX 3.1, 2026-12-04):
@@ -14064,6 +14104,17 @@ document.getElementById('go').onclick = async () => {{
                 w, h = size.split("x", 1)
                 payload["image_size"] = {"width": int(w),
                                          "height": int(h)}
+            if job["image_model"] in ("gpt_image_26",
+                                      "gpt_image_26_sunburst"):
+                # The static square price is fal's measured
+                # high quality image at low reasoning effort
+                # (its model page, read 2026-12-15). Quality
+                # defaults high there but reasoning defaults
+                # high too, and higher reasoning spends more
+                # tokens than the measured figure carries.
+                # Both go out in words now, at the same price.
+                payload["quality"] = "high"
+                payload["reasoning_effort"] = "low"
             controls.apply_controls(
                 payload, "image", job["image_model"],
                 job.get("controls") or {}, "fal")
@@ -14474,10 +14525,25 @@ document.getElementById('go').onclick = async () => {{
         classify_job_output(job, out_path)
         job["bytes"] = len(resp.content)
         owner = users.get(f"id:{job['user_id']}")
-        if owner:
+        if owner and not job.get("image_cost_booked"):
             owner["cost_settled_cents"] = (
                 float(owner.get("cost_settled_cents") or 0.0)
                 + float(job.get("image_raw_cents") or 0.0))
+            quoted = job.get("image_quote") or {}
+            if quoted.get("owner"):
+                # The owner was debited the quoted hard
+                # maximum. Settlement read the actual cost
+                # into image_raw_cents, capped at that maximum,
+                # so the unused part comes back and what stays
+                # debited is the raw actual cost. A customer
+                # keeps the exact debit the quote showed.
+                unused = (float(job.get("image_charge_cents") or 0)
+                          - float(job.get("image_raw_cents") or 0))
+                if unused > 0:
+                    pricing.credit_balance_exact(owner, unused)
+                    job["image_charge_cents"] = float(
+                        job.get("image_raw_cents") or 0)
+            job["image_cost_booked"] = True
             save_user(owner)
         job["status"] = "done"
         job["error"] = None
@@ -14606,7 +14672,29 @@ document.getElementById('go').onclick = async () => {{
                     # "success", so no image job ever resolved).
                     state = str(data.get("state")
                                 or data.get("status") or "").lower()
-                    if state in ("succeeded", "success"):
+                    quoted = job.get("image_quote") or {}
+                    if state in ("succeeded", "success") and quoted \
+                            and data.get("settled") is not True:
+                        # A quoted job settles only on the final
+                        # cost. Until the provider says settled,
+                        # its cost can still move, so the image
+                        # waits on the standard cadence and the
+                        # half hour bound above still refunds a
+                        # job that never settles.
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+                    elif state in ("succeeded", "success"):
+                        if quoted:
+                            # Actual cost, capped at the quoted
+                            # hard maximum, is what the ceiling
+                            # books. A cost that cannot be read
+                            # raises into the poll guard and the
+                            # next poll tries again.
+                            actual = pricing.dynamic_image_settled_cents(
+                                data.get("cost"),
+                                quoted["max_charge_usd"])
+                            job["provider_settled_cents"] = actual
+                            job["image_raw_cents"] = actual
                         url = _spicyapi_result_url(data)
                         if url:
                             _settle_provider_image(job, url)
@@ -14614,7 +14702,20 @@ document.getElementById('go').onclick = async () => {{
                             _fail_provider_image(
                                 job, "the image came back empty, nothing was charged")
                     elif state in ("failure", "failed", "fail",
-                                   "error", "cancelled", "canceled"):
+                                   "error", "cancelled", "canceled",
+                                   "expired"):
+                        if quoted and data.get("settled") is True:
+                            try:
+                                job["provider_settled_cents"] = \
+                                    pricing.dynamic_image_settled_cents(
+                                        data.get("cost"),
+                                        quoted["max_charge_usd"])
+                            except Exception:
+                                pass
+                        # Failure refunds the whole debit even
+                        # where a provider keeps a refusal fee.
+                        # That fee is the platform's cost of a
+                        # failed lane, never the customer's.
                         _fail_provider_image(
                             job, "the image could not be made, nothing was charged")
                     else:
@@ -20748,9 +20849,7 @@ document.getElementById('go').onclick = async () => {{
         if user.get("past_due"):
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
 
-    @web.get("/api/v1/models")
-    def v1_models(authorization: str = Header(default="")):
-        require_api_user(authorization)
+    def _api_catalog() -> dict:
         catalog = config()
         return {
             "default_model": catalog["default_model"],
@@ -20761,9 +20860,12 @@ document.getElementById('go').onclick = async () => {{
             "effects": catalog["effects"],
         }
 
-    @web.get("/api/v1/balance")
-    def v1_balance(authorization: str = Header(default="")):
-        user = require_api_user(authorization)
+    @web.get("/api/v1/models")
+    def v1_models(authorization: str = Header(default="")):
+        require_api_user(authorization)
+        return _api_catalog()
+
+    def _shared_balance_view(user: dict) -> dict:
         view = public_user(user)
         return {
             field: view[field]
@@ -20774,6 +20876,10 @@ document.getElementById('go').onclick = async () => {{
                 "included_budget_cents_total",
                 "net_paid_cents", "cost_settled_cents")
         }
+
+    @web.get("/api/v1/balance")
+    def v1_balance(authorization: str = Header(default="")):
+        return _shared_balance_view(require_api_user(authorization))
 
     @web.post("/api/v1/quote")
     async def v1_quote(request: Request,
@@ -20821,6 +20927,197 @@ document.getElementById('go').onclick = async () => {{
         user = require_api_user(authorization)
         return job_file_core(user, job_id)
 
+    # -- remote MCP (2026-12-15) -------------------------------------------
+    # The agent surface: Streamable HTTP JSON-RPC at /mcp, the
+    # protocol and spend safety in platform/mcp_server.py, every
+    # fact and job from the cores above and below. The same
+    # customer API key resolves the same account through
+    # require_api_user, so the per key pace limit, the account
+    # checks, the gates, and the one balance are shared, never
+    # copied. Auth runs on every message, initialize included.
+    # There is no OAuth here and none is claimed: clients that
+    # send a static Bearer header (Claude, Claude Code, Codex,
+    # Cursor) connect today, and a surface that only offers
+    # OAuth for custom servers (ChatGPT custom MCP) cannot until
+    # a real authorization server ships. The docs say exactly
+    # that.
+
+    def _mcp_house_video_terms(user: dict, body: dict, quote: dict) -> dict:
+        """The balance cents and spendable fact behind a house
+        video price table, read from the same lane, rail, and
+        price helpers create_job_core reads, so an agent approves
+        the exact cents instead of a table. A quote the balance
+        or the ceiling cannot cover is not spendable, which also
+        keeps this surface from ever triggering an auto reload
+        an agent did not price."""
+        model = body.get("model") or DEFAULT_MODEL
+        lane = body.get("lane") or "draft"
+        if body.get("effect"):
+            lane = "effects"
+        if model in HOUSE_MODEL_PRICING_LANE and model != DEFAULT_MODEL:
+            lane = HOUSE_MODEL_PRICING_LANE[model]
+        try:
+            segments = int(body.get("segments")
+                           if body.get("segments") is not None else 1)
+        except (TypeError, ValueError):
+            return {"balance_cents": 0, "spendable": False,
+                    "detail": "segments must be a whole number"}
+        if lane not in pricing.MEASURED_COST_CENTS \
+                or not 1 <= segments <= MAX_SEGMENTS:
+            return {"balance_cents": 0, "spendable": False,
+                    "detail": "that lane or segment count cannot run"}
+        if pricing.lane_paused(lane):
+            return {"balance_cents": 0, "spendable": False,
+                    "detail": "this lane is paused while its costs "
+                              "are reviewed"}
+        clone = (pricing.voice_clone_price_cents(owner=is_owner(user))
+                 if (body.get("speech_voice") or "") == CLONE_VOICE_ID
+                 else 0)
+        if user["plan"] == "free" and not is_paid(user):
+            if lane != "draft":
+                return {"balance_cents": 0, "spendable": False,
+                        "detail": "the free plan covers the Draft "
+                                  "lane only"}
+            return {"balance_cents": 0, "spendable": True,
+                    "detail": "this clip spends one of the "
+                              "account's free generations"}
+        job_cost = float(pricing.MEASURED_COST_CENTS[lane]) * segments
+        if not ceiling_allows(user, job_cost) and not is_owner(user):
+            return {"balance_cents": 0, "spendable": False,
+                    "detail": "this job would exceed the total "
+                              "generation your payments cover. "
+                              "Top up first"}
+        included_unit = (
+            pricing.MEASURED_COST_CENTS[lane] if lane == "effects"
+            else pricing.MEASURED_COST_CENTS["production"])
+        if user["plan"] == "creator" \
+                and included_budget_remaining(user) \
+                >= included_unit * segments:
+            # The clone price debits the balance at the voice
+            # stage on this rail, so it is named and approved
+            # here, never discovered later.
+            return {"balance_cents": clone,
+                    "spendable": is_owner(user)
+                    or pricing.balance_total_cents(user) >= clone,
+                    "detail": "the included budget covers this "
+                              "job" + (". Voice cloning is the "
+                                       "only balance charge"
+                                       if clone else "")}
+        price = quote["job_price_cents"][lane] * segments + clone
+        if not is_owner(user) \
+                and pricing.balance_total_cents(user) < price:
+            return {"balance_cents": price, "spendable": False,
+                    "detail": f"this job costs {price} cents of "
+                              "prepaid balance. Top up first"}
+        return {"balance_cents": price, "spendable": True, "detail": ""}
+
+    def _mcp_unwrap(result):
+        """A shared create core answers a JSONResponse for the
+        website. The agent surface reads the same body back."""
+        if isinstance(result, JSONResponse):
+            return json.loads(result.body)
+        return result
+
+    def _mcp_server(request: Request):
+        base = base_url(request)
+        ip = client_ip(request)
+
+        def create_checks(user, kind):
+            _api_create_account_checks(
+                user, "jobcreate" if kind == "video" else "imagecreate")
+
+        def create_video(user, body):
+            return _mcp_unwrap(create_job_core(user, body, base, ip))
+
+        def create_image(user, body):
+            return _mcp_unwrap(create_image_core(user, body, ip))
+
+        return mcp_server.MoonfactoryMCP({
+            "catalog": lambda user: _api_catalog(),
+            "balance": _shared_balance_view,
+            "quote_video": quote_job_core,
+            "quote_image": quote_image_core,
+            "create_checks": create_checks,
+            "create_video": create_video,
+            "create_image": create_image,
+            "get_job": get_job_core,
+            "list_jobs": lambda user: list_jobs_core(user, False),
+            "house_video_terms": _mcp_house_video_terms,
+            "is_owner": is_owner,
+        }, secret=_session_secret, store=meta, base_url=base)
+
+    @web.post("/mcp")
+    async def mcp_endpoint(request: Request,
+                           authorization: str = Header(default="")):
+        origin = request.headers.get("origin") or ""
+        if origin:
+            # The transport's DNS rebinding rule. Server side MCP
+            # clients send no Origin, and the proxy in front of
+            # moonfactory.app rewrites a browser Origin to this
+            # host, so anything else is refused outright.
+            host = urllib.parse.urlparse(origin).netloc.lower()
+            if host not in ((request.headers.get("host") or "").lower(),
+                            "moonfactory.app"):
+                return JSONResponse(
+                    mcp_server._rpc_error(None, -32600,
+                                          "Invalid Request: origin"),
+                    status_code=403)
+        accept = request.headers.get("accept") or ""
+        if accept and "application/json" not in accept \
+                and "*/*" not in accept:
+            return JSONResponse(
+                mcp_server._rpc_error(None, -32600,
+                                      "Invalid Request: this server "
+                                      "answers application/json"),
+                status_code=406)
+        protocol = request.headers.get("mcp-protocol-version") or ""
+        if protocol and protocol not in mcp_server.SUPPORTED_PROTOCOLS:
+            return JSONResponse(
+                mcp_server._rpc_error(
+                    None, -32600,
+                    "Unsupported MCP-Protocol-Version. Supported: "
+                    + ", ".join(mcp_server.SUPPORTED_PROTOCOLS)),
+                status_code=400)
+        try:
+            user = require_api_user(authorization)
+        except HTTPException as exc:
+            return JSONResponse(
+                mcp_server._rpc_error(None, -32001, str(exc.detail)),
+                status_code=exc.status_code,
+                headers={"WWW-Authenticate": "Bearer"}
+                if exc.status_code == 401 else {})
+        message, error = mcp_server.parse_message(await request.body())
+        if error is not None:
+            return JSONResponse(error, status_code=400)
+        try:
+            status, body = await run_in_threadpool(
+                _mcp_server(request).handle, user, message)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            return JSONResponse(
+                mcp_server._rpc_error(
+                    message.get("id") if isinstance(message, dict)
+                    else None, -32603,
+                    "something went wrong on our side. Try again "
+                    "in a moment."),
+                status_code=500)
+        if body is None:
+            return Response(status_code=status)
+        return JSONResponse(body, status_code=status)
+
+    @web.get("/mcp")
+    @web.delete("/mcp")
+    def mcp_no_stream():
+        # Stateless JSON answers only: no server initiated stream
+        # and no session to delete, which the transport answers
+        # 405.
+        return JSONResponse(
+            mcp_server._rpc_error(None, -32000,
+                                  "Method Not Allowed: POST one "
+                                  "JSON-RPC message to /mcp"),
+            status_code=405, headers={"Allow": "POST"})
+
     # -- start-image generation (Pass 3) --------------------------------
     # An image job is a normal platform job record (kind "image"):
     # same accounts, same holds, same Amendment 2 ceiling, same
@@ -20838,9 +21135,16 @@ document.getElementById('go').onclick = async () => {{
 
     def _image_params(body: dict):
         prompt = (body.get("prompt") or "").strip()
-        entry = controls.image_entry(
-            str(body.get("image_model") or "house")) or {}
-        cap = entry.get("prompt_max") or IMAGE_PROMPT_MAX_CHARS
+        lane_id = str(body.get("image_model") or "house")
+        entry = controls.image_entry(lane_id) or {}
+        # A dynamically quoted size carries its route's own
+        # prompt cap, because the exact prompt is in the
+        # quote. The static square beside it keeps the cap
+        # its measured price was sold under.
+        cap = (pricing.DYNAMIC_IMAGE_PROMPT_MAX_CHARS
+               if pricing.is_dynamic_image_size(
+                   lane_id, str(body.get("image_size") or ""))
+               else entry.get("prompt_max") or IMAGE_PROMPT_MAX_CHARS)
         if not prompt or len(prompt) > cap:
             raise HTTPException(
                 status_code=422,
@@ -20973,10 +21277,131 @@ document.getElementById('go').onclick = async () => {{
                         count == 1 and use not in ("style", "subject")) \
                         or (count == 2 and use not in (None, "both")):
                     _bad("say what your pictures are for first")
+        if picked.get("background") == "transparent" \
+                and picked.get("file_format") == "jpeg":
+            _bad("a transparent background needs PNG or WEBP")
         words = controls.gate_text_values("image", lane_id, picked)
         if user is not None and words:
             enforce_prompt_gate(user, lane_id, ip, *words)
         return picked
+
+    # Dynamically quoted image sizes (2026-12-15). The quote
+    # core and the create core below are the one path the
+    # studio, the customer API and the agent surface share,
+    # so the stored quote lives here beside them. State is
+    # keyed by the account and a digest of the exact lane,
+    # size, prompt and settings. A changed input is a
+    # different key and has no quote, a fresh quote for the
+    # same input inside its life answers the stored record
+    # word for word, and create spends that record once.
+    # That last fact is what lets a surface that re-quotes
+    # at create and compares the whole quote, the agent
+    # surface, work without a second pricing system.
+    # Striped, never one lock per prompt. A long lived
+    # container must not grow a lock for every price check.
+    _dynamic_quote_locks = tuple(
+        threading.Lock() for _ in range(64))
+
+    def _dynamic_quote_lock(key: str):
+        stripe = int(hashlib.sha256(
+            key.encode()).hexdigest()[:8], 16)
+        return _dynamic_quote_locks[
+            stripe % len(_dynamic_quote_locks)]
+
+    def _dynamic_quote_key(user: dict, lane_id: str, size: str,
+                           prompt: str, picked: dict):
+        exact = {"user_id": user["id"], "owner": is_owner(user),
+                 "lane": lane_id, "size": size, "prompt": prompt,
+                 "controls": picked}
+        digest = hashlib.sha256(json.dumps(
+            exact, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False).encode()).hexdigest()
+        return f"imagequote:{user['id']}:{digest}", digest
+
+    def _dynamic_image_quote(user: dict, lane_id: str, size: str,
+                             prompt: str, picked: dict) -> dict:
+        # The prompt leaves the platform to be priced, so the
+        # illegal words check runs before any provider call.
+        # No refusal record rides a quote. Typing is not a
+        # creation, and the create gate keeps its own ladder.
+        if user.get("suspended") or prompt_is_illegal(prompt):
+            raise HTTPException(
+                status_code=400, detail=ILLEGAL_REFUSAL_MESSAGE)
+        key, digest = _dynamic_quote_key(
+            user, lane_id, size, prompt, picked)
+        with _dynamic_quote_lock(key):
+            stored = meta.get(key)
+            if stored and not stored.get("used") and float(
+                    stored.get("expires_at") or 0) > _now() + 30:
+                return stored
+            if _rate_limited("imagequote", user["id"], 30):
+                raise HTTPException(
+                    status_code=429,
+                    detail="too many price checks, slow down")
+            inp = {"prompt": prompt, "resolution": "2k",
+                   "aspect_ratio": size.split("-", 1)[1],
+                   "num_outputs": 1}
+            controls.apply_controls(
+                inp, "image", lane_id, picked, "spicyapi")
+            try:
+                state = spicy_image_quotes.quote(
+                    requests, SPICYAPI_BASE,
+                    _api_headers("spicyapi"), lane_id, inp, _now())
+            except spicy_image_quotes.QuoteUnavailable:
+                # Absent model, moved schema, refused quote or
+                # a dead wire all read the same plain way. The
+                # size is gated unavailable until the live
+                # schema and a real quote both validate.
+                raise HTTPException(
+                    status_code=503,
+                    detail="this size is unavailable right now")
+            state.update({
+                "token": pysecrets.token_urlsafe(24),
+                "user_id": user["id"], "owner": is_owner(user),
+                "lane": lane_id, "size": size,
+                "controls": dict(picked), "fingerprint": digest,
+                "charge_cents": pricing.dynamic_image_charge_cents(
+                    state["max_charge_usd"], owner=is_owner(user)),
+                "max_cents": pricing.dynamic_image_max_cents(
+                    state["max_charge_usd"]),
+                "used": False, "created_at": _now(),
+            })
+            meta[key] = state
+            return state
+
+    def _stored_dynamic_quote(user: dict, lane_id: str, size: str,
+                              prompt: str, picked: dict, token):
+        key, _digest = _dynamic_quote_key(
+            user, lane_id, size, prompt, picked)
+        state = meta.get(key)
+        # The stored exact quote is the authority. A token
+        # rides the studio and the customer API and must match
+        # when sent. A surface that binds the whole quote in
+        # its own signed token and re-quotes at create sends
+        # no second token, and the exact input still finds
+        # only the quote that account was shown.
+        if not state or state.get("used") or float(
+                state.get("expires_at") or 0) <= _now() or (
+                token and not hmac.compare_digest(
+                    str(token), str(state.get("token") or ""))):
+            raise HTTPException(
+                status_code=409,
+                detail="that price is no longer valid. Quote the exact image again first")
+        return key, state
+
+    def _claim_dynamic_quote(key: str, state: dict, job_id: str):
+        with _dynamic_quote_lock(key):
+            fresh = meta.get(key)
+            if not fresh or fresh.get("used") \
+                    or fresh.get("token") != state.get("token") \
+                    or float(fresh.get("expires_at") or 0) <= _now():
+                raise HTTPException(
+                    status_code=409,
+                    detail="that price is no longer valid. Quote the exact image again first")
+            fresh["used"] = True
+            fresh["job_id"] = job_id
+            meta[key] = fresh
+            return fresh
 
     def _image_payment(user: dict) -> dict:
         """Which rail an image job would pay from, before anything
@@ -21009,18 +21434,43 @@ document.getElementById('go').onclick = async () => {{
         website's /api/images/quote and the customer API's
         /api/v1/images/quote): same account, same inputs, same
         price."""
-        _prompt, aspect = _image_params(body)
+        prompt, aspect = _image_params(body)
         if body.get("image_model"):
             lane = pricing.IMAGE_LANES.get(str(body["image_model"]))
             if not lane:
                 raise HTTPException(status_code=400, detail="unknown image model")
             size = str(body.get("image_size") or "")
-            if size not in lane["raw_cents"]:
+            if size not in pricing.image_lane_sizes(
+                    str(body["image_model"])):
                 raise HTTPException(status_code=400, detail="pick a size this model makes")
             picked_controls = _image_controls(
                 body, str(body["image_model"]), size, account=user)
             ref_count = _image_reference_count(
                 body, str(body["image_model"]), user)
+            if pricing.is_dynamic_image_size(
+                    str(body["image_model"]), size):
+                # No shelf figure exists for this size. The
+                # exact prompt and settings are priced fresh,
+                # the stored quote is the only thing create
+                # will spend, and price_cents is the exact
+                # debit that quote carries. References already
+                # refused above, since this lane declares none.
+                state = _dynamic_image_quote(
+                    user, str(body["image_model"]), size, prompt,
+                    picked_controls)
+                return {
+                    "price_cents": state["charge_cents"],
+                    "controls": picked_controls,
+                    "controls_version": controls.CONTROLS_VERSION,
+                    "paid_only": True,
+                    "ceiling_ok": (
+                        True if is_owner(user)
+                        else ceiling_allows(user, state["max_cents"])),
+                    "balance_ok": pricing.balance_total_cents(user)
+                    >= state["charge_cents"],
+                    "image_quote_token": state["token"],
+                    "quote_expires_at": state["expires_at"],
+                }
             raw, debit = pricing.image_lane_price(
                 str(body["image_model"]), size, owner=is_owner(user),
                 reference_count=ref_count,
@@ -21111,15 +21561,17 @@ document.getElementById('go').onclick = async () => {{
             # and the submit (2026-11-28, Jack's Make image
             # HTTP 500 on both Grok Imagine Image 2.0 lanes).
             free_reserved = False
+            dynamic_quote = None
+            dynamic_key = None
             if not free_lane and not is_paid(user):
                 raise HTTPException(
                     status_code=402,
                     detail="image models are for paid accounts. The image maker built into Moonfactory stays free to try")
             size = str(body.get("image_size") or "")
-            if size not in lane["raw_cents"]:
+            if size not in pricing.image_lane_sizes(lane_id):
                 raise HTTPException(
                     status_code=400,
-                    detail=f"this image model makes {', '.join(lane['raw_cents'])} images")
+                    detail=f"this image model makes {', '.join(pricing.image_lane_sizes(lane_id))} images")
             picked_controls = _image_controls(
                 body, lane_id, size, user=user, ip=ip)
             # The 18+ gate (Jack, 2026-11-24): an uncensored
@@ -21357,10 +21809,34 @@ document.getElementById('go').onclick = async () => {{
                  "model": lane_id}, input_verdict)
             if refusal:
                 raise HTTPException(status_code=400, detail=refusal)
-            raw, debit = pricing.image_lane_price(
-                lane_id, size, owner=is_owner(user),
-                reference_count=len(reference_images),
-                picked=picked_controls)
+            if pricing.is_dynamic_image_size(lane_id, size):
+                # Create never prices a dynamic size itself.
+                # The stored quote for this exact input is the
+                # only authority, its hard maximum is the
+                # ceiling figure and its charge is the exact
+                # debit the quote showed. No quote, a changed
+                # input or an expired quote refuses here,
+                # before any job or debit exists.
+                dynamic_key, dynamic_quote = _stored_dynamic_quote(
+                    user, lane_id, size, prompt, picked_controls,
+                    body.get("image_quote_token"))
+                raw = dynamic_quote["max_cents"]
+                charge = dynamic_quote["charge_cents"]
+            else:
+                raw, debit = pricing.image_lane_price(
+                    lane_id, size, owner=is_owner(user),
+                    reference_count=len(reference_images),
+                    picked=picked_controls)
+                # The charge is the quote's figure, through the
+                # one shared rounding path (Jack, 2026-11-23):
+                # a customer's fractional 1.25x debit rounds UP
+                # to the next whole cent, never a cent short;
+                # the owner pays the provider's raw price
+                # untouched.
+                charge = pricing.image_lane_charge_cents(
+                    lane_id, size, owner=is_owner(user),
+                    reference_count=len(reference_images),
+                    picked=picked_controls)
             reload_state = {}
             if not is_owner(user) and not ceiling_allows(user, raw):
                 attempt_auto_reload(user, reload_state)
@@ -21368,15 +21844,6 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=402,
                     detail=reload_fail_detail(reload_state, "this image would pass what you have paid in. Top up first"))
-            # The charge is the quote's figure, through the one
-            # shared rounding path (Jack, 2026-11-23): a
-            # customer's fractional 1.25x debit rounds UP to the
-            # next whole cent, never a cent short; the owner
-            # pays the provider's raw price untouched.
-            charge = pricing.image_lane_charge_cents(
-                lane_id, size, owner=is_owner(user),
-                reference_count=len(reference_images),
-                picked=picked_controls)
             # The owner never balance blocks (Jack, 2026-11-17):
             # no reload attempt and no refusal; the charge below
             # is taken from his balance whatever it holds.
@@ -21389,11 +21856,19 @@ document.getElementById('go').onclick = async () => {{
                         status_code=402,
                         detail=reload_fail_detail(reload_state, "your balance is too low for this image. Top up first"))
             job_id = uuid.uuid4().hex[:16]
+            if dynamic_quote:
+                # One quote, one job. The claim re-reads the
+                # record under its lock, so a second create on
+                # the same quote refuses before its debit.
+                dynamic_quote = _claim_dynamic_quote(
+                    dynamic_key, dynamic_quote, job_id)
             job = {
                 "id": job_id, "user_id": user["id"], "kind": "image",
                 "lane": "image",
                 "image_model": lane_id, "image_size": size,
-                "provider": lane["provider"], "model": lane_id,
+                "provider": ("spicyapi" if dynamic_quote
+                             else lane["provider"]),
+                "model": lane_id,
                 "prompt": prompt, "status": "running",
                 "created_at": _now(), "last_poll": 0,
                 "created_ip": ip,
@@ -21403,6 +21878,17 @@ document.getElementById('go').onclick = async () => {{
                 **({"seed": picked_controls["seed"]}
                    if "seed" in picked_controls else {}),
                 "controls_version": controls.CONTROLS_VERSION,
+                # Private settlement facts for a quoted size.
+                # The public job is an allowlist and carries
+                # none of this.
+                **({"image_quote": {
+                    "quote_id": dynamic_quote["quote_id"],
+                    "max_charge_usd": dynamic_quote["max_charge_usd"],
+                    "estimated_cost_usd":
+                        dynamic_quote["estimated_cost_usd"],
+                    "expires_at": dynamic_quote["expires_at"],
+                    "owner": bool(dynamic_quote.get("owner"))}}
+                   if dynamic_quote else {}),
                 "error": None,
                 # Whether the user supplied the source image an
                 # edit lane works from (the image itself is not
@@ -21453,7 +21939,17 @@ document.getElementById('go').onclick = async () => {{
                 else:
                     _submit_provider_image(
                         job, prompt, source_image=source_image,
-                        reference_images=reference_images or None)
+                        reference_images=reference_images or None,
+                        dynamic_quote=dynamic_quote)
+            except spicy_image_quotes.QuoteStale:
+                # The provider charged nothing for a changed or
+                # expired quote. The debit comes back in full
+                # and the account quotes the exact image again.
+                _fail_provider_image(
+                    job, "that price is no longer valid, nothing was charged")
+                raise HTTPException(
+                    status_code=409,
+                    detail="that price is no longer valid. Quote the exact image again first")
             except Exception as exc:
                 if lane_id == "flux2_klein4b" \
                         and not source_image \
@@ -21844,6 +22340,15 @@ document.getElementById('go').onclick = async () => {{
             if parent.get("image_model"):
                 lane = pricing.IMAGE_LANES.get(
                     parent["image_model"]) or {}
+                if pricing.is_dynamic_image_size(
+                        parent["image_model"],
+                        str(parent.get("image_size") or "")):
+                    # This size is priced fresh for the exact
+                    # prompt every time. A retry must never
+                    # spend a price nobody was shown.
+                    raise HTTPException(
+                        status_code=422,
+                        detail="this size is priced fresh each time. Make it again in the studio so you see the exact price first")
                 if lane.get("edit") \
                         and parent.get("has_source_image"):
                     # Edit lanes never kept the source picture
@@ -32307,6 +32812,13 @@ POST /api/v1/images/quote</pre>
 charges nothing and creates nothing. Send the same body you would
 send to create, and the answer is the same quote the website
 would show your account for the same inputs.</p>
+<p>Some image sizes are priced fresh for the exact prompt and
+settings. The catalog names them in dynamic_quote_sizes. Quote
+one first. The answer carries the exact cents, an
+image_quote_token and the time the price holds until. Send that
+token with the unchanged body when you create. A changed prompt,
+size or setting needs a fresh quote. An expired price charges
+nothing.</p>
 
 <h2>Create a video job</h2>
 <pre>curl -X POST https://moonfactory.app/api/v1/jobs \\
@@ -32363,6 +32875,23 @@ flight follows your plan, counted across both surfaces together.
 There is no separate API price and no separate free tier. The
 free clips on your account are the same free clips, whichever
 surface spends them.</p>
+
+<h2>Agents and the command line</h2>
+<p>Moonfactory also runs a remote MCP server for AI agents. It uses
+the same key, the same account, and the same balance as everything
+above. An agent can read the catalog, quote a job, plan an ad, a UGC
+video, a product shot, or a social post, and create the job only
+after you approve the exact cents. A quote charges nothing. A create
+needs the fresh quote, your clear approval, your cents ceiling, and
+a one time attempt key, so a retry never charges twice.</p>
+<pre>https://moonfactory.app/mcp</pre>
+<p>Claude, Claude Code, Codex, and Cursor can connect today because
+they send your key as a Bearer header. ChatGPT custom servers do not
+accept a static API key today. They offer OAuth or no sign in, so
+ChatGPT waits for a real Moonfactory sign in flow. We will not claim
+that surface before it truly works. The setup steps for each client
+and the command line client live in the Moonfactory code
+repository.</p>
 
 <h2>Rules that still apply</h2>
 <p>Every guard on the website guards the API too. A prompt that
@@ -39633,8 +40162,30 @@ let imageMode = false;
 let editSourceDataUrl = null;
 let imageRefDataUrl = null;
 let imageRefDataUrls = [];
+// One stored price for a size with no shelf figure. The key
+// is the exact prompt, model, size and settings it priced.
+// Any change clears it, and create stops for a fresh price
+// rather than spending one nobody was shown.
+let imageQuote = null;
+let imageQuoteSeq = 0;
+let imageQuoteTimer = null;
 function imageLane() {
   return (cfg.image_models || []).find(m => m.id === $('image-model').value);
+}
+function dynamicImageSize(lane, size) {
+  return !!(lane && (lane.dynamic_quote_sizes || [])
+    .includes(size || $('image-size').value));
+}
+function imageRequestKey(body) {
+  return JSON.stringify({ prompt: String(body.prompt || '').trim(),
+    image_model: body.image_model, image_size: body.image_size,
+    controls: body.controls || {} });
+}
+function syncImagePromptCap() {
+  const lane = imageLane();
+  $('image-gen-prompt').maxLength = dynamicImageSize(lane)
+    ? (lane.dynamic_quote_prompt_max_chars || 1000)
+    : ((lane && lane.prompt_max_chars) || 1000);
 }
 function buildImageModels() {
   const sel = $('image-model');
@@ -39724,7 +40275,7 @@ function buildImageSizes() {
   $('image-ref-note').textContent = refCap
     ? 'Add up to ' + refCap + ' pictures if you want the model to work from them.'
     : 'This model works from your reference picture, following the prompt.';
-  $('image-gen-prompt').maxLength = (lane && lane.prompt_max_chars) || 1000;
+  syncImagePromptCap();
   // The generation lanes carry their own prompt box in the
   // image form; an edit lane shows its instruction box in
   // the edit wrap instead, never both.
@@ -39755,19 +40306,34 @@ async function refreshImageQuote() {
   // 2026-11-19.)
   const promptText = lane.edit
     ? $('image-edit-prompt').value : $('image-gen-prompt').value;
+  const dynamic = dynamicImageSize(lane);
+  const seq = ++imageQuoteSeq;
+  if (dynamic && !promptText.trim()) {
+    imageQuote = null;
+    btn.textContent = 'Make image';
+    $('image-shelf-note').textContent =
+      'Write your prompt to see the exact price for this size. The price is made fresh for your words and settings.';
+    return;
+  }
   const body = lane.id === 'house'
     ? { prompt: promptText || 'image', aspect_ratio: $('image-size').value }
-    : { prompt: promptText || 'image', image_model: lane.id, image_size: $('image-size').value };
+    : { prompt: dynamic ? promptText.trim() : promptText || 'image', image_model: lane.id, image_size: $('image-size').value };
   body.controls = readControls('image');
   if (lane.inputs && lane.inputs.references) body.reference_count = imageRefDataUrls.length;
   try {
     const q = await api('/api/images/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
-    btn.textContent = 'Make image · $' + (q.price_cents < 1
+    if (seq !== imageQuoteSeq) return;
+    imageQuote = dynamic && q.image_quote_token
+      ? { key: imageRequestKey(body), token: q.image_quote_token,
+          expiresAt: q.quote_expires_at } : null;
+    btn.textContent = 'Make image · $' + (q.price_cents < 1 || !Number.isInteger(q.price_cents)
       ? (q.price_cents / 100).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')
       : (q.price_cents / 100).toFixed(2));
     $('image-shelf-note').textContent = lane.id === 'house'
       ? 'Made by Moonfactory itself, at the size picked.'
+      : dynamic
+        ? 'One image at the size picked. This is the exact price for your prompt and settings. It holds for a few minutes. If the image fails, the charge comes back in full.'
       : lane.free
         ? (lane.id === 'sdxl_ovh'
           ? "This model is free. Moonfactory runs it on a shared free lane that makes two images a minute, so it can take a little while."
@@ -39780,6 +40346,8 @@ async function refreshImageQuote() {
         ? 'One image made from your reference picture, at the shape picked, charged only when it is delivered. If it fails, the charge comes back in full.'
         : 'One image at the size picked, charged only when it is delivered. If it fails, the charge comes back in full.';
   } catch (e) {
+    if (seq !== imageQuoteSeq) return;
+    imageQuote = null;
     btn.textContent = 'Make image';
     $('image-shelf-note').textContent = errText(e);
   }
@@ -39806,7 +40374,17 @@ function setImageMode(on) {
 $('mode-video').onclick = () => setImageMode(false);
 $('mode-image').onclick = () => setImageMode(true);
 $('image-model').addEventListener('change', buildImageSizes);
-$('image-size').addEventListener('change', () => { renderImageControls(readControls('image')); refreshImageQuote(); });
+$('image-size').addEventListener('change', () => { imageQuote = null; syncImagePromptCap(); renderImageControls(readControls('image')); refreshImageQuote(); });
+$('image-gen-prompt').addEventListener('input', () => {
+  if (!dynamicImageSize(imageLane())) return;
+  // The words are in the price. The old price dies with the
+  // first keystroke and a fresh one lands when typing rests.
+  imageQuote = null;
+  imageQuoteSeq++;
+  $('create').textContent = 'Make image';
+  clearTimeout(imageQuoteTimer);
+  imageQuoteTimer = setTimeout(refreshImageQuote, 600);
+});
 $('image-edit-file').addEventListener('change', async () => {
   const f = $('image-edit-file').files[0];
   editSourceDataUrl = null;
@@ -39855,12 +40433,33 @@ function buildImage() {
   if (lane.edit) body.source_image = editSourceDataUrl;
   if (lane.references_required) body.reference_images = imageRefDataUrls.length ? imageRefDataUrls : [imageRefDataUrl];
   else if (lane.inputs && lane.inputs.references && imageRefDataUrls.length) body.reference_images = imageRefDataUrls;
+  if (dynamicImageSize(lane) && currentUser) {
+    if (!imageQuote || imageQuote.key !== imageRequestKey(body)
+        || imageQuote.expiresAt <= Date.now() / 1000) {
+      refreshImageQuote();
+      msg('job-msg', 'The exact price is being checked. Tap Make image again when it shows.', 'err');
+      return null;
+    }
+    body.image_quote_token = imageQuote.token;
+  }
   return { kind: 'image', msgId: 'job-msg', body };
 }
 async function fireImage(d) {
   // The Create button works until the image job exists;
   // from there the wait is a running job, and its library
   // row carries the motion.
+  const parkedLane = (cfg.image_models || [])
+    .find(m => m.id === d.body.image_model);
+  if (dynamicImageSize(parkedLane, d.body.image_size)
+      && !d.body.image_quote_token) {
+    // A creation built before sign in has no exact price.
+    // It goes back in the form and prices itself there.
+    restoreCreateForm(d);
+    syncImagePromptCap();
+    await refreshImageQuote();
+    msg('job-msg', 'Check the exact price, then tap Make image.', 'err');
+    return;
+  }
   const btn = $('create');
   btnBusy(btn, 'Starting...');
   let r;

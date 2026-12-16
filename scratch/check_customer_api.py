@@ -241,7 +241,8 @@ check("api_balance" not in SRC and "api_credit" not in SRC
       and "api_wallet" not in SRC,
       "a separate API balance, credit, or wallet appeared")
 check('"/api/v1/balance"' in SRC
-      and "public_user(user)" in func_src("v1_balance"),
+      and "public_user(user)" in func_src("_shared_balance_view")
+      and "_shared_balance_view(" in func_src("v1_balance"),
       "the API balance read is not the account's own balance view")
 
 # -- docs ------------------------------------------------------------------

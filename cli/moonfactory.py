@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Moonfactory command line client.
+
+Standard library only. It speaks to the remote MCP endpoint with
+the same customer API key the website mints, so the CLI, agents,
+the customer API, and the website all spend the one account
+balance through the one set of cores. Finished files download
+from the customer API with the same key.
+
+    export MOONFACTORY_API_KEY=mf_live_...
+    moonfactory.py models --kind video --query seedance
+    moonfactory.py balance
+    moonfactory.py quote video --request '{"model": "seedance",
+        "prompt": "A paper boat crosses a pond at dawn",
+        "duration_seconds": 5, "resolution": "720p"}'
+    moonfactory.py create video --request-file job.json
+    moonfactory.py job JOB_ID --download clip.mp4
+    moonfactory.py workflows list
+    moonfactory.py workflows plan ad --subject "a steel bottle"
+    moonfactory.py workflows run ad --subject "a steel bottle"
+
+Spend safety: create and workflows run always quote first and
+print the exact cents. Interactively they ask before creating.
+Non interactively they refuse unless --yes and --max-cents are
+both given, and the server still checks the signed quote token,
+the ceiling, and the idempotency key.
+"""
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+import uuid
+
+DEFAULT_BASE = "https://moonfactory.app"
+
+
+class CliError(Exception):
+    pass
+
+
+class Client:
+    def __init__(self, base, api_key, opener=None):
+        self.base = base.rstrip("/")
+        self.api_key = api_key
+        self._open = opener or urllib.request.urlopen
+        self._id = 0
+
+    def _request(self, method, path, body=None):
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(
+            self.base + path, data=data, method=method,
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json, text/event-stream",
+                "MCP-Protocol-Version": "2025-11-25",
+            })
+        try:
+            with self._open(request, timeout=120) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as exc:
+            return exc.code, exc.read()
+        except urllib.error.URLError as exc:
+            raise CliError(f"could not reach {self.base}: {exc.reason}")
+
+    def call(self, tool, arguments=None):
+        self._id += 1
+        status, raw = self._request("POST", "/mcp", {
+            "jsonrpc": "2.0", "id": self._id, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments or {}},
+        })
+        try:
+            message = json.loads(raw or b"{}")
+        except Exception:
+            raise CliError(f"the server answered HTTP {status} "
+                           "with a body that is not JSON")
+        if status == 401:
+            raise CliError("a valid API key is required. Check "
+                           "MOONFACTORY_API_KEY")
+        if "error" in message:
+            raise CliError(str((message["error"] or {}).get("message")
+                               or "the server refused the call"))
+        result = message.get("result") or {}
+        structured = result.get("structuredContent") or {}
+        if result.get("isError"):
+            raise CliError(str(structured.get("error")
+                               or "the tool refused the call"))
+        if status >= 400:
+            raise CliError(f"the server answered HTTP {status}")
+        return structured
+
+    def download(self, job_id, path):
+        status, raw = self._request(
+            "GET", f"/api/v1/jobs/{job_id}/file")
+        if status >= 400:
+            try:
+                detail = json.loads(raw).get("detail")
+            except Exception:
+                detail = None
+            raise CliError(str(detail or
+                               f"the file answered HTTP {status}"))
+        with open(path, "wb") as handle:
+            handle.write(raw)
+        return {"downloaded": path, "bytes": len(raw)}
+
+
+def _request_body(args):
+    if getattr(args, "request_file", None):
+        with open(args.request_file) as handle:
+            text = handle.read()
+    elif getattr(args, "request", None):
+        text = args.request
+    else:
+        return None
+    try:
+        body = json.loads(text)
+    except Exception as exc:
+        raise CliError(f"the request is not valid JSON: {exc}")
+    if not isinstance(body, dict):
+        raise CliError("the request must be a JSON object")
+    return body
+
+
+def _approve(quoted, args, ask=input, interactive=None):
+    """The cents ceiling the person approved, or a refusal.
+    Never invents approval: a script must say --yes and name its
+    ceiling, a person at a terminal is asked with the exact
+    cents in front of them."""
+    if not quoted.get("spendable"):
+        raise CliError(quoted.get("note")
+                       or "this quote cannot be created right now")
+    cents = quoted.get("balance_cents", 0)
+    if args.yes:
+        if args.max_cents is None:
+            raise CliError("--yes needs --max-cents, the most "
+                           "balance cents you approve")
+        if float(args.max_cents) < float(cents):
+            raise CliError(f"the quote is {cents} balance cents, "
+                           f"above your ceiling of {args.max_cents}. "
+                           "Nothing was created")
+        return args.max_cents
+    if interactive is None:
+        interactive = sys.stdin.isatty()
+    if not interactive:
+        raise CliError("not a terminal, so nothing was created. "
+                       "Pass --yes with --max-cents to approve a "
+                       "ceiling in a script")
+    print(json.dumps(quoted, indent=2), file=sys.stderr)
+    answer = ask(f"Create this job for {cents} balance cents? "
+                 "[y/N] ").strip().lower()
+    if answer not in ("y", "yes"):
+        raise CliError("not approved. Nothing was created")
+    return cents
+
+
+def _spend_args(args, quoted, ask=input, interactive=None):
+    return {
+        "quote_token": quoted["quote_token"],
+        "confirm_spend": True,
+        "max_cents": _approve(quoted, args, ask, interactive),
+        "idempotency_key": args.idempotency_key or uuid.uuid4().hex,
+    }
+
+
+def run(args, client, ask=input, interactive=None):
+    if args.command == "models":
+        return client.call("list_models", {
+            key: value for key, value in {
+                "kind": args.kind, "query": args.query,
+                "available_only": args.available_only or None,
+                "limit": args.limit, "offset": args.offset,
+            }.items() if value is not None})
+    if args.command == "model":
+        return client.call("get_model", {"model_id": args.model_id})
+    if args.command == "balance":
+        return client.call("get_balance")
+    if args.command == "jobs":
+        return client.call("list_jobs", {"limit": args.limit})
+    if args.command == "job":
+        job = client.call("get_job", {"job_id": args.job_id})
+        if args.download:
+            return {**job, **client.download(args.job_id,
+                                             args.download)}
+        return job
+    if args.command in ("quote", "create"):
+        body = _request_body(args)
+        if body is None:
+            raise CliError("pass --request JSON or --request-file")
+        quoted = client.call(f"quote_{args.kind}", {"request": body})
+        if args.command == "quote":
+            return quoted
+        return client.call(f"create_{args.kind}", {
+            "request": body,
+            **_spend_args(args, quoted, ask, interactive)})
+    if args.command == "workflows":
+        if args.workflow_command == "list":
+            return client.call("list_workflows")
+        inputs = {key: value for key, value in {
+            "workflow": args.workflow, "subject": args.subject,
+            "details": args.details, "format": args.format,
+            "request": _request_body(args),
+        }.items() if value is not None}
+        quoted = client.call("plan_workflow", inputs)
+        if args.workflow_command == "plan":
+            return quoted
+        return client.call("execute_workflow", {
+            **inputs, **_spend_args(args, quoted, ask, interactive)})
+    raise CliError("unknown command")
+
+
+def _spend_flags(parser):
+    parser.add_argument("--yes", action="store_true",
+                        help="approve without asking; needs "
+                             "--max-cents")
+    parser.add_argument("--max-cents", type=float, default=None,
+                        help="the most balance cents you approve")
+    parser.add_argument("--idempotency-key", default=None,
+                        help="reuse only to retry the identical "
+                             "request")
+
+
+def _request_flags(parser):
+    parser.add_argument("--request", default=None,
+                        help="request body as JSON")
+    parser.add_argument("--request-file", default=None,
+                        help="file holding the request body JSON")
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="moonfactory",
+        description="Create Moonfactory video and image jobs "
+                    "from the command line.")
+    parser.add_argument("--base-url",
+                        default=os.environ.get(
+                            "MOONFACTORY_BASE_URL", DEFAULT_BASE))
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    models = sub.add_parser("models", help="list the catalog")
+    models.add_argument("--kind", choices=("all", "video", "image"),
+                        default="all")
+    models.add_argument("--query", default=None)
+    models.add_argument("--available-only", action="store_true")
+    models.add_argument("--limit", type=int, default=50)
+    models.add_argument("--offset", type=int, default=0)
+
+    model = sub.add_parser("model", help="one model's controls")
+    model.add_argument("model_id")
+    sub.add_parser("balance", help="plan and balance")
+
+    jobs = sub.add_parser("jobs", help="list your jobs")
+    jobs.add_argument("--limit", type=int, default=20)
+    job = sub.add_parser("job", help="one job, or its file")
+    job.add_argument("job_id")
+    job.add_argument("--download", default=None,
+                     help="write the finished file here")
+
+    for name, help_text in (
+            ("quote", "exact price, charges nothing"),
+            ("create", "quote, ask, then create")):
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument("kind", choices=("video", "image"))
+        _request_flags(command)
+        if name == "create":
+            _spend_flags(command)
+
+    workflows = sub.add_parser("workflows", help="agent workflows")
+    flows = workflows.add_subparsers(dest="workflow_command",
+                                     required=True)
+    flows.add_parser("list", help="list workflows")
+    for name, help_text in (
+            ("plan", "plan and quote, charges nothing"),
+            ("run", "plan, ask, then execute")):
+        command = flows.add_parser(name, help=help_text)
+        command.add_argument(
+            "workflow", choices=("ad", "ugc", "product_shot",
+                                 "social"))
+        command.add_argument("--subject", required=True)
+        command.add_argument("--details", default=None)
+        command.add_argument("--format", choices=("video", "image"),
+                             default=None)
+        _request_flags(command)
+        if name == "run":
+            _spend_flags(command)
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    api_key = os.environ.get("MOONFACTORY_API_KEY", "")
+    if not api_key:
+        print("Set MOONFACTORY_API_KEY to a key from your "
+              "Moonfactory account API area first.",
+              file=sys.stderr)
+        return 2
+    try:
+        result = run(args, Client(args.base_url, api_key))
+    except CliError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

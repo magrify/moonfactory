@@ -185,6 +185,53 @@ def _pixels(cid, label, maximum):
             "submit": {"builder": "spicyapi", "field": cid}}
 
 
+# GPT Image 2.6 2K medium sizes, the same fifteen ratios
+# pricing carries as dynamically quoted sizes. This module
+# imports only the standard library, so the tuple is spelled
+# here too and a check pins the two copies equal. Every
+# setting below is restricted to these sizes, so the static
+# square lane keeps the empty settings it always had.
+_GPT_IMAGE_26_2K_SIZES = tuple(
+    f"2K-{aspect}" for aspect in (
+        "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+        "21:9", "9:21", "2:1", "1:2", "3:1", "1:3", "5:4",
+        "4:5"))
+
+
+def _gpt_image_26_controls():
+    sizes = _GPT_IMAGE_26_2K_SIZES
+    return (
+        {"id": "quality", "type": "select", "label": "Quality",
+         "default": "medium", "send_default": True,
+         "options": (("medium", "Medium"),), "sizes": sizes,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi", "field": "quality"}},
+        {"id": "reasoning", "type": "select",
+         "label": "Planning before drawing", "optional": True,
+         "help": "Leave it empty for the model choice.",
+         "options": (("low", "Light"), ("medium", "Medium"),
+                     ("high", "Deep")),
+         "sizes": sizes, "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "reasoning_effort"}},
+        {"id": "background", "type": "select", "label": "Background",
+         "optional": True,
+         "help": "Leave it empty for the model choice.",
+         "options": (("auto", "Automatic"),
+                     ("transparent", "Transparent"),
+                     ("opaque", "Solid")),
+         "sizes": sizes, "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi", "field": "background"}},
+        {"id": "file_format", "type": "select", "label": "File format",
+         "optional": True,
+         "options": (("png", "PNG"), ("jpeg", "JPEG"),
+                     ("webp", "WEBP")),
+         "sizes": sizes, "billing": {"kind": "included"},
+         "submit": {"builder": "spicyapi",
+                    "field": "output_format"}},
+    )
+
+
 # Video wave A, read from the exact wired routes on
 # 2026-12-15. Inputs name only media the studio may offer
 # and the validator may sell. Counts stay in the lane cap
@@ -550,8 +597,10 @@ IMAGE_CONTROLS = {
     "nano_banana_pro": {"controls": (), "inputs": {"references": 14},
                         "prompt_max": 20000},
     "nano_banana_2": {"controls": (), "inputs": {}},
-    "gpt_image_26": {"controls": (), "inputs": {}},
-    "gpt_image_26_sunburst": {"controls": (), "inputs": {}},
+    "gpt_image_26": {"controls": _gpt_image_26_controls(),
+                     "inputs": {}},
+    "gpt_image_26_sunburst": {"controls": _gpt_image_26_controls(),
+                              "inputs": {}},
     "soul2": {"controls": (
         {"id": "seed", "type": "int", "label": "Seed",
          "help": "Leave it empty for a fresh result.",

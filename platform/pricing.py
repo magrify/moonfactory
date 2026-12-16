@@ -3998,12 +3998,108 @@ IMAGE_LANES["kling4_image"]["raw_cents"].update({
     "product_long_1K": 63.0, "product_long_2K": 69.3,
     "web_1K": 44.1, "web_2K": 47.88})
 
+# GPT Image 2.6 at 2K medium (2026-12-15) has no shelf
+# price at all. The prompt itself moves the provider cost,
+# so a static raw_cents cell would be a guess. These sizes
+# ride beside each existing model lane and sell only from
+# a fresh provider quote for the exact request, whose hard
+# maximum is the price basis in the helpers below. The
+# provider calls the tier about 3.7 megapixels and does
+# not promise exact pixels, so the labels name the ratio,
+# the tier and the quality and nothing more. Text only for
+# now. Reference pictures need public addresses at quote
+# time, and the platform upload flow is a submit time flow
+# with no documented retention, so edits stay unsold here
+# rather than quoted against addresses that may not hold.
+GPT_IMAGE_26_2K_ASPECTS = (
+    "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
+    "21:9", "9:21", "2:1", "1:2", "3:1", "1:3", "5:4", "4:5")
+DYNAMIC_IMAGE_SIZES = {
+    lane: tuple(f"2K-{aspect}"
+                for aspect in GPT_IMAGE_26_2K_ASPECTS)
+    for lane in ("gpt_image_26", "gpt_image_26_sunburst")
+}
+DYNAMIC_IMAGE_PROMPT_MAX_CHARS = 5000
+
+
+def image_lane_sizes(lane_id: str) -> list:
+    """Every size a lane sells, static cells first."""
+    return (list(IMAGE_LANES[lane_id]["raw_cents"])
+            + list(DYNAMIC_IMAGE_SIZES.get(lane_id) or ()))
+
+
+def is_dynamic_image_size(lane_id: str, size: str) -> bool:
+    return size in (DYNAMIC_IMAGE_SIZES.get(lane_id) or ())
+
+
+def _usd_decimal(value):
+    """One provider money string as an exact Decimal.
+
+    The provider sends money as decimal strings on purpose,
+    so a float here is a contract break, never a price to
+    round through binary floating point.
+    """
+    from decimal import Decimal, InvalidOperation
+
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("provider money must be a decimal string")
+    try:
+        amount = Decimal(value.strip())
+    except InvalidOperation:
+        raise ValueError("provider money could not be read") from None
+    if not amount.is_finite() or amount < 0:
+        raise ValueError("provider money could not be read")
+    return amount
+
+
+def _ledger_cents(amount) -> float:
+    from decimal import Decimal, ROUND_CEILING
+
+    return float((amount * 100).quantize(
+        Decimal("0.0001"), rounding=ROUND_CEILING))
+
+
+def dynamic_image_max_cents(max_charge_usd: str) -> float:
+    """The quoted hard maximum in cents, up to the ledger unit."""
+    return _ledger_cents(_usd_decimal(max_charge_usd))
+
+
+def dynamic_image_charge_cents(max_charge_usd: str,
+                               owner: bool = False):
+    """The exact debit one dynamically quoted image takes.
+
+    A customer pays whole cents at 1.25 times the quoted
+    hard maximum, rounded up, so the quoted debit is final
+    even though the provider may settle under its maximum.
+    The owner is debited the hard maximum itself and the
+    unused part comes back at settlement, which leaves the
+    raw actual cost and never a markup.
+    """
+    from decimal import ROUND_CEILING
+
+    maximum = _usd_decimal(max_charge_usd)
+    if maximum <= 0:
+        raise ValueError("a quoted image needs a positive maximum")
+    if owner:
+        return _ledger_cents(maximum)
+    return int((maximum * 125).to_integral_value(
+        rounding=ROUND_CEILING))
+
+
+def dynamic_image_settled_cents(cost_usd: str,
+                                max_charge_usd: str) -> float:
+    """Settled provider cost in cents, capped at the quote."""
+    return _ledger_cents(min(_usd_decimal(cost_usd),
+                             _usd_decimal(max_charge_usd)))
+
 
 def image_size_label(lane_id: str, size: str) -> str:
     """The picker label for one size: real pixel dimensions
     where the provider publishes them; a shaped tier size is
     labeled by its ratio and tier, the terms its provider
     actually publishes for it."""
+    if is_dynamic_image_size(lane_id, size):
+        return f"{size.split('-', 1)[1]} · 2K medium"
     labels = IMAGE_SIZE_LABELS.get(lane_id) or {}
     if size in labels:
         return labels[size]
