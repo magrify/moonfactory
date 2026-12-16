@@ -1613,7 +1613,9 @@ _TEMPLATE_INPUTS = {
                                "and lines for story. Points, lines, "
                                "and words take one item per row or "
                                "a list. Color, gif, and a wide or tall "
-                               "aspect ratio ride here too. No "
+                               "aspect ratio ride here too. Explainer, "
+                               "diagram, kinetic, and stickman templates "
+                               "also take sfx as off, subtle, or bold. No "
                                "upload is accepted."),
                "additionalProperties": True},
 }

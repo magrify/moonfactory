@@ -276,11 +276,15 @@ pop_html = app.build_hf_composition(
         "explainer_pop", {"headline": "H", "points": "a\nb"}))
 check("expl-row-0" in pop_html and "border-radius:999px" in pop_html,
       "explainer pop lays its points out as pills")
+energy_fields = app.hf_clean_fields(
+    "explainer_energy", {"headline": "H", "points": "a\nb"})
 energy_html = app.build_hf_composition(
-    "explainer_energy", app.hf_clean_fields(
-        "explainer_energy", {"headline": "H", "points": "a\nb"}))
-check('data-duration="7"' in energy_html,
-      "explainer energy runs seven seconds")
+    "explainer_energy", energy_fields)
+energy_seconds = app.hf_template_duration(
+    "explainer_energy", energy_fields)
+check(f'data-duration="{energy_seconds:g}"' in energy_html
+      and energy_seconds < 7,
+      "explainer energy length follows its reading time")
 kin_html = app.build_hf_composition("kinetic", kin)
 check('data-duration="4.5"' in kin_html,
       "kinetic composition length follows the line count")

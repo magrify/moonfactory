@@ -88,11 +88,13 @@ def count_generation(user, free_job=False):
 
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
-wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS"}
+wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS",
+                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES"}
 wanted_funcs = {
     "hf_clean_fields", "_hf_clean_lines", "_hf_clean_points",
     "_hf_clean_words", "_hf_chart_value", "hf_parse_chart_data",
-    "hf_kinetic_duration", "hf_story_plan", "hf_template_duration",
+    "hf_kinetic_duration", "hf_story_plan", "hf_explainer_plan",
+    "hf_template_duration",
 }
 nodes = []
 for node in TREE.body:
@@ -225,7 +227,7 @@ check(quoted["balance_cents"] == 0 and quoted["spendable"]
       and quoted["quote"]["generation_count"] == 1
       and quoted["quote"]["payment"] == {
           "method": "paid_daily_template", "charge_cents": 0}
-      and quoted["quote"]["duration_seconds"] == 8.0
+      and quoted["quote"]["duration_seconds"] == 6.5
       and not jobs and not store and paid["free_jobs_total"] == 0,
       "a template quote charged, counted, created, or lied")
 approval = {**args, "quote_token": quoted["quote_token"],
@@ -244,7 +246,7 @@ refused(user("other", paid=True), "render_template", approval,
 made = ok(paid, "render_template", approval)
 check(made["job"]["kind"] == "template"
       and made["job"]["charged_cents"] == 0
-      and made["job"]["duration_seconds"] == 8.0
+      and made["job"]["duration_seconds"] == quoted["quote"]["duration_seconds"]
       and made["quoted_balance_cents"] == 0
       and paid["free_jobs_total"] == 1
       and checks[-1] == ("paid", "template") and triggers,

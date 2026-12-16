@@ -7057,17 +7057,17 @@ HF_TEMPLATES = {
     # credits, the title card pricing rule, nothing new to run.
     "explainer": {
         "name": "Explainer",
-        "duration": 8.0,
+        "duration": None,  # reading time sets it
         "fields": ("headline", "points"),
     },
     "explainer_pop": {
         "name": "Explainer pop",
-        "duration": 8.0,
+        "duration": None,  # reading time sets it
         "fields": ("headline", "points"),
     },
     "explainer_energy": {
         "name": "Explainer energy",
-        "duration": 7.0,
+        "duration": None,  # reading time sets it
         "fields": ("headline", "points"),
     },
     "kinetic": {
@@ -7206,6 +7206,12 @@ HF_TEMPLATES = {
 # forge3d bundle, the presenter has its own.
 FORGE3D_TEMPLATES = ("turntable3d", "globe3d", "citypin3d",
                      "house3d", "bars3d", "showcase3d")
+HF_EXPLAINER_TEMPLATES = ("explainer", "explainer_pop",
+                          "explainer_energy")
+# Original procedural effects only, cued from fixed visual
+# timings below. Customers pick a level, never a file or cue.
+HF_SFX_TEMPLATES = HF_EXPLAINER_TEMPLATES + (
+    "diagram", "kinetic", "stickman")
 
 _HF_FIELD_LIMITS = {
     "headline": 90,
@@ -7319,6 +7325,16 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
         if any(len(point) > 64 for point in points):
             raise ValueError("keep each point under 64 characters")
         aspect = str(body.get("aspect_ratio") or "16:9")
+        if aspect not in ("16:9", "9:16"):
+            raise ValueError("pick a wide or tall video")
+        out["aspect_ratio"] = aspect
+    if template_id in HF_SFX_TEMPLATES:
+        sfx = str(body.get("sfx") or "off").strip().lower()
+        if sfx not in ("off", "subtle", "bold"):
+            raise ValueError("pick sound effects off, subtle, or bold")
+        out["sfx"] = sfx
+    if template_id in HF_EXPLAINER_TEMPLATES:
+        aspect = str(body.get("aspect_ratio") or "9:16")
         if aspect not in ("16:9", "9:16"):
             raise ValueError("pick a wide or tall video")
         out["aspect_ratio"] = aspect
@@ -7545,6 +7561,103 @@ def hf_story_plan(title: str, lines: list) -> list:
     return spans
 
 
+def _hf_wrap_count(text: str, width: int, font_size: int) -> int:
+    """Conservative sans serif wrap estimate for layout QA."""
+    capacity = max(8, int(width / (font_size * 0.56)))
+    lines, used = 1, 0
+    words = []
+    for word in str(text or "").split():
+        words.extend(word[i:i + capacity]
+                     for i in range(0, len(word), capacity))
+    for word in words:
+        need = len(word) if not used else used + 1 + len(word)
+        if need > capacity and used:
+            lines += 1
+            used = len(word)
+        else:
+            used = need
+    return lines
+
+
+def _hf_fit_font(text: str, width: int, max_lines: int,
+                 sizes: tuple, max_text_height: float = 0,
+                 line_height: float = 1.16) -> int:
+    for size in sizes:
+        lines = _hf_wrap_count(text, width, size)
+        if lines <= max_lines and (
+                not max_text_height
+                or lines * size * line_height <= max_text_height):
+            return size
+    return sizes[-1]
+
+
+def hf_explainer_plan(template_id: str, fields: dict) -> dict:
+    """One hook, one scene a point, then the whole list.
+
+    Reading time sets each scene, within fixed bounds. The
+    composition and effects read this same plan, so picture,
+    quote, and sound cannot drift apart.
+    """
+    points = [x for x in (fields.get("points") or "").split("\n")
+              if x.strip()][:4]
+    factor = {"explainer": 1.0, "explainer_pop": 0.95,
+              "explainer_energy": 0.86}.get(template_id, 1.0)
+    hook = min(2.8, max(1.7, 1.1 + 0.18 * len(
+        (fields.get("headline") or "").split()))) * factor
+    spans, at = [], round(hook, 2)
+    for point in points:
+        seconds = round(min(3.0, max(1.6, 1.0 + 0.20 * len(
+            point.split()))) * factor, 2)
+        spans.append((round(at, 2), round(at + seconds, 2)))
+        at += seconds
+    return {"hook_end": round(hook, 2), "points": spans,
+            "final_start": round(at, 2),
+            "duration": round(at + 1.6, 2)}
+
+
+def hf_sfx_plan(template_id: str, fields: dict) -> dict | None:
+    """Validated original effect cues for known visual events."""
+    level = fields.get("sfx") or "off"
+    if template_id not in HF_SFX_TEMPLATES or level == "off":
+        return None
+    cues = []
+    if template_id in HF_EXPLAINER_TEMPLATES:
+        plan = hf_explainer_plan(template_id, fields)
+        cues.append({"kind": "whoosh", "at": 0.18})
+        cues += [{"kind": "pop" if template_id == "explainer_pop"
+                  else "step", "at": start + 0.08}
+                 for start, _end in plan["points"]]
+        cues.append({"kind": "chime", "at": plan["final_start"] + 0.08})
+        duration = plan["duration"]
+    elif template_id == "diagram":
+        count = len([x for x in (fields.get("points") or "").split("\n")
+                     if x.strip()])
+        cues = [{"kind": "whoosh", "at": 0.25}] + [
+            {"kind": "step", "at": 1.15 + i * 1.25}
+            for i in range(count)]
+        duration = 9.0
+    elif template_id == "kinetic":
+        count = len([x for x in (fields.get("words") or "").split("\n")
+                     if x.strip()])
+        cues = [{"kind": "swish", "at": 0.6 + i * 1.5}
+                for i in range(count)]
+        duration = hf_kinetic_duration(count)
+    else:
+        count = max(1, len([x for x in
+                            (fields.get("points") or "").split("\n")
+                            if x.strip()]))
+        slot = 9.4 / count
+        cues = [{"kind": "whoosh", "at": 0.2}]
+        for i in range(count):
+            start = 1.0 + i * slot
+            cues.append({"kind": "pop", "at": round(
+                start + min(1.05, slot * 0.46), 3)})
+        cues.append({"kind": "chime", "at": 10.7})
+        duration = 12.0
+    cues = [c for c in cues if 0 <= c["at"] < duration][:12]
+    return {"level": level, "duration": duration, "cues": cues}
+
+
 def hf_template_duration(template_id: str, fields: dict,
                          source_duration: float = 0.0) -> float:
     """The one template length calculation behind quote and
@@ -7556,6 +7669,8 @@ def hf_template_duration(template_id: str, fields: dict,
         return plan[-1]["b"]
     if template_id == "kinetic":
         return hf_kinetic_duration(len(fields["words"].split("\n")))
+    if template_id in HF_EXPLAINER_TEMPLATES:
+        return hf_explainer_plan(template_id, fields)["duration"]
     if template_id == "captions":
         return source_duration
     if template_id == "presenter":
@@ -7568,7 +7683,8 @@ def hf_template_duration(template_id: str, fields: dict,
 
 
 def _hf_page(duration: float, accent: str, clips: str, timeline: str,
-             width: int = 1080, height: int = 1920) -> str:
+             width: int = 1080, height: int = 1920,
+             sfx: bool = False) -> str:
     """The shared composition shell: a fixed stage, the GSAP
     library the worker copies in beside this file, and one
     seekable timeline registered the way the renderer expects."""
@@ -7610,6 +7726,7 @@ def _hf_page(duration: float, accent: str, clips: str, timeline: str,
     <div id="root" data-composition-id="main" data-start="0"
       data-duration="{duration:g}" data-width="{width}" data-height="{height}" data-fps="30">
 {clips}
+{("      <audio id=\"sfx\" class=\"clip\" data-start=\"0\" data-duration=\"" + f"{duration:g}" + "\" data-track-index=\"9\" src=\"sfx.wav\"></audio>") if sfx else ""}
     </div>
     <script>
       window.__timelines = window.__timelines || {{}};
@@ -7719,7 +7836,8 @@ def build_hf_composition(template_id: str, fields: dict,
             if i < len(lines) - 1:
                 timeline.append(f"""      tl.to("#kin-{i}", {{ opacity: 0, y: -56, duration: 0.3, ease: "power2.in" }}, {start + 1.12:g});""")
         return _hf_page(duration, accent, "\n".join(clips),
-                        "\n".join(timeline))
+                        "\n".join(timeline),
+                        sfx=bool(hf_sfx_plan(template_id, fields)))
     if template_id == "intro":
         # The sting's ring and word reveal, but the lockup
         # holds at the end instead of fading: an intro ends on
@@ -8090,56 +8208,117 @@ def _hf_stickman_page(fields: dict) -> str:
         </svg>
       </div>"""
     return _hf_page(12.0, accent, clips, "\n".join(timeline),
-                    width=width, height=height)
+                    width=width, height=height,
+                    sfx=bool(hf_sfx_plan("stickman", fields)))
 
 
 def _hf_explainer_page(template_id: str, fields: dict) -> str:
-    """The explainer family: one headline, then the points
-    arriving one at a time under it. The three styles share
-    the layout and differ in how things move, the shape of
-    the playbooks they came from: the default is calm fades
-    and slides, pop lands each point as a pill with a spring,
-    and energy comes in fast from the side, bigger and
-    louder."""
+    """Original scene explainer, wide or tall.
+
+    A hook holds the headline, each point gets its own large
+    scene, and the final scene shows the whole list. Font
+    sizes come from a conservative wrap check, so the longest
+    accepted words stay inside safe areas without collisions.
+    The three styles change motion and shape, never timing
+    facts or customer words.
+    """
     import html as _html
 
     esc = _html.escape
     accent = fields.get("color") or "#6366f1"
-    duration = float(HF_TEMPLATES[template_id]["duration"])
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(accent)):
+        accent = "#6366f1"
+    wide = fields.get("aspect_ratio") == "16:9"
+    width, height = (1920, 1080) if wide else (1080, 1920)
     points = [p for p in (fields.get("points") or "").split("\n")
-              if p.strip()]
-    headline_size = 110 if template_id == "explainer_energy" else 96
-    parts = [f"""      <div class="clip" data-start="0" data-duration="{duration:g}" data-track-index="0" style="position:absolute;left:0;top:0;width:1080px;height:1920px;">
-        <div id="expl-bar" style="position:absolute;left:90px;top:520px;width:180px;height:14px;background:{accent};border-radius:7px;"></div>
-        <h1 id="expl-head" style="position:absolute;left:90px;top:580px;width:900px;font-size:{headline_size}px;font-weight:800;line-height:1.1;letter-spacing:-0.015em;">{esc(fields.get("headline") or "")}</h1>"""]
-    timeline = []
-    if template_id == "explainer_energy":
-        timeline.append("""      tl.fromTo("#expl-bar", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.3, ease: "power4.out" }, 0.12);""")
-        timeline.append("""      tl.fromTo("#expl-head", { opacity: 0, x: -70 }, { opacity: 1, x: 0, duration: 0.38, ease: "power4.out" }, 0.22);""")
-    elif template_id == "explainer_pop":
-        timeline.append("""      tl.fromTo("#expl-bar", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.45, ease: "back.out(1.8)" }, 0.2);""")
-        timeline.append("""      tl.fromTo("#expl-head", { opacity: 0, scale: 0.85, transformOrigin: "left center" }, { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.7)" }, 0.3);""")
+              if p.strip()][:4]
+    headline = fields.get("headline") or ""
+    plan = hf_explainer_plan(template_id, fields)
+    duration = plan["duration"]
+    if wide:
+        left, content_w = 180, 1560
+        hook_top, head_top, scene_top, scene_h = 330, 72, 330, 430
+        final_top, row_h, dots_top = 300, 150, 970
+        hook_sizes = (104, 92, 80, 70, 62, 56, 50)
+        head_sizes = (58, 52, 46, 42)
+        point_sizes = (88, 78, 68, 60, 54, 48)
+        final_sizes = (42, 38, 34, 31)
     else:
-        timeline.append("""      tl.fromTo("#expl-bar", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.2);""")
-        timeline.append("""      tl.fromTo("#expl-head", { opacity: 0, y: 56 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.35);""")
+        left, content_w = 90, 900
+        hook_top, head_top, scene_top, scene_h = 620, 130, 620, 650
+        final_top, row_h, dots_top = 560, 230, 1740
+        hook_sizes = (104, 92, 80, 70, 62, 56, 50)
+        head_sizes = (62, 56, 50, 45)
+        point_sizes = (86, 76, 68, 60, 54, 48)
+        final_sizes = (48, 44, 40, 36)
+    hook_size = _hf_fit_font(headline, content_w, 3, hook_sizes)
+    head_size = _hf_fit_font(headline, content_w, 3, head_sizes)
+    ease = {"explainer": "power3.out",
+            "explainer_pop": "back.out(1.7)",
+            "explainer_energy": "power4.out"}[template_id]
+    parts = [f"""      <div class="clip" data-start="0" data-duration="{duration:g}" data-track-index="0" style="position:absolute;left:0;top:0;width:{width}px;height:{height}px;background:radial-gradient(circle at 50% 36%,#1b1e2b 0%,#0c0c0f 68%);">
+        <div id="expl-bar" style="position:absolute;left:{left}px;top:{head_top - 34}px;width:180px;height:14px;background:{accent};border-radius:7px;"></div>
+        <h1 id="expl-hook" style="position:absolute;left:{left}px;top:{hook_top}px;width:{content_w}px;font-size:{hook_size}px;font-weight:800;line-height:1.1;letter-spacing:-0.018em;overflow-wrap:anywhere;">{esc(headline)}</h1>
+        <h1 id="expl-head" style="position:absolute;left:{left}px;top:{head_top}px;width:{content_w}px;font-size:{head_size}px;font-weight:800;line-height:1.12;letter-spacing:-0.015em;opacity:0;overflow-wrap:anywhere;">{esc(headline)}</h1>"""]
+    timeline = [
+        f'      tl.fromTo("#expl-bar", {{ scaleX: 0, transformOrigin: "left center" }}, {{ scaleX: 1, duration: 0.45, ease: "{ease}" }}, 0.15);',
+        f'      tl.fromTo("#expl-hook", {{ opacity: 0, y: 56 }}, {{ opacity: 1, y: 0, duration: 0.55, ease: "{ease}" }}, 0.25);',
+        f'      tl.to("#expl-hook", {{ opacity: 0, y: -36, duration: 0.32, ease: "power2.in" }}, {plan["hook_end"] - 0.34:g});',
+        f'      tl.fromTo("#expl-head", {{ opacity: 0, y: 28 }}, {{ opacity: 1, y: 0, duration: 0.4, ease: "{ease}" }}, {plan["hook_end"] - 0.08:g});',
+    ]
+    for i, (point, (start, end)) in enumerate(
+            zip(points, plan["points"])):
+        size = _hf_fit_font(point, content_w - 140, 4, point_sizes,
+                            scene_h - 170)
+        radius = "999px" if template_id == "explainer_pop" else "36px"
+        fill = f"{accent}26" if template_id == "explainer_pop" else "#171923"
+        parts.append(f"""        <div id="expl-scene-{i}" style="position:absolute;left:{left}px;top:{scene_top}px;width:{content_w}px;height:{scene_h}px;padding:48px 70px;display:flex;flex-direction:column;justify-content:center;background:{fill};border:3px solid {accent};border-radius:{radius};opacity:0;">
+          <div style="font-size:28px;font-weight:800;letter-spacing:0.16em;color:{accent};">{i + 1} OF {len(points)}</div>
+          <p style="font-size:{size}px;font-weight:750;line-height:1.16;margin-top:24px;overflow-wrap:anywhere;">{esc(point)}</p>
+        </div>""")
+        move = ('{ opacity: 0, x: -90 }' if template_id == "explainer_energy"
+                else '{ opacity: 0, y: 52, scale: 0.96 }')
+        timeline.append(
+            f'      tl.fromTo("#expl-scene-{i}", {move}, '
+            f'{{ opacity: 1, x: 0, y: 0, scale: 1, duration: 0.45, '
+            f'ease: "{ease}" }}, {start:g});')
+        timeline.append(
+            f'      tl.to("#expl-scene-{i}", {{ opacity: 0, y: -30, '
+            f'duration: 0.3, ease: "power2.in" }}, {end - 0.32:g});')
+        dot_x = width // 2 + (i - (len(points) - 1) / 2) * 54
+        parts.append(
+            f'        <div id="expl-dot-{i}" style="position:absolute;'
+            f'left:{dot_x - 11:g}px;top:{dots_top}px;width:22px;height:22px;'
+            f'border-radius:50%;background:{accent};opacity:0.25;"></div>')
+        timeline.append(
+            f'      tl.to("#expl-dot-{i}", {{ opacity: 1, scale: 1.35, '
+            f'duration: 0.25, ease: "power1.out" }}, {start:g});')
+    final_size = min(_hf_fit_font(p, content_w - 120, 3, final_sizes,
+                                  row_h - 72, 1.18)
+                     for p in points) if points else final_sizes[0]
+    rows = []
     for i, point in enumerate(points):
-        top = 1000 + i * 168
-        if template_id == "explainer_pop":
-            parts.append(f"""        <div id="expl-row-{i}" style="position:absolute;left:90px;top:{top}px;width:900px;padding:30px 42px;background:{accent}26;border:2px solid {accent};border-radius:999px;font-size:54px;font-weight:600;">{esc(point)}</div>""")
-            start = 0.9 + i * 0.6
-            timeline.append(f"""      tl.fromTo("#expl-row-{i}", {{ opacity: 0, scale: 0.6 }}, {{ opacity: 1, scale: 1, duration: 0.5, ease: "back.out(2.2)" }}, {start:g});""")
-        elif template_id == "explainer_energy":
-            parts.append(f"""        <div id="expl-row-{i}" style="position:absolute;left:90px;top:{top}px;width:900px;font-size:60px;font-weight:700;"><span style="display:inline-block;width:26px;height:26px;border-radius:50%;background:{accent};margin-right:26px;vertical-align:middle;"></span>{esc(point)}</div>""")
-            start = 0.75 + i * 0.42
-            timeline.append(f"""      tl.fromTo("#expl-row-{i}", {{ opacity: 0, x: -90, rotation: -2 }}, {{ opacity: 1, x: 0, rotation: 0, duration: 0.42, ease: "power4.out" }}, {start:g});""")
-        else:
-            parts.append(f"""        <div id="expl-row-{i}" style="position:absolute;left:90px;top:{top}px;width:900px;font-size:58px;font-weight:600;line-height:1.25;"><span style="display:inline-block;width:24px;height:24px;border-radius:50%;background:{accent};margin-right:26px;vertical-align:middle;"></span>{esc(point)}</div>""")
-            start = 0.95 + i * 0.8
-            timeline.append(f"""      tl.fromTo("#expl-row-{i}", {{ opacity: 0, y: 44 }}, {{ opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }}, {start:g});""")
+        radius = "999px" if template_id == "explainer_pop" else "28px"
+        rows.append(
+            f'          <div id="expl-row-{i}" style="height:{row_h - 24}px;'
+            f'margin-bottom:24px;padding:24px 42px;display:flex;'
+            f'align-items:center;gap:28px;background:#171923;'
+            f'border:2px solid {accent};border-radius:{radius};'
+            f'font-size:{final_size}px;font-weight:650;line-height:1.18;overflow-wrap:anywhere;">'
+            f'<span style="color:{accent};font-weight:800;">{i + 1}</span>'
+            f'<span style="min-width:0;">{esc(point)}</span></div>')
+    parts.append(
+        f'        <div id="expl-final" style="position:absolute;'
+        f'left:{left}px;top:{final_top}px;width:{content_w}px;opacity:0;">\n'
+        + "\n".join(rows) + "\n        </div>")
+    timeline.append(
+        f'      tl.fromTo("#expl-final", {{ opacity: 0, y: 44 }}, '
+        f'{{ opacity: 1, y: 0, duration: 0.5, ease: "{ease}" }}, '
+        f'{plan["final_start"]:g});')
     parts.append("      </div>")
-    timeline.append(f"""      tl.to("#root > div", {{ opacity: 0, duration: 0.5, ease: "power2.in" }}, {duration - 0.6:g});""")
     return _hf_page(duration, accent, "\n".join(parts),
-                    "\n".join(timeline))
+                    "\n".join(timeline), width=width, height=height,
+                    sfx=bool(hf_sfx_plan(template_id, fields)))
 
 
 def _hf_diagram_page(fields: dict) -> str:
@@ -8160,16 +8339,20 @@ def _hf_diagram_page(fields: dict) -> str:
               if p.strip()]
     r, g, b = (int(accent[i:i + 2], 16) for i in (1, 3, 5))
     tint = f"rgba({r},{g},{b},0.18)"
-    node_h, conn = 168, 84
+    node_h, conn = 204, 48
     n = len(points)
-    y0 = 800 if n >= 3 else (848 if n == 2 else 908)
+    y0 = 760 if n >= 3 else (848 if n == 2 else 908)
     svg_parts = []
     node_parts = []
     timeline = [
         """      tl.fromTo("#dg-bar", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.5, ease: "power3.out" }, 0.25);""",
         """      tl.fromTo("#dg-head", { opacity: 0, y: 48 }, { opacity: 1, y: 0, duration: 0.6, ease: "power3.out" }, 0.4);""",
     ]
+    head_size = _hf_fit_font(fields.get("headline") or "", 900, 3,
+                             (82, 74, 66, 58, 50), 330, 1.1)
     for i, point in enumerate(points):
+        text_size = _hf_fit_font(point, 624, 3,
+                                 (46, 42, 38, 34, 30, 27), 116, 1.22)
         top = y0 + i * (node_h + conn)
         act = 1.15 + i * 1.25
         if i > 0:
@@ -8183,9 +8366,9 @@ def _hf_diagram_page(fields: dict) -> str:
             timeline.append(f"""      tl.fromTo("#dg-dot-{i}", {{ attr: {{ cy: {y_from + 8} }}, opacity: 0 }}, {{ attr: {{ cy: {y_to - 8} }}, opacity: 1, duration: 0.5, ease: "power1.inOut" }}, {draw + 0.04:g});""")
             timeline.append(f"""      tl.fromTo("#dg-pulse-{i}", {{ attr: {{ cy: {y_from + 8} }}, opacity: 0 }}, {{ attr: {{ cy: {y_to - 8} }}, opacity: 0.25, duration: 0.5, ease: "power1.inOut" }}, {draw + 0.04:g});""")
             timeline.append(f"""      tl.to(["#dg-dot-{i}", "#dg-pulse-{i}"], {{ opacity: 0, duration: 0.12, ease: "power1.out" }}, {draw + 0.56:g});""")
-        node_parts.append(f"""        <div id="dg-node-{i}" style="position:absolute;left:190px;top:{top}px;width:700px;min-height:{node_h}px;padding:30px 38px;background:rgba(255,255,255,0.03);border:3px solid #3a3a42;border-radius:28px;">
+        node_parts.append(f"""        <div id="dg-node-{i}" style="position:absolute;left:190px;top:{top}px;width:700px;height:{node_h}px;padding:24px 38px;overflow:hidden;background:rgba(255,255,255,0.03);border:3px solid #3a3a42;border-radius:28px;">
           <div style="font-size:26px;font-weight:700;letter-spacing:0.14em;color:{accent};">STEP {i + 1}</div>
-          <p id="dg-text-{i}" style="font-size:46px;font-weight:650;line-height:1.22;color:#b8b8c0;margin-top:8px;">{esc(point)}</p>
+          <p id="dg-text-{i}" style="font-size:{text_size}px;font-weight:650;line-height:1.22;color:#b8b8c0;margin-top:8px;overflow-wrap:anywhere;">{esc(point)}</p>
         </div>""")
         timeline.append(f"""      tl.fromTo("#dg-node-{i}", {{ opacity: 0.45, scale: 0.92 }}, {{ opacity: 1, scale: 1, duration: 0.45, ease: "back.out(1.8)" }}, {act:g});""")
         timeline.append(f"""      tl.to("#dg-node-{i}", {{ borderColor: "{accent}", backgroundColor: "{tint}", duration: 0.4, ease: "power2.out" }}, {act:g});""")
@@ -8193,13 +8376,14 @@ def _hf_diagram_page(fields: dict) -> str:
     timeline.append(f"""      tl.to("#root > div", {{ opacity: 0, duration: 0.5, ease: "power2.in" }}, {duration - 0.6:g});""")
     clips = f"""      <div class="clip" data-start="0" data-duration="{duration:g}" data-track-index="0" style="position:absolute;left:0;top:0;width:1080px;height:1920px;">
         <div id="dg-bar" style="position:absolute;left:90px;top:296px;width:180px;height:14px;background:{accent};border-radius:7px;"></div>
-        <h1 id="dg-head" style="position:absolute;left:90px;top:352px;width:900px;font-size:82px;font-weight:800;line-height:1.1;letter-spacing:-0.015em;">{esc(fields.get("headline") or "")}</h1>
+        <h1 id="dg-head" style="position:absolute;left:90px;top:352px;width:900px;font-size:{head_size}px;font-weight:800;line-height:1.1;letter-spacing:-0.015em;overflow-wrap:anywhere;">{esc(fields.get("headline") or "")}</h1>
         <svg width="1080" height="1920" viewBox="0 0 1080 1920" style="position:absolute;left:0;top:0;">
 {chr(10).join(svg_parts)}
         </svg>
 {chr(10).join(node_parts)}
       </div>"""
-    return _hf_page(duration, accent, clips, "\n".join(timeline))
+    return _hf_page(duration, accent, clips, "\n".join(timeline),
+                    sfx=bool(hf_sfx_plan("diagram", fields)))
 
 
 def _hf_particles_page(fields: dict) -> str:
@@ -25770,6 +25954,11 @@ document.getElementById('go').onclick = async () => {{
         job["status"] = "running"
         job["stage"] = "Rendering now"
         job["claimed_at"] = _now()
+        if job.get("template") in HF_EXPLAINER_TEMPLATES:
+            # Jobs queued before reading time set the length
+            # still claim with the composition's exact length.
+            job["duration_seconds"] = hf_template_duration(
+                job["template"], job.get("hf_fields") or {})
         claim_token = _issue_claim_token(job, x_claim_bind)
         jobs[job["id"]] = job
         payload = {
@@ -25787,6 +25976,13 @@ document.getElementById('go').onclick = async () => {{
             # and posts it back before the MP4, while the job
             # is still running.
             payload["gif"] = True
+        sfx_plan = hf_sfx_plan(job["template"],
+                               job.get("hf_fields") or {})
+        if sfx_plan:
+            # The worker synthesizes this fixed cue plan as
+            # sfx.wav before rendering. No customer file, path,
+            # or cue list is accepted.
+            payload["sfx_plan"] = sfx_plan
         if job["template"] == "story":
             # The worker stages the scene script beside the
             # composition and synthesizes the score before
@@ -33866,6 +34062,13 @@ APP_HTML = (
         <label>Your points</label>
         <textarea id="mf-expl-points" rows="4" maxlength="1100" placeholder="First point, short and plain"></textarea>
         <p class="muted">One point per row. Use one to four points.</p>
+        <div id="mf-expl-aspect-wrap">
+          <label>Video shape</label>
+          <select id="mf-expl-aspect">
+            <option value="9:16" selected>Tall video</option>
+            <option value="16:9">Wide video</option>
+          </select>
+        </div>
       </div>
       <div id="motion-fields-kinetic" style="display:none">
         <label>Your lines</label>
@@ -33992,6 +34195,15 @@ APP_HTML = (
           <option value="16:9" selected>Wide video</option>
           <option value="9:16">Tall video</option>
         </select>
+      </div>
+      <div id="mf-sfx-wrap" style="display:none">
+        <label>Sound effects</label>
+        <select id="mf-sfx">
+          <option value="off" selected>Off</option>
+          <option value="subtle">Subtle</option>
+          <option value="bold">Bold</option>
+        </select>
+        <p class="muted">Small sounds land with the movement. No voice is added.</p>
       </div>
       <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
       <p class="muted">A GIF of the opening. It lands in your library.</p>
@@ -36491,7 +36703,7 @@ const MOTION_BLOCKS = {
 const MOTION_NOTES = {
   story: 'A little animated town tells your story, with music.',
   sting: 'Your words open the show inside a ring of light.',
-  explainer: 'A calm explainer. Headline first, then your points.',
+  explainer: 'A calm explainer. Each point gets its own scene.',
   explainer_pop: 'A bouncy explainer. Each point lands as a pill.',
   explainer_energy: 'A loud, fast explainer for big claims.',
   kinetic: 'Lines fill the screen one at a time. The last uses your accent color.',
@@ -36725,6 +36937,12 @@ function applyMotionUI() {
       $(id).style.display = 'none';
     const block = MOTION_BLOCKS[m];
     if (block) $(block).style.display = '';
+    $('mf-sfx-wrap').style.display =
+      ['explainer', 'explainer_pop', 'explainer_energy', 'diagram',
+       'kinetic', 'stickman'].includes(m) ? '' : 'none';
+    $('mf-expl-aspect-wrap').style.display =
+      ['explainer', 'explainer_pop', 'explainer_energy'].includes(m)
+        ? '' : 'none';
   }
   return motion;
 }
@@ -38375,6 +38593,9 @@ function buildCreate() {
     // else, at zero credits.
     const payload = { template: model, color: $('mf-color').value };
     if ($('mf-gif') && $('mf-gif').checked) payload.gif = true;
+    if (['explainer', 'explainer_pop', 'explainer_energy', 'diagram',
+         'kinetic', 'stickman'].includes(model))
+      payload.sfx = $('mf-sfx').value;
     if (model === 'story') {
       payload.title = $('mf-story-title').value;
       payload.lines = $('mf-story-lines').value;
@@ -38446,6 +38667,7 @@ function buildCreate() {
       // The three explainer styles share one field block.
       payload.headline = $('mf-expl-headline').value;
       payload.points = $('mf-expl-points').value;
+      payload.aspect_ratio = $('mf-expl-aspect').value;
     }
     return { kind: 'motion', endpoint: '/api/templates', botId: 'botcheck2',
       msgId: 'job-msg', body: payload };

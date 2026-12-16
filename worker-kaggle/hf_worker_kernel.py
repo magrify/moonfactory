@@ -30,6 +30,9 @@
 # on waiting.
 
 import json
+import math
+import random
+import struct
 import os
 import shutil
 import subprocess
@@ -37,6 +40,7 @@ import sys
 import tarfile
 import time
 import traceback
+import wave
 from pathlib import Path
 
 import requests
@@ -226,6 +230,102 @@ def setup_toolchain() -> dict:
             "motion_dir": str(motion_dir)}
 
 
+def write_sfx_wav(plan: dict, path: Path) -> Path:
+    """Original deterministic motion sounds, standard library
+    only. The platform sends a small fixed cue plan. This
+    worker accepts no file, path, sample, or customer cue,
+    and checks every value again before making one exact
+    length stereo WAV. Sparse sounds keep calibrated levels
+    and are only turned down if overlaps would pass the
+    ceiling. They are never normalized up.
+    """
+    if not isinstance(plan, dict):
+        raise RuntimeError("sound effects plan is invalid")
+    level = plan.get("level")
+    if level not in ("subtle", "bold"):
+        raise RuntimeError("sound effects level is invalid")
+    try:
+        duration = float(plan.get("duration"))
+    except (TypeError, ValueError):
+        raise RuntimeError("sound effects length is invalid") from None
+    if not math.isfinite(duration) or not 0.5 <= duration <= 30.0:
+        raise RuntimeError("sound effects length is invalid")
+    cues = plan.get("cues")
+    if not isinstance(cues, list) or not 1 <= len(cues) <= 12:
+        raise RuntimeError("sound effects cues are invalid")
+    rate = 48000
+    frames = int(round(duration * rate))
+    mix = [[0.0, 0.0] for _ in range(frames)]
+    master = 0.38 if level == "subtle" else 0.66
+    tones = (523.25, 587.33, 659.25, 783.99, 880.0, 1046.5)
+    for index, cue in enumerate(cues):
+        if not isinstance(cue, dict):
+            raise RuntimeError("sound effects cue is invalid")
+        kind = cue.get("kind")
+        if kind not in ("whoosh", "swish", "pop", "step", "chime"):
+            raise RuntimeError("sound effects cue is invalid")
+        try:
+            at = float(cue.get("at"))
+        except (TypeError, ValueError):
+            raise RuntimeError("sound effects cue is invalid") from None
+        if not math.isfinite(at) or not 0.0 <= at < duration:
+            raise RuntimeError("sound effects cue is invalid")
+        seconds = {"whoosh": 0.48, "swish": 0.30, "pop": 0.18,
+                   "step": 0.34, "chime": 0.78}[kind]
+        count = min(int(seconds * rate), frames - int(at * rate))
+        rng = random.Random(20261216 + index * 101)
+        smooth = 0.0
+        tone = tones[index % len(tones)]
+        for n in range(count):
+            t = n / rate
+            u = n / max(1, count - 1)
+            if kind in ("whoosh", "swish"):
+                # Filtered fixed seed noise with a raised
+                # middle. Bold is brighter, not just louder.
+                raw = rng.uniform(-1.0, 1.0)
+                blend = 0.16 if level == "subtle" else 0.28
+                smooth += blend * (raw - smooth)
+                value = smooth * 2.4 * math.sin(math.pi * u) ** 1.5
+                pan = -0.25 + 0.5 * u
+            elif kind == "pop":
+                freq = 540.0 - 330.0 * u
+                value = (math.sin(2 * math.pi * freq * t)
+                         * math.exp(-18.0 * t)
+                         * min(1.0, n / 96.0))
+                pan = 0.0
+            elif kind == "step":
+                value = ((math.sin(2 * math.pi * tone * t)
+                          + 0.28 * math.sin(4 * math.pi * tone * t))
+                         * math.exp(-9.0 * t)
+                         * min(1.0, n / 144.0))
+                pan = -0.12 if index % 2 else 0.12
+            else:
+                value = ((math.sin(2 * math.pi * 880.0 * t)
+                          + 0.45 * math.sin(2 * math.pi * 1320.0 * t)
+                          + 0.18 * math.sin(2 * math.pi * 1760.0 * t))
+                         * math.exp(-5.2 * t)
+                         * min(1.0, n / 192.0))
+                pan = 0.0
+            value *= master * (0.72 if kind in ("whoosh", "swish")
+                               else 0.62)
+            pos = int(at * rate) + n
+            mix[pos][0] += value * (1.0 - max(0.0, pan))
+            mix[pos][1] += value * (1.0 + min(0.0, pan))
+    peak = max((abs(v) for pair in mix for v in pair), default=0.0)
+    ceiling = 10 ** (-3.0 / 20.0)
+    scale = ceiling / peak if peak > ceiling else 1.0
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(2)
+        out.setsampwidth(2)
+        out.setframerate(rate)
+        out.writeframes(b"".join(
+            struct.pack("<hh",
+                        int(max(-1.0, min(1.0, left * scale)) * 32767),
+                        int(max(-1.0, min(1.0, right * scale)) * 32767))
+            for left, right in mix))
+    return path
+
+
 def render_job(job: dict, tools: dict) -> Path:
     job_dir = WORKING / f"job-{job['id']}"
     if job_dir.exists():
@@ -322,6 +422,12 @@ def render_job(job: dict, tools: dict) -> Path:
             tail = (curve.stderr or curve.stdout or "")[-400:]
             raise RuntimeError(f"mouth curve failed: {tail}")
         render_timeout = MOTION_RENDER_TIMEOUT_SECONDS
+    if job.get("sfx_plan"):
+        # Asked for sound means sound. A bad plan or synth
+        # failure fails this job instead of quietly sending
+        # a silent video.
+        log(f"job {job['id']}: making sound effects")
+        write_sfx_wav(job["sfx_plan"], job_dir / "sfx.wav")
     out_path = job_dir / "out.mp4"
     log(f"job {job['id']}: rendering")
     proc = subprocess.run(

@@ -42,7 +42,8 @@ def check(cond, msg):
 
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
-wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS"}
+wanted_assigns = {"HF_TEMPLATES", "_HF_FIELD_LIMITS",
+                  "HF_EXPLAINER_TEMPLATES", "HF_SFX_TEMPLATES"}
 wanted_funcs = {"hf_clean_fields", "_hf_clean_lines",
                 "_hf_clean_points", "_hf_clean_words",
                 "_hf_chart_value", "hf_parse_chart_data"}
@@ -296,13 +297,13 @@ spec = ok(U1, "explainer_spec", {
                "points": ["Fast to start", "Simple to keep"]}})
 check(spec["render_status"] == "not_rendered"
       and spec["template"]["name"] == "Explainer"
-      and spec["template"]["duration_seconds"] == 8.0
+      and spec["template"]["duration_seconds"] is None
       and spec["template_request"]["template"] == "explainer"
       and spec["template_request"]["points"]
       == "Fast to start\nSimple to keep"
       and [s["text"] for s in spec["scenes"]]
       == ["Why it works", "Fast to start", "Simple to keep"]
-      and "not invented" in spec["timing"],
+      and "No length is claimed" in spec["timing"],
       "the explainer spec drifted from the studio template")
 # The returned request cleans again under the real rules.
 again = studio["hf_clean_fields"](
