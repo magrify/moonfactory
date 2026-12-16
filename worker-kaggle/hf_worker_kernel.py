@@ -422,6 +422,22 @@ def render_job(job: dict, tools: dict) -> Path:
             tail = (curve.stderr or curve.stdout or "")[-400:]
             raise RuntimeError(f"mouth curve failed: {tail}")
         render_timeout = MOTION_RENDER_TIMEOUT_SECONDS
+    if job.get("voice_files"):
+        indexes = job["voice_files"]
+        if (not isinstance(indexes, list) or len(indexes) > 5
+                or indexes != list(range(len(indexes)))):
+            raise RuntimeError("bad voice file plan")
+        for index in indexes:
+            log(f"job {job['id']}: downloading voice {index}")
+            with requests.get(
+                    f"{PLATFORM}/api/worker/hf/jobs/{job['id']}/voice",
+                    params={"index": index},
+                    headers=job_headers(job.get("claim_token")),
+                    timeout=300, stream=True) as resp:
+                resp.raise_for_status()
+                with open(job_dir / f"voice-{index}.wav", "wb") as fh:
+                    for chunk in resp.iter_content(1024 * 1024):
+                        fh.write(chunk)
     if job.get("sfx_plan"):
         # Asked for sound means sound. A bad plan or synth
         # failure fails this job instead of quietly sending

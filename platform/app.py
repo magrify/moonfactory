@@ -7341,6 +7341,10 @@ def hf_clean_fields(template_id: str, body: dict) -> dict:
         if aspect not in ("16:9", "9:16"):
             raise ValueError("pick a wide or tall video")
         out["aspect_ratio"] = aspect
+        voice = body.get("voice", False)
+        if not isinstance(voice, bool):
+            raise ValueError("voice must be true or false")
+        out["voice"] = voice
     if template_id == "presenter":
         # Where the mouth sits on the photo, as percents the
         # form's two small boxes carry. Defaults land where a
@@ -7607,10 +7611,22 @@ def hf_explainer_plan(template_id: str, fields: dict) -> dict:
               "explainer_energy": 0.86}.get(template_id, 1.0)
     hook = min(2.8, max(1.7, 1.1 + 0.18 * len(
         (fields.get("headline") or "").split()))) * factor
+    voice = fields.get("voice_durations")
+    if not (isinstance(voice, (list, tuple))
+            and len(voice) == len(points) + 1
+            and all(isinstance(x, (int, float))
+                    and not isinstance(x, bool)
+                    and 0.2 <= float(x) <= 30.0 for x in voice)):
+        voice = None
+    if voice:
+        hook = max(hook, float(voice[0]) + 0.65)
     spans, at = [], round(hook, 2)
-    for point in points:
+    for index, point in enumerate(points):
         seconds = round(min(3.0, max(1.6, 1.0 + 0.20 * len(
             point.split()))) * factor, 2)
+        if voice:
+            seconds = round(max(
+                seconds, float(voice[index + 1]) + 0.65), 2)
         spans.append((round(at, 2), round(at + seconds, 2)))
         at += seconds
     return {"hook_end": round(hook, 2), "points": spans,
@@ -7687,7 +7703,7 @@ def hf_template_duration(template_id: str, fields: dict,
 
 def _hf_page(duration: float, accent: str, clips: str, timeline: str,
              width: int = 1080, height: int = 1920,
-             sfx: bool = False) -> str:
+             sfx: bool = False, audio_clips: str = "") -> str:
     """The shared composition shell: a fixed stage, the GSAP
     library the worker copies in beside this file, and one
     seekable timeline registered the way the renderer expects."""
@@ -7729,6 +7745,7 @@ def _hf_page(duration: float, accent: str, clips: str, timeline: str,
     <div id="root" data-composition-id="main" data-start="0"
       data-duration="{duration:g}" data-width="{width}" data-height="{height}" data-fps="30">
 {clips}
+{audio_clips}
 {("      <audio id=\"sfx\" class=\"clip\" data-start=\"0\" data-duration=\"" + f"{duration:g}" + "\" data-track-index=\"9\" src=\"sfx.wav\"></audio>") if sfx else ""}
     </div>
     <script>
@@ -8319,9 +8336,23 @@ def _hf_explainer_page(template_id: str, fields: dict) -> str:
         f'{{ opacity: 1, y: 0, duration: 0.5, ease: "{ease}" }}, '
         f'{plan["final_start"]:g});')
     parts.append("      </div>")
+    voice = fields.get("voice_durations")
+    audio = ""
+    if isinstance(voice, (list, tuple)) \
+            and len(voice) == len(points) + 1:
+        starts = [0.25] + [start + 0.25
+                           for start, _end in plan["points"]]
+        audio = "\n".join(
+            f'      <audio id="voice-{i}" class="clip" '
+            f'data-start="{start:g}" '
+            f'data-duration="{float(voice[i]):g}" '
+            f'data-track-index="{20 + i}" '
+            f'src="voice-{i}.wav"></audio>'
+            for i, start in enumerate(starts))
     return _hf_page(duration, accent, "\n".join(parts),
                     "\n".join(timeline), width=width, height=height,
-                    sfx=bool(hf_sfx_plan(template_id, fields)))
+                    sfx=bool(hf_sfx_plan(template_id, fields)),
+                    audio_clips=audio)
 
 
 def _hf_diagram_page(fields: dict) -> str:
@@ -25816,12 +25847,48 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return clean
 
     def _hf_daily_used(user: dict) -> int:
-        # Counted off the per-user index facts (kind and
-        # creation time ride the entry), no record fetches.
+        # The index finds today's templates. Their records say
+        # whether a failure already gave the generation back.
         day_start = _now() - (_now() % 86400)
         ent = _user_job_index(user["id"])
-        return sum(1 for e in (ent.get("ids") or [])
-                   if e[2] == "template" and e[1] >= day_start)
+        ids = [e[0] for e in (ent.get("ids") or [])
+               if e[2] == "template" and e[1] >= day_start]
+        return sum(1 for job in _dict_get_many(jobs, ids)
+                   if job and not job.get("generation_restored"))
+
+    def _restore_template_generation(job: dict) -> bool:
+        """Give one failed template generation back, once.
+
+        Templates charge 0 cents, but they count one generation.
+        A voice, render, or verification failure must not spend a
+        free clip or a paid daily job. The job stamp makes retries
+        and duplicate failure posts harmless.
+        """
+        if (not job or job.get("kind") != "template"
+                or job.get("generation_restored")):
+            return False
+        uid = str(job.get("user_id") or "")
+        if not uid:
+            return False
+        with _user_lock(uid):
+            stored = jobs.get(job.get("id")) or {}
+            if stored.get("generation_restored"):
+                job["generation_restored"] = True
+                return False
+            user = users.get(f"id:{uid}")
+            if user:
+                u = usage(user)
+                u["free_jobs"] = max(
+                    0, int(u.get("free_jobs") or 0) - 1)
+                user["free_jobs_total"] = max(
+                    0, free_jobs_total(user) - 1)
+                user["usage"] = u
+                if job.get("free_tier"):
+                    meta["freecount:total"] = max(
+                        0, int(meta.get("freecount:total") or 0) - 1)
+                save_user(user)
+            job["generation_restored"] = True
+            return True
 
     def _template_upload_fact(user: dict, template_id: str,
                               upload_id: str):
@@ -25919,7 +25986,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 hf_template_duration(
                     template_id, fields,
                     float((upload_rec or {}).get("duration") or 0)), 2),
-            "duration_exact": template_id != "presenter",
+            "duration_exact": (template_id != "presenter"
+                               and not fields.get("voice")),
             "aspect_ratio": aspect,
             "resolution": ("1920x1080" if aspect == "16:9"
                            else "1080x1920"),
@@ -26247,6 +26315,22 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # 5 free too (the free counter rule, 2026-11-20).
             count_generation(user)
             save_user(user)
+        if template_id in HF_EXPLAINER_TEMPLATES and fields.get("voice"):
+            texts = [fields["headline"]] + [
+                x for x in fields["points"].split("\n") if x.strip()][:4]
+            children = [_queue_audio_child(
+                "voiceover",
+                {"text": text, "voice": DEFAULT_SPEECH_VOICE}, job)
+                for text in texts]
+            if any(not child or not child.get("id") for child in children):
+                job["status"] = "error"
+                job["stage"] = "Could not make it"
+                job["error"] = "the voiceover failed, nothing was charged"
+                _restore_template_generation(job)
+            else:
+                job["voice_child_ids"] = [c["id"] for c in children]
+                job["stage"] = "Making the voiceover"
+            jobs[job["id"]] = job
         _hf_maybe_trigger()
         return JSONResponse(public_job(job), status_code=202)
 
@@ -26286,16 +26370,48 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     cand["stage"] = "Could not make it"
                     cand["error"] = (child.get("error")
                                      or "the voiceover failed")
+                    _restore_template_generation(cand)
                     jobs[cand["id"]] = cand
                     continue
                 voice_path = (_audio_child_path(child_id)
                               if child_id else None)
                 if not voice_path or not Path(voice_path).exists():
                     continue
+            if (cand.get("hf_fields") or {}).get("voice"):
+                child_ids = cand.get("voice_child_ids") or []
+                children = [jobs.get(x) for x in child_ids]
+                if not child_ids or any(
+                        child and child.get("status") == "error"
+                        for child in children):
+                    cand["status"] = "error"
+                    cand["stage"] = "Could not make it"
+                    cand["error"] = "the voiceover failed, nothing was charged"
+                    _restore_template_generation(cand)
+                    jobs[cand["id"]] = cand
+                    continue
+                if any(not _audio_child_path(x).exists()
+                       for x in child_ids):
+                    continue
             job = cand
             break
         if job is None:
             return {"job": None}
+        claim_fields = dict(job.get("hf_fields") or {})
+        if claim_fields.get("voice"):
+            try:
+                claim_fields["voice_durations"] = [
+                    round(float(clipping.probe_audio(
+                        _audio_child_path(child_id))["duration"]), 2)
+                    for child_id in job.get("voice_child_ids") or []]
+                if not claim_fields["voice_durations"]:
+                    raise ValueError("no voiceover")
+            except Exception:
+                job["status"] = "error"
+                job["stage"] = "Could not make it"
+                job["error"] = "the voiceover failed, nothing was charged"
+                _restore_template_generation(job)
+                jobs[job["id"]] = job
+                return {"job": None}
         job["status"] = "running"
         job["stage"] = "Rendering now"
         job["claimed_at"] = _now()
@@ -26303,15 +26419,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # Jobs queued before reading time set the length
             # still claim with the composition's exact length.
             job["duration_seconds"] = hf_template_duration(
-                job["template"], job.get("hf_fields") or {})
+                job["template"], claim_fields)
         claim_token = _issue_claim_token(job, x_claim_bind)
         jobs[job["id"]] = job
         payload = {
             "id": job["id"],
             "template": job["template"],
-            "fields": job.get("hf_fields") or {},
+            "fields": claim_fields,
             "html": build_hf_composition(
-                job["template"], job.get("hf_fields") or {},
+                job["template"], claim_fields,
                 job.get("source_duration") or 0.0),
             "has_source": bool(job.get("upload_path")),
         }
@@ -26321,8 +26437,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # and posts it back before the MP4, while the job
             # is still running.
             payload["gif"] = True
-        sfx_plan = hf_sfx_plan(job["template"],
-                               job.get("hf_fields") or {})
+        sfx_plan = hf_sfx_plan(job["template"], claim_fields)
+        if claim_fields.get("voice_durations"):
+            payload["voice_files"] = list(range(
+                len(claim_fields["voice_durations"])))
         if sfx_plan:
             # The worker synthesizes this fixed cue plan as
             # sfx.wav before rendering. No customer file, path,
@@ -26416,22 +26534,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             filename=path.name)
 
     @web.get("/api/worker/hf/jobs/{job_id}/voice")
-    def hf_job_voice(job_id: str, x_api_key: str = Header(default=""),
+    def hf_job_voice(job_id: str, index: int = 0,
+                     x_api_key: str = Header(default=""),
                      x_claim_token: str = Header(default="")):
-        """The presenter job's finished voiceover, for the
-        worker to stage as voice.wav and compute the mouth
-        curve from. Only a presenter job with a ready wav has
-        one; anything else is a 404."""
+        """One claimed template voiceover. Presenter has one.
+        A voiced explainer has one file a scene."""
         if not _hf_worker_ok(x_api_key):
             raise HTTPException(status_code=401, detail="bad worker key")
         job = jobs.get(job_id)
-        if not job or job.get("kind") != "template" \
-                or job.get("template") != "presenter" \
-                or not job.get("voice_child_id"):
+        child_ids = ([job.get("voice_child_id")]
+                     if job and job.get("template") == "presenter"
+                     else (job or {}).get("voice_child_ids") or [])
+        if (not job or job.get("kind") != "template"
+                or not 0 <= index < len(child_ids)
+                or not child_ids[index]):
             raise HTTPException(status_code=404, detail="unknown job")
         _require_claim(job, x_claim_token)
         _refuse_finished_source(job)
-        path = _audio_child_path(job["voice_child_id"])
+        path = _audio_child_path(child_ids[index])
         if not path.exists():
             try:
                 data_volume.reload()
@@ -26475,6 +26595,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             job["error"] = "the render failed, nothing was charged"
             job["internal_error"] = f"upload probe failed: {exc}"[:300]
             job["stage"] = None
+            _restore_template_generation(job)
             jobs[job["id"]] = job
             raise HTTPException(
                 status_code=422,
@@ -26542,6 +26663,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         job["error"] = "the render failed, nothing was charged"
         job["internal_error"] = str(body.get("error") or "")[:300]
         job["stage"] = None
+        _restore_template_generation(job)
         jobs[job["id"]] = job
         return {"ok": True}
 
@@ -34412,6 +34534,8 @@ APP_HTML = (
             <option value="9:16" selected>Tall video</option>
             <option value="16:9">Wide video</option>
           </select>
+          <label style="display:block;margin-top:14px"><input id="mf-expl-voice" type="checkbox" style="width:auto;height:auto;margin-right:8px">Add a standard voice</label>
+          <p class="muted">It reads the headline and each point. Scenes stretch to fit.</p>
         </div>
       </div>
       <div id="motion-fields-kinetic" style="display:none">
@@ -34547,7 +34671,7 @@ APP_HTML = (
           <option value="subtle">Subtle</option>
           <option value="bold">Bold</option>
         </select>
-        <p class="muted">Small sounds land with the movement. No voice is added.</p>
+        <p class="muted">Small sounds land with the movement.</p>
       </div>
       <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
       <p class="muted">A GIF of the opening. It lands in your library.</p>
@@ -39050,6 +39174,7 @@ function buildCreate() {
       payload.headline = $('mf-expl-headline').value;
       payload.points = $('mf-expl-points').value;
       payload.aspect_ratio = $('mf-expl-aspect').value;
+      payload.voice = $('mf-expl-voice').checked;
     }
     return { kind: 'motion', endpoint: '/api/templates', botId: 'botcheck2',
       msgId: 'job-msg', body: payload };

@@ -1,0 +1,78 @@
+"""Voiced explainer timing and wiring checks.
+
+No Modal, Kokoro, worker run, render, generation, or spend.
+"""
+
+import ast
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+import app as m  # noqa: E402
+
+APP = (ROOT / "platform" / "app.py").read_text()
+WORKER = (ROOT / "worker-kaggle" / "hf_worker_kernel.py").read_text()
+TREE = ast.parse(APP)
+
+fields = m.hf_clean_fields("explainer", {
+    "headline": "Why it works",
+    "points": ["Fast", "Simple and clear"],
+    "voice": True, "sfx": "subtle", "aspect_ratio": "16:9"})
+assert fields["voice"] is True
+plain = m.hf_clean_fields("explainer", {
+    "headline": "Why it works", "points": ["Fast"]})
+assert plain["voice"] is False
+try:
+    m.hf_clean_fields("explainer", {
+        "headline": "No", "points": ["No"], "voice": "yes"})
+    raise AssertionError("text voice flag accepted")
+except ValueError:
+    pass
+
+# Real measured scene voices stretch only their own scenes.
+voiced = {**fields, "voice_durations": [4.0, 1.0, 5.0]}
+plan = m.hf_explainer_plan("explainer", voiced)
+assert plan["hook_end"] == 4.65
+assert plan["points"][0][0] == 4.65
+assert round(plan["points"][1][1] - plan["points"][1][0], 2) == 5.65
+assert plan["duration"] == round(plan["final_start"] + 1.6, 2)
+page = m.build_hf_composition("explainer", voiced)
+for index in range(3):
+    assert f'src="voice-{index}.wav"' in page
+assert 'data-start="0.25"' in page
+assert 'src="sfx.wav"' in page
+sfx = m.hf_sfx_plan("explainer", voiced)
+assert sfx["duration"] == plan["duration"]
+assert sfx["cues"][1]["at"] == plan["points"][0][0] + 0.08
+
+# Bad internal durations never change a composition.
+bad = {**fields, "voice_durations": [999, 1, 1]}
+assert m.hf_explainer_plan("explainer", bad) == \
+    m.hf_explainer_plan("explainer", fields)
+
+
+def func_src(name):
+    for node in ast.walk(TREE):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == name:
+            return ast.get_source_segment(APP, node) or ""
+    return ""
+
+
+create = func_src("create_template_core")
+claim = func_src("hf_next_job")
+quote = func_src("quote_template_core")
+assert '"voiceover"' in create and "voice_child_ids" in create
+assert "_restore_template_generation" in create
+assert "probe_audio" in claim and "voice_durations" in claim
+assert 'payload["voice_files"]' in claim
+assert 'not fields.get("voice")' in quote
+assert "index: int = 0" in func_src("hf_job_voice")
+assert 'job.get("voice_files")' in WORKER
+assert 'params={"index": index}' in WORKER
+assert 'id="mf-expl-voice"' in APP
+assert "payload.voice = $('mf-expl-voice').checked;" in APP
+assert "voice true" in (ROOT / "platform" / "mcp_server.py").read_text()
+
+print("PASS check_voiced_explainer")

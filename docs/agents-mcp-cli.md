@@ -203,7 +203,10 @@ the file.
 Template renders use the text and upload templates above. Use
 `--file` or `--upload-id`. A render costs 0 balance cents and one generation.
 Explainer, diagram, kinetic, and stickman fields can take `sfx` as
-`off`, `subtle`, or `bold`.
+`off`, `subtle`, or `bold`. Explainers can take `"voice": true`.
+The quote is still 0 cents and one generation. Its length is an
+estimate until each scene voice is measured. A failure gives the
+generation back.
 
 Creates quote first and print exact cents. Terminals ask first.
 Scripts need `--yes` and `--max-cents`. Reuse an idempotency key

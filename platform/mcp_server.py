@@ -1655,8 +1655,8 @@ _RENDER_TEMPLATE_INPUTS = {
                         "headline and points. Captions takes caption. "
                         "Presenter takes script and optional mouth_x "
                         "and mouth_y. Showcase takes headline and "
-                        "optional subline. Color and gif ride here "
-                        "too."),
+                        "optional subline. Explainers can take "
+                        "voice true. Color and gif ride here too."),
         "additionalProperties": True},
     "upload_id": {
         "type": "string", "maxLength": 128,
