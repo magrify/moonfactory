@@ -69,7 +69,9 @@ for name in (
         "_find_character", "_characters_core",
         "_save_character_core", "_character_job_plan",
         "quote_character_core", "create_character_core",
-        "_character_edit_record", "_update_character_core",
+        "_character_edit_record", "_character_attempt",
+        "_character_attempt_seen", "_character_attempt_note",
+        "_update_character_core",
         "_add_character_element_core",
         "_drama_entity_refs"):
     exec(fn(name), ns)  # noqa: S102

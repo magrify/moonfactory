@@ -1834,7 +1834,8 @@ class MoonfactoryMCP:
             return {"character": _core_call(core, user, cid.strip(), body),
                     "balance_cents": 0, "generation_count": 0}
         if name == "add_character_element":
-            allowed = {"character_id", "kind", "name", "description"}
+            allowed = {"character_id", "kind", "name", "description",
+                       "idempotency_key"}
             if set(args) - allowed:
                 raise InvalidParams(
                     "send a character id and element words only. "
@@ -1855,6 +1856,14 @@ class MoonfactoryMCP:
                     "kind must be outfit, prop, or location")
             if not body.get("name"):
                 raise InvalidParams("name is required")
+            if "idempotency_key" in args:
+                key = args["idempotency_key"]
+                if not isinstance(key, str) \
+                        or not 8 <= len(key) <= 128:
+                    raise InvalidParams(
+                        "idempotency_key must hold 8 to 128 "
+                        "characters")
+                body["idempotency_key"] = key
             core = self.service.get("add_character_element")
             if not core:
                 raise ToolError("characters are unavailable right now",
@@ -2359,14 +2368,16 @@ TOOLS = [
     _tool("add_character_element", "Add a character element",
           "CHANGES A REAL CHARACTER. Adds one words only outfit, "
           "prop, or location when the user asks. 0 cents and no "
-          "generation. A retry can duplicate it. List characters "
-          "before retrying an uncertain result. Element pictures "
+          "generation. Send an idempotency key and reuse it only "
+          "for the identical retry. Element pictures "
           "and deletion stay on the website.",
           {"character_id": {"type": "string", "maxLength": 128},
            "kind": {"type": "string",
                     "enum": ["outfit", "prop", "location"]},
            "name": {"type": "string", "maxLength": 60},
-           "description": {"type": "string", "maxLength": 300}},
+           "description": {"type": "string", "maxLength": 300},
+           "idempotency_key": {"type": "string", "minLength": 8,
+                               "maxLength": 128}},
           ["character_id", "kind", "name"], destructive=True),
     _tool("quote_video", "Quote a video",
           "The exact quote for one video request plus a signed "

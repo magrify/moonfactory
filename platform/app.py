@@ -243,6 +243,19 @@ _USER_DELTA_FIELDS = (
 _USER_LOCKS: dict = {}
 _USER_LOCKS_GUARD = threading.Lock()
 _TEMPLATE_CLAIM_LOCK = threading.Lock()
+_WORKER_CLAIM_LOCKS = {
+    family: threading.Lock()
+    for family in ("voice", "audio", "comfy")}
+# Striped, so the registry stays bounded however many jobs
+# the container sees. A collision only makes two unrelated
+# jobs wait for each other once.
+_JOB_LOCKS = tuple(threading.RLock() for _ in range(128))
+
+
+def _job_lock(job_id: str) -> threading.RLock:
+    stripe = int(hashlib.sha256(
+        str(job_id or "").encode()).hexdigest()[:8], 16)
+    return _JOB_LOCKS[stripe % len(_JOB_LOCKS)]
 
 
 def _user_lock(user_id: str) -> threading.RLock:
@@ -353,6 +366,24 @@ def _template_claim_locked(claim):
         with _TEMPLATE_CLAIM_LOCK:
             return claim(*args, **kwargs)
     return locked
+
+
+def _worker_claim_locked(family: str):
+    """One claim at a time for a worker family.
+
+    The claim endpoints are plain functions, so the server
+    runs them in threads. Selection and the running stamp
+    are one boundary here, the way the template claim
+    already worked, so two sessions can never be handed
+    the same voice, audio, or house job.
+    """
+    def wrap(claim):
+        @functools.wraps(claim)
+        def locked(*args, **kwargs):
+            with _WORKER_CLAIM_LOCKS[family]:
+                return claim(*args, **kwargs)
+        return locked
+    return wrap
 
 
 def _account_create_locked(create):
@@ -14329,6 +14360,46 @@ document.getElementById('go').onclick = async () => {{
                                 detail="unknown character")
         return fresh, character
 
+    def _character_attempt(body: dict, payload):
+        """One optional attempt key and its exact payload.
+
+        Only hashes are stored. A lost answer can be sent
+        again without adding the same photos or element
+        twice, and the same key with different work is a
+        plain refusal instead of a silent wrong replay.
+        """
+        key = body.get("idempotency_key")
+        if key is None:
+            return None
+        if not isinstance(key, str) or not 8 <= len(key) <= 128:
+            raise HTTPException(
+                status_code=422, detail="bad idempotency key")
+        return {
+            "attempt": hashlib.sha256(key.encode()).hexdigest(),
+            "fingerprint": hashlib.sha256(json.dumps(
+                payload, sort_keys=True,
+                separators=(",", ":")).encode()).hexdigest()}
+
+    def _character_attempt_seen(character: dict, field: str,
+                                attempt) -> bool:
+        if not attempt:
+            return False
+        for seen in character.get(field) or []:
+            if seen.get("attempt") != attempt["attempt"]:
+                continue
+            if seen.get("fingerprint") != attempt["fingerprint"]:
+                raise HTTPException(
+                    status_code=409,
+                    detail="that attempt was already used for different work. Try again.")
+            return True
+        return False
+
+    def _character_attempt_note(character: dict, field: str,
+                                attempt) -> None:
+        if attempt:
+            character[field] = (
+                list(character.get(field) or []) + [attempt])[-64:]
+
     def _update_character_core(user, character_id, body, ip):
         """One profile edit for website, MCP, and CLI."""
         with _user_lock(user["id"]):
@@ -14351,10 +14422,6 @@ document.getElementById('go').onclick = async () => {{
         with _user_lock(user["id"]):
             fresh, character = _character_edit_record(
                 user, character_id)
-            if len(character.get("elements") or []) >= 8:
-                raise HTTPException(
-                    status_code=422,
-                    detail="a character holds up to eight elements")
             try:
                 element = clean_character_element(body)
             except ValueError as exc:
@@ -14362,6 +14429,16 @@ document.getElementById('go').onclick = async () => {{
             enforce_prompt_gate(fresh, "character", ip,
                                 element["name"],
                                 element["description"])
+            attempt = _character_attempt(body, {
+                "character_id": character_id, "element": element,
+                "image": body.get("image")})
+            if _character_attempt_seen(
+                    character, "element_attempts", attempt):
+                return _public_character(character)
+            if len(character.get("elements") or []) >= 8:
+                raise HTTPException(
+                    status_code=422,
+                    detail="a character holds up to eight elements")
             element["id"] = pysecrets.token_hex(6)
             if body.get("image"):
                 element["image"] = _store_character_images(
@@ -14370,6 +14447,47 @@ document.getElementById('go').onclick = async () => {{
                     b64_images=[element["image"]["b64"]])
             character["elements"] = list(
                 character.get("elements") or []) + [element]
+            _character_attempt_note(
+                character, "element_attempts", attempt)
+            save_user(fresh)
+            return _public_character(character)
+
+    def _add_character_images_core(user, character_id, body, ip):
+        """One photo add on the committed account.
+
+        The old website path read the account before the
+        body arrived and saved that copy after, so two tabs
+        could pass the ten photo cap or write each other
+        away. Fresh record, cap, pictures, verdict, and
+        attempt now share the account lock.
+        """
+        with _user_lock(user["id"]):
+            fresh, character = _character_edit_record(
+                user, character_id)
+            enforce_prompt_gate(fresh, "character", ip)
+            images = body.get("images") or []
+            if not isinstance(images, list) or not images:
+                raise HTTPException(
+                    status_code=422,
+                    detail="add at least one picture")
+            attempt = _character_attempt(body, {
+                "character_id": character_id, "images": images})
+            if _character_attempt_seen(
+                    character, "photo_attempts", attempt):
+                return _public_character(character)
+            if len(character.get("images") or []) + len(images) \
+                    > MAX_CHARACTER_IMAGES:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
+            character["images"] = list(
+                character.get("images") or []) \
+                + _store_character_images(images)
+            character["input_verdict"] = classify_input_images(
+                b64_images=[im["b64"]
+                            for im in character["images"]])
+            _character_attempt_note(
+                character, "photo_attempts", attempt)
             save_user(fresh)
             return _public_character(character)
 
@@ -14431,25 +14549,9 @@ document.getElementById('go').onclick = async () => {{
     async def add_character_images(character_id: str, request: Request,
                                    mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        _character_paid(user)
-        enforce_prompt_gate(user, "character", client_ip(request))
-        character = _find_character(user, character_id)
-        if not character:
-            raise HTTPException(status_code=404, detail="unknown character")
-        body = await request.json()
-        images = body.get("images") or []
-        if not isinstance(images, list) or not images:
-            raise HTTPException(status_code=422, detail="add at least one picture")
-        if len(character.get("images") or []) + len(images) > MAX_CHARACTER_IMAGES:
-            raise HTTPException(
-                status_code=422,
-                detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
-        character["images"] = list(character.get("images") or []) + \
-            _store_character_images(images)
-        character["input_verdict"] = classify_input_images(
-            b64_images=[im["b64"] for im in character["images"]])
-        save_user(user)
-        return _public_character(character)
+        return _add_character_images_core(
+            user, character_id, await request.json(),
+            client_ip(request))
 
     @web.post("/api/characters/{character_id}/elements")
     async def add_character_element(character_id: str, request: Request,
@@ -18419,7 +18521,7 @@ document.getElementById('go').onclick = async () => {{
             return PROVIDER_POLL_LIMIT_SECONDS
         return HOUSE_POLL_LIMIT_SECONDS
 
-    def _fail_stale_job(job: dict):
+    def _fail_stale_job_locked(job: dict):
         """A job that outlived its poll bound fails clean on the
         spot: per-second provider lanes fail through fail_fal_job
         (hold released in full; a chained job with finished
@@ -18463,6 +18565,35 @@ document.getElementById('go').onclick = async () => {{
         job["error"] = "the video took too long, nothing was charged"
         _restore_house_video(job)
         jobs[job["id"]] = job
+
+    def _fail_stale_job(job: dict):
+        """Fail a stale job only if it is still live.
+
+        The stored record is re-read inside the same job
+        lock the worker file and fail posts use. A delivery
+        that landed during the poll keeps its file and its
+        charge, and the caller sees that stored ending. A
+        busy lock means that ending is landing now, so this
+        poll leaves it alone instead of waiting under an
+        account lock a restore may need.
+        """
+        lock = _job_lock(job["id"])
+        if not lock.acquire(blocking=False):
+            stored = jobs.get(job["id"])
+            if stored:
+                job.clear()
+                job.update(stored)
+            return
+        try:
+            stored = jobs.get(job["id"])
+            if stored:
+                job.clear()
+                job.update(stored)
+            if job.get("status") not in ("queued", "running"):
+                return
+            _fail_stale_job_locked(job)
+        finally:
+            lock.release()
 
     # -- Kie ------------------------------------------------------------
     def submit_kie_job(job: dict, body: dict, params: dict, prompt: str):
@@ -27476,6 +27607,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=404, detail="the job is finished")
 
+    def _running_worker_job(job_id: str, match, x_claim_token: str):
+        """The stored claimed job, or the usual refusal.
+
+        File and fail posts call this twice: once before the
+        body is read, and again inside the job lock after
+        it. The second read is the one that counts. A fail
+        that landed while a file was still arriving keeps
+        its restore, a finished file keeps its delivery,
+        and neither stale copy can write the other away.
+        """
+        job = jobs.get(job_id)
+        if not job or not match(job):
+            raise HTTPException(status_code=404, detail="unknown job")
+        _require_claim(job, x_claim_token)
+        if job["status"] != "running":
+            raise HTTPException(
+                status_code=409,
+                detail=f"job status is {job['status']}")
+        return job
+
     def _check_declared_size(request: Request, cap: int):
         declared = request.headers.get("content-length")
         if declared:
@@ -28360,35 +28511,39 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data = await request.body()
         if not data or len(data) > 500 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="bad file size")
-        FILES_DIR.mkdir(parents=True, exist_ok=True)
-        out_path = FILES_DIR / f"{job_id}.mp4"
-        out_path.write_bytes(data)
-        data_volume.commit()
-        job["bytes"] = len(data)
-        try:
-            info = clipping.probe(out_path)
-            job["duration_seconds"] = round(float(info["duration"]), 2)
-        except Exception as exc:
-            # Verification is not optional (security fix,
-            # 2026-11-27, worker-upload-verification-fail-open):
-            # a render that cannot be probed does not complete
-            # the job, it fails it.
-            job["status"] = "error"
-            job["error"] = "the render failed, nothing was charged"
-            job["internal_error"] = f"upload probe failed: {exc}"[:300]
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "template",
+                x_claim_token)
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            out_path = FILES_DIR / f"{job_id}.mp4"
+            out_path.write_bytes(data)
+            data_volume.commit()
+            job["bytes"] = len(data)
+            try:
+                info = clipping.probe(out_path)
+                job["duration_seconds"] = round(float(info["duration"]), 2)
+            except Exception as exc:
+                # Verification is not optional (security fix,
+                # 2026-11-27, worker-upload-verification-fail-open):
+                # a render that cannot be probed does not complete
+                # the job, it fails it.
+                job["status"] = "error"
+                job["error"] = "the render failed, nothing was charged"
+                job["internal_error"] = f"upload probe failed: {exc}"[:300]
+                job["stage"] = None
+                _restore_template_generation(job)
+                jobs[job["id"]] = job
+                raise HTTPException(
+                    status_code=422,
+                    detail="the uploaded file could not be verified")
+            stamp_content_hash(job, out_path)
+            classify_job_output(job, out_path)
+            job["status"] = "done"
             job["stage"] = None
-            _restore_template_generation(job)
             jobs[job["id"]] = job
-            raise HTTPException(
-                status_code=422,
-                detail="the uploaded file could not be verified")
-        stamp_content_hash(job, out_path)
-        classify_job_output(job, out_path)
-        job["status"] = "done"
-        job["stage"] = None
-        jobs[job["id"]] = job
-        _gallery_feed_finished(job)
-        return {"ok": True, "bytes": len(data)}
+            _gallery_feed_finished(job)
+            return {"ok": True, "bytes": len(data)}
 
     @web.post("/api/worker/hf/jobs/{job_id}/gif")
     async def hf_job_gif(job_id: str, request: Request,
@@ -28414,14 +28569,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=413, detail="bad file size")
         if not data.startswith((b"GIF87a", b"GIF89a")):
             raise HTTPException(status_code=415, detail="not a gif")
-        FILES_DIR.mkdir(parents=True, exist_ok=True)
-        gif_path = FILES_DIR / f"{job_id}.gif"
-        gif_path.write_bytes(data)
-        data_volume.commit()
-        job["gif"] = True
-        job["gif_bytes"] = len(data)
-        jobs[job["id"]] = job
-        return {"ok": True, "bytes": len(data)}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "template",
+                x_claim_token)
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            gif_path = FILES_DIR / f"{job_id}.gif"
+            gif_path.write_bytes(data)
+            data_volume.commit()
+            job["gif"] = True
+            job["gif_bytes"] = len(data)
+            jobs[job["id"]] = job
+            return {"ok": True, "bytes": len(data)}
 
     @web.post("/api/worker/hf/jobs/{job_id}/fail")
     async def hf_job_fail(job_id: str, request: Request,
@@ -28441,13 +28600,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # queued job (or trigger its refunds).
             raise HTTPException(status_code=409, detail=f"job status is {job['status']}")
         body = await request.json()
-        job["status"] = "error"
-        job["error"] = "the render failed, nothing was charged"
-        job["internal_error"] = str(body.get("error") or "")[:300]
-        job["stage"] = None
-        _restore_template_generation(job)
-        jobs[job["id"]] = job
-        return {"ok": True}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "template",
+                x_claim_token)
+            job["status"] = "error"
+            job["error"] = "the render failed, nothing was charged"
+            job["internal_error"] = str(body.get("error") or "")[:300]
+            job["stage"] = None
+            _restore_template_generation(job)
+            jobs[job["id"]] = job
+            return {"ok": True}
 
     # -- Kaggle voice worker (voice cloning, 2026-11-21) ------------------
     # Voice cloning runs on the Kaggle voice worker kernel
@@ -28471,6 +28634,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return {"ok": True}
 
     @web.get("/api/worker/voice/jobs/next")
+    @_worker_claim_locked("voice")
     def voice_next_job(x_api_key: str = Header(default=""),
                        x_claim_bind: str = Header(default="")):
         if not _voice_worker_ok(x_api_key):
@@ -28542,36 +28706,40 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data = await request.body()
         if not data or len(data) > 100 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="bad file size")
-        out_dir = FILES_DIR / "voice_clone"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / f"{job_id}.wav"
-        out_path.write_bytes(data)
-        data_volume.commit()
-        job["bytes"] = len(data)
-        try:
-            # Verification is not optional (security fix,
-            # 2026-11-27, worker-upload-verification-fail-open):
-            # an upload that cannot be probed fails the job
-            # (and refunds the parent's clone charge through
-            # the same helper the fail endpoint uses) instead
-            # of completing it. The probe is the audio one:
-            # the upload is a wav, and the video probe's
-            # demand for a video track failed every clone
-            # after a successful synthesis (fix, 2026-11-27).
-            clipping.probe_audio(out_path)
-        except Exception as exc:
-            job["status"] = "error"
-            job["error"] = "the cloned voice could not be made"
-            job["internal_error"] = f"upload probe failed: {exc}"[:300]
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "voice_clone",
+                x_claim_token)
+            out_dir = FILES_DIR / "voice_clone"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"{job_id}.wav"
+            out_path.write_bytes(data)
+            data_volume.commit()
+            job["bytes"] = len(data)
+            try:
+                # Verification is not optional (security fix,
+                # 2026-11-27, worker-upload-verification-fail-open):
+                # an upload that cannot be probed fails the job
+                # (and refunds the parent's clone charge through
+                # the same helper the fail endpoint uses) instead
+                # of completing it. The probe is the audio one:
+                # the upload is a wav, and the video probe's
+                # demand for a video track failed every clone
+                # after a successful synthesis (fix, 2026-11-27).
+                clipping.probe_audio(out_path)
+            except Exception as exc:
+                job["status"] = "error"
+                job["error"] = "the cloned voice could not be made"
+                job["internal_error"] = f"upload probe failed: {exc}"[:300]
+                jobs[job["id"]] = job
+                if job.get("clone_parent"):
+                    _clone_refund_if_unsuccessful(job["clone_parent"])
+                raise HTTPException(
+                    status_code=422,
+                    detail="the uploaded file could not be verified")
+            job["status"] = "done"
             jobs[job["id"]] = job
-            if job.get("clone_parent"):
-                _clone_refund_if_unsuccessful(job["clone_parent"])
-            raise HTTPException(
-                status_code=422,
-                detail="the uploaded file could not be verified")
-        job["status"] = "done"
-        jobs[job["id"]] = job
-        return {"ok": True, "bytes": len(data)}
+            return {"ok": True, "bytes": len(data)}
 
     @web.post("/api/worker/voice/jobs/{job_id}/fail")
     async def voice_job_fail(job_id: str, request: Request,
@@ -28587,13 +28755,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=409, detail=f"job status is {job['status']}")
         body = await request.json()
-        job["status"] = "error"
-        job["error"] = "the cloned voice could not be made"
-        job["internal_error"] = str(body.get("error") or "")[:300]
-        jobs[job["id"]] = job
-        if job.get("clone_parent"):
-            _clone_refund_if_unsuccessful(job["clone_parent"])
-        return {"ok": True}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "voice_clone",
+                x_claim_token)
+            job["status"] = "error"
+            job["error"] = "the cloned voice could not be made"
+            job["internal_error"] = str(body.get("error") or "")[:300]
+            jobs[job["id"]] = job
+            if job.get("clone_parent"):
+                _clone_refund_if_unsuccessful(job["clone_parent"])
+            return {"ok": True}
 
     # -- Kaggle audio worker (music beds and voiceovers, 2026-11-24) -----
     # The ACE-Step bed stage and the Kokoro voiceover stage
@@ -28629,6 +28801,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return {"ok": True}
 
     @web.get("/api/worker/audio/jobs/next")
+    @_worker_claim_locked("audio")
     def audio_next_job(x_api_key: str = Header(default=""),
                        x_audio_rev: str = Header(default=""),
                        x_claim_bind: str = Header(default="")):
@@ -28690,38 +28863,42 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data = await request.body()
         if not data or len(data) > 100 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="bad file size")
-        out_dir = FILES_DIR / "audio_worker"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        out_path = out_dir / f"{job_id}.wav"
-        out_path.write_bytes(data)
-        data_volume.commit()
-        job["bytes"] = len(data)
-        try:
-            # Verification is not optional (security fix,
-            # 2026-11-27, worker-upload-verification-fail-open).
-            # The audio probe, as on the voice endpoint: the
-            # upload is a wav (fix, 2026-11-27).
-            clipping.probe_audio(out_path)
-        except Exception as exc:
-            job["status"] = "error"
-            job["error"] = "the audio stage could not be made"
-            job["internal_error"] = f"upload probe failed: {exc}"[:300]
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "audio_stage",
+                x_claim_token)
+            out_dir = FILES_DIR / "audio_worker"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"{job_id}.wav"
+            out_path.write_bytes(data)
+            data_volume.commit()
+            job["bytes"] = len(data)
+            try:
+                # Verification is not optional (security fix,
+                # 2026-11-27, worker-upload-verification-fail-open).
+                # The audio probe, as on the voice endpoint: the
+                # upload is a wav (fix, 2026-11-27).
+                clipping.probe_audio(out_path)
+            except Exception as exc:
+                job["status"] = "error"
+                job["error"] = "the audio stage could not be made"
+                job["internal_error"] = f"upload probe failed: {exc}"[:300]
+                jobs[job["id"]] = job
+                raise HTTPException(
+                    status_code=422,
+                    detail="the uploaded file could not be verified")
+            if job.get("audio_stage") == "wordcheck":
+                # A word check's file is only half its answer:
+                # the repaired wav lands here, and the check's
+                # outcome fields follow through the result
+                # endpoint, which is what marks the child done.
+                job["wc_fixed"] = True
+                jobs[job["id"]] = job
+                return {"ok": True, "bytes": len(data),
+                        "deferred": True}
+            job["status"] = "done"
             jobs[job["id"]] = job
-            raise HTTPException(
-                status_code=422,
-                detail="the uploaded file could not be verified")
-        if job.get("audio_stage") == "wordcheck":
-            # A word check's file is only half its answer:
-            # the repaired wav lands here, and the check's
-            # outcome fields follow through the result
-            # endpoint, which is what marks the child done.
-            job["wc_fixed"] = True
-            jobs[job["id"]] = job
-            return {"ok": True, "bytes": len(data),
-                    "deferred": True}
-        job["status"] = "done"
-        jobs[job["id"]] = job
-        return {"ok": True, "bytes": len(data)}
+            return {"ok": True, "bytes": len(data)}
 
     @web.get("/api/worker/audio/jobs/{job_id}/source")
     def audio_job_source(job_id: str,
@@ -28759,17 +28936,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=409, detail=f"job status is {job['status']}")
         body = await request.json()
-        # The word check stages answer in two parts: any
-        # repaired wav through the file endpoint, and the
-        # outcome itself (status, wrong words, heard words)
-        # here. The outcome is rebuilt from validated fields
-        # only (security fix, 2026-11-27,
-        # audio-result-arbitrary-json-trusted) and stored on
-        # the child record where the waiting caller reads it.
-        job["wc_result"] = _validate_audio_result(job, body)
-        job["status"] = "done"
-        jobs[job["id"]] = job
-        return {"ok": True}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "audio_stage",
+                x_claim_token)
+            # The word check stages answer in two parts: any
+            # repaired wav through the file endpoint, and the
+            # outcome itself (status, wrong words, heard words)
+            # here. The outcome is rebuilt from validated fields
+            # only (security fix, 2026-11-27,
+            # audio-result-arbitrary-json-trusted) and stored on
+            # the child record where the waiting caller reads it.
+            job["wc_result"] = _validate_audio_result(job, body)
+            job["status"] = "done"
+            jobs[job["id"]] = job
+            return {"ok": True}
 
     @web.post("/api/worker/audio/jobs/{job_id}/fail")
     async def audio_job_fail(job_id: str, request: Request,
@@ -28785,11 +28966,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=409, detail=f"job status is {job['status']}")
         body = await request.json()
-        job["status"] = "error"
-        job["error"] = "the audio stage could not be made"
-        job["internal_error"] = str(body.get("error") or "")[:300]
-        jobs[job["id"]] = job
-        return {"ok": True}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("kind") == "audio_stage",
+                x_claim_token)
+            job["status"] = "error"
+            job["error"] = "the audio stage could not be made"
+            job["internal_error"] = str(body.get("error") or "")[:300]
+            jobs[job["id"]] = job
+            return {"ok": True}
 
     # -- Kaggle ComfyUI worker (the house lanes, 2026-11-19) --------------
     # The house video lanes and the house image lane run on the
@@ -28924,6 +29109,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # the live session to claim. Without this, an
             # orphaned job reads as alive on the new session's
             # heartbeats until the six hour cap.
+            stale = []
             for key in list(jobs.keys()):
                 other = jobs.get(key)
                 if other and other.get("provider") == "kaggle-comfy" \
@@ -28931,14 +29117,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         and other.get("worker_session") != session \
                         and float(other.get("claimed_at") or 0) \
                         < _now() - 600:
-                    other["status"] = "queued"
-                    other["worker_job_id"] = None
-                    other.pop("claim_token_hash", None)
-                    other["requeued_at"] = _now()
-                    jobs[other["id"]] = other
+                    stale.append(other["id"])
+            # Re-read under the claim and job locks. A file
+            # or fail that landed during the scan keeps its
+            # ending, and no claim can take a job halfway
+            # through going back to the queue.
+            with _WORKER_CLAIM_LOCKS["comfy"]:
+                for job_id in stale:
+                    with _job_lock(job_id):
+                        other = jobs.get(job_id)
+                        if not other \
+                                or other.get("provider") \
+                                != "kaggle-comfy" \
+                                or other.get("status") != "running" \
+                                or other.get("worker_session") \
+                                == session \
+                                or float(other.get("claimed_at")
+                                         or 0) >= _now() - 600:
+                            continue
+                        other["status"] = "queued"
+                        other["worker_job_id"] = None
+                        other.pop("claim_token_hash", None)
+                        other["requeued_at"] = _now()
+                        jobs[other["id"]] = other
         return {"ok": True}
 
     @web.get("/api/worker/comfy/jobs/next")
+    @_worker_claim_locked("comfy")
     def comfy_job_next(x_api_key: str = Header(default=""),
                        x_comfy_session: str = Header(default=""),
                        x_claim_bind: str = Header(default="")):
@@ -29077,97 +29282,101 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data = await request.body()
         if not data or len(data) > 500 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="bad file size")
-        FILES_DIR.mkdir(parents=True, exist_ok=True)
-        if job.get("kind") == "image":
-            out_path = FILES_DIR / f"{job_id}.png"
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("provider") == "kaggle-comfy",
+                x_claim_token)
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            if job.get("kind") == "image":
+                out_path = FILES_DIR / f"{job_id}.png"
+                out_path.write_bytes(data)
+                data_volume.commit()
+                job["bytes"] = len(data)
+                try:
+                    # Verification is not optional (security
+                    # fix, 2026-11-27,
+                    # worker-upload-verification-fail-open).
+                    clipping.probe(out_path)
+                except Exception as exc:
+                    _fail_comfy_job(
+                        job,
+                        "the first frame could not be made, nothing was charged",
+                        f"upload probe failed: {exc}")
+                    raise HTTPException(
+                        status_code=422,
+                        detail="the uploaded file could not be verified")
+                exec_seconds = request.headers.get("x-comfy-exec-seconds")
+                if exec_seconds is not None:
+                    try:
+                        job["gpu_seconds"] = float(exec_seconds)
+                    except Exception:
+                        pass
+                stamp_content_hash(job, out_path)
+                classify_job_output(job, out_path)
+                job["status"] = "done"
+                jobs[job["id"]] = job
+                _gallery_feed_finished(job)
+                return {"ok": True, "bytes": len(data)}
+            # Video: the raw render lands where the finishing
+            # chain looks for it, then ensure_processed takes the
+            # job the rest of the way (watermark, bed, voiceover,
+            # word check, captions), exactly as a Modal render did.
+            out_path = FILES_DIR / f"{job_id}.raw.mp4"
             out_path.write_bytes(data)
             data_volume.commit()
             job["bytes"] = len(data)
             try:
-                # Verification is not optional (security
-                # fix, 2026-11-27,
-                # worker-upload-verification-fail-open).
-                clipping.probe(out_path)
-            except Exception as exc:
-                _fail_comfy_job(
-                    job,
-                    "the first frame could not be made, nothing was charged",
-                    f"upload probe failed: {exc}")
-                raise HTTPException(
-                    status_code=422,
-                    detail="the uploaded file could not be verified")
-            exec_seconds = request.headers.get("x-comfy-exec-seconds")
-            if exec_seconds is not None:
+                info = clipping.probe(out_path)
+                job["duration_seconds"] = round(float(info["duration"]), 2)
+            except Exception:
+                # probe() is the transcription probe: it refuses a
+                # file with no audio track, and a silent house
+                # render is exactly that, so its length used to be
+                # lost here and the finished job showed (?s)
+                # (duration fix, 2026-11-27). The tolerant probe
+                # reads the same length from the same file.
                 try:
-                    job["gpu_seconds"] = float(exec_seconds)
+                    info = clipping.probe_media(out_path)
+                    job["duration_seconds"] = round(
+                        float(info["duration"]), 2)
                 except Exception:
                     pass
-            stamp_content_hash(job, out_path)
-            classify_job_output(job, out_path)
+            render_seconds = request.headers.get("x-comfy-render-seconds")
+            if render_seconds is not None:
+                try:
+                    job["render_seconds"] = float(render_seconds)
+                except Exception:
+                    pass
+            segments_done = request.headers.get("x-comfy-segments-done")
+            if segments_done is not None:
+                try:
+                    job["segments_done"] = int(segments_done)
+                except Exception:
+                    pass
+            gpu = request.headers.get("x-comfy-gpu")
+            if gpu:
+                job["worker_gpu"] = gpu[:80]
+            if request.headers.get("x-comfy-partial") == "1":
+                # A session cap cut the chain short: the delivered
+                # segments stand as the job's result, settled pro
+                # rated, and the record says why.
+                job["partial"] = True
+                job["partial_reason"] = (
+                    request.headers.get("x-comfy-partial-error") or "")[:300]
+                _settle_comfy_partial(job)
+            if job.get("music_prompt"):
+                # A paid custom bed starts cooking on the Kaggle
+                # audio worker from this moment, while the owner
+                # is still on their way to the finished file, so
+                # the finishing chain usually collects it warm
+                # instead of paying a cold audio session inside
+                # the delivery wait.
+                payload = _bed_payload_for_job(job)
+                if payload:
+                    _queue_audio_child("bed", payload, job)
             job["status"] = "done"
             jobs[job["id"]] = job
-            _gallery_feed_finished(job)
             return {"ok": True, "bytes": len(data)}
-        # Video: the raw render lands where the finishing
-        # chain looks for it, then ensure_processed takes the
-        # job the rest of the way (watermark, bed, voiceover,
-        # word check, captions), exactly as a Modal render did.
-        out_path = FILES_DIR / f"{job_id}.raw.mp4"
-        out_path.write_bytes(data)
-        data_volume.commit()
-        job["bytes"] = len(data)
-        try:
-            info = clipping.probe(out_path)
-            job["duration_seconds"] = round(float(info["duration"]), 2)
-        except Exception:
-            # probe() is the transcription probe: it refuses a
-            # file with no audio track, and a silent house
-            # render is exactly that, so its length used to be
-            # lost here and the finished job showed (?s)
-            # (duration fix, 2026-11-27). The tolerant probe
-            # reads the same length from the same file.
-            try:
-                info = clipping.probe_media(out_path)
-                job["duration_seconds"] = round(
-                    float(info["duration"]), 2)
-            except Exception:
-                pass
-        render_seconds = request.headers.get("x-comfy-render-seconds")
-        if render_seconds is not None:
-            try:
-                job["render_seconds"] = float(render_seconds)
-            except Exception:
-                pass
-        segments_done = request.headers.get("x-comfy-segments-done")
-        if segments_done is not None:
-            try:
-                job["segments_done"] = int(segments_done)
-            except Exception:
-                pass
-        gpu = request.headers.get("x-comfy-gpu")
-        if gpu:
-            job["worker_gpu"] = gpu[:80]
-        if request.headers.get("x-comfy-partial") == "1":
-            # A session cap cut the chain short: the delivered
-            # segments stand as the job's result, settled pro
-            # rated, and the record says why.
-            job["partial"] = True
-            job["partial_reason"] = (
-                request.headers.get("x-comfy-partial-error") or "")[:300]
-            _settle_comfy_partial(job)
-        if job.get("music_prompt"):
-            # A paid custom bed starts cooking on the Kaggle
-            # audio worker from this moment, while the owner
-            # is still on their way to the finished file, so
-            # the finishing chain usually collects it warm
-            # instead of paying a cold audio session inside
-            # the delivery wait.
-            payload = _bed_payload_for_job(job)
-            if payload:
-                _queue_audio_child("bed", payload, job)
-        job["status"] = "done"
-        jobs[job["id"]] = job
-        return {"ok": True, "bytes": len(data)}
 
     @web.post("/api/worker/comfy/jobs/{job_id}/fail")
     async def comfy_job_fail(job_id: str, request: Request,
@@ -29182,15 +29391,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if job["status"] != "running":
             raise HTTPException(status_code=409, detail=f"job status is {job['status']}")
         body = await request.json()
-        if job.get("kind") == "image":
-            _fail_comfy_job(
-                job, "the first frame could not be made, nothing was charged",
-                str(body.get("error") or ""))
-        else:
-            _fail_comfy_job(
-                job, "the render failed, nothing was charged",
-                str(body.get("error") or ""))
-        return {"ok": True}
+        with _job_lock(job_id):
+            job = _running_worker_job(
+                job_id, lambda j: j.get("provider") == "kaggle-comfy",
+                x_claim_token)
+            if job.get("kind") == "image":
+                _fail_comfy_job(
+                    job, "the first frame could not be made, nothing was charged",
+                    str(body.get("error") or ""))
+            else:
+                _fail_comfy_job(
+                    job, "the render failed, nothing was charged",
+                    str(body.get("error") or ""))
+            return {"ok": True}
 
 
     # -- prompt help (draft picker expansion, 2026-11-20) ------------------
@@ -30690,7 +30903,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         jobs[job["id"]] = job
         return job
 
-    def mirror_drama_status(job: dict) -> dict:
+    def _mirror_drama_status_locked(job: dict) -> dict:
         """The drama driver, ridden on the platform's lazy
         polling like every other lane: mirror the current shot,
         start the next one when it lands, retry a failed shot
@@ -30826,6 +31039,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
         jobs[job["id"]] = job
         return _drama_finish_episode(job, rec, user)
 
+    def mirror_drama_status(job: dict) -> dict:
+        """One driver pass at a time, on the stored episode.
+
+        Polls run in threads. Without this, two reads could
+        start the same shot, count one failure twice, or
+        assemble from two copies. The account lock is the
+        one create and retake use, so a retake cannot start
+        from a half finished assembly either.
+        """
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job["id"])
+            return _mirror_drama_status_locked(stored or job)
+
     @web.post("/api/drama/draft")
     async def create_drama_draft(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -30916,18 +31142,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "seconds": total,
         }
 
-    @web.post("/api/drama")
-    async def create_drama(request: Request, mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
-        if _rate_limited("dramacreate", user["id"], 10):
-            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+    def create_drama_core(user: dict, body: dict, ip: str,
+                          base: str):
+        """One episode on the committed account.
+
+        The unused plan check, concurrency, ceiling, hold,
+        generation count, parent, and first shot share the
+        account lock. Two tabs can no longer make the same
+        plan twice or check one balance and hold it twice.
+        The wrapper keeps only session, pace, and bot work.
+        """
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if user.get("past_due"):
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
-        body = await request.json()
-        if not bot_check_ok(body, client_ip(request), user):
-            raise HTTPException(status_code=403, detail="bot check failed")
         if not is_paid(user):
             raise HTTPException(
                 status_code=403, detail="Short drama is a paid feature.")
@@ -30965,7 +31193,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                            shot.get("spoken_line"),
                            shot.get("camera"), shot.get("mood")]
         enforce_prompt_gate(
-            user, "drama", client_ip(request), *gate_texts)
+            user, "drama", ip, *gate_texts)
         for person in entities["people"]:
             person["reference_urls"] = _drama_entity_refs(user, person)
         entities["place"]["reference_urls"] = \
@@ -31029,7 +31257,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "error": None,
             "bytes": None,
             "created_at": _now(),
-            "created_ip": client_ip(request),
+            "created_ip": ip,
             "charged_cents": 0,
             "included_seconds": 0.0,
             "budget_cost_cents": 0.0,
@@ -31065,7 +31293,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "segments_done": 0,
             "trim_to_seconds": None,
             "bill_generated_seconds": None,
-            "base_url": base_url(request),
+            "base_url": base,
             "chain_seed": None,
             "reference_video_seconds": 0.0,
             "reference_image_urls": [],
@@ -31108,6 +31336,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
         fresh = users.get(f"id:{user['id']}") or user
         _drama_create_shot_job(fresh, parent, rec, rec["shots"][0])
         return JSONResponse(public_job(parent), status_code=202)
+
+    create_drama_core = _account_create_locked(create_drama_core)
+
+    @web.post("/api/drama")
+    async def create_drama(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("dramacreate", user["id"], 10):
+            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(status_code=403, detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(status_code=403, detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403, detail="bot check failed")
+        return create_drama_core(
+            user, body, client_ip(request), base_url(request))
 
     @web.get("/api/drama/{job_id}")
     def get_drama(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -31213,18 +31458,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _index_job(job)
         return public_job(job)
 
-    @web.post("/api/drama/{job_id}/shots/{shot_index}/retake")
-    async def retake_drama_shot(job_id: str, shot_index: int, request: Request, mf_session: str = Cookie(default="")):
-        user = require_user(request, mf_session)
-        if _rate_limited("dramacreate", user["id"], 10):
-            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+    def retake_drama_core(user: dict, job_id: str,
+                          shot_index: int, ip: str, base: str):
+        """One shot retake on the committed account.
+
+        The finished episode check, the child hold and
+        submit, and the retaking stamp share the account
+        lock, so two tabs cannot both remake a shot from
+        the same done copy or spend past the same balance.
+        """
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if user.get("past_due"):
             raise HTTPException(status_code=403, detail="your subscription payment is past due")
-        body = await request.json()
-        if not bot_check_ok(body, client_ip(request), user):
-            raise HTTPException(status_code=403, detail="bot check failed")
         job = jobs.get(job_id)
         if not job or job.get("user_id") != user["id"] \
                 or job.get("kind") != "drama":
@@ -31254,8 +31500,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         }
         resp = create_api_job(
             user, child_body, drama.DRAMA_MODEL_ID,
-            base_url(request), pack, "", None, line, "", False,
-            created_ip=client_ip(request),
+            base, pack, "", None, line, "", False,
+            created_ip=ip,
             _trusted_already_counted=True)
         child_id = json.loads(resp.body)["id"]
         child = jobs.get(child_id)
@@ -31274,6 +31520,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
         job["stage"] = "Making one shot again"
         jobs[job["id"]] = job
         return JSONResponse(public_job(job), status_code=202)
+
+    retake_drama_core = _account_create_locked(retake_drama_core)
+
+    @web.post("/api/drama/{job_id}/shots/{shot_index}/retake")
+    async def retake_drama_shot(job_id: str, shot_index: int, request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("dramacreate", user["id"], 10):
+            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(status_code=403, detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(status_code=403, detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403, detail="bot check failed")
+        return retake_drama_core(
+            user, job_id, shot_index, client_ip(request),
+            base_url(request))
 
     @web.get("/api/jobs/{job_id}/thumb")
     def job_thumb(job_id: str, request: Request, mf_session: str = Cookie(default="")):
@@ -44622,18 +44886,34 @@ $('lib-char-update').onclick = async () => {
   try { await api('/api/characters/' + c.id, charJson('PATCH', {description: $('lib-edit-desc').value, voice: $('lib-char-voice').value})); charMsg('Saved.'); loadLibCharacters(); }
   catch (e) { charMsg(errText(e)); }
 };
+function libWorkAttempt(btn, work) {
+  if (btn.dataset.work !== work) { btn.dataset.work = work; btn.dataset.attempt = libAttemptKey(); }
+  return btn.dataset.attempt;
+}
+function libFileWork(input) { return [...input.files].map(f => [f.name, f.size, f.lastModified].join(':')).join('|'); }
 $('lib-add-photos').onclick = async () => {
   const c = libSelected(); if (!c) return;
-  try { await api('/api/characters/' + c.id + '/images', charJson('POST', {images: await charFiles($('lib-add-files'), 10)})); charMsg('Photos added.'); loadLibCharacters(); }
-  catch (e) { charMsg(errText(e)); }
+  const btn = $('lib-add-photos'); if (btn.disabled) return; btn.disabled = true;
+  try {
+    const attempt = libWorkAttempt(btn, c.id + '|' + libFileWork($('lib-add-files')));
+    await api('/api/characters/' + c.id + '/images', charJson('POST', {images: await charFiles($('lib-add-files'), 10), idempotency_key: attempt}));
+    delete btn.dataset.attempt; delete btn.dataset.work;
+    charMsg('Photos added.'); loadLibCharacters();
+  } catch (e) { charMsg(errText(e)); }
+  finally { btn.disabled = false; }
 };
 $('lib-element-save').onclick = async () => {
   const c = libSelected(); if (!c) return;
+  const btn = $('lib-element-save'); if (btn.disabled) return; btn.disabled = true;
   try {
+    const body = {kind: $('lib-element-kind').value, name: $('lib-element-name').value, description: $('lib-element-desc').value};
+    body.idempotency_key = libWorkAttempt(btn, c.id + '|' + JSON.stringify(body) + '|' + libFileWork($('lib-element-file')));
     const files = await charFiles($('lib-element-file'), 1);
-    await api('/api/characters/' + c.id + '/elements', charJson('POST', {kind: $('lib-element-kind').value, name: $('lib-element-name').value, description: $('lib-element-desc').value, image: files[0] || null}));
+    await api('/api/characters/' + c.id + '/elements', charJson('POST', {...body, image: files[0] || null}));
+    delete btn.dataset.attempt; delete btn.dataset.work;
     charMsg('Element saved.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
+  finally { btn.disabled = false; }
 };
 $('lib-sheet-price').onclick = async () => {
   const c = libSelected(); if (!c) return;

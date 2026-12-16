@@ -167,7 +167,7 @@ check("_fail_stale_job(job)" in ms,
 check("CLIP_POLL_LIMIT_SECONDS" in ms and "_clip_release_hold(job)" in ms,
       "mirror_status clip branch lost its stale-job release")
 
-stale = func_src("_fail_stale_job")
+stale = func_src("_fail_stale_job_locked")
 for token in ("fail_fal_job", "_fail_provider_image",
               "_restore_house_image"):
     check(token in stale, f"_fail_stale_job does not route via {token}")

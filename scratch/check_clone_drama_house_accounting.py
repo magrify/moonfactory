@@ -377,11 +377,11 @@ check(retake_child.get("hold_released") is True
       and owner["balance_cents"] == 77,
       "Drama deletion charged a landed unsettled retake")
 
-create_drama = func_src("create_drama")
+create_drama = func_src("create_drama_core")
 create_shot = func_src("_drama_create_shot_job")
-retake_src = func_src("retake_drama_shot")
+retake_src = func_src("retake_drama_core")
 delete_src = func_src("delete_job")
-mirror_drama = func_src("mirror_drama_status")
+mirror_drama = func_src("_mirror_drama_status_locked")
 check("drama_shot_quoted_raw_cents" in create_drama
       and "drama_shot_quoted_raw_cents" in create_shot,
       "Drama quotes are not stamped on parent and child")

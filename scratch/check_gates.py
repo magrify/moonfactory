@@ -68,7 +68,7 @@ check("prompt_help gates its text",
       or '"prompt-help"' in seg and "enforce_prompt_gate" in seg)
 
 # drama gate texts include wardrobe and role
-seg = fn("create_drama")
+seg = fn("create_drama_core")
 check("create_drama gates wardrobe",
       'person.get("wardrobe")' in seg)
 check("create_drama gates role", 'person.get("role")' in seg)
@@ -149,7 +149,7 @@ seg = fn("retry_job")
 check("retry drama branch uses the shared checks",
       "_drama_resume_checks(user, request)" in seg
       and "_drama_requeue_failed_shots(rec)" in seg)
-seg = fn("mirror_drama_status")
+seg = fn("_mirror_drama_status_locked")
 check("driver increments the lifetime counter",
       'shot["lifetime_attempts"]' in seg)
 check("driver bars suspended accounts at dispatch",

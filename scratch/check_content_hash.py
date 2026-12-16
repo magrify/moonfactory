@@ -489,9 +489,6 @@ check("x-forwarded-for" in client_ip_src,
 check('"created_ip": created_ip or None' in func_src("create_api_job")
       and "created_ip: str" in func_src("create_api_job"),
       "create_api_job records created_ip from its parameter")
-for name in ("create_drama",):
-    check('"created_ip": client_ip(request)' in func_src(name),
-          f"{name} stamps created_ip from the creating request")
 # The video and image creates were split into shared cores
 # (2026-11-27, the customer API), and the clip, template and
 # short creates followed the same split the same day (the
@@ -501,7 +498,7 @@ for name in ("create_drama",):
 # request's IP on every surface.
 for name in ("create_job_core", "create_image_core",
              "create_clip_core", "create_template_core",
-             "create_short_core"):
+             "create_short_core", "create_drama_core"):
     check('"created_ip": ip' in func_src(name),
           f"{name} stamps created_ip from the creating request")
 check('"created_ip": parent.get("created_ip")'
@@ -512,12 +509,12 @@ check('"created_ip": parent.get("created_ip")'
       "voice clone children inherit the parent job's creation IP")
 check('"created_ip": job.get("created_ip")' in func_src("_short_ai_scenes"),
       "shorts picture children inherit the short's creation IP")
-check(SRC.count("created_ip=client_ip(request)") == 1
-      and "created_ip=ip" in func_src("create_job_core"),
+check("created_ip=ip" in func_src("create_job_core")
+      and "created_ip=ip" in func_src("retake_drama_core")
+      and "client_ip(request)" in func_src("retake_drama_shot"),
       "both create_api_job call sites pass the creating IP "
-      "(the drama retake route reads its request directly; the "
-      "video create route passes the ip its core was handed, "
-      "which both of its wrappers read from their request)")
+      "their core was handed, which their wrappers read "
+      "from the request")
 
 # ------------------------------------------------------------------
 # 11. Automated vault: seal round-trip, export on hold, failure

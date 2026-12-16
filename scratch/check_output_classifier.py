@@ -582,7 +582,7 @@ check(_tpl.index("enforce_prompt_gate")
       "the illegal gate no longer runs before the presenter "
       "photo gate")
 for fn in ("create_api_job", "create_job_core", "create_image_core",
-           "create_drama", "create_short", "create_clip",
+           "create_drama_core", "create_short", "create_clip",
            "create_short_core", "create_clip_core"):
     check("presenter_input_refusal" not in func_src(fn),
           f"{fn} picked up the presenter carve-out")
@@ -590,7 +590,7 @@ for fn in ("create_api_job", "create_job_core", "create_image_core",
 # -- the input wiring -------------------------------------------------------
 
 for fn in ("create_api_job", "create_job_core", "create_image_core",
-           "create_drama"):
+           "create_drama_core"):
     src = func_src(fn)
     check("classify_input_images" in src
           and "input_gate_refusal" in src
@@ -617,7 +617,7 @@ check(_job.index("return create_api_job(")
       < _job.index("u = usage(user)"),
       "the house input refusal is not between the per-second "
       "dispatch and the charge section")
-_drm = func_src("create_drama")
+_drm = func_src("create_drama_core")
 check(_drm.index("input_gate_refusal")
       < _drm.index("_drama_hold_rails"),
       "the drama input refusal lands after the hold rails")

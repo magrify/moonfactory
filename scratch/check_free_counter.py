@@ -153,7 +153,7 @@ check("reserve_free_slot(user)" in template,
 check("count_generation(user)" in template,
       "paid title and motion videos count toward the 5")
 
-drama_create = func_src("create_drama")
+drama_create = func_src("create_drama_core")
 check("count_generation(user)" in drama_create,
       "a drama episode counts as one video")
 check(drama_create.count("count_generation(user)") == 1,

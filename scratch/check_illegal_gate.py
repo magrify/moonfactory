@@ -303,7 +303,7 @@ for fname, label in (
     ("create_template_core", "templates"),
     ("_clean_short_request", "faceless shorts"),
     ("create_drama_draft", "drama draft (idea and script)"),
-    ("create_drama", "drama creation"),
+    ("create_drama_core", "drama creation"),
 ):
     check("enforce_prompt_gate" in func_src(fname),
           f"{label} do not run the gate ({fname})")
@@ -331,7 +331,7 @@ check(short_src.rindex("enforce_prompt_gate")
       < short_src.index("is_free_job = True"),
       "create_short gates the script after the free count")
 # In create_drama the storyboard is gated before the hold.
-drama_src = func_src("create_drama")
+drama_src = func_src("create_drama_core")
 check(drama_src.index("enforce_prompt_gate")
       < drama_src.index("_drama_hold_rails"),
       "create_drama gates after the hold")

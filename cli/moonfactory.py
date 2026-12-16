@@ -158,19 +158,21 @@ class Client:
             "params": {"name": tool, "arguments": arguments or {}},
         }
         # One approved create whose answer was lost may replay,
-        # and nothing else may. The server claims the
-        # idempotency key before its create core runs, so the
-        # same token, key, and request can only replay the
-        # stored result or report that one attempt, never
-        # create or charge twice. The payload above is built
-        # once and resent exactly, never with a fresh key.
-        # Quotes and reads carry no token and key, uploads
-        # never pass through here, and a refusal the server
-        # actually answered is an answer, not a lost one.
+        # and so may one keyed character element. Nothing
+        # else may. The server claims a create key before its
+        # core runs and stores an element key with the element,
+        # so the same key and request can only replay that
+        # attempt, never create, charge, or add twice. The
+        # payload above is built once and resent exactly,
+        # never with a fresh key. Quotes and reads carry no
+        # token and key, uploads never pass through here, and
+        # a refusal the server actually answered is an
+        # answer, not a lost one.
         replayable = bool(
             isinstance(arguments, dict)
-            and arguments.get("quote_token")
-            and arguments.get("idempotency_key"))
+            and arguments.get("idempotency_key")
+            and (arguments.get("quote_token")
+                 or tool == "add_character_element"))
         delays = _APPROVED_CREATE_RETRY_DELAYS if replayable else ()
         for attempt in range(len(delays) + 1):
             try:
@@ -410,7 +412,9 @@ def run(args, client, ask=input, interactive=None):
         if args.character_command == "element":
             return client.call("add_character_element", _overlay(
                 {}, character_id=args.character_id, kind=args.kind,
-                name=args.name, description=args.description))
+                name=args.name, description=args.description,
+                idempotency_key=(getattr(args, "idempotency_key", None)
+                                 or uuid.uuid4().hex)))
         inputs = _overlay(
             _input_body(args), name=args.name,
             description=args.description, voice=args.voice,
@@ -660,6 +664,9 @@ def build_parser():
                          choices=("outfit", "prop", "location"))
     element.add_argument("--name", required=True)
     element.add_argument("--description", default=None)
+    element.add_argument("--idempotency-key", default=None,
+                         help="reuse only to retry the identical "
+                              "request")
 
     jobs = sub.add_parser("jobs", help="list your jobs")
     jobs.add_argument("--limit", type=int, default=20)
