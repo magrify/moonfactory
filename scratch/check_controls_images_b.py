@@ -83,7 +83,7 @@ check(bad(lambda:ctl({"reference_count":1},"qwen_image30","1K")),"unpriced refs 
 check(bad(lambda:ctl({"reference_count":1},"grok_imagine_image","1K")),"grok refs held")
 check(bad(lambda:ctl({"controls":{"width":512}},"zimage_unc","1024x1024")),"both sides")
 check(bad(lambda:ctl({"controls":{"mode":"elements"},"reference_count":1},
-                     "kling21_image","square")),"elements count")
+                     "kling21_image","square")),"elements unpriced held")
 check(bad(lambda:ctl({"controls":{"human_fidelity":.5},"reference_count":1},
                      "kling21_image","square")),"face portrait only")
 check(bad(lambda:ctl({"reference_count":4},"kling4_image","product_short_1K")),"product cap")
@@ -133,10 +133,6 @@ check(out=={"prompt":"prompt","images":["https://m/a"],"quality":"turbo",
 out=run("grok_imagine15_edit","match-16:9",{},["a","b"])["input"]
 check(out["n"]==1 and len(out["images"])==2
       and out["aspect_ratio"]=="16:9" and "resolution" not in out,f"edit {out}")
-out=run("kling21_image","square-16:9",
-        {"mode":"elements"},["a","b"])["input"]
-check(out["reference_mode"]=="elements" and len(out["elements"])==2
-      and "image_url" not in out,f"elements {out}")
 out=run("kling21_image","square",
         {"mode":"portrait","fidelity":.5,"human_fidelity":.8},["a"])["input"]
 check(out["human_fidelity"]==.8 and out["image_url"]=="https://m/a",f"portrait {out}")
