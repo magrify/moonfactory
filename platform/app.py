@@ -35709,6 +35709,7 @@ $('adult-continue').onclick = async () => {
   } catch (e) { msg('adult-msg', errText(e), 'err'); }
 };
 async function fireCreate(d) {
+  if (paidCreatePick(d)) { showPayOrFree(d); return; }
   // The image flow holds its own button inside its own
   // function, for the shape of its own wait. The lanes
   // below share the Create button: it

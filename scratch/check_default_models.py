@@ -26,4 +26,5 @@ defaults=S[S.index("const DEFAULT_VIDEO_MODEL"):S.index("const DEFAULT_VIDEO_MOD
 assert "currentUser" not in defaults and "is_owner" not in defaults
 assert "if (!currentUser || !currentUser.paid_customer) { q.textContent = ''; return; }" in S
 assert "p === 'mf1' ? DEFAULT_VIDEO_MODEL" in S
+assert S.count("paidCreatePick(d)") >= 2
 print("default model checks pass")
