@@ -13,7 +13,9 @@ from the customer API with the same key.
     moonfactory.py characters
     moonfactory.py character quote --name Mia --image-job JOB_ID
     moonfactory.py character create --name Mia --image-job JOB_ID
+    moonfactory.py character create --name Mia --photo one.jpg --photo two.jpg
     moonfactory.py character update CHARACTER_ID --description "Red coat"
+    moonfactory.py character element CHARACTER_ID --kind outfit --name "Red coat"
     moonfactory.py quote video --request '{"model": "seedance",
         "prompt": "A paper boat crosses a pond at dawn",
         "duration_seconds": 5, "resolution": "720p"}'
@@ -209,6 +211,9 @@ class Client:
     def upload_clip(self, path):
         return self._upload(path, "/api/v1/clips/upload")
 
+    def upload_character(self, path):
+        return self._upload(path, "/api/v1/characters/upload")
+
     def download(self, job_id, path):
         status, raw = self._request(
             "GET", f"/api/v1/jobs/{job_id}/file")
@@ -330,13 +335,30 @@ def run(args, client, ask=input, interactive=None):
             return client.call("update_character", _overlay(
                 {}, character_id=args.character_id, name=args.name,
                 description=args.description, voice=args.voice))
+        if args.character_command == "element":
+            return client.call("add_character_element", _overlay(
+                {}, character_id=args.character_id, kind=args.kind,
+                name=args.name, description=args.description))
         inputs = _overlay(
             _input_body(args), name=args.name,
             description=args.description, voice=args.voice,
-            image_job_ids=args.image_job or None)
-        if not inputs.get("name") or not inputs.get("image_job_ids"):
-            raise CliError("pass --name and one to ten --image-job "
-                           "ids, or one --input object")
+            image_job_ids=args.image_job or None,
+            upload_ids=args.upload_id or None)
+        if args.photo:
+            if inputs.get("image_job_ids") or inputs.get("upload_ids"):
+                raise CliError(
+                    "pass photos, upload ids, or image jobs, not a mix")
+            if not 1 <= len(args.photo) <= 10:
+                raise CliError("pass one to ten photos")
+            inputs["upload_ids"] = [
+                client.upload_character(path)["upload_id"]
+                for path in args.photo]
+        if bool(inputs.get("image_job_ids")) == bool(
+                inputs.get("upload_ids")):
+            raise CliError(
+                "pass photos, upload ids, or image jobs, not a mix")
+        if not inputs.get("name"):
+            raise CliError("pass --name, or one --input object")
         quoted = client.call("quote_character", inputs)
         if args.character_command == "quote":
             return quoted
@@ -517,7 +539,7 @@ def build_parser():
     characters = character.add_subparsers(
         dest="character_command", required=True)
     for name, help_text in (
-            ("quote", "check owned image jobs, saves nothing"),
+            ("quote", "check owned pictures. Photos upload first"),
             ("create", "quote, ask, then save one character")):
         command = characters.add_parser(name, help=help_text)
         command.add_argument("--name", default=None)
@@ -527,6 +549,12 @@ def build_parser():
         command.add_argument("--image-job", action="append",
                              default=None,
                              help="one finished image job id. Repeat it")
+        command.add_argument("--photo", action="append", default=None,
+                             help="one local PNG or JPEG. Repeat it. "
+                                  "It uploads first")
+        command.add_argument("--upload-id", action="append",
+                             default=None,
+                             help="one owned photo upload id. Repeat it")
         command.add_argument("--input", default=None)
         command.add_argument("--input-file", default=None)
         if name == "create":
@@ -537,6 +565,13 @@ def build_parser():
     update.add_argument("--name", default=None)
     update.add_argument("--description", default=None)
     update.add_argument("--voice", default=None)
+    element = characters.add_parser(
+        "element", help="add one words only outfit, prop, or location")
+    element.add_argument("character_id")
+    element.add_argument("--kind", required=True,
+                         choices=("outfit", "prop", "location"))
+    element.add_argument("--name", required=True)
+    element.add_argument("--description", default=None)
 
     jobs = sub.add_parser("jobs", help="list your jobs")
     jobs.add_argument("--limit", type=int, default=20)

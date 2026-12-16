@@ -1407,30 +1407,38 @@ class MoonfactoryMCP:
 
     def _character_request(self, args):
         allowed = {"name", "description", "voice", "image_job_ids",
-                   "quote_token", "confirm_spend", "max_cents",
-                   "idempotency_key"}
+                   "upload_ids", "quote_token", "confirm_spend",
+                   "max_cents", "idempotency_key"}
         if set(args) - allowed:
             raise InvalidParams(
-                "send words and owned image job ids only. Links, "
-                "paths, uploads, and file data are never accepted")
+                "send words and owned picture ids only. Links, "
+                "paths, and file data are never accepted")
         request = {}
         for field in ("name", "description", "voice"):
             if field in args:
                 if not isinstance(args[field], str):
                     raise InvalidParams(f"{field} must be text")
                 request[field] = args[field]
-        ids = args.get("image_job_ids")
+        sources = [key for key in ("image_job_ids", "upload_ids")
+                   if key in args]
+        if len(sources) != 1:
+            raise InvalidParams(
+                "send image_job_ids or upload_ids, not both")
+        field = sources[0]
+        ids = args.get(field)
         if not isinstance(ids, list) or not 1 <= len(ids) <= 10:
             raise InvalidParams(
-                "image_job_ids must hold one to ten finished image jobs")
+                f"{field} must hold one to ten owned pictures")
         clean = []
         for value in ids:
             if not isinstance(value, str) or not re.fullmatch(
                     r"[A-Za-z0-9_-]{1,128}", value.strip()):
                 raise InvalidParams(
-                    "every image job id must be one Moonfactory job id")
+                    "every picture id must be one Moonfactory id")
             clean.append(value.strip())
-        request["image_job_ids"] = clean
+        if len(set(clean)) != len(clean):
+            raise InvalidParams("pick different pictures")
+        request[field] = clean
         return request
 
     def _explainer_spec(self, user, args):
@@ -1639,6 +1647,34 @@ class MoonfactoryMCP:
                         raise InvalidParams(f"{field} must be text")
                     body[field] = args[field]
             core = self.service.get("update_character")
+            if not core:
+                raise ToolError("characters are unavailable right now",
+                                status=503)
+            return {"character": _core_call(core, user, cid.strip(), body),
+                    "balance_cents": 0, "generation_count": 0}
+        if name == "add_character_element":
+            allowed = {"character_id", "kind", "name", "description"}
+            if set(args) - allowed:
+                raise InvalidParams(
+                    "send a character id and element words only. "
+                    "Pictures, links, paths, and file data stay "
+                    "on the website")
+            cid = args.get("character_id")
+            if not isinstance(cid, str) or not re.fullmatch(
+                    r"[A-Za-z0-9_-]{1,128}", cid.strip()):
+                raise InvalidParams("character_id is required")
+            body = {}
+            for field in ("kind", "name", "description"):
+                if field in args:
+                    if not isinstance(args[field], str):
+                        raise InvalidParams(f"{field} must be text")
+                    body[field] = args[field]
+            if body.get("kind") not in ("outfit", "prop", "location"):
+                raise InvalidParams(
+                    "kind must be outfit, prop, or location")
+            if not body.get("name"):
+                raise InvalidParams("name is required")
+            core = self.service.get("add_character_element")
             if not core:
                 raise ToolError("characters are unavailable right now",
                                 status=503)
@@ -2044,8 +2080,16 @@ _CHARACTER_INPUTS = {
         "type": "array", "minItems": 1, "maxItems": 10,
         "items": {"type": "string", "maxLength": 128},
         "description": ("One to ten of your own finished Moonfactory "
-                        "image job ids, in picture order. Never a "
-                        "URL, path, upload, or file data.")},
+                        "image job ids, in picture order. Use this "
+                        "or upload_ids, not both. Never a URL, path, "
+                        "or file data.")},
+    "upload_ids": {
+        "type": "array", "minItems": 1, "maxItems": 10,
+        "items": {"type": "string", "maxLength": 128},
+        "description": ("One to ten owned Moonfactory character "
+                        "photo upload ids, in picture order. Use "
+                        "this or image_job_ids, not both. Never a "
+                        "URL, path, or file data.")},
 }
 
 TOOLS = [
@@ -2075,30 +2119,42 @@ TOOLS = [
           "Charges nothing.",
           {}, [], read_only=True, idempotent=True),
     _tool("quote_character", "Quote saving a character",
-          "Check one to ten of your own finished image jobs for a "
-          "saved character. 0 cents and no generation. Saves "
-          "nothing. A finished file cache may fill.",
-          _CHARACTER_INPUTS, ["name", "image_job_ids"],
+          "Check one to ten owned finished image jobs or photo "
+          "uploads for a saved character. 0 cents and no "
+          "generation. Saves nothing. A finished file cache may fill.",
+          _CHARACTER_INPUTS, ["name"],
           read_only=True, idempotent=True),
     _tool("create_character", "Save a character",
           "SAVES A REAL CHARACTER. The balance charge is 0 cents "
           "and it counts no generation. Saves the exact quoted "
-          "owned image jobs only with the fresh quote token, the "
+          "owned pictures only with the fresh quote token, the "
           "user's explicit approval, their cents ceiling, and an "
-          "idempotency key. Local photos stay on the website.",
+          "idempotency key.",
           {**_CHARACTER_INPUTS, **_APPROVAL},
-          ["name", "image_job_ids", *_APPROVAL],
+          ["name", *_APPROVAL],
           destructive=True, idempotent=True),
     _tool("update_character", "Edit a character profile",
           "CHANGES A REAL CHARACTER. Name, notes, and linked stock "
           "voice only, when the user asks. 0 cents and no "
-          "generation. Pictures, elements, sheets, training, and "
+          "generation. Picture changes, sheets, training, and "
           "deletion stay on the website.",
           {"character_id": {"type": "string", "maxLength": 128},
            "name": _CHARACTER_INPUTS["name"],
            "description": _CHARACTER_INPUTS["description"],
            "voice": _CHARACTER_INPUTS["voice"]},
           ["character_id"], destructive=True, idempotent=True),
+    _tool("add_character_element", "Add a character element",
+          "CHANGES A REAL CHARACTER. Adds one words only outfit, "
+          "prop, or location when the user asks. 0 cents and no "
+          "generation. A retry can duplicate it. List characters "
+          "before retrying an uncertain result. Element pictures "
+          "and deletion stay on the website.",
+          {"character_id": {"type": "string", "maxLength": 128},
+           "kind": {"type": "string",
+                    "enum": ["outfit", "prop", "location"]},
+           "name": {"type": "string", "maxLength": 60},
+           "description": {"type": "string", "maxLength": 300}},
+          ["character_id", "kind", "name"], destructive=True),
     _tool("quote_video", "Quote a video",
           "The exact quote for one video request plus a signed "
           "quote token when the account can pay it. Charges "

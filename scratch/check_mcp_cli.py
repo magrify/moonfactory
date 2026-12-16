@@ -172,6 +172,7 @@ tools = body["result"]["tools"]
 check({t["name"] for t in tools} == {
     "list_models", "get_model", "get_balance", "list_characters",
     "quote_character", "create_character", "update_character",
+    "add_character_element",
     "quote_video",
     "quote_image", "create_video", "create_image",
     "quote_template", "render_template", "quote_assembly",

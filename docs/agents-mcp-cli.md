@@ -33,9 +33,10 @@ annotations.
 | `get_model` | One model's full entry | No |
 | `get_balance` | Plan, balance cents, free generations, included budget | No |
 | `list_characters` | Saved character and element ids, no picture data | No |
-| `quote_character` | Check one to ten owned finished image jobs | No |
+| `quote_character` | Check one to ten owned image jobs or photo uploads | No |
 | `create_character` | Save the exact quoted character with approval | 0 cents, no generation |
 | `update_character` | Edit name, notes, or stock voice | 0 cents, no generation |
+| `add_character_element` | Add one words only outfit, prop, or location | 0 cents, no generation |
 | `quote_video` / `quote_image` | Exact quote plus signed token for a customer API request body | No |
 | `create_video` / `create_image` | Create the exact quoted job with approval | Yes |
 | `quote_template` | Quote a studio template. Uploads use an owned id | No |
@@ -107,11 +108,17 @@ Saved characters ride video and image requests by
 `list_characters` returns only ids, words, counts, and
 stored status. It never returns picture
 data or hosted addresses. Agents can save a character from
-one to ten owned finished image jobs, after a quote and clear
-approval. It costs 0 cents and no generation. A finished file
-cache may fill. Agents can edit name, notes, and stock voice.
-Local photos, picture changes, elements, sheets, training,
-and deletion stay on the website. Hosted copies can fail. The
+one to ten owned finished image jobs or photo uploads, after a
+quote and clear approval. It costs 0 cents and no generation.
+A finished file cache may fill. The CLI uploads local PNG or
+JPEG photos first. A quote with photos saves temporary owned
+uploads, but no character. Unused uploads clear after a week.
+MCP takes ids only. Agents can edit name, notes, and stock
+voice. They can add words only outfits, props, and locations.
+A retry can duplicate an element. List characters before
+retrying an uncertain result. Picture changes, element
+pictures, sheets, training, and deletion stay on the website.
+Hosted copies can fail. The
 saved character names its hosted count truthfully.
 
 Upload templates are `captions`, `presenter`, and `showcase3d`.
@@ -225,7 +232,9 @@ python3 cli/moonfactory.py balance
 python3 cli/moonfactory.py characters
 python3 cli/moonfactory.py character quote --name Mia --image-job JOB_ID
 python3 cli/moonfactory.py character create --name Mia --image-job JOB_ID
+python3 cli/moonfactory.py character create --name Mia --photo one.jpg --photo two.jpg
 python3 cli/moonfactory.py character update CHARACTER_ID --description "Red coat"
+python3 cli/moonfactory.py character element CHARACTER_ID --kind outfit --name "Red coat"
 python3 cli/moonfactory.py quote video --request '{"model":"seedance","prompt":"A paper boat crosses a pond at dawn","duration_seconds":5,"resolution":"720p"}'
 python3 cli/moonfactory.py create video --request-file job.json
 python3 cli/moonfactory.py job JOB_ID --download clip.mp4

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Agent characters from owned image jobs. Local mocks only."""
+"""Agent characters from owned pictures. Local mocks only."""
 
 import ast
 import json
@@ -50,6 +50,7 @@ def gate(user, lane, ip, *texts):
 ns = dict(vars(app))
 ns.update({
     "HTTPException": HTTPException, "users": users, "jobs": jobs,
+    "meta": meta,
     "MAX_CHARACTERS": 5, "MAX_CHARACTER_IMAGES": 10,
     "_now": lambda: 2_000_000.0, "enforce_prompt_gate": gate,
     "_rate_limited": lambda *a: False,
@@ -69,6 +70,7 @@ for name in (
         "_save_character_core", "_character_job_plan",
         "quote_character_core", "create_character_core",
         "_character_edit_record", "_update_character_core",
+        "_add_character_element_core",
         "_drama_entity_refs"):
     exec(fn(name), ns)  # noqa: S102
 
@@ -80,6 +82,8 @@ server = mcp_server.MoonfactoryMCP({
         u, b, "127.0.0.1"),
     "update_character": lambda u, cid, b:
         ns["_update_character_core"](u, cid, b, "127.0.0.1"),
+    "add_character_element": lambda u, cid, b:
+        ns["_add_character_element_core"](u, cid, b, "127.0.0.1"),
     "create_checks": lambda u, kind: None},
     secret=lambda: "test-secret", store=meta,
     base_url="https://moonfactory.test", now=lambda: 2_000_000.0)
@@ -207,6 +211,81 @@ check(refused(lambda: ns["_drama_entity_refs"](
     "drama ignored character verdict")
 
 
+# Local photo uploads resolve by owned id only.
+user = reset()
+photo = tmp / "private-photo"
+photo.write_bytes(PNG + b"local")
+meta["characterupload:up1"] = {
+    "user_id": "u", "path": str(photo), "bytes": photo.stat().st_size,
+    "format": "png", "sha256": "stored", "created_at": 1}
+upload_body = {"name": "Mia", "upload_ids": ["up1"]}
+quoted = server.call_tool(user, "quote_character", upload_body)
+check(quoted["spendable"]
+      and quoted["quote"]["images"][0]["upload_id"] == "up1"
+      and str(photo) not in json.dumps(quoted)
+      and "filename" not in json.dumps(quoted),
+      "photo upload quote moved or leaked")
+check(refused(lambda: server.call_tool(user, "quote_character", {
+    **upload_body, "image_job_ids": ["img1"]})), "mixed pictures quoted")
+check(refused(lambda: server.call_tool(user, "quote_character", {
+    **upload_body, "path": "/tmp/x"})), "photo path accepted")
+meta["characterupload:up1"]["user_id"] = "other"
+check(refused(lambda: server.call_tool(
+    user, "quote_character", upload_body)), "other upload quoted")
+meta["characterupload:up1"]["user_id"] = "u"
+photo.write_bytes(PNG + b"changed")
+check(refused(lambda: server.call_tool(user, "create_character", {
+    **upload_body, "quote_token": quoted["quote_token"],
+    "confirm_spend": True, "max_cents": 0,
+    "idempotency_key": "character-photo-changed"})),
+    "changed upload saved")
+quoted = server.call_tool(user, "quote_character", upload_body)
+made = server.call_tool(user, "create_character", {
+    **upload_body, "quote_token": quoted["quote_token"],
+    "confirm_spend": True, "max_cents": 0,
+    "idempotency_key": "character-photo"})
+cid = made["character"]["id"]
+check(made["character"]["image_count"] == 1 and classified,
+      "photo character did not save through shared core")
+
+# Words only elements use the website core and stay non idempotent.
+added = server.call_tool(user, "add_character_element", {
+    "character_id": cid, "kind": "outfit", "name": "Red coat",
+    "description": "Long wool coat"})
+check(added["balance_cents"] == 0
+      and added["generation_count"] == 0
+      and added["character"]["elements"][0]["kind"] == "outfit"
+      and not added["character"]["elements"][0]["has_image"],
+      "words element moved")
+for bad in ({"image": "x"}, {"upload_id": "up1"}, {"url": "x"},
+            {"path": "x"}, {"job_id": "img1"}):
+    check(refused(lambda bad=bad: server.call_tool(
+        user, "add_character_element", {
+            "character_id": cid, "kind": "prop", "name": "Key",
+            **bad})), f"element accepted {bad}")
+check(refused(lambda: server.call_tool(user, "add_character_element", {
+    "character_id": cid, "kind": "hat", "name": "Hat"})),
+    "bad element kind saved")
+check(refused(lambda: server.call_tool(user, "add_character_element", {
+    "character_id": cid, "kind": "prop", "name": "BAD"})),
+    "bad element words saved")
+users["id:u"]["characters"][0]["elements"] = [
+    {"id": str(i), "kind": "prop", "name": "x"} for i in range(8)]
+check(refused(lambda: server.call_tool(user, "add_character_element", {
+    "character_id": cid, "kind": "prop", "name": "Ninth"})),
+    "element cap moved")
+
+upload_src = fn("_character_upload_core")
+check('"characterupload:"' in SRC
+      and "MAX_IMAGE_BYTES" in upload_src
+      and "_upload_quota_allows" in upload_src
+      and "_validate_image_b64" in upload_src
+      and "filename" not in upload_src.split("meta[", 1)[1]
+      and '"/api/v1/characters/upload"' in SRC
+      and "require_api_user(authorization)" in fn(
+          "v1_upload_character_photo"),
+      "character upload route lost a gate")
+
 class Fake:
     def __init__(self):
         self.calls = []
@@ -218,6 +297,10 @@ class Fake:
                     "quote_token": "tok",
                     "quote": {"generation_count": 0}}
         return {"ok": tool}
+
+    def upload_character(self, path):
+        self.calls.append(("upload_character", path))
+        return {"upload_id": f"up{len(self.calls)}"}
 
 
 fake = Fake()
@@ -231,12 +314,34 @@ check(cli.run(args, fake) == {"ok": "create_character"}
 check(cli.run(cli.build_parser().parse_args(["characters"]),
               Fake()) == {"ok": "list_characters"},
       "CLI list broke")
+fake = Fake()
+args = cli.build_parser().parse_args([
+    "character", "create", "--name", "Mia", "--photo", "one.jpg",
+    "--photo", "two.jpg", "--yes", "--max-cents", "0"])
+check(cli.run(args, fake) == {"ok": "create_character"}
+      and [x[0] for x in fake.calls] == [
+          "upload_character", "upload_character",
+          "quote_character", "create_character"]
+      and fake.calls[2][1]["upload_ids"] == ["up1", "up2"],
+      "CLI local photos moved")
+check(refused(lambda: cli.run(cli.build_parser().parse_args([
+    "character", "quote", "--name", "Mia", "--photo", "one.jpg",
+    "--image-job", "img1"]), Fake())), "CLI mixed pictures")
+fake = Fake()
+args = cli.build_parser().parse_args([
+    "character", "element", "cid", "--kind", "prop",
+    "--name", "Brass key"])
+check(cli.run(args, fake) == {"ok": "add_character_element"}
+      and fake.calls[0][1]["kind"] == "prop", "CLI element moved")
 check("_save_character_core(fresh, profile, images)"
       in fn("create_character"), "website save core split")
 tools = {x["name"]: x for x in mcp_server.TOOLS}
 check(tools["quote_character"]["annotations"]["readOnlyHint"]
       and tools["create_character"]["annotations"]["destructiveHint"]
-      and tools["update_character"]["annotations"]["destructiveHint"],
+      and tools["update_character"]["annotations"]["destructiveHint"]
+      and tools["add_character_element"]["annotations"]["destructiveHint"]
+      and not tools["add_character_element"]["annotations"][
+          "idempotentHint"],
       "character annotations moved")
 check("toapis" not in SRC.lower(), "ToAPIs returned")
 

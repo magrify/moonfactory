@@ -3317,7 +3317,7 @@ def legal_hold_destruction_sweep():
 # removes sources whose job has finished with them (after a
 # grace hour) and any source unconsumed after a week.
 UPLOAD_RECORD_PREFIXES = ("templateupload:", "clipupload:",
-                          "ecupload:")
+                          "ecupload:", "characterupload:")
 UPLOAD_TTL_SECONDS = 7 * 24 * 3600
 UPLOAD_CONSUMED_GRACE_SECONDS = 3600
 
@@ -13811,7 +13811,7 @@ document.getElementById('go').onclick = async () => {{
         return _public_character(character)
 
     def _character_job_plan(user, body, ip):
-        """Checked agent character plan from owned image jobs.
+        """Checked agent character plan from owned pictures.
 
         Words and ids arrive. Picture bytes resolve here and
         never leave in a quote. A quote may fill the finished
@@ -13825,27 +13825,45 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(status_code=422, detail=str(exc))
         enforce_prompt_gate(fresh, "character", ip,
                             profile["name"], profile["description"])
-        ids = body.get("image_job_ids")
+        sources = [(key, body.get(key)) for key in
+                   ("image_job_ids", "upload_ids")
+                   if body.get(key) is not None]
+        if len(sources) != 1:
+            raise HTTPException(
+                status_code=422,
+                detail="pick finished image jobs or photo uploads, not both")
+        source_kind, ids = sources[0]
         if not isinstance(ids, list) or not 1 <= len(ids) <= MAX_CHARACTER_IMAGES \
                 or any(not isinstance(x, str) or not x for x in ids) \
                 or len(set(ids)) != len(ids):
             raise HTTPException(
                 status_code=422,
-                detail="pick one to ten different finished image jobs")
+                detail="pick one to ten different pictures")
         facts, images = [], []
-        for job_id in ids:
-            job = jobs.get(job_id)
-            if not job or job.get("user_id") != fresh["id"] \
-                    or job.get("kind") != "image":
-                raise HTTPException(status_code=404,
-                                    detail="unknown image job")
-            job = mirror_status(job)
-            if job.get("status") != "done" or job.get("removed") \
-                    or legal_hold_active(job_id):
-                raise HTTPException(
-                    status_code=422,
-                    detail="pick one of your finished image jobs")
-            raw = ensure_image_file(job).read_bytes()
+        for source_id in ids:
+            if source_kind == "upload_ids":
+                rec = meta.get(f"characterupload:{source_id}")
+                path = Path(str((rec or {}).get("path") or ""))
+                if not rec or rec.get("user_id") != fresh["id"] \
+                        or not path.is_file():
+                    raise HTTPException(status_code=404,
+                                        detail="unknown upload")
+                raw = path.read_bytes()
+                fact = {"upload_id": source_id}
+            else:
+                job = jobs.get(source_id)
+                if not job or job.get("user_id") != fresh["id"] \
+                        or job.get("kind") != "image":
+                    raise HTTPException(status_code=404,
+                                        detail="unknown image job")
+                job = mirror_status(job)
+                if job.get("status") != "done" or job.get("removed") \
+                        or legal_hold_active(source_id):
+                    raise HTTPException(
+                        status_code=422,
+                        detail="pick one of your finished image jobs")
+                raw = ensure_image_file(job).read_bytes()
+                fact = {"job_id": source_id}
             encoded = base64.b64encode(raw).decode()
             try:
                 _validate_image_b64(encoded, "character image")
@@ -13853,7 +13871,7 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(status_code=422, detail=str(exc))
             images.append(encoded)
             facts.append({
-                "job_id": job_id, "bytes": len(raw),
+                **fact, "bytes": len(raw),
                 "format": "png" if raw.startswith(b"\x89PNG") else "jpeg",
                 "sha256": hashlib.sha256(raw).hexdigest()})
         count = len(fresh.get("characters") or [])
@@ -13892,6 +13910,82 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(status_code=403,
                                     detail=quote["detail"])
             return _save_character_core(fresh, profile, images)
+
+    async def _character_upload_core(user: dict, file: UploadFile,
+                                     ip: str):
+        """One owned local character photo for the CLI.
+
+        API key only at the route below. Bytes decide the
+        picture shape. The filename is not stored. The private
+        path never leaves. Unused uploads use the
+        shared quota and seven day reaper.
+        """
+        fresh = users.get(f"id:{user['id']}") or user
+        enforce_prompt_gate(fresh, "character", ip)
+        if not is_paid(fresh):
+            raise HTTPException(
+                status_code=403, detail="characters are a paid feature")
+        if not fresh.get("verified"):
+            raise HTTPException(
+                status_code=403,
+                detail="verify your email before creating")
+        if fresh.get("past_due"):
+            raise HTTPException(
+                status_code=403,
+                detail="your subscription payment is past due")
+        if _rate_limited("characterupload", fresh["id"], 30):
+            raise HTTPException(status_code=429,
+                                detail="too many uploads, slow down")
+        upload_id = pysecrets.token_hex(8)
+        src_dir = Path("/data/character-sources")
+        src_dir.mkdir(parents=True, exist_ok=True)
+        dest = src_dir / upload_id
+        size = 0
+        try:
+            with dest.open("wb") as fh:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_IMAGE_BYTES:
+                        raise HTTPException(
+                            status_code=413,
+                            detail="character image is larger than 10 MB")
+                    if not _upload_quota_allows(fresh, size):
+                        raise HTTPException(
+                            status_code=413,
+                            detail=UPLOAD_QUOTA_DETAIL)
+                    fh.write(chunk)
+            raw = dest.read_bytes()
+            try:
+                _validate_image_b64(
+                    base64.b64encode(raw).decode(),
+                    "character image")
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+        except Exception:
+            dest.unlink(missing_ok=True)
+            raise
+        data_volume.commit()
+        fact = {
+            "upload_id": upload_id, "bytes": len(raw),
+            "format": "png" if raw.startswith(b"\x89PNG") else "jpeg",
+            "sha256": hashlib.sha256(raw).hexdigest()}
+        meta[f"characterupload:{upload_id}"] = {
+            "user_id": fresh["id"], "path": str(dest),
+            "bytes": fact["bytes"], "format": fact["format"],
+            "sha256": fact["sha256"], "created_at": _now()}
+        return fact
+
+    @web.post("/api/v1/characters/upload")
+    async def v1_upload_character_photo(
+            request: Request, file: UploadFile = File(...),
+            authorization: str = Header(default="")):
+        # API keys only. An OAuth token bound to /mcp cannot upload.
+        return await _character_upload_core(
+            require_api_user(authorization), file,
+            client_ip(request))
 
     @web.get("/api/characters")
     def list_characters(request: Request, mf_session: str = Cookie(default="")):
@@ -22309,6 +22403,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 create_character_core(user, body, ip),
             "update_character": lambda user, cid, body:
                 _update_character_core(user, cid, body, ip),
+            "add_character_element": lambda user, cid, body:
+                _add_character_element_core(user, cid, body, ip),
             "quote_video": quote_job_core,
             "quote_image": quote_image_core,
             "quote_template": lambda user, body: quote_template_core(
