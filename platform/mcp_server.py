@@ -2422,7 +2422,9 @@ _SHORT_INPUTS = {
                 "enum": ["stock", "ai", "overlay"]},
     "style": {"type": "string"},
     "music": {"type": "string"},
-    "music_prompt": {"type": "string", "maxLength": 300},
+    "music_prompt": {"type": "string", "maxLength": 300,
+                     "description": "The music words, custom "
+                                    "music only."},
     "caption_style": {"type": "string"},
     "beat_sync": {"type": "boolean"},
 }

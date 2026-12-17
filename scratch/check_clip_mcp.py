@@ -289,7 +289,7 @@ class FakeClient:
     def __init__(self):
         self.calls = []
 
-    def upload_clip(self, path):
+    def upload_clip(self, path, attempt_key=None):
         self.calls.append(("upload", path))
         return {"upload_id": "up1"}
 

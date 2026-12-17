@@ -183,7 +183,8 @@ rns = {
 for _node in TREE.body:
     if isinstance(_node, ast.Assign) and any(
             isinstance(t, ast.Name)
-            and t.id == "_COMMON_CREATE_FIELDS"
+            and t.id in ("_COMMON_CREATE_FIELDS",
+                         "PER_SECOND_MODELS")
             for t in _node.targets):
         exec(ast.get_source_segment(SRC, _node), rns)
 for _name in ("_unknown_create_fields", "_unknown_fields_detail",

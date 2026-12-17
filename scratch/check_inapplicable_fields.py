@@ -10,8 +10,10 @@ provider, generation, render, upload to a service, or spend.
 Run:  modal-venv python scratch/check_inapplicable_fields.py
 """
 import ast
+import asyncio
 import base64
 import copy
+import json
 import sys
 import textwrap
 import warnings
@@ -433,6 +435,597 @@ check("pick one video, a link or an upload" in ingest
       and ingest.index("pick one video")
       < ingest.index("_idempotent_create"),
       "Clone ingest probes or claims before the one source check")
+
+# -- coordinated wave: length, size, lane, token, voice --------------
+# Length and size belong to one side of the shelf each, the
+# lane is the pricing lane, a price token belongs to a size
+# priced fresh, a draft model and music words belong to
+# their own shorts picks, and a voice or caption style needs
+# the pick it rides. Empty, null, and exact default shapes
+# stay accepted on every surface, and retries and the studio
+# scrub dead stored picks instead of refusing old work.
+effect_id = next(iter(app.EFFECTS))
+other_voice = app.ALL_SPEECH_VOICES[1]
+check(other_voice not in (app.DEFAULT_SPEECH_VOICE,
+                          app.CLONE_VOICE_ID),
+      "the voice list moved under the voice checks")
+
+# Per second segments and lane, the whole matrix.
+for value in (None, "", 1, 1.0, "1"):
+    check(detail({"segments": value}, "seedance") is None,
+          f"per second segments {value!r} refused")
+check(detail({}, "seedance") is None,
+      "per second segments absent refused")
+for value in (True, False, 1.9, "1.9", "1.0", "words", 0, 2, "2",
+              -1, " ", [1], {"one": 1}):
+    check("length in seconds" in str(
+        detail({"segments": value}, "seedance")),
+        f"per second segments {value!r} accepted")
+for value in (None, "", "draft"):
+    check(detail({"lane": value}, "seedance") is None,
+          f"per second lane {value!r} refused")
+for value in ("production", "effects", "nsfw", "ltx_unc",
+              "hunyuan15", "seedance", "wan2.2", "words",
+              " draft", "draft ", "DRAFT", " ", 0, True,
+              ["draft"]):
+    check("lane is not offered" in str(
+        detail({"lane": value}, "seedance")),
+        f"per second lane {value!r} accepted")
+
+# House length and size, every house model.
+for model in app.HOUSE_MODEL_PRICING_LANE:
+    for value in (None, "", 5, 5.0, "5", "5.0"):
+        check(detail({"duration_seconds": value}, model) is None,
+              f"{model} duration {value!r} refused")
+    for value in (True, False, 4, 6, 10, 5.5, "words", 0, " ",
+                  [5]):
+        check("segments only" in str(
+            detail({"duration_seconds": value}, model)),
+            f"{model} duration {value!r} accepted")
+    for value in (None, "", "720p"):
+        check(detail({"resolution": value}, model) is None,
+              f"{model} resolution {value!r} refused")
+    for value in ("1080p", "480p", " 720p", "720p ", "720P",
+                  " ", 720, True):
+        check("720p only" in str(
+            detail({"resolution": value}, model)),
+            f"{model} resolution {value!r} accepted")
+    # Segments stay the house pick itself. One clip house
+    # models keep their own downstream refusal.
+    check(detail({"segments": 3}, model) is None,
+          f"{model} lost its segments in the shared check")
+
+# House lanes, cross model included. Wan 2.2 sells Draft and
+# Production, and the effects lane only beside a real effect.
+for value in (None, "", "draft", "production"):
+    check(detail({"lane": value}, "wan2.2") is None,
+          f"Wan lane {value!r} refused")
+for body in ({"lane": "effects", "effect": effect_id},
+             {"lane": "draft", "effect": effect_id},
+             {"lane": "production", "effect": effect_id}):
+    check(detail(body, "wan2.2") is None,
+          f"Wan effect shape refused: {body}")
+for body in ({"lane": "effects"},
+             {"lane": "effects", "effect": ""},
+             {"lane": "effects", "effect": "  "},
+             {"lane": "effects", "effect": None}):
+    check("lane is not offered" in str(detail(body, "wan2.2")),
+          f"the effects lane ran with no effect: {body}")
+for model, canonical in app.HOUSE_MODEL_PRICING_LANE.items():
+    allowed = ({None, "", "draft", "production"}
+               if model == "wan2.2"
+               else {None, "", "draft", canonical})
+    if model != "wan2.2":
+        for value in (None, "", "draft", canonical):
+            check(detail({"lane": value}, model) is None,
+                  f"{model} lane {value!r} refused")
+    # Every other pricing lane, the model names, and junk.
+    for value in (set(app.pricing.MEASURED_COST_CENTS)
+                  | set(app.HOUSE_MODEL_PRICING_LANE)
+                  | {"seedance", "words", " draft", "draft ",
+                     "DRAFT", " ", 0, True}):
+        if value in allowed:
+            continue
+        check("lane is not offered" in str(
+            detail({"lane": value}, model)),
+            f"{model} settled on lane {value!r}")
+        check("lane is not offered" in str(detail(
+            {"lane": value, "effect": effect_id}, model))
+            or (model == "wan2.2" and value == "effects"),
+            f"{model} settled on lane {value!r} beside an effect")
+
+# The same picks refuse on a display quote, a create, and the
+# agent preflight, before any price, work, or charge.
+for body, words in (
+        ({"model": "seedance", "duration_seconds": 5,
+          "resolution": "720p", "segments": 2},
+         "length in seconds"),
+        ({"model": "seedance", "duration_seconds": 5,
+          "resolution": "720p", "lane": "production"},
+         "lane is not offered"),
+        ({"model": "wan2.2", "duration_seconds": 10},
+         "segments only"),
+        ({"model": "wan2.2", "resolution": "1080p"}, "720p only"),
+        ({"model": "wan2.2", "lane": "nsfw"},
+         "lane is not offered"),
+        ({"model": "wan2.2", "lane": "effects"},
+         "lane is not offered"),
+        ({"model": "hunyuan15", "lane": "production"},
+         "lane is not offered"),
+        ({"model": "ltx25_unc", "lane": "hunyuan15"},
+         "lane is not offered")):
+    refuses(lambda b=body: quote(U, dict(b)), words,
+            f"quote dropped pick {body}")
+    refuses(lambda b=body: create(
+        U, {"prompt": "a moon", **b}, "", ""), words,
+        f"create dropped pick {body}")
+    refuses(lambda b=body: preflight(
+        U, {"prompt": "a moon", **b}), words,
+        f"preflight dropped pick {body}")
+check(refused(lambda: quote(
+    U, {"model": "wan2.2", "lane": "nsfw"})).status_code == 422,
+    "a dropped lane lost its 422")
+# An effect on Draft keeps its create only message, and the
+# blank segment count reads as the plain one on the way there.
+refuses(lambda: create(U, {
+    "model": "wan2.2", "prompt": "a moon", "lane": "draft",
+    "effect": effect_id, "segments": "",
+    "start_image_png_b64": PNG}, "", ""),
+    "Draft lane", "an effect on Draft lost its own refusal")
+refuses(lambda: preflight(U, {
+    "model": "wan2.2", "prompt": "a moon", "lane": "draft",
+    "effect": effect_id, "start_image_png_b64": PNG}),
+    "Draft lane", "preflight let an effect onto Draft")
+check(preflight(U, {
+    "model": "wan2.2", "prompt": "a moon", "lane": "effects",
+    "effect": effect_id, "segments": "",
+    "start_image_png_b64": PNG}) is None,
+    "a real effect job broke in preflight")
+check(SRC.count('body.get("segments") not in (None, "")') == 3,
+      "a segment parser still reads a blank as a pick")
+
+# The agent defaults. A planned video starts as Seedance at
+# five seconds and 720p, so a house override of the model
+# alone prices and preflights as it is, with no house list
+# copied into the agent server. Ten seconds or 1080p refuse.
+planned = mcp_server._planned_request(
+    "video", "a moon", "9:16", {"model": "wan2.2"})
+check(planned["duration_seconds"] == 5
+      and planned["resolution"] == "720p"
+      and quote(U, dict(planned))["model"] == "wan2.2"
+      and preflight(U, dict(planned)) is None,
+      "the agent house defaults broke")
+for change, words in (({"duration_seconds": 10}, "segments only"),
+                      ({"resolution": "1080p"}, "720p only")):
+    refuses(lambda c=change: quote(U, {**planned, **c}), words,
+            f"agent house quote {change}")
+    refuses(lambda c=change: preflight(U, {**planned, **c}),
+            words, f"agent house preflight {change}")
+check("HOUSE_MODEL_PRICING_LANE" not in (
+    ROOT / "platform" / "mcp_server.py").read_text(),
+    "the house list was copied into the agent server")
+# The house terms parser reads a blank segment count as one.
+ns["ceiling_allows"] = lambda user, cost: True
+exec(fn("_mcp_house_video_terms"), ns)  # noqa: S102
+rich = {**U, "balance_cents": 100000}
+house_quote = quote(rich, {"model": "wan2.2"})
+terms = ns["_mcp_house_video_terms"]
+check(terms(rich, {"model": "wan2.2", "segments": ""},
+            house_quote)["balance_cents"]
+      == terms(rich, {"model": "wan2.2", "segments": 1},
+               house_quote)["balance_cents"] > 0,
+      "the house terms blank segment count broke")
+check(preflight(U, {
+    "model": "seedance", "prompt": "a moon",
+    "duration_seconds": 5, "resolution": "720p",
+    "segments": "", "lane": "draft"}) is None,
+    "a plain per second preflight broke")
+
+# A price token belongs to a size priced fresh only. The
+# dynamic lane and sizes read off the shelf itself, and no
+# provider runs anywhere here.
+dynamic_model, dynamic_sizes = next(
+    iter(app.pricing.DYNAMIC_IMAGE_SIZES.items()))
+dynamic_size = dynamic_sizes[0]
+static_size = next(
+    size for size in app.pricing.image_lane_sizes(dynamic_model)
+    if size not in dynamic_sizes)
+for body in ({"prompt": "a moon", "image_quote_token": "x"},
+             {"prompt": "a moon", "image_model": "nano_banana_2",
+              "image_size": "1K", "image_quote_token": "x"},
+             {"prompt": "a moon", "image_model": dynamic_model,
+              "image_size": static_size,
+              "image_quote_token": "x"},
+             {"prompt": "a moon", "image_model": dynamic_model,
+              "image_quote_token": "x"}):
+    refuses(lambda b=body: image_params(dict(b)),
+            "size priced fresh only", f"a dropped token {body}")
+for token in (None, "", "  "):
+    check(image_params({"prompt": "a moon",
+                        "image_quote_token": token})[0] == "a moon"
+          and image_params({
+              "prompt": "a moon", "image_model": "nano_banana_2",
+              "image_size": "1K",
+              "image_quote_token": token})[0] == "a moon",
+          f"an empty token {token!r} refused")
+for body in ({"prompt": "a moon", "image_model": dynamic_model,
+              "image_size": dynamic_size},
+             {"prompt": "a moon", "image_model": dynamic_model,
+              "image_size": dynamic_size,
+              "image_quote_token": ""},
+             # A quote sent again with its token in hand, and
+             # a create carrying it, read the same params.
+             {"prompt": "a moon", "image_model": dynamic_model,
+              "image_size": dynamic_size,
+              "image_quote_token": "kept"}):
+    check(image_params(dict(body))[0] == "a moon",
+          f"a dynamic token shape refused: {body}")
+# The stored dynamic quote keeps its own rules. No token
+# finds the exact quote, the right token matches, and a
+# wrong or expired one is the same clean 409.
+dyn_ns = dict(ns)
+dyn_meta = {"k": {"token": "kept", "expires_at": 200.0}}
+dyn_ns.update({"meta": dyn_meta, "_now": lambda: 100.0,
+               "_dynamic_quote_key": lambda *a: ("k", "d")})
+exec(fn("_stored_dynamic_quote"), dyn_ns)  # noqa: S102
+stored = dyn_ns["_stored_dynamic_quote"]
+check(stored(U, dynamic_model, dynamic_size, "a moon", {},
+             None)[0] == "k"
+      and stored(U, dynamic_model, dynamic_size, "a moon", {},
+                 "kept")[0] == "k",
+      "the stored dynamic quote lost a token shape")
+wrong = refused(lambda: stored(
+    U, dynamic_model, dynamic_size, "a moon", {}, "wrong"))
+check(getattr(wrong, "status_code", None) == 409,
+      f"a wrong dynamic token ran: {wrong!r}")
+dyn_meta["k"] = {"token": "kept", "expires_at": 50.0}
+expired = refused(lambda: stored(
+    U, dynamic_model, dynamic_size, "a moon", {}, "kept"))
+check(getattr(expired, "status_code", None) == 409,
+      f"an expired dynamic token ran: {expired!r}")
+
+# Shorts. A draft model works with a topic only, and music
+# words work with custom music only, both before any writing.
+draft_default = app.llm_providers.DRAFT_MODEL_DEFAULT
+draft_other = app.llm_providers.DRAFT_MODELS[1]["id"]
+check(draft_other != draft_default,
+      "the draft model list moved under the shorts checks")
+for value in (None, "", "  ", draft_default):
+    check(short(U, {**script, "draft_model": value}, ""),
+          f"a script draft model {value!r} refused")
+for body in ({**script, "draft_model": draft_other},
+             {**script, "topic": "small parks",
+              "draft_model": draft_other}):
+    exc = refused(lambda b=body: short(U, b, ""))
+    check(getattr(exc, "status_code", None) == 422
+          and getattr(exc, "detail", "")
+          == "a draft model works with a topic only",
+          f"a script draft model ran: {exc!r}")
+# The agent gate stays stricter. Even the default refuses.
+for value in (draft_default, draft_other):
+    refuses(lambda v=value: short(
+        U, {**script, "draft_model": v}, "", script_only=True),
+        "finished script", f"the agent draft gate {value!r}")
+before = len(topic_calls)
+check(short(U, {"topic": "small parks",
+                "draft_model": draft_other}, "")["draft_model"]
+      == draft_other
+      and len(topic_calls) == before + 1
+      and topic_calls[-1][2] == draft_other,
+      "a topic draft model broke or wrote twice")
+for music in ("none", "house", "calm"):
+    exc = refused(lambda m=music: short(U, {
+        **script, "music": m, "music_prompt": "warm piano"}, ""))
+    check(getattr(exc, "status_code", None) == 422
+          and getattr(exc, "detail", "")
+          == "music words work with custom music only",
+          f"music words ran on {music}: {exc!r}")
+for value in (None, "", "  "):
+    check(short(U, {**script, "music": "none",
+                    "music_prompt": value}, ""),
+          f"empty music words {value!r} refused")
+check(short(U, {**script, "music": "custom",
+                "music_prompt": "warm piano"},
+            "")["music_prompt"] == "warm piano",
+      "custom music lost its words")
+refuses(lambda: short(U, {**script, "music": "custom",
+                          "music_prompt": "  "}, ""),
+        "describe the music", "custom music with no words")
+# A refused topic writes nothing, whichever music pick it is.
+for body, words in (
+        ({"topic": "small parks", "music": "none",
+          "music_prompt": "warm piano"}, "custom music only"),
+        ({"topic": "small parks", "music": "words"},
+         "music choices")):
+    before = len(topic_calls)
+    refuses(lambda b=body: short(U, b, ""), words,
+            f"a topic music pick {body}")
+    check(len(topic_calls) == before,
+          f"a refused topic still ran the writing route: {body}")
+before = len(topic_calls)
+check(short(U, {"topic": "small parks", "music": "custom",
+                "music_prompt": "warm piano"}, "")
+      and len(topic_calls) == before + 1,
+      "a custom music topic broke or wrote twice")
+check("custom music only" in mcp_server._SHORT_INPUTS[
+    "music_prompt"]["description"],
+    "the agent shorts schema still sells music words everywhere")
+
+# A voice needs a spoken line, and a caption style past the
+# plain one needs captions on. Captions with no speech stay.
+for body in ({}, {"speech_voice": None}, {"speech_voice": ""},
+             {"speech_voice": "  "},
+             {"speech_voice": app.DEFAULT_SPEECH_VOICE},
+             {"speech_voice": f" {app.DEFAULT_SPEECH_VOICE} "},
+             {"speech_voice": other_voice,
+              "speech_script": "hello"},
+             # The clone pick keeps its downstream message.
+             {"speech_voice": "clone"},
+             {"speech_voice": "clone", "speech_script": "hello",
+              "clone_reference_audio_b64": "x"},
+             {"captions": True},
+             {"captions": True, "caption_style": "karaoke"},
+             {"captions": True, "caption_style": " Pop "},
+             {"captions": 1, "caption_style": "karaoke"},
+             {"caption_style": None}, {"caption_style": ""},
+             {"caption_style": "  "},
+             {"caption_style": "classic"},
+             {"captions": False, "caption_style": " Classic "}):
+    check(detail(body, "seedance") is None,
+          f"a valid voice or caption body refused: {body}")
+for body, words in (
+        ({"speech_voice": other_voice}, "a voice needs a spoken line"),
+        ({"speech_voice": other_voice, "speech_script": "  "},
+         "a voice needs a spoken line"),
+        ({"speech_voice": other_voice, "speech_script": None},
+         "a voice needs a spoken line"),
+        ({"speech_voice": "words"}, "a voice needs a spoken line"),
+        ({"caption_style": "words"}, "caption styles on the list"),
+        ({"captions": True, "caption_style": " KaraokeX "},
+         "caption styles on the list"),
+        ({"caption_style": 123}, "caption styles on the list"),
+        ({"caption_style": "karaoke"},
+         "a caption style needs captions on"),
+        ({"captions": False, "caption_style": "pop"},
+         "a caption style needs captions on"),
+        ({"captions": 0, "caption_style": "KARAOKE"},
+         "a caption style needs captions on"),
+        ({"captions": "", "caption_style": " pop "},
+         "a caption style needs captions on")):
+    check(words in str(detail(body, "seedance")),
+          f"a voice or caption field accepted: {body}")
+# A display quote leaves the create only picks alone, and
+# still reads the length, size, and lane it prices.
+check(detail({"speech_voice": other_voice,
+              "caption_style": "karaoke", "captions": False},
+             "seedance", check_create=False) is None
+      and "length in seconds" in str(detail(
+          {"segments": 2}, "seedance", check_create=False))
+      and "lane is not offered" in str(detail(
+          {"lane": "nsfw"}, "wan2.2", check_create=False)),
+      "a display quote read the wrong picks")
+check(quote(U, {"model": "wan2.2", "speech_voice": other_voice,
+                "caption_style": "karaoke",
+                "captions": False})["model"] == "wan2.2",
+      "a display quote gained create only refusals")
+for body, words in (
+        ({"speech_voice": other_voice},
+         "a voice needs a spoken line"),
+        ({"caption_style": "karaoke", "captions": False},
+         "a caption style needs captions on"),
+        ({"caption_style": "words"}, "caption styles on the list"),
+        ({"speech_voice": "clone"},
+         "voice cloning needs a spoken line")):
+    refuses(lambda b=body: create(
+        U, {"model": "wan2.2", "prompt": "a moon", **b}, "", ""),
+        words, f"create voice or caption {body}")
+    refuses(lambda b=body: preflight(
+        U, {"model": "wan2.2", "prompt": "a moon", **b}),
+        words, f"preflight voice or caption {body}")
+check(preflight(U, {"model": "wan2.2", "prompt": "a moon",
+                    "captions": True,
+                    "caption_style": "karaoke"}) is None
+      and preflight(U, {"model": "wan2.2", "prompt": "a moon",
+                        "speech_voice": other_voice,
+                        "speech_script": "hello"}) is None,
+      "captions with no speech or a voiced line broke")
+
+# Retries, run for real against a capturing create. A chained
+# per second record, a probed house record, every canonical
+# house lane, an effect, and a Fun Camera job all come back
+# as bodies the shared check accepts, dead picks scrubbed.
+class FakeRequest:
+    def __init__(self, body=None):
+        self._body = body or {}
+
+    async def json(self):
+        return dict(self._body)
+
+
+retry_jobs, retry_bodies, short_bodies = {}, [], []
+retry_ns = dict(ns)
+retry_ns.update({
+    "Request": object, "Cookie": lambda default="": default,
+    "jobs": retry_jobs, "users": {},
+    "require_user": lambda request, session="": U,
+    "_restore_house_generation": lambda parent: False,
+    "_restore_short_generation": lambda parent: None,
+    "_indexed_records": lambda user_id, ids: [],
+    "_user_job_index": lambda user_id: {"ids": []},
+    "_rate_limited": lambda *a: False,
+    "bot_check_ok": lambda *a: True,
+    "base_url": lambda request: "",
+    "client_ip": lambda request: "",
+    "_idempotent_create": lambda user, key, body, make: make(),
+    "create_job_core": lambda user, body, base, ip: (
+        retry_bodies.append(copy.deepcopy(body))
+        or SimpleNamespace(body=json.dumps({"id": "child"}))),
+    "create_short_core": lambda user, body, ip: (
+        short_bodies.append(copy.deepcopy(body))
+        or SimpleNamespace(body=json.dumps({"id": "shortchild"}))),
+})
+exec(fn("regenerate"), retry_ns)  # noqa: S102
+exec(fn("retry_job"), retry_ns)  # noqa: S102
+
+
+def retried(record):
+    retry_jobs.clear()
+    retry_jobs[record["id"]] = record
+    asyncio.run(retry_ns["regenerate"](
+        record["id"], FakeRequest(), ""))
+    return retry_bodies[-1]
+
+
+def video_record(**change):
+    return {"id": "old", "user_id": U["id"], "status": "done",
+            "lane": "draft", "prompt": "a moon",
+            "model": "wan2.2", "segments_total": 1,
+            "aspect_ratio": "9:16", **change}
+
+
+made = retried(video_record(
+    model="seedance", lane="seedance", segments_total=4,
+    duration_seconds=60, resolution="720p",
+    speech_voice=other_voice, speech_script="",
+    captions=False, caption_style="karaoke"))
+check(made["segments"] is None and made["lane"] is None
+      and made["duration_seconds"] == 60
+      and made["speech_voice"] is None
+      and made["caption_style"] is None
+      and detail(made, "seedance") is None,
+      f"a chained per second retry kept a dead pick: {made}")
+made = retried(video_record(
+    model="hunyuan15", lane="hunyuan15", segments_total=3,
+    duration_seconds=5.37, resolution="1080p",
+    speech_voice="clone", speech_script=None,
+    captions=False, caption_style="pop"))
+check(made["duration_seconds"] is None
+      and made["resolution"] is None
+      and made["segments"] == 3 and made["lane"] == "hunyuan15"
+      and made["speech_voice"] is None
+      and "clone_reference_audio_b64" not in made
+      and made["caption_style"] is None
+      and detail(made, "hunyuan15") is None,
+      f"a probed house retry kept a dead pick: {made}")
+for model, canonical in app.HOUSE_MODEL_PRICING_LANE.items():
+    if model == "wan2.2":
+        continue
+    made = retried(video_record(
+        model=model, lane=canonical, duration_seconds=15,
+        resolution="1080p",
+        start_image_png_b64=PNG))
+    check(made["lane"] == canonical
+          and detail(made, model) is None,
+          f"a {model} retry lost its canonical lane: {made}")
+made = retried(video_record(
+    lane="effects", effect=effect_id, start_image_png_b64=PNG,
+    duration_seconds=5.37, resolution="1080p",
+    speech_voice=other_voice, speech_script="hello",
+    captions=True, caption_style="karaoke"))
+check(made["lane"] == "effects" and made["effect"] == effect_id
+      and made["speech_voice"] == other_voice
+      and made["caption_style"] == "karaoke"
+      and detail(made, "wan2.2") is None,
+      f"an effect retry broke: {made}")
+made = retried(video_record(
+    lane="production", camera_presets=["fun-pan-left"],
+    camera_speed=1.0, start_image_png_b64=PNG,
+    duration_seconds=5.37, resolution="1080p",
+    captions=True, caption_style="pop"))
+check(made["lane"] == "production"
+      and made["camera_presets"] == ["fun-pan-left"]
+      and made["caption_style"] == "pop"
+      and detail(made, "wan2.2") is None,
+      f"a Fun Camera retry broke: {made}")
+# A short retry sends its written words and no draft model.
+retry_jobs.clear()
+retry_jobs["oldshort"] = {
+    "id": "oldshort", "user_id": U["id"], "status": "error",
+    "kind": "short", "short_lines": ["One clear line.",
+                                     "Another clear line."],
+    "short_topic": "small parks", "short_split": "auto",
+    "short_visuals": "stock", "short_style": "",
+    "short_music": "none", "music_prompt": "",
+    "short_draft_model": draft_other}
+asyncio.run(retry_ns["retry_job"]("oldshort", FakeRequest(), ""))
+check("draft_model" not in short_bodies[-1]
+      and short(U, dict(short_bodies[-1]), "")["topic"]
+      == "small parks",
+      f"a short retry kept its draft model: {short_bodies[-1]}")
+
+# The studio. Only Wan 2.2 sends a lane, a guided clip sends
+# no lane at all, and one scrub at the send covers a fresh
+# build and a parked creation alike.
+clip_body = SRC[SRC.index("function mfClipBody"):
+                SRC.index("async function mfQuoteClip")]
+check("body.lane" not in clip_body and "lane:" not in clip_body,
+      "a guided clip sends a lane again")
+check("...(model === 'wan2.2'" in SRC
+      and "? { lane: selectedEffect ? 'effects' : $('lane').value } : {})"
+      in SRC,
+      "the studio sends the hidden lane select on a house model")
+fire = SRC[SRC.index("async function fireCreate"):
+           SRC.index("// After any sign in")]
+for words in ("isHouseModel(d.body.model) && d.body.model !== 'wan2.2'",
+              "delete d.body.lane;",
+              "d.body.speech_voice !== 'clone'",
+              "d.body.speech_voice = '';",
+              "if (!d.body.captions) d.body.caption_style = '';",
+              "delete d.body.draft_model;",
+              "if (d.body.music !== 'custom') delete d.body.music_prompt;"):
+    check(words in fire and fire.index(words)
+          < fire.index("await api(d.endpoint"),
+          f"the studio send scrub lost {words!r}")
+check("String(d.body.speech_script || '').trim()" in fire
+      and "String(d.body.script || '').trim()" in fire,
+      "the studio scrub stopped reading the words themselves")
+
+# The Clip website quote. The picks stay out of the price and
+# the answer by design, and a pick nobody can run refuses
+# before a link is probed. The real cleaner and price run
+# here, past the fake the create checks above ride.
+clip_ns = dict(ns)
+probes = []
+clip_ns.update({
+    "Request": object, "Cookie": lambda default="": default,
+    "require_user": lambda request, session="": U,
+    "ceiling_allows": lambda user, cost: True,
+    "free_jobs_total": lambda user: 0,
+    "clip_probe": SimpleNamespace(remote=lambda url: (
+        probes.append(url)
+        or {"duration": 600, "title": "A video"})),
+})
+for name in ("_clean_clip_options", "_clip_quote_for", "quote_clip"):
+    exec(fn(name), clip_ns)  # noqa: S102
+
+
+def clip_quote(body):
+    return asyncio.run(clip_ns["quote_clip"](
+        FakeRequest(body), ""))
+
+
+plain_clip = clip_quote({"duration_seconds": 600})
+picked_clip = clip_quote({
+    "duration_seconds": 600, "clip_count": 6, "length": "long",
+    "caption_style": "hype", "layout": "zoom"})
+check(picked_clip == plain_clip
+      and picked_clip["balance_charge_cents"]
+      == plain_clip["balance_charge_cents"] > 0,
+      "real Clip picks moved the website quote or its shape")
+link = "https://www.youtube.com/watch?v=abc123"
+for body, words in (
+        ({"clip_count": 99}, "clip count"),
+        ({"length": "words"}, "length must be"),
+        ({"caption_style": "words"}, "caption style must be"),
+        ({"layout": "words"}, "layout must be")):
+    before = len(probes)
+    refuses(lambda b=body: clip_quote({"url": link, **b}), words,
+            f"a Clip quote pick {body}")
+    check(len(probes) == before,
+          f"an invalid Clip pick still probed the link: {body}")
+check(clip_quote({"url": link, "clip_count": "auto"})["title"]
+      == "A video" and len(probes) == 1,
+      "a real Clip link quote broke")
 
 # The studio JS regex escapes and the worker ffmpeg escape
 # are real backslashes in the strings, with no SyntaxWarning.

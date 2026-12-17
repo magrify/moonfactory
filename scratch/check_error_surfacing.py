@@ -29,10 +29,16 @@ Pinned here:
   JSON detail, never the framework's bare text;
 - the studio client carries the one shared error voice:
   api() throws only plain sentences (offline on a rejected
-  fetch, httpErrText on a bad status), every raw fetch site
-  builds its error through httpErrText, no 'HTTP ' + status
-  construction survives anywhere, and no caught error's
-  .message is printed anywhere except inside errText itself;
+  fetch, httpErrText on a bad status), every raw upload
+  fetch builds its error through httpErrText (the photo and
+  the editclone site each on their own, and the Clip and
+  four template picks through the one shared upload helper
+  they collapsed into on 2026-12-16, which is why this
+  counts sites by name and no longer by a bare total), no
+  'HTTP ' + status construction survives anywhere, and no
+  caught error's .message is read anywhere except inside
+  errText itself and the exact answered-death comparisons
+  that never print it;
 - errText and httpErrText, extracted from the source and
   run in node, map the exact raw shapes Jack saw to the
   plain sentences and pass the app's own server messages
@@ -93,19 +99,75 @@ check("const err = new Error(httpErrText(r.status, body));" in TEXT
       and "throw err;" in TEXT,
       "api() no longer builds its bad-status error through "
       "httpErrText")
-check(TEXT.count("httpErrText(r.status, q)") >= 6,
-      "a raw fetch site (photo, clip, editclone, or "
-      "template upload) no longer builds its error through "
-      "httpErrText")
+# Every raw upload fetch, named. The five Clip and template
+# sites this once counted are one shared helper now, so a
+# bare total would read a consolidation as a lost error
+# voice and would never notice a new site that skipped it.
+# Instead the upload routes a raw fetch may name are exactly
+# these, each site's own block builds its bad-status error
+# through httpErrText, and the five picks all reach the
+# shared helper and no other upload path.
+check(sorted(re.findall(r"fetch\('([^']*upload[^']*)'", TEXT))
+      == ["/api/clips/upload", "/api/editclone/upload",
+          "/api/templates/upload"],
+      "a raw upload fetch appeared or moved: re-pin which "
+      "site it is and that its error goes through httpErrText")
+for start, end, routes, site in (
+        ("$('photo-file').addEventListener('change'",
+         "\n$('photo-remove')", ("fetch('/api/me/photo'",), "photo"),
+        ("async function mfSendUpload(slot, file, attempt) {",
+         "\nfunction mfUploadRefused",
+         ("fetch('/api/clips/upload', opts)",
+          "fetch('/api/templates/upload', opts)"),
+         "shared Clip and template upload"),
+        ("async function ecUploadCloneFile(file, fileKey, digest) {",
+         "\nasync function ecIngestCloneUpload",
+         ("fetch('/api/editclone/upload'",), "editclone upload")):
+    at = TEXT.index(start)
+    block = TEXT[at:TEXT.index(end, at)]
+    check(all(r in block for r in routes)
+          and "if (!r.ok)" in block
+          and block.count("httpErrText(r.status, q)") == 1,
+          f"the {site} site no longer builds its error "
+          "through httpErrText")
+    if site.startswith("shared"):
+        # The mend reads the status beside the plain detail,
+        # so the helper must keep carrying it, the api() shape.
+        check("const err = new Error(httpErrText(r.status, q));" in block
+              and "err.status = r.status;" in block
+              and "throw err;" in block,
+              "the shared upload helper dropped the status its "
+              "answered-death check reads")
+check(re.findall(r"mfPickedUpload\('(\w+)',", TEXT)
+      == ["clip", "captions", "presenter", "showcase3d",
+          "laptopreveal"],
+      "a Clip or template pick left the shared upload helper, "
+      "or a sixth one joined it unpinned")
+check(TEXT.count("httpErrText(r.status, q)") == 3,
+      "the raw fetch error sites are no longer the three "
+      "named above")
 
 # No caught error's .message prints outside errText itself.
 errtext_at = TEXT.index("function errText(e) {")
 errtext_end = TEXT.index("\n}", errtext_at)
 outside = TEXT[:errtext_at] + TEXT[errtext_end:]
 # The Clone upload mend compares the one answered detail it
-# may mend. It never prints the message, so that exact
-# comparison is the only read outside errText.
-outside = outside.replace("e.message !== 'unknown upload'", "")
+# may mend, and mfDeadUpload compares the two the Clip and
+# template facts answer, each beside its exact status.
+# Neither prints the message. Those exact comparisons, in
+# that one helper and nowhere else, are the only reads
+# outside errText.
+dead_at = TEXT.index("function mfDeadUpload(slot, e) {")
+dead = TEXT[dead_at:TEXT.index("\n}", dead_at)]
+check(dead.count("e.message") == 2
+      and "e.status === 404 && e.message === 'unknown upload'" in dead
+      and "e.status === 422" in dead
+      and "e.message === 'that upload could not be found'" in dead
+      and "msg(" not in dead and "alert(" not in dead,
+      "mfDeadUpload is no longer the two exact answered-death "
+      "comparisons, so its .message reads are not excused")
+outside = outside.replace(dead, "", 1)
+outside = outside.replace("e.message !== 'unknown upload'", "", 1)
 check("e.message" not in outside and "err.message" not in outside,
       "a caught error's .message is printed outside errText "
       "somewhere: a raw browser error (Load failed) can "

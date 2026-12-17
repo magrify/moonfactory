@@ -1,4 +1,5 @@
 """Dec 4 Create defaults. Local source and catalog checks only."""
+import re
 import sys
 from pathlib import Path
 ROOT=Path(__file__).parent.parent; sys.path.insert(0,str(ROOT/"platform"))
@@ -19,11 +20,47 @@ assert "sel.value || SHORTS_ID" not in S
 assert "$('model').value = 'wan2.2'" not in S
 assert "o.disabled = !paid" not in S
 # Local storage holds only in-flight create attempts for
-# idempotency and the one in-flight Clone upload entry,
-# never a model pick or default.
-_local=[x for x in S.splitlines() if "localStorage" in x]
+# idempotency, the one Clone upload entry, and the five
+# Clip and template upload slots, never a model pick or
+# default. The slots reach storage through one shared
+# helper under a variable key, so the variable is allowed
+# only inside that helper, only while the slot keys are
+# exactly the five approved ones, only while every caller
+# hands it a slot's own key, and only while the entry shape
+# (a digest, an upload id or one in-flight attempt, and an
+# expiry, nothing else) stays pinned by the upload cache
+# check that runs it.
+_slots=S[S.index("const MF_UPLOAD_SLOTS = {"):]
+_slots=_slots[:_slots.index("\n};")]
+assert dict(re.findall(r"^  (\w+): \{ store: '([^']+)'", _slots, re.M)) == {
+ "clip": "mf-clip-upload",
+ "captions": "mf-template-captions-upload",
+ "presenter": "mf-template-presenter-upload",
+ "showcase3d": "mf-template-showcase3d-upload",
+ "laptopreveal": "mf-template-laptopreveal-upload"}, _slots
+_shape=(ROOT/"scratch/check_clip_template_upload_cache.py").read_text()
+assert "'digest,expires,uploadId'" in _shape and "'attempt,digest,expires'" in _shape
+_at=S.index("function mfStoredUpload(store) {")
+_helper=S[_at:S.index("function mfDeadUpload", _at)]
+_helper_local=[x for x in _helper.splitlines() if "localStorage" in x]
+assert _helper_local and all(re.search(r"localStorage\.(getItem|setItem|removeItem)\(store[,)]", x) for x in _helper_local), _helper_local
+_local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x]
 assert _local and all("mf-create-attempts" in x or "mf-clone-upload" in x for x in _local), _local
 assert any("mf-create-attempts" in x for x in _local) and any("mf-clone-upload" in x for x in _local), _local
+# No caller names a key of its own: home is the one slot
+# lookup, and the two direct clears read a slot's own key.
+_calls=S
+for _def in ("function mfStoredUpload(store)",
+             "function mfSaveUpload(store, entry)",
+             "function mfClearUpload(store)",
+             "function mfUploadRefused(home, digest, e)"):
+    assert _def in _calls, _def
+    _calls=_calls.replace(_def, "", 1)
+assert set(re.findall(r"mf(?:Stored|Save|Clear)Upload\(([^,)]+)", _calls)) == {
+ "home.store", "MF_UPLOAD_SLOTS.clip.store",
+ "MF_UPLOAD_SLOTS[d.body.template].store"}
+assert set(re.findall(r"mfUploadRefused\(([^,)]+)", _calls)) == {"home"}
+assert S.count("const home = MF_UPLOAD_SLOTS[slot];") == 1 and S.count("const home") == 1
 # Session storage holds only an in-flight portrait or sheet
 # attempt, never a model pick or default.
 assert "mf-' + name" in S and "'mf-sheet'" in S

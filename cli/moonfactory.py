@@ -59,6 +59,7 @@ the ceiling, and the idempotency key.
 """
 
 import argparse
+import hashlib
 import http.client
 import json
 import math
@@ -147,6 +148,20 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
                 target.scheme.lower(), target.netloc.lower()):
             new.remove_header("Authorization")
         return new
+
+
+def _upload_attempt(scope, key):
+    """The upload half of one user named attempt.
+
+    Only a key the user supplied names an upload, scoped so
+    the create key itself never rides another claim. No key
+    keeps the exact old upload. Nothing is stored here, and
+    a file is never deduped by its name or size alone.
+    """
+    if not key:
+        return None
+    return hashlib.sha256(
+        (scope + "-upload\0" + str(key)).encode()).hexdigest()
 
 
 class Client:
@@ -276,7 +291,7 @@ class Client:
                                   else ""))
             return structured
 
-    def _upload(self, path, endpoint):
+    def _upload(self, path, endpoint, attempt_key=None):
         """Upload one local file through the customer API.
 
         The server owns every size, quota, kind, and duration
@@ -308,6 +323,8 @@ class Client:
                     "multipart/form-data; boundary=" + boundary),
                 "Content-Length": str(len(head) + size + len(tail)),
                 "Accept": "application/json",
+                **({"Idempotency-Key": attempt_key}
+                   if attempt_key else {}),
             })
         try:
             try:
@@ -329,11 +346,13 @@ class Client:
                                or f"the upload answered HTTP {status}"))
         return result
 
-    def upload_template(self, path):
-        return self._upload(path, "/api/v1/templates/upload")
+    def upload_template(self, path, attempt_key=None):
+        return self._upload(path, "/api/v1/templates/upload",
+                            _upload_attempt("template", attempt_key))
 
-    def upload_clip(self, path):
-        return self._upload(path, "/api/v1/clips/upload")
+    def upload_clip(self, path, attempt_key=None):
+        return self._upload(path, "/api/v1/clips/upload",
+                            _upload_attempt("clip", attempt_key))
 
     def upload_character(self, path):
         return self._upload(path, "/api/v1/characters/upload")
@@ -595,7 +614,9 @@ def run(args, client, ask=input, interactive=None):
         if getattr(args, "file", None) and upload_id:
             raise CliError("pass --file or --upload-id, not both")
         if getattr(args, "file", None):
-            upload_id = client.upload_template(args.file)["upload_id"]
+            upload_id = client.upload_template(
+                args.file,
+                getattr(args, "idempotency_key", None))["upload_id"]
         inputs = _overlay(body, template=args.template, fields=fields,
                           upload_id=upload_id)
         if not inputs.get("template") or not isinstance(
@@ -641,7 +662,9 @@ def run(args, client, ask=input, interactive=None):
         if args.file and upload_id:
             raise CliError("pass --file or --upload-id, not both")
         if args.file:
-            upload_id = client.upload_clip(args.file)["upload_id"]
+            upload_id = client.upload_clip(
+                args.file,
+                getattr(args, "idempotency_key", None))["upload_id"]
         inputs = _overlay(body, upload_id=upload_id)
         if not inputs.get("upload_id"):
             raise CliError("pass --file, --upload-id, or one "

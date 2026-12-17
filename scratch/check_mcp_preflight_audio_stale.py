@@ -135,6 +135,8 @@ ns = {
     "CUSTOM_AUDIO_MAX_CHARS": 300, "SPEECH_SCRIPT_MAX_CHARS": 1000,
     "ALL_SPEECH_VOICES": ("af_heart", "clone"),
     "CLONE_VOICE_ID": "clone", "CLONE_REFERENCE_TEXT_MAX": 300,
+    "DEFAULT_SPEECH_VOICE": "af_heart",
+    "VIDEO_CAPTION_STYLES": ("classic", "karaoke", "pop"),
     "FREE_CLIPS_TOTAL": 5, "FREE_PLATFORM_TOTAL_CEILING": 100,
     "free_jobs_total": lambda u: u.get("free_total", 0),
     "is_paid": lambda u: bool(u.get("paid")),

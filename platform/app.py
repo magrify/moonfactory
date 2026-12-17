@@ -8235,13 +8235,17 @@ def _inapplicable_video_detail(body: dict, model: str,
                                check_create: bool = True):
     """One known video field this pick would only drop.
 
-    Empty and null values carry no pick and stay accepted.
-    A display quote checks the character and start picture
-    pairs only. The agent preflight skips the start pair,
-    because the shared quote has already resolved a ready
-    start frame into its working copy, so that copy rightly
-    holds the id and the picture together. The quote itself
-    refused a request that sent both.
+    Empty and null values carry no pick and stay accepted,
+    and so does the exact default a model already runs. A
+    display quote checks the character and start picture
+    pairs and the length, size, and lane picks, because a
+    price for a pick the job would drop is no price at all.
+    Voice and caption picks stay create only below. The
+    agent preflight skips the start pair, because the shared
+    quote has already resolved a ready start frame into its
+    working copy, so that copy rightly holds the id and the
+    picture together. The quote itself refused a request
+    that sent both.
     """
     def carries(value):
         if value is None:
@@ -8260,6 +8264,61 @@ def _inapplicable_video_detail(body: dict, model: str,
     if check_start and carries(body.get("start_image_job_id")) \
             and carries(body.get("start_image_png_b64")):
         return "pick one start picture"
+
+    def exact_or_empty(value, wanted, whole_text=False):
+        # The empty shapes and the one exact figure the model
+        # already runs. A true or false is no figure, a part
+        # figure is no whole pick, and words nobody can read
+        # as that figure refuse with the rest. Segment words
+        # read the way the segment parsers read them, so a
+        # quote and a create never disagree on a whole count.
+        if value is None or value == "":
+            return True
+        if isinstance(value, bool):
+            return False
+        try:
+            if whole_text and isinstance(value, str):
+                return int(value) == wanted
+            return float(value) == wanted
+        except (TypeError, ValueError, OverflowError):
+            return False
+
+    # Length, size, and lane belong to one side of the shelf
+    # each. A per second model takes its length in seconds,
+    # so a segment count past the plain one would only drop.
+    # A house model makes five second 720p segments, so any
+    # other length or size would only drop, while the agent
+    # defaults of five seconds and 720p pass as they are.
+    # The lane is the pricing lane, never a free pick. A per
+    # second job prices on its own model, a house model past
+    # Wan 2.2 prices on the one lane its model maps to, and
+    # Wan 2.2 itself sells Draft and Production, with the
+    # effects lane only beside a real effect. The plain
+    # draft word stays accepted everywhere, because it is
+    # the default every surface may send. Any other word,
+    # spacing and model names included, refuses here, so no
+    # job can settle on another model's lane.
+    lanes = None
+    if model in PER_SECOND_MODELS:
+        if not exact_or_empty(body.get("segments"), 1,
+                              whole_text=True):
+            return "pick a length in seconds for that model"
+        lanes = (None, "", "draft")
+    elif model in HOUSE_MODEL_PRICING_LANE:
+        if not exact_or_empty(body.get("duration_seconds"), 5):
+            return "that model takes segments only"
+        if body.get("resolution") not in (None, "", "720p"):
+            return "that model makes 720p only"
+        if model == "wan2.2":
+            effect = body.get("effect")
+            lanes = (None, "", "draft", "production") + (
+                ("effects",) if isinstance(effect, str)
+                and effect.strip() else ())
+        else:
+            lanes = (None, "", "draft",
+                     HOUSE_MODEL_PRICING_LANE[model])
+    if lanes is not None and body.get("lane") not in lanes:
+        return "that lane is not offered on this model"
     if not check_create:
         return None
     voice = body.get("speech_voice")
@@ -8268,6 +8327,20 @@ def _inapplicable_video_detail(body: dict, model: str,
             carries(body.get("clone_reference_audio_b64"))
             or carries(body.get("clone_reference_text"))):
         return "a voice recording works with voice cloning only"
+    script = body.get("speech_script")
+    script = script.strip() if isinstance(script, str) else ""
+    if voice and voice not in (DEFAULT_SPEECH_VOICE,
+                               CLONE_VOICE_ID) and not script:
+        # The clone pick keeps its own spoken line message
+        # in create and preflight. The default voice is no
+        # pick at all, and captions with no speech stay as
+        # they are, because the model may speak on its own.
+        return "a voice needs a spoken line"
+    style = str(body.get("caption_style") or "").strip().lower()
+    if style and style not in VIDEO_CAPTION_STYLES:
+        return "pick one of the caption styles on the list"
+    if style in ("karaoke", "pop") and not bool(body.get("captions")):
+        return "a caption style needs captions on"
     if model != "magi2":
         if carries(body.get("reference_notes")):
             return "reference notes are for MAGI-2 only"
@@ -12213,7 +12286,7 @@ def sweep_expired_meta() -> int:
                     del meta[key]
                     removed += 1
             elif key.startswith(("mcpidem:", "createidem:",
-                                   "imageidem:")):
+                                   "imageidem:", "uploadidem:")):
                 record = meta.get(key) or {}
                 if float(record.get("expires") or 0) < now:
                     del meta[key]
@@ -22818,7 +22891,9 @@ document.getElementById('go').onclick = async () => {{
         # always before a quote, hold, charge, or dispatch. Unknown
         # or unsupported combinations are clean 422s.
         try:
-            segments = int(body.get("segments") if body.get("segments") is not None else 1)
+            segments = int(body.get("segments")
+                           if body.get("segments") not in (None, "")
+                           else 1)
         except (TypeError, ValueError):
             raise HTTPException(status_code=422, detail="segments must be a whole number")
         if segments < 1 or segments > MAX_SEGMENTS:
@@ -23113,8 +23188,9 @@ document.getElementById('go').onclick = async () => {{
             # duration_seconds (the nine-length menu), never from
             # the house lane's segments field: lengths past the
             # lane's native maximum chain native segments inside
-            # the lane itself (duration_plan), so a segments value
-            # in the body is ignored here, not refused. Aspect
+            # the lane itself (duration_plan), so a segments pick
+            # past the plain one refused in the shared check
+            # above, before any work or charge. Aspect
             # runs at the house aspects: every wired submit
             # carries the job's aspect ratio to its provider
             # (parity pass, 2026-11-17); the shapes stay
@@ -24161,7 +24237,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             lane = HOUSE_MODEL_PRICING_LANE[model]
         try:
             segments = int(body.get("segments")
-                           if body.get("segments") is not None else 1)
+                           if body.get("segments") not in (None, "")
+                           else 1)
         except (TypeError, ValueError):
             return {"balance_cents": 0, "spendable": False,
                     "detail": "segments must be a whole number"}
@@ -24338,7 +24415,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     detail=f"unknown effect: {effect_id}")
             try:
                 segments = int(body.get("segments")
-                               if body.get("segments") is not None
+                               if body.get("segments") not in (None, "")
                                else 1)
             except (TypeError, ValueError, OverflowError):
                 raise HTTPException(
@@ -24909,6 +24986,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail="pick an image model for that size")
+        if str(body.get("image_quote_token") or "").strip() \
+                and not pricing.is_dynamic_image_size(
+                    body.get("image_model"),
+                    body.get("image_size")):
+            # Only a size priced fresh carries a price token.
+            # That size keeps its own rules below, the token
+            # welcome or absent on an agent create and a wrong
+            # or expired one refusing there. A house or shelf
+            # size would only drop the token, so it refuses
+            # here, on a quote and a create alike.
+            raise HTTPException(
+                status_code=422,
+                detail="that price token works with a size priced fresh only")
         prompt = (body.get("prompt") or "").strip()
         cap = image_prompt_cap(body)
         if not prompt or len(prompt) > cap:
@@ -26011,6 +26101,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # The retry drops that dead pick instead of refusing
             # work the customer already made once.
             new_body["seed"] = None
+        # The same dead picks, read off the record itself. A
+        # per second record keeps the chain length behind its
+        # seconds and the model as its lane, and neither is a
+        # pick a create takes. A house record may keep a
+        # probed length and size past the five second 720p
+        # segments it makes. A voice with no spoken line and
+        # a caption style with captions off never ran either,
+        # the clone voice included, so its recording is never
+        # read below. The retry drops each one instead of
+        # refusing work the customer already made once.
+        if new_body["model"] in PER_SECOND_MODELS:
+            new_body["segments"] = None
+            new_body["lane"] = None
+        else:
+            new_body["duration_seconds"] = None
+            new_body["resolution"] = None
+        if not str(new_body.get("speech_script") or "").strip():
+            new_body["speech_voice"] = None
+        if not new_body.get("captions"):
+            new_body["caption_style"] = None
         if controls.video_entry(new_body["model"]) is not None \
                 and new_body["model"] != "wan_motion" \
                 and any(new_body.get(key) for key in (
@@ -26226,7 +26336,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 "caption_style":
                     parent.get("short_caption_style") or "",
                 "beat_sync": bool(parent.get("short_beat_sync")),
-                "draft_model": parent.get("short_draft_model") or "",
+                # No draft model rides along. The words are
+                # already written, so no writing model runs.
                 **bot,
             }
             if new_body["voice"] == CLONE_VOICE_ID:
@@ -27837,6 +27948,27 @@ document.getElementById('login').addEventListener('submit', async event => {{
         user = require_user(request, mf_session)
         body = await request.json()
         _refuse_unknown_fields(body, _CLIP_QUOTE_FIELDS)
+        # The picks stay out of the price and the answer by
+        # design, because the source length alone prices a
+        # Clip. A pick nobody can run still refuses here,
+        # before a link is probed, instead of waiting for
+        # create to say so.
+        _clean_clip_options(body)
+        if str(body.get("upload_id") or "").strip() \
+                and str(body.get("url") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="pick one video, a link or an upload")
+        if body.get("upload_id"):
+            # A remembered upload is checked and priced here,
+            # from the live record alone. The page never stores
+            # a price, and a dead record answers the same plain
+            # 404 create gives it.
+            _rec, upload = _clip_upload_fact(
+                user, str(body["upload_id"]))
+            return {"upload_id": upload["upload_id"],
+                    **_clip_quote_for(
+                        user, upload["duration_seconds"])}
         if body.get("url"):
             try:
                 clipping.validate_fetch_url(body["url"])
@@ -27895,68 +28027,184 @@ document.getElementById('login').addEventListener('submit', async event => {{
             else UPLOAD_CAP_FREE_BYTES
         return _upload_bytes_retained(user["id"]) + incoming <= cap
 
-    async def _clip_upload_core(user: dict, file: UploadFile):
+    async def _idempotent_upload(user: dict, scope: str, key: str,
+                                 file: UploadFile, answer, run):
+        """One named Clip or template upload attempt.
+
+        The header is optional. Without one the cores run their
+        exact old path and never reach here. With one, a short
+        claim lands before any bytes are stored, so a lost
+        answer can be read back instead of storing a second
+        copy. A retry still sends its bytes. The claim is what
+        keeps that retry from a second stored copy, a second
+        probe, a second quota charge, or a second identity.
+        Only hashes, a status, the minted upload id, and times
+        are stored. No raw key, file name, or path rides the
+        record. The lock covers the check and set alone. It is
+        never held across the file read.
+
+        A done claim whose upload still checks out answers the
+        original id, with a fresh Clip price. A running claim
+        whose record already landed settles the same way. A
+        recent running claim with no record is a 409. One
+        stale past twenty minutes is taken over under a fresh
+        id on the same claim. A done claim whose upload is
+        dead answers that death plainly, so the caller can
+        start a fresh attempt. An answered refusal releases
+        the claim, because nothing was accepted. An unknown
+        crash keeps it running, because work may exist.
+        """
+        if not isinstance(key, str) or not 8 <= len(key) <= 128:
+            raise HTTPException(
+                status_code=422, detail="bad idempotency key")
+        # Server observed facts alone, hashed. The name rides
+        # only inside the hash, the same way a create body
+        # rides its own. No client digest is sent or needed.
+        fingerprint = hashlib.sha256(json.dumps({
+            "scope": scope,
+            "filename": file.filename or "",
+            "suffix": Path(file.filename or "").suffix.lower(),
+            "content_type": getattr(file, "content_type", None) or "",
+            "size": getattr(file, "size", None),
+        }, sort_keys=True, separators=(",", ":"),
+            default=str).encode()).hexdigest()
+        store_key = ("uploadidem:" + user["id"] + ":"
+                     + hashlib.sha256(
+                         (scope + "\0" + key).encode()).hexdigest())
+        dead = ((404, "unknown upload") if scope == "clip"
+                else (422, "that upload could not be found"))
+        with _list_lock(store_key):
+            record = meta.get(store_key) or {}
+            if float(record.get("expires") or 0) > _now():
+                if record.get("fingerprint") != fingerprint:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="that attempt was already used "
+                               "for different work. Try again.")
+                try:
+                    replay = answer(
+                        str(record.get("upload_id") or ""))
+                except HTTPException as exc:
+                    if (exc.status_code, exc.detail) != dead:
+                        raise
+                    if record.get("status") == "done":
+                        raise
+                    if _now() - float(
+                            record.get("started_at") or 0) <= 20 * 60:
+                        raise HTTPException(
+                            status_code=409,
+                            detail="that upload may still be "
+                                   "running. Try again in a "
+                                   "moment.")
+                    # Stale with no record. The takeover below
+                    # mints a fresh id on this same claim.
+                else:
+                    if record.get("status") != "done":
+                        meta[store_key] = {**record,
+                                           "status": "done"}
+                    return replay
+            claim = {"fingerprint": fingerprint,
+                     "status": "running",
+                     "upload_id": pysecrets.token_hex(8),
+                     "started_at": _now(),
+                     "expires": _now() + 7 * 86400}
+            meta[store_key] = claim
+        try:
+            result = await run(claim["upload_id"])
+        except HTTPException:
+            with _list_lock(store_key):
+                if (meta.get(store_key) or {}).get(
+                        "upload_id") == claim["upload_id"]:
+                    try:
+                        del meta[store_key]
+                    except Exception:
+                        pass
+            raise
+        # An unknown crash falls through with no handler at
+        # all. The claim stays running on purpose.
+        with _list_lock(store_key):
+            if (meta.get(store_key) or {}).get(
+                    "upload_id") == claim["upload_id"]:
+                meta[store_key] = {**claim, "status": "done"}
+        return result
+
+    async def _clip_upload_core(user: dict, file: UploadFile,
+                                attempt_key: str = ""):
         """The one validated Clip upload path for studio and CLI."""
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
-        if _rate_limited("clipupload", user["id"], 6):
-            raise HTTPException(status_code=429, detail="too many uploads, slow down")
-        upload_id = pysecrets.token_hex(8)
-        src_dir = Path("/data/clip-sources")
-        src_dir.mkdir(parents=True, exist_ok=True)
-        suffix = Path(file.filename or "upload.mp4").suffix.lower()
-        if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
-            suffix = ".mp4"
-        dest = src_dir / f"{upload_id}{suffix}"
-        size = 0
-        with dest.open("wb") as fh:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > pricing.CLIP_MAX_UPLOAD_BYTES:
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail="file is larger than the 2 GiB upload limit")
-                if not _upload_quota_allows(user, size):
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
-                fh.write(chunk)
-        data_volume.commit()
-        try:
-            info = clipping.probe(dest)
-        except Exception as exc:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail=str(exc)[:200])
-        if float(info["duration"]) > pricing.CLIP_MAX_SOURCE_SECONDS:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
-        meta[f"clipupload:{upload_id}"] = {
-            "user_id": user["id"], "path": str(dest),
-            "bytes": size,
-            "duration": float(info["duration"]),
-            "filename": (file.filename or "upload")[:120],
-            "created_at": _now(),
-        }
-        return {"upload_id": upload_id,
-                **_clip_quote_for(user, float(info["duration"]))}
+
+        async def run(upload_id):
+            if _rate_limited("clipupload", user["id"], 6):
+                raise HTTPException(status_code=429, detail="too many uploads, slow down")
+            src_dir = Path("/data/clip-sources")
+            src_dir.mkdir(parents=True, exist_ok=True)
+            suffix = Path(file.filename or "upload.mp4").suffix.lower()
+            if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
+                suffix = ".mp4"
+            dest = src_dir / f"{upload_id}{suffix}"
+            size = 0
+            with dest.open("wb") as fh:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > pricing.CLIP_MAX_UPLOAD_BYTES:
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail="file is larger than the 2 GiB upload limit")
+                    if not _upload_quota_allows(user, size):
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
+                    fh.write(chunk)
+            data_volume.commit()
+            try:
+                info = clipping.probe(dest)
+            except Exception as exc:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=422, detail=str(exc)[:200])
+            if float(info["duration"]) > pricing.CLIP_MAX_SOURCE_SECONDS:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
+            meta[f"clipupload:{upload_id}"] = {
+                "user_id": user["id"], "path": str(dest),
+                "bytes": size,
+                "duration": float(info["duration"]),
+                "filename": (file.filename or "upload")[:120],
+                "created_at": _now(),
+            }
+            return {"upload_id": upload_id,
+                    **_clip_quote_for(user, float(info["duration"]))}
+        if not attempt_key:
+            return await run(pysecrets.token_hex(8))
+
+        def answer(upload_id):
+            _rec, upload = _clip_upload_fact(user, upload_id)
+            return {"upload_id": upload_id,
+                    **_clip_quote_for(
+                        user, upload["duration_seconds"])}
+
+        return await _idempotent_upload(
+            user, "clip", attempt_key, file, answer, run)
 
     @web.post("/api/clips/upload")
     async def upload_clip_source(
             request: Request, file: UploadFile = File(...),
             mf_session: str = Cookie(default="")):
         return await _clip_upload_core(
-            require_user(request, mf_session), file)
+            require_user(request, mf_session), file,
+            request.headers.get("idempotency-key") or "")
 
     @web.post("/api/v1/clips/upload")
     async def v1_upload_clip_source(
-            file: UploadFile = File(...),
+            request: Request, file: UploadFile = File(...),
             authorization: str = Header(default="")):
         # API keys only. An OAuth token bound to /mcp cannot upload.
         return await _clip_upload_core(
-            require_api_user(authorization), file)
+            require_api_user(authorization), file,
+            request.headers.get("idempotency-key") or "")
 
     @web.post("/api/clips")
     async def create_clip(request: Request, mf_session: str = Cookie(default="")):
@@ -29774,88 +30022,138 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "paid": is_paid(user),
         }
 
-    async def _template_upload_core(user: dict, file: UploadFile):
+    async def _template_upload_core(user: dict, file: UploadFile,
+                                    attempt_key: str = ""):
         """The one validated template upload path for studio and CLI."""
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
-        if _rate_limited("templateupload", user["id"], 6):
-            raise HTTPException(status_code=429, detail="too many uploads, slow down")
-        upload_id = pysecrets.token_hex(8)
-        src_dir = Path("/data/template-sources")
-        src_dir.mkdir(parents=True, exist_ok=True)
-        suffix = Path(file.filename or "upload.mp4").suffix.lower()
-        # The photo presenter's source is a picture, not a
-        # clip: it lands under its image suffix with no probe,
-        # and the create path classifies it through the same
-        # input gate every image input crosses. The record
-        # carries the kind so a photo can never be spent as a
-        # clip or the other way round.
-        is_image = suffix in (".jpg", ".jpeg", ".png", ".webp")
-        if not is_image and suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
-            suffix = ".mp4"
-        dest = src_dir / f"{upload_id}{suffix}"
-        size = 0
-        with dest.open("wb") as fh:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > TEMPLATE_MAX_UPLOAD_BYTES:
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail="that file is too big, keep it under 200 MB")
-                if not _upload_quota_allows(user, size):
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
-                fh.write(chunk)
-        data_volume.commit()
-        if is_image:
+
+        async def run(upload_id):
+            if _rate_limited("templateupload", user["id"], 6):
+                raise HTTPException(status_code=429, detail="too many uploads, slow down")
+            src_dir = Path("/data/template-sources")
+            src_dir.mkdir(parents=True, exist_ok=True)
+            suffix = Path(file.filename or "upload.mp4").suffix.lower()
+            # The photo presenter's source is a picture, not a
+            # clip: it lands under its image suffix with no probe,
+            # and the create path classifies it through the same
+            # input gate every image input crosses. The record
+            # carries the kind so a photo can never be spent as a
+            # clip or the other way round.
+            is_image = suffix in (".jpg", ".jpeg", ".png", ".webp")
+            if not is_image and suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
+                suffix = ".mp4"
+            dest = src_dir / f"{upload_id}{suffix}"
+            size = 0
+            with dest.open("wb") as fh:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > TEMPLATE_MAX_UPLOAD_BYTES:
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail="that file is too big, keep it under 200 MB")
+                    if not _upload_quota_allows(user, size):
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
+                    fh.write(chunk)
+            data_volume.commit()
+            if is_image:
+                meta[f"templateupload:{upload_id}"] = {
+                    "user_id": user["id"], "path": str(dest),
+                    "bytes": size,
+                    "kind": "image", "duration": 0.0,
+                    "filename": (file.filename or "upload")[:120],
+                    "created_at": _now(),
+                }
+                return {"upload_id": upload_id, "kind": "image"}
+            try:
+                info = clipping.probe(dest)
+            except Exception as exc:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=422, detail=str(exc)[:200])
+            duration = float(info["duration"])
+            if duration > TEMPLATE_MAX_SOURCE_SECONDS:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(
+                    status_code=422,
+                    detail="that clip is too long for this one, keep it under a minute")
             meta[f"templateupload:{upload_id}"] = {
                 "user_id": user["id"], "path": str(dest),
                 "bytes": size,
-                "kind": "image", "duration": 0.0,
+                "kind": "video",
+                "duration": duration,
                 "filename": (file.filename or "upload")[:120],
                 "created_at": _now(),
             }
-            return {"upload_id": upload_id, "kind": "image"}
-        try:
-            info = clipping.probe(dest)
-        except Exception as exc:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail=str(exc)[:200])
-        duration = float(info["duration"])
-        if duration > TEMPLATE_MAX_SOURCE_SECONDS:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(
-                status_code=422,
-                detail="that clip is too long for this one, keep it under a minute")
-        meta[f"templateupload:{upload_id}"] = {
-            "user_id": user["id"], "path": str(dest),
-            "bytes": size,
-            "kind": "video",
-            "duration": duration,
-            "filename": (file.filename or "upload")[:120],
-            "created_at": _now(),
-        }
-        return {"upload_id": upload_id,
-                "duration_seconds": round(duration, 2)}
+            return {"upload_id": upload_id,
+                    "duration_seconds": round(duration, 2)}
+        if not attempt_key:
+            return await run(pysecrets.token_hex(8))
+
+        def answer(upload_id):
+            # The upload route names no template, so the record
+            # kind picks the fact that checks it. The fact stays
+            # the one owner, file, kind, and length authority.
+            rec = meta.get(f"templateupload:{upload_id}") or {}
+            template = ("presenter" if rec.get("kind") == "image"
+                        else "captions")
+            _rec, fact = _template_upload_fact(
+                user, template, upload_id)
+            if fact["kind"] == "image":
+                return {"upload_id": upload_id, "kind": "image"}
+            return {"upload_id": upload_id,
+                    "duration_seconds": fact["duration_seconds"]}
+
+        return await _idempotent_upload(
+            user, "template", attempt_key, file, answer, run)
 
     @web.post("/api/templates/upload")
     async def upload_template_source(
             request: Request, file: UploadFile = File(...),
             mf_session: str = Cookie(default="")):
         return await _template_upload_core(
-            require_user(request, mf_session), file)
+            require_user(request, mf_session), file,
+            request.headers.get("idempotency-key") or "")
 
     @web.post("/api/v1/templates/upload")
     async def v1_upload_template_source(
-            file: UploadFile = File(...),
+            request: Request, file: UploadFile = File(...),
             authorization: str = Header(default="")):
         # API keys only. An OAuth token bound to /mcp cannot upload.
         return await _template_upload_core(
-            require_api_user(authorization), file)
+            require_api_user(authorization), file,
+            request.headers.get("idempotency-key") or "")
+
+    @web.post("/api/templates/upload/check")
+    async def check_template_upload(
+            request: Request, mf_session: str = Cookie(default="")):
+        """A remembered template upload, checked live.
+
+        The studio stores an id and nothing else, so the kind
+        and the length it shows come from the record here. A
+        dead record answers the same plain 422 create gives
+        it. The private path never leaves the server.
+        """
+        user = require_user(request, mf_session)
+        if _rate_limited("templateuploadcheck", user["id"], 30):
+            raise HTTPException(
+                status_code=429, detail="too many checks, slow down")
+        body = await request.json()
+        _refuse_unknown_fields(
+            body, frozenset(("template", "upload_id")))
+        if not str(body.get("upload_id") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="upload your file first, then make it")
+        _rec, fact = _template_upload_fact(
+            user, str(body.get("template") or ""),
+            str(body["upload_id"]))
+        return {name: fact[name] for name in (
+            "upload_id", "kind", "duration_seconds")}
 
     @web.post("/api/templates")
     async def create_template(request: Request, mf_session: str = Cookie(default="")):
@@ -31706,12 +32004,35 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail="a pasted script sets its own length")
+        if script_text and raw_draft_model not in (
+                "", llm_providers.DRAFT_MODEL_DEFAULT):
+            # The words are already written, so a writing
+            # model past the plain default would only drop.
+            # The agent gate above stays stricter still, and
+            # a retry sends no draft model at all.
+            raise HTTPException(
+                status_code=422,
+                detail="a draft model works with a topic only")
         if not script_text and topic and split_mode != "auto":
             # Refused before the topic is written, so no writing
             # route runs for a split pick it would never read.
             raise HTTPException(
                 status_code=422,
                 detail="the split choice works with a pasted script only")
+        # The music pick reads here too, before a topic is
+        # written, so no writing route runs for a music pick
+        # or music words the job would never read. The custom
+        # words themselves keep their checks below.
+        music = (body.get("music") or "none").strip()
+        if music not in SHORTS_MUSIC_STYLES:
+            raise HTTPException(
+                status_code=422,
+                detail="pick one of the music choices on the list")
+        if music != SHORTS_CUSTOM_MUSIC and str(
+                body.get("music_prompt") or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="music words work with custom music only")
         # The length choice: topic mode writes to the picked
         # target, script mode's pasted words are the length, so
         # the record keeps the chosen target for one and the
@@ -31820,11 +32141,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     status_code=422,
                     detail="a picture style works with AI pictures or B roll overlays only")
             style = ""
-        music = (body.get("music") or "none").strip()
-        if music not in SHORTS_MUSIC_STYLES:
-            raise HTTPException(
-                status_code=422,
-                detail="pick one of the music choices on the list")
         # Custom music (Jack, 2026-11-24): the pick where the
         # user describes the music in their own words. Paid
         # only, the same gate the video lane's custom audio
@@ -31832,8 +32148,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # refusal here, never a quiet swap to a preset it did
         # not pick. The words ride the job record as its music
         # prompt, and the runner makes the bed from them per
-        # job. A description sent with any other pick is
-        # ignored, the pick governs.
+        # job. A description sent with any other pick refused
+        # above, before any topic writing.
         music_prompt = ""
         if music == SHORTS_CUSTOM_MUSIC:
             music_prompt = (body.get("music_prompt") or "").strip()
@@ -40976,9 +41292,49 @@ async function fireCreate(d) {
       if (!laptopUploadId) throw new Error('the screenshot upload did not finish');
       d.body.upload_id = laptopUploadId;
     }
+    // One scrub at the send itself, so a fresh build and a
+    // parked creation from before sign in read the same. A
+    // pick its job would only drop never rides along. The
+    // clone voice stays, so the server can say it needs a
+    // spoken line, and a voice beside a real line stays as
+    // picked, the default included, so a saved character
+    // voice never takes a line the form already voiced.
+    if (d.body && d.kind === 'video') {
+      if (isHouseModel(d.body.model) && d.body.model !== 'wan2.2')
+        delete d.body.lane;
+      if (!String(d.body.speech_script || '').trim()
+          && d.body.speech_voice !== 'clone')
+        d.body.speech_voice = '';
+      if (!d.body.captions) d.body.caption_style = '';
+    } else if (d.body && d.kind === 'short') {
+      if (String(d.body.script || '').trim()) delete d.body.draft_model;
+      if (d.body.music !== 'custom') delete d.body.music_prompt;
+    }
     const bot = await botFields(d.botId);
-    await api(d.endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ ...d.body, ...bot }) });
+    try {
+      await api(d.endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ...d.body, ...bot }) });
+    } catch (e) {
+      // One answered dead upload before any charge is the
+      // one end safe to mend here, and only while its file is
+      // still picked. The slot clears, the file goes up once
+      // under a fresh attempt, and the create runs once more
+      // with a fresh bot check. Offline, a bot refusal, a
+      // busy answer, a pace limit, and a server error may
+      // all mean work exists, so none of them ever mend.
+      const slot = d.endpoint === '/api/templates' && d.body
+        && d.body.upload_id
+        ? mfTemplateUploadSlot(d.body.template) : null;
+      if (!slot || !slot.file
+          || !mfDeadUpload(d.body.template, e)) throw e;
+      mfClearUpload(MF_UPLOAD_SLOTS[d.body.template].store);
+      await slot.upload();
+      if (!slot.id()) throw e;
+      d.body.upload_id = slot.id();
+      const freshBot = await botFields(d.botId);
+      await api(d.endpoint, { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ ...d.body, ...freshBot }) });
+    }
     msg(d.msgId, d.okText || pendingOkText(d), 'ok');
     loadJobs();
   } catch (e) { msg(d.msgId, errText(e), 'err'); }
@@ -43257,7 +43613,8 @@ function mfClipBody(p) {
     start_image_job_id: mfState[p].frameJobId || undefined,
     aspect_ratio: '9:16' };
   if (isHouseModel(model)) {
-    body.lane = 'draft';
+    // No lane rides along. The guided clip is the plain
+    // default, and each house model prices on its own lane.
     body.segments = 1;
   } else {
     body.duration_seconds = Number($(p + '-duration').value) || 10;
@@ -43825,8 +44182,14 @@ function buildCreate() {
     msg('job-msg', 'Add the length in seconds for each video reference.', 'err');
     return null;
   }
+  // Only Wan 2.2 sells a lane pick. The other house models
+  // price on their own lane, so the hidden lane select,
+  // which may still say Production, never rides along.
   const jobBody = isHouseModel(model)
-    ? { model: model, lane: selectedEffect ? 'effects' : $('lane').value, prompt: $('prompt').value,
+    ? { model: model,
+        ...(model === 'wan2.2'
+          ? { lane: selectedEffect ? 'effects' : $('lane').value } : {}),
+        prompt: $('prompt').value,
         music_prompt: $('music').disabled ? '' : $('music').value,
         speech_script: $('speech').disabled ? '' : $('speech').value,
         speech_voice: $('speech').disabled ? '' : $('speech-voice').value,
@@ -44465,6 +44828,171 @@ async function jobBoxClick(e) {
 $('jobs').addEventListener('click', jobBoxClick);
 $('image-jobs').addEventListener('click', jobBoxClick);
 
+// One remembered Clip or template upload per slot, across a
+// reload (2026-12-16), the Clone shape. The page alone meant
+// a reload uploaded a second copy under a new id, and the
+// create attempt keyed on that id could never find the first
+// job again. Only a digest of the picked file's name, size,
+// date, and type rides local storage, with the upload id or
+// with the one attempt key still in flight. Never the name
+// itself, the file, a price, a length, or anything about the
+// account. The customer still picks the file. Nothing resumes
+// on its own. A remembered id is checked and priced by the
+// server on every pick, and it stays remembered after a job
+// starts, because the source is reusable and making the same
+// thing again on purpose is a fresh create attempt. No digest
+// or no storage in this browser keeps the page flow as it was.
+const MF_UPLOAD_SLOTS = {
+  clip: { store: 'mf-clip-upload', scope: 'clip-upload' },
+  captions: { store: 'mf-template-captions-upload',
+              scope: 'template-captions-upload' },
+  presenter: { store: 'mf-template-presenter-upload',
+               scope: 'template-presenter-upload' },
+  showcase3d: { store: 'mf-template-showcase3d-upload',
+                scope: 'template-showcase3d-upload' },
+  laptopreveal: { store: 'mf-template-laptopreveal-upload',
+                  scope: 'template-laptopreveal-upload' },
+};
+async function mfUploadDigest(scope, file) {
+  try {
+    const hash = await crypto.subtle.digest('SHA-256',
+      new TextEncoder().encode(scope
+        + String.fromCharCode(0)
+        + JSON.stringify([file.name, file.size,
+                          file.lastModified, file.type])));
+    return [...new Uint8Array(hash)]
+      .map(b => b.toString(16).padStart(2, '0')).join('');
+  } catch (e) { return ''; }
+}
+function mfStoredUpload(store) {
+  let entry = null;
+  try { entry = JSON.parse(localStorage.getItem(store) || 'null'); }
+  catch (e) { return null; }
+  if (!entry || typeof entry !== 'object'
+      || typeof entry.digest !== 'string' || !entry.digest
+      || !((typeof entry.uploadId === 'string' && entry.uploadId)
+           || (typeof entry.attempt === 'string' && entry.attempt))) {
+    return null;
+  }
+  if (!(entry.expires > Date.now())) {
+    try { localStorage.removeItem(store); }
+    catch (e) { /* page flow only from here */ }
+    return null;
+  }
+  return entry;
+}
+function mfSaveUpload(store, entry) {
+  try { localStorage.setItem(store, JSON.stringify({ ...entry, expires: Date.now() + 7 * 86400 * 1000 })); }
+  catch (e) { /* the page still holds this upload */ }
+}
+function mfClearUpload(store) {
+  try { localStorage.removeItem(store); }
+  catch (e) { /* it runs out on its own */ }
+}
+function mfDeadUpload(slot, e) {
+  // The exact answered death each fact gives, and nothing
+  // near it. Every other end may mean work already exists.
+  if (!e) return false;
+  return slot === 'clip'
+    ? e.status === 404 && e.message === 'unknown upload'
+    : e.status === 422
+      && e.message === 'that upload could not be found';
+}
+function mfUploadIdOf(q) {
+  // A cut answer names no upload. It is never ready, and the
+  // attempt that sent it stays in flight, so a retry can
+  // read the landed copy back instead of storing another.
+  if (!q || typeof q.upload_id !== 'string' || !q.upload_id)
+    throw new Error(ERR_GENERIC);
+  return q;
+}
+async function mfCheckUpload(slot, uploadId) {
+  const q = slot === 'clip'
+    ? await api('/api/clips/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ upload_id: uploadId }) })
+    : await api('/api/templates/upload/check', { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ template: slot, upload_id: uploadId }) });
+  return mfUploadIdOf(q);
+}
+async function mfSendUpload(slot, file, attempt) {
+  const fd = new FormData(); fd.append('file', file);
+  const opts = { method: 'POST',
+    headers: { 'Idempotency-Key': attempt }, body: fd };
+  const r = slot === 'clip'
+    ? await fetch('/api/clips/upload', opts)
+    : await fetch('/api/templates/upload', opts);
+  const q = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const err = new Error(httpErrText(r.status, q));
+    err.status = r.status;
+    throw err;
+  }
+  return mfUploadIdOf(q);
+}
+function mfUploadRefused(home, digest, e) {
+  // An answered refusal accepted nothing, so its attempt key
+  // is done. A busy answer may still be running, and offline
+  // or a server error may have landed, so those keys stay.
+  if (digest && e && e.status >= 400 && e.status < 500
+      && e.status !== 409) mfClearUpload(home.store);
+}
+async function mfPickedUpload(slot, file) {
+  const home = MF_UPLOAD_SLOTS[slot];
+  const digest = await mfUploadDigest(home.scope, file);
+  let entry = digest ? mfStoredUpload(home.store) : null;
+  if (entry && entry.digest !== digest) entry = null;
+  if (entry && entry.uploadId) {
+    try { return await mfCheckUpload(slot, entry.uploadId); }
+    catch (e) {
+      if (!mfDeadUpload(slot, e)) throw e;
+      mfClearUpload(home.store);
+      entry = null;
+    }
+  }
+  // No live id. One attempt key bound to this picked file
+  // rides storage while it is in flight, so a lost answer or
+  // a reload retries the same attempt and the server reads
+  // the one landed copy back.
+  let attempt = (entry && entry.attempt) || mfRandomAttemptKey();
+  const reused = !!(entry && entry.attempt);
+  if (digest && !reused) mfSaveUpload(home.store, { digest, attempt });
+  let q;
+  try {
+    q = await mfSendUpload(slot, file, attempt);
+  } catch (e) {
+    if (!reused || !mfDeadUpload(slot, e)) {
+      mfUploadRefused(home, digest, e);
+      throw e;
+    }
+    // That attempt finished and its upload is dead. A fresh
+    // key, one more send, and no loop past it.
+    mfClearUpload(home.store);
+    attempt = mfRandomAttemptKey();
+    if (digest) mfSaveUpload(home.store, { digest, attempt });
+    try { q = await mfSendUpload(slot, file, attempt); }
+    catch (e2) { mfUploadRefused(home, digest, e2); throw e2; }
+  }
+  if (digest) mfSaveUpload(home.store, { digest, uploadId: q.upload_id });
+  return q;
+}
+function mfTemplateUploadSlot(template) {
+  // The picked file, its own upload flow, and its page id,
+  // named by the template alone for the create time mend.
+  if (template === 'captions') return {
+    file: tplClipFile || $('tpl-clip-file').files[0],
+    upload: uploadTplClip, id: () => tplUploadId };
+  if (template === 'presenter') return {
+    file: presenterPhotoFile || $('mf-presenter-photo').files[0],
+    upload: uploadPresenterPhoto, id: () => presenterUploadId };
+  if (template === 'showcase3d') return {
+    file: showcasePhotoFile || $('mf-showcase3d-photo').files[0],
+    upload: uploadShowcasePhoto, id: () => showcaseUploadId };
+  if (template === 'laptopreveal') return {
+    file: laptopPhotoFile || $('mf-laptopreveal-photo').files[0],
+    upload: uploadLaptopPhoto, id: () => laptopUploadId };
+  return null;
+}
+
 // ---- Clip tab ----
 let clipUploadId = null;
 let clipQuote = null;
@@ -44513,45 +45041,68 @@ $('clip-url').addEventListener('change', async () => {
     msg('clip-msg', q.title ? 'Found it. ' + q.title : '', '');
   } catch (e) { msg('clip-msg', errText(e), 'err'); $('clip-charge').textContent = ''; }
 });
-$('clip-file').addEventListener('change', async () => {
-  const f = $('clip-file').files[0];
-  if (!f) return;
+async function clipUploadPicked(f) {
+  // A new pick drops the old id first, so a file that fails
+  // can never leave Create spending on the one before it.
   // The field itself shows the upload until it lands: the
   // input sits disabled and its line carries the spinner.
+  clipUploadId = null;
   $('clip-file').disabled = true;
   try {
     spinMsg('clip-msg', 'Uploading your file...');
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/clips/upload', { method: 'POST', body: fd });
-    const q = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    const q = await mfPickedUpload('clip', f);
     clipUploadId = q.upload_id;
     clipChargeLine(q);
     msg('clip-msg', 'File ready.', 'ok');
-  } catch (e) { msg('clip-msg', errText(e), 'err'); }
-  finally { $('clip-file').disabled = false; }
+    return q;
+  } finally { $('clip-file').disabled = false; }
+}
+$('clip-file').addEventListener('change', async () => {
+  const f = $('clip-file').files[0];
+  clipUploadId = null;
+  if (!f) return;
+  try { await clipUploadPicked(f); }
+  catch (e) { msg('clip-msg', errText(e), 'err'); }
 });
 $('make-clips').onclick = async () => {
   if (!currentUser) { openAuthPanel(); return; }
   const btn = $('make-clips');
   btnBusy(btn, 'Starting...');
   try {
-    msg('clip-msg', 'Working on the bot check...');
-    btnLabel(btn, 'Working on the bot check...');
-    const bot = await botFields('botcheck3');
-    const payload = { clip_count: $('clip-count').value === 'auto' ? 'auto' : Number($('clip-count').value), length: $('clip-length').value,
-      caption_style: $('clip-style').value, layout: $('clip-layout').value, ...bot };
-    if (clipUploadId) payload.upload_id = clipUploadId;
-    else if ($('clip-url').value.trim()) payload.url = $('clip-url').value.trim();
-    else { msg('clip-msg', 'Paste a link or upload a file first.', 'err'); return; }
-    const r = await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(payload) });
+    const file = $('clip-file').files[0];
+    const url = $('clip-url').value.trim();
+    // A picked file whose upload never landed goes up here,
+    // the retry the button always owed it. A link in the box
+    // is the pick, so it never brings a file back.
+    if (!clipUploadId && file && !url) await clipUploadPicked(file);
+    if (!clipUploadId && !url) { msg('clip-msg', 'Paste a link or upload a file first.', 'err'); return; }
+    const make = async () => {
+      msg('clip-msg', 'Working on the bot check...');
+      btnLabel(btn, 'Working on the bot check...');
+      const bot = await botFields('botcheck3');
+      const payload = { clip_count: $('clip-count').value === 'auto' ? 'auto' : Number($('clip-count').value), length: $('clip-length').value,
+        caption_style: $('clip-style').value, layout: $('clip-layout').value, ...bot };
+      if (clipUploadId) payload.upload_id = clipUploadId;
+      else payload.url = url;
+      return await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload) });
+    };
+    try {
+      await make();
+    } catch (e) {
+      // The one answered dead upload before any charge mends
+      // once while its file is still picked, the template
+      // shape. Every other end stays put.
+      if (!clipUploadId || !file || !mfDeadUpload('clip', e)) throw e;
+      mfClearUpload(MF_UPLOAD_SLOTS.clip.store);
+      await clipUploadPicked(file);
+      await make();
+    }
     msg('clip-msg', 'Clipping started. We will find and cut the best moments.', 'ok');
     loadJobs();
   } catch (e) { msg('clip-msg', errText(e), 'err'); }
   finally { btnDone(btn); }
 };
-
 // ---- Clone ----
 // The Clone tab: a source comes in by link
 // (any public video site), by upload, or from the library the
@@ -45818,7 +46369,8 @@ $('tpl-template').addEventListener('change', tplShowFields);
 $('tpl-clip-file').addEventListener('change', async () => {
   const f = $('tpl-clip-file').files[0];
   tplClipFile = f || null;
-  if (!f) { tplUploadId = null; return; }
+  tplUploadId = null;
+  if (!f) return;
   if (!currentUser) {
     msg('tpl-msg', 'Clip picked. It uploads when you sign in, and your card starts right after.', 'ok');
     return;
@@ -45828,15 +46380,13 @@ $('tpl-clip-file').addEventListener('change', async () => {
 async function uploadTplClip() {
   const f = tplClipFile || $('tpl-clip-file').files[0];
   if (!f) return;
+  tplUploadId = null;
   // The field shows the upload until it lands, the same
   // treatment as the clip lane's file pick.
   $('tpl-clip-file').disabled = true;
   try {
     spinMsg('tpl-msg', 'Uploading your clip...');
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/templates/upload', { method: 'POST', body: fd });
-    const q = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    const q = await mfPickedUpload('captions', f);
     tplUploadId = q.upload_id;
     msg('tpl-msg', 'Clip ready. It runs ' + q.duration_seconds + ' seconds.', 'ok');
     restoredFileArrived('upload_id', tplUploadId);
@@ -45852,7 +46402,8 @@ let presenterPhotoFile = null;
 $('mf-presenter-photo').addEventListener('change', async () => {
   const f = $('mf-presenter-photo').files[0];
   presenterPhotoFile = f || null;
-  if (!f) { presenterUploadId = null; return; }
+  presenterUploadId = null;
+  if (!f) return;
   if (!currentUser) {
     msg('job-msg', 'Photo picked. It uploads when you sign in, and your presenter starts right after.', 'ok');
     return;
@@ -45862,13 +46413,11 @@ $('mf-presenter-photo').addEventListener('change', async () => {
 async function uploadPresenterPhoto() {
   const f = presenterPhotoFile || $('mf-presenter-photo').files[0];
   if (!f) return;
+  presenterUploadId = null;
   $('mf-presenter-photo').disabled = true;
   try {
     spinMsg('job-msg', 'Uploading your photo...');
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/templates/upload', { method: 'POST', body: fd });
-    const q = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    const q = await mfPickedUpload('presenter', f);
     presenterUploadId = q.upload_id;
     msg('job-msg', 'Photo ready. Write the script and press Create.', 'ok');
   } catch (e) { msg('job-msg', errText(e), 'err'); }
@@ -45881,7 +46430,8 @@ let showcasePhotoFile = null;
 $('mf-showcase3d-photo').addEventListener('change', async () => {
   const f = $('mf-showcase3d-photo').files[0];
   showcasePhotoFile = f || null;
-  if (!f) { showcaseUploadId = null; return; }
+  showcaseUploadId = null;
+  if (!f) return;
   if (!currentUser) {
     msg('job-msg', 'Photo picked. It uploads when you sign in, and your showcase starts right after.', 'ok');
     return;
@@ -45891,13 +46441,11 @@ $('mf-showcase3d-photo').addEventListener('change', async () => {
 async function uploadShowcasePhoto() {
   const f = showcasePhotoFile || $('mf-showcase3d-photo').files[0];
   if (!f) return;
+  showcaseUploadId = null;
   $('mf-showcase3d-photo').disabled = true;
   try {
     spinMsg('job-msg', 'Uploading your photo...');
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/templates/upload', { method: 'POST', body: fd });
-    const q = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    const q = await mfPickedUpload('showcase3d', f);
     showcaseUploadId = q.upload_id;
     msg('job-msg', 'Photo ready. Write your headline and press Create.', 'ok');
   } catch (e) { msg('job-msg', errText(e), 'err'); }
@@ -45919,13 +46467,11 @@ $('mf-laptopreveal-photo').addEventListener('change', async () => {
 async function uploadLaptopPhoto() {
   const f = laptopPhotoFile || $('mf-laptopreveal-photo').files[0];
   if (!f) return;
+  laptopUploadId = null;
   $('mf-laptopreveal-photo').disabled = true;
   try {
     spinMsg('job-msg', 'Uploading your screenshot...');
-    const fd = new FormData(); fd.append('file', f);
-    const r = await fetch('/api/templates/upload', { method: 'POST', body: fd });
-    const q = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(httpErrText(r.status, q));
+    const q = await mfPickedUpload('laptopreveal', f);
     laptopUploadId = q.upload_id;
     msg('job-msg', 'Screenshot ready. Write your words and press Create.', 'ok');
   } catch (e) { msg('job-msg', errText(e), 'err'); }

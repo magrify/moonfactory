@@ -99,6 +99,7 @@ studio = {
     "shorts": shorts, "jobs": jobs, "meta": meta,
     "llm_providers": SimpleNamespace(
         is_draft_model=lambda value: False,
+        DRAFT_MODEL_DEFAULT="default",
         normalize_draft_model=lambda value: value or None,
         DraftModelUnavailable=type("DraftModelUnavailable",
                                    (Exception,), {})),
