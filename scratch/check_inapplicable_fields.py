@@ -752,7 +752,8 @@ check("custom music only" in mcp_server._SHORT_INPUTS[
     "the agent shorts schema still sells music words everywhere")
 
 # A voice needs a spoken line, and a caption style past the
-# plain one needs captions on. Captions with no speech stay.
+# plain one needs captions on. Captions with no spoken line
+# stay on Seedance, because that lane speaks on its own.
 for body in ({}, {"speech_voice": None}, {"speech_voice": ""},
              {"speech_voice": "  "},
              {"speech_voice": app.DEFAULT_SPEECH_VOICE},
@@ -794,6 +795,70 @@ for body, words in (
          "a caption style needs captions on")):
     check(words in str(detail(body, "seedance")),
           f"a voice or caption field accepted: {body}")
+# Captions on a lane with no speech or audio of its own need
+# the spoken line they would show. A real line, captions off,
+# native audio, and native speech all keep their old shape,
+# and a sound off pick does not turn a native lane silent.
+silent_words = "captions on this model need a spoken line"
+for body in ({"captions": True},
+             {"captions": 1, "caption_style": "karaoke"},
+             {"captions": True, "speech_script": None},
+             {"captions": True, "speech_script": ""},
+             {"captions": True, "speech_script": "  "},
+             {"captions": True, "speech_script": 123}):
+    check(detail(body, "wan2.2") == silent_words,
+          f"silent Wan captions accepted: {body}")
+check(detail({"captions": True}, "hailuo23") == silent_words,
+      "silent per second captions accepted")
+check(detail({"captions": True, "caption_style": "words"},
+             "wan2.2") == "pick one of the caption styles on the list",
+      "a bad caption style lost its own refusal")
+for body in ({}, {"captions": False}, {"captions": 0},
+             {"captions": ""}, {"captions": None},
+             {"captions": True, "speech_script": "hello"},
+             {"captions": True, "speech_script": " hello ",
+              "caption_style": "karaoke"}):
+    check(detail(body, "wan2.2") is None,
+          f"a valid silent lane caption body refused: {body}")
+check(app._silent_captions("wan2.2", True, None)
+      and not app._silent_captions("wan2.2", False, None)
+      and not app._silent_captions("wan2.2", True, " hello ")
+      and app._silent_captions("wan2.2", True, 123),
+      "the silent captions helper read a line wrong")
+native_audio = [model["id"] for model in app.MODELS
+                if not app.lane_audio(model["id"])["native_speech"]
+                and app.lane_audio(model["id"])["native_audio"]]
+check(native_audio == ["kling26_motion", "kling3_motion",
+                       "vidu_q2", "vidlab2", "vidra3",
+                       "minimax_h3_max"],
+      f"the native audio lanes moved: {native_audio}")
+for model in native_audio:
+    check(detail({"captions": True, "caption_style": "karaoke"},
+                 model) is None
+          and detail({"captions": True, "native_audio": False},
+                     model) is None,
+          f"{model} native audio captions changed")
+check(detail({"captions": True, "caption_style": "karaoke"},
+             "seedance") is None
+      and detail({"captions": True, "native_audio": False},
+                 "seedance") is None,
+      "native speech captions changed")
+# The whole shelf, read off the shelf and its audio record.
+check([model["id"] for model in app.MODELS]
+      and {model["id"] for model in app.MODELS}
+      == set(app.LANE_AUDIO),
+      "the shelf and its audio record no longer line up")
+for model in (model["id"] for model in app.MODELS):
+    audio = app.lane_audio(model)
+    wanted = (silent_words
+              if not audio["native_speech"]
+              and not audio["native_audio"] else None)
+    check(detail({"captions": True}, model) == wanted
+          and detail({"captions": True,
+                      "speech_script": "hello"}, model) is None
+          and detail({"captions": False}, model) is None,
+          f"{model} captions do not follow its audio record")
+
 # A display quote leaves the create only picks alone, and
 # still reads the length, size, and lane it prices.
 check(detail({"speech_voice": other_voice,
@@ -808,11 +873,21 @@ check(quote(U, {"model": "wan2.2", "speech_voice": other_voice,
                 "caption_style": "karaoke",
                 "captions": False})["model"] == "wan2.2",
       "a display quote gained create only refusals")
+# Silent captions are create only too. The display quote
+# still prices the same job at the same price.
+check(detail({"captions": True, "caption_style": "karaoke"},
+             "wan2.2", check_create=False) is None
+      and quote(U, {"model": "wan2.2", "captions": True,
+                    "caption_style": "karaoke"})
+      == quote(U, {"model": "wan2.2"}),
+      "a silent caption display quote or its price changed")
 for body, words in (
         ({"speech_voice": other_voice},
          "a voice needs a spoken line"),
         ({"caption_style": "karaoke", "captions": False},
          "a caption style needs captions on"),
+        ({"captions": True, "caption_style": "karaoke"},
+         silent_words),
         ({"caption_style": "words"}, "caption styles on the list"),
         ({"speech_voice": "clone"},
          "voice cloning needs a spoken line")):
@@ -823,12 +898,12 @@ for body, words in (
         U, {"model": "wan2.2", "prompt": "a moon", **b}),
         words, f"preflight voice or caption {body}")
 check(preflight(U, {"model": "wan2.2", "prompt": "a moon",
-                    "captions": True,
+                    "captions": True, "speech_script": "hello",
                     "caption_style": "karaoke"}) is None
       and preflight(U, {"model": "wan2.2", "prompt": "a moon",
                         "speech_voice": other_voice,
                         "speech_script": "hello"}) is None,
-      "captions with no speech or a voiced line broke")
+      "captions with a spoken line or a voiced line broke")
 
 # Retries, run for real against a capturing create. A chained
 # per second record, a probed house record, every canonical
@@ -934,9 +1009,33 @@ made = retried(video_record(
     captions=True, caption_style="pop"))
 check(made["lane"] == "production"
       and made["camera_presets"] == ["fun-pan-left"]
-      and made["caption_style"] == "pop"
+      and made["captions"] is False
+      and made["caption_style"] is None
       and detail(made, "wan2.2") is None,
-      f"a Fun Camera retry broke: {made}")
+      f"a Fun Camera retry kept silent captions: {made}")
+# The same dead pick on a silent per second record leaves
+# before its style is read. Native audio and native speech
+# records keep captions with no spoken line, sound off
+# included, and the effect record above keeps a silent lane
+# line and its captions.
+made = retried(video_record(
+    model="hailuo23", lane="hailuo23", duration_seconds=5,
+    resolution="720p", speech_script="  ",
+    captions=True, caption_style="karaoke"))
+check(made["captions"] is False
+      and made["caption_style"] is None
+      and detail(made, "hailuo23") is None,
+      f"a silent per second retry kept captions: {made}")
+for model in ("vidlab2", "seedance"):
+    made = retried(video_record(
+        model=model, lane=model, duration_seconds=5,
+        resolution="720p", native_audio=False,
+        captions=True, caption_style="pop"))
+    check(made["captions"] is True
+          and made["caption_style"] == "pop"
+          and made["native_audio"] is False
+          and detail(made, model) is None,
+          f"a {model} retry lost native captions: {made}")
 # A short retry sends its written words and no draft model.
 retry_jobs.clear()
 retry_jobs["oldshort"] = {
@@ -952,6 +1051,79 @@ check("draft_model" not in short_bodies[-1]
       and short(U, dict(short_bodies[-1]), "")["topic"]
       == "small parks",
       f"a short retry kept its draft model: {short_bodies[-1]}")
+
+# Drama captions need a spoken line in the cleaned
+# storyboard. The real storyboard cleaner and create core
+# run here, so whitespace is no line, and a refusal lands
+# before the content gate, the hold, a job, or a shot.
+drama_jobs, drama_plans = {}, {}
+drama_gates, drama_holds, drama_shots = [], [], []
+drama_ns = dict(ns)
+drama_ns.update({
+    "jobs": drama_jobs, "dramas": drama_plans, "users": {},
+    "api_lane_state": lambda model: {"paused": False},
+    "enforce_prompt_gate": lambda *a: drama_gates.append(a),
+    "_drama_entity_refs": lambda user, entity: [],
+    "classify_input_images": lambda **kw: "clean",
+    "input_gate_refusal": lambda *a: None,
+    "_check_video_concurrency": lambda user: None,
+    "_drama_estimate": lambda user, seconds: {
+        "cap_raw_cents": 30, "raw_cost_cents": 30,
+        "balance_debit_cents": 40},
+    "_drama_hold_rails": lambda user, est: (
+        drama_holds.append(user["id"]) or ("balance", 40)),
+    "stamp_input_verdict": lambda job, verdict: None,
+    "_drama_create_shot_job": lambda user, parent, rec, shot:
+        drama_shots.append(parent["id"]),
+})
+exec(fn("create_drama_core"), drama_ns)  # noqa: S102
+
+
+def drama_body(name, lines, captions):
+    drama_plans[name] = {
+        "id": name, "user_id": U["id"], "source_text": "A walk",
+        "title": "Moon", "summary": "Sam walks home",
+        "parent_job_id": None}
+    return {
+        "drama_id": name, "captions": captions,
+        "entities": {
+            "people": [{
+                "name": "Sam", "description": "A tall host",
+                "picture": {"type": "character",
+                            "character_id": "c1"},
+                "approved": True}],
+            "place": {"name": "Moon", "description": "Bright",
+                      "approved": True}},
+        "shots": [{
+            "action": f"Sam walks through shot {index + 1}",
+            "people": ["Sam"], "spoken_line": line,
+            "speaker": "Sam"} for index, line in enumerate(lines)]}
+
+
+make_drama = drama_ns["create_drama_core"]
+for name, lines in (("empty", [""] * 4),
+                    ("spaces", ["  "] * 4)):
+    before = (len(drama_gates), len(drama_holds),
+              len(drama_jobs), len(drama_shots))
+    exc = refused(lambda n=name, rows=lines: make_drama(
+        U, drama_body(n, rows, True), "", ""))
+    check(getattr(exc, "status_code", None) == 422
+          and getattr(exc, "detail", "")
+          == "Captions need at least one spoken line. "
+             "Add a line or turn captions off."
+          and before == (len(drama_gates), len(drama_holds),
+                         len(drama_jobs), len(drama_shots))
+          and drama_plans[name]["parent_job_id"] is None,
+          f"Drama captions with {name} lines ran or held: {exc!r}")
+made = make_drama(U, drama_body(
+    "one-line", ["", "", "Hello there.", ""], True), "", "")
+check(made.status_code == 202 and made.content["captions"] is True
+      and len(drama_holds) == 1 and len(drama_shots) == 1,
+      f"Drama captions with one line broke: {made.content}")
+made = make_drama(U, drama_body("off", [""] * 4, False), "", "")
+check(made.status_code == 202 and made.content["captions"] is False
+      and len(drama_holds) == 2 and len(drama_shots) == 2,
+      f"a Drama episode with captions off broke: {made.content}")
 
 # The studio. Only Wan 2.2 sends a lane, a guided clip sends
 # no lane at all, and one scrub at the send covers a fresh

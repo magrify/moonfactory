@@ -293,6 +293,10 @@ CAPTION_PROMPT = ("a red hot air balloon rising over green hills, "
 CAPTION_LINE = "Welcome to Moonfactory, where your ideas become video."
 
 
+# Historical slot note, 2026-12-16. Wan 2.2 captions with no
+# spoken line now refuse at create, so the caption_silent
+# submit below is no longer a runnable proof shape. Its old
+# tracked job can still be read back. Do not submit it again.
 @app.function(image=image,
               secrets=[modal.Secret.from_name("moonfactory-secrets")],
               timeout=300)

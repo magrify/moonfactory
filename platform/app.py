@@ -7144,6 +7144,23 @@ def lane_audio(model: str) -> dict:
     })
 
 
+def _silent_captions(model: str, captions, speech_script) -> bool:
+    """Captions with nothing for them to caption.
+
+    A spoken line gives a silent lane its voiceover words.
+    A lane with native speech or native audio may still
+    carry words of its own, so only a lane with neither is
+    silent here. The customer's sound choice is a separate
+    pick and does not change what the lane itself can make.
+    """
+    if not captions:
+        return False
+    if isinstance(speech_script, str) and speech_script.strip():
+        return False
+    audio = lane_audio(model)
+    return not audio["native_speech"] and not audio["native_audio"]
+
+
 def lip_sync_applies(model: str, speech_script) -> bool:
     """Jack's built-in lip sync rule (2026-11-17): every video
     where someone or something is talking must have its mouth
@@ -8333,14 +8350,17 @@ def _inapplicable_video_detail(body: dict, model: str,
                                CLONE_VOICE_ID) and not script:
         # The clone pick keeps its own spoken line message
         # in create and preflight. The default voice is no
-        # pick at all, and captions with no speech stay as
-        # they are, because the model may speak on its own.
+        # pick at all. Captions with no spoken line stay on
+        # a lane that makes speech or audio of its own, and
+        # refuse below on a lane that makes neither.
         return "a voice needs a spoken line"
     style = str(body.get("caption_style") or "").strip().lower()
     if style and style not in VIDEO_CAPTION_STYLES:
         return "pick one of the caption styles on the list"
     if style in ("karaoke", "pop") and not bool(body.get("captions")):
         return "a caption style needs captions on"
+    if _silent_captions(model, body.get("captions"), script):
+        return "captions on this model need a spoken line"
     if model != "magi2":
         if carries(body.get("reference_notes")):
             return "reference notes are for MAGI-2 only"
@@ -26109,7 +26129,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # segments it makes. A voice with no spoken line and
         # a caption style with captions off never ran either,
         # the clone voice included, so its recording is never
-        # read below. The retry drops each one instead of
+        # read below, and captions on a lane with no speech
+        # or audio of its own and no spoken line never had
+        # words to show. The retry drops each one instead of
         # refusing work the customer already made once.
         if new_body["model"] in PER_SECOND_MODELS:
             new_body["segments"] = None
@@ -26119,6 +26141,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             new_body["resolution"] = None
         if not str(new_body.get("speech_script") or "").strip():
             new_body["speech_voice"] = None
+        if _silent_captions(new_body["model"],
+                            new_body.get("captions"),
+                            new_body.get("speech_script")):
+            new_body["captions"] = False
         if not new_body.get("captions"):
             new_body["caption_style"] = None
         if controls.video_entry(new_body["model"]) is not None \
@@ -33391,6 +33417,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 body.get("entities"), body.get("shots"))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
+        if bool(body.get("captions")) and not any(
+                shot["spoken_line"] for shot in shots):
+            raise HTTPException(
+                status_code=422,
+                detail="Captions need at least one spoken line. Add a line or turn captions off.")
         # The illegal-content gate (Jack, 2026-11-24): the
         # confirmed storyboard is user text (the source, the
         # names and looks, the actions and spoken lines),

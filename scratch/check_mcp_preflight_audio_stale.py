@@ -190,7 +190,14 @@ ns = {
     "image_character_pictures": lambda c, e: [],
     "quote_job_core": quote_job, "quote_image_core": quote_image,
 }
-for name in ("_inapplicable_video_detail",
+for node in TREE.body:
+    if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name)
+            and target.id == "LANE_AUDIO"
+            for target in node.targets):
+        exec(ast.get_source_segment(SRC, node), ns)  # noqa: S102
+for name in ("lane_audio", "_silent_captions",
+             "_inapplicable_video_detail",
              "_mcp_account_preflight", "_mcp_free_preflight",
              "_mcp_video_preflight", "_mcp_image_preflight",
              "_mcp_blocked", "_mcp_video_quote", "_mcp_image_quote"):

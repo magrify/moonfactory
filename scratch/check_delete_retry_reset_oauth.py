@@ -184,10 +184,11 @@ for _node in TREE.body:
     if isinstance(_node, ast.Assign) and any(
             isinstance(t, ast.Name)
             and t.id in ("_COMMON_CREATE_FIELDS",
-                         "PER_SECOND_MODELS")
+                         "PER_SECOND_MODELS", "LANE_AUDIO")
             for t in _node.targets):
         exec(ast.get_source_segment(SRC, _node), rns)
-for _name in ("_unknown_create_fields", "_unknown_fields_detail",
+for _name in ("lane_audio", "_silent_captions",
+              "_unknown_create_fields", "_unknown_fields_detail",
               "_refuse_unknown_fields", "_idempotent_create"):
     exec(func_src(_name), rns)
 exec(func_src("regenerate"), rns)
