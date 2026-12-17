@@ -67,7 +67,8 @@ for name in (
         "save_user", "is_paid", "_public_character",
         "_character_paid", "_store_character_images",
         "_find_character", "_characters_core",
-        "_save_character_core", "_character_upload_rec",
+        "_character_create_seen", "_save_character_core",
+        "_character_upload_rec",
         "_character_job_plan",
         "quote_character_core", "create_character_core",
         "_character_edit_record", "_character_attempt",
@@ -336,7 +337,7 @@ args = cli.build_parser().parse_args([
     "--name", "Brass key"])
 check(cli.run(args, fake) == {"ok": "add_character_element"}
       and fake.calls[0][1]["kind"] == "prop", "CLI element moved")
-check("_save_character_core(\n                fresh, profile, images, attempt)"
+check("_save_character_core(\n                fresh, profile, images, attempt, fingerprint)"
       in fn("create_character"), "website save core split")
 tools = {x["name"]: x for x in mcp_server.TOOLS}
 check(tools["quote_character"]["annotations"]["readOnlyHint"]

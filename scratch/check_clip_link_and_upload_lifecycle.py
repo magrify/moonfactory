@@ -267,6 +267,8 @@ LINK = {"url": "https://x.test/v", "clip_count": 3,
 
 check("quoted_source_minutes" in ns["_CLIP_CREATE_FIELDS"]
       and "quoted_source_minutes" not in ns["_CLIP_QUOTE_FIELDS"]
+      and "quoted_source_seconds" in ns["_CLIP_CREATE_FIELDS"]
+      and "quoted_source_seconds" not in ns["_CLIP_QUOTE_FIELDS"]
       and "duration_seconds" in ns["_CLIP_QUOTE_FIELDS"]
       and "duration_seconds" not in ns["_CLIP_CREATE_FIELDS"],
       "the Clip field lists moved")
@@ -313,6 +315,60 @@ for body in (dict(LINK), {**LINK, "quoted_source_minutes": None}):
     check(next(iter(jobs.values()))["source_minutes"] == 10,
           "a create with no displayed quote broke")
 
+# More than five seconds of drift is a changed link even
+# inside the same billed minute, paid and free alike, and
+# nothing touches the ceiling, a reload, a hold, a free
+# place, a job, or a spawn. Five seconds exactly still runs.
+for extra, label in (
+        ({}, "paid"),
+        ({"plan": "free", "paid": False, "balance_cents": 0},
+         "free")):
+    for quoted, duration in ((100.0, 105.01), (110.0, 104.99),
+                             (61.0, 120.0)):
+        reset()
+        user = account(**extra)
+        before = copy.deepcopy(user)
+        probe_state["duration"] = duration
+        exc = refused(lambda q=quoted: ns["create_clip_core"](
+            user, {**LINK, "quoted_source_minutes": 2,
+                   "quoted_source_seconds": q}, "127.0.0.1"))
+        check(dead(exc, 409, CHANGED) and not jobs
+              and not calls["ceiling"] and not calls["reload"]
+              and not calls["reserve"] and not calls["save"]
+              and not calls["spawn"] and user == before
+              and meta["freecount:total"] == 0,
+              f"a {label} link drifted past five seconds and ran "
+              f"{quoted} {duration} {exc!r} {calls}")
+for quoted, duration in ((100.0, 105.0), (110.0, 105.0),
+                         (100.0, 100.0)):
+    reset()
+    user = account()
+    probe_state["duration"] = duration
+    made = ns["create_clip_core"](
+        user, {**LINK, "quoted_source_minutes": 2,
+               "quoted_source_seconds": quoted}, "127.0.0.1")
+    check(made.status_code == 202
+          and next(iter(jobs.values()))["duration_seconds"]
+          == duration,
+          f"five seconds or less refused {quoted} {duration}")
+# Seconds alone guard the drift, and a price move inside
+# five seconds still refuses on the billed minutes.
+reset()
+user = account()
+probe_state["duration"] = 120.0
+exc = refused(lambda: ns["create_clip_core"](
+    user, {**LINK, "quoted_source_seconds": 61.0}, "127.0.0.1"))
+check(dead(exc, 409, CHANGED) and not jobs,
+      "quoted seconds alone did not guard the link")
+reset()
+user = account()
+probe_state["duration"] = 65.0
+exc = refused(lambda: ns["create_clip_core"](
+    user, {**LINK, "quoted_source_minutes": 1,
+           "quoted_source_seconds": 60.0}, "127.0.0.1"))
+check(dead(exc, 409, CHANGED) and not jobs,
+      "a billed minute move inside five seconds ran")
+
 # Bad shapes refuse before a probe. An upload takes no quoted
 # minutes, and agents stay upload only.
 for value in (True, 0, 181, 1.5, "2", [2], ""):
@@ -334,6 +390,26 @@ check(dead(exc, 422, "quoted_source_minutes belongs to a link. "
                      "Leave it out beside an upload")
       and not calls["fact"] and not jobs,
       "an upload took quoted link minutes")
+for value in (True, 0, -1, 10801, "100", [100], "",
+              float("inf"), float("nan")):
+    reset()
+    user = account()
+    exc = refused(lambda v=value: ns["create_clip_core"](
+        user, {**LINK, "quoted_source_seconds": v}, "127.0.0.1"))
+    check(getattr(exc, "status_code", None) == 422
+          and "quoted_source_seconds must be in the clipping limit"
+          == str(getattr(exc, "detail", ""))
+          and not calls["probe"] and not jobs,
+          f"quoted seconds {value!r} rode or probed: {exc!r}")
+reset()
+user = account()
+exc = refused(lambda: ns["create_clip_core"](
+    user, {"upload_id": "up1", "quoted_source_seconds": 100},
+    "127.0.0.1"))
+check(dead(exc, 422, "quoted_source_seconds belongs to a link. "
+                     "Leave it out beside an upload")
+      and not calls["fact"] and not jobs,
+      "an upload took quoted link seconds")
 ns["create_clip_core"](user, {"upload_id": "up1"}, "127.0.0.1",
                        upload_only=True)
 check(next(iter(jobs.values()))["upload_path"],
@@ -529,6 +605,8 @@ start = SRC.index("let clipPick = null;")
 clip_block = SRC[start:SRC.index("\n// ---- Clone ----", start)]
 check("payload.quoted_source_minutes = pick.quote.source_minutes"
       in clip_block, "the studio dropped the quoted minutes")
+check("payload.quoted_source_seconds = pick.quote.duration_seconds"
+      in clip_block, "the studio dropped the quoted seconds")
 
 if shutil.which("node"):
     script = r"""
@@ -589,8 +667,10 @@ function typeLink(url) { $('clip-url').value = url; $('clip-url').oninput(); }
       quotes++;
       return quotes === 1
         ? { method: 'balance', source_minutes: 2,
+            duration_seconds: 100.5,
             balance_charge_cents: 1000, title: 'Talk' }
         : { method: 'balance', source_minutes: 3,
+            duration_seconds: 150.25,
             balance_charge_cents: 1500, title: 'Talk' };
     }
     if (body.quoted_source_minutes === 2)
@@ -603,6 +683,7 @@ function typeLink(url) { $('clip-url').value = url; $('clip-url').oninput(); }
   want(seen('/api/clips/quote').length === 2
        && seen('/api/clips').length === 1
        && seen('/api/clips')[0][2].quoted_source_minutes === 2
+       && seen('/api/clips')[0][2].quoted_source_seconds === 100.5
        && seen('/api/clips')[0][2].url === 'https://x.test/v'
        && jobsLoaded === 0
        && $('clip-charge').textContent.includes('3 minutes')
@@ -612,6 +693,7 @@ function typeLink(url) { $('clip-url').value = url; $('clip-url').oninput(); }
   await $('make-clips').onclick();
   want(seen('/api/clips').length === 2
        && seen('/api/clips')[1][2].quoted_source_minutes === 3
+       && seen('/api/clips')[1][2].quoted_source_seconds === 150.25
        && seen('/api/clips/quote').length === 2
        && jobsLoaded === 1,
        'the next tap did not name the new minutes');
@@ -654,14 +736,16 @@ function typeLink(url) { $('clip-url').value = url; $('clip-url').oninput(); }
   // An upload names no quoted link minutes.
   reset();
   uploadFn = () => ({ upload_id: 'up1', method: 'balance',
-    source_minutes: 2, balance_charge_cents: 1000 });
+    source_minutes: 2, duration_seconds: 100.5,
+    balance_charge_cents: 1000 });
   apiFn = () => ({ id: 'j1' });
   $('clip-file').files = [{ name: 'talk.mp4' }];
   await $('clip-file').onchange();
   await $('make-clips').onclick();
   want(seen('/api/clips')[0][2].upload_id === 'up1'
-       && !('quoted_source_minutes' in seen('/api/clips')[0][2]),
-       'an upload carried quoted link minutes');
+       && !('quoted_source_minutes' in seen('/api/clips')[0][2])
+       && !('quoted_source_seconds' in seen('/api/clips')[0][2]),
+       'an upload carried quoted link facts');
 
   if (bad.length) { console.log('BAD ' + JSON.stringify(bad)); process.exit(1); }
   console.log('node clip changed link ok');

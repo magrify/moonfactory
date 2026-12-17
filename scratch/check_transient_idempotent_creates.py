@@ -374,7 +374,7 @@ ns = {
 for name in ("_template_claim_locked", "_account_create_locked",
              "_retry_child", "_claim_retry", "_finish_retry",
              "create_checks", "_idempotent_create",
-             "_save_character_core"):
+             "_character_create_seen", "_save_character_core"):
     exec(textwrap.dedent(func_src(name)), ns)  # noqa: S102
 
 # Transient state checks run before any rate bucket is counted.

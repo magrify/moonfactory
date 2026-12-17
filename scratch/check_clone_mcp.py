@@ -207,7 +207,8 @@ check(made["job"]["id"] == "job1" and checks == ["clone"]
       and state["core"]["_trusted_no_auto_reload"] is True
       and state["core"]["_trusted_job_fields"] == {
           "editclone_source_id": "src", "clone_mode": None}
-      and state["core"]["_trusted_char_verdict"]["flagged"] is False,
+      and state["core"]["_trusted_char_verdict"]["flagged"] is False
+      and state["core"]["_trusted_character_id"] == "char",
       "approved Clone did not use trusted shared core")
 check(events.index("preflight") < events.index("materialize")
       < events.index("core"), "Clone checks ran after media")

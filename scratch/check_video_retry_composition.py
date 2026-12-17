@@ -125,6 +125,17 @@ def core_spy(user, body, base, ip, **kw):
 
 
 ns["create_job_core"] = core_spy
+
+
+def clone_source(user, source_id):
+    job = jobs.get(source_id)
+    if not job or job.get("user_id") != user["id"] \
+            or job.get("status") != "done":
+        raise HTTPException(status_code=404, detail="unknown video")
+    return job
+
+
+ns["_editclone_source_job"] = clone_source
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"x" * 20).decode()
 PNG2 = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"y" * 20).decode()
 
@@ -372,9 +383,52 @@ check(exc is not None and before == (
     len(counted), len(submits), U["balance_cents"]),
     "a flagged parent verdict was lost or charged")
 
+# -- a Clone retry stays the Clone it was --
+# The stamp is what makes a house Wan 2.2 job an Animate
+# clone. Losing it sold a plain start picture job instead.
+put({"id": "src1", "user_id": "u1", "status": "done",
+     "kind": "editclone"})
+child = regen({**house, "id": "clonehouse", "has_end_frame": False,
+               "end_image_png_b64": None,
+               "editclone_source_id": "src1", "clone_mode": "mix"})
+body, kw = core_calls[-1]
+check(child.get("editclone_source_id") == "src1"
+      and child.get("clone_mode") == "mix"
+      and child["character_id"] == "c1"
+      and child["start_image_png_b64"] == PNG
+      and kw["_trusted_job_fields"] == {
+          "editclone_source_id": "src1", "clone_mode": "mix"}
+      and "editclone_source_id" not in body
+      and "clone_mode" not in body,
+      f"a house Clone retry lost its stamp: {child}")
+child = regen(per_second(
+    "cloneapi", reference_image_urls=refs, character_id="c1",
+    editclone_source_id="src1", clone_mode="bogus"))
+check(child.get("editclone_source_id") == "src1"
+      and not child.get("clone_mode")
+      and child["reference_image_urls"] == refs,
+      "a per second Clone retry lost its stamp or kept a bad mode")
+# A house Clone whose source is gone refuses before the core,
+# a count, a submit, or money. It never runs as plain work.
+before = (len(core_calls), len(counted), len(submits),
+          U["balance_cents"])
+exc = refused(lambda: regen(
+    {**house, "id": "clonegone", "has_end_frame": False,
+     "end_image_png_b64": None,
+     "editclone_source_id": "gone", "clone_mode": "move"}))
+check(exc is not None and before == (
+        len(core_calls), len(counted), len(submits),
+        U["balance_cents"]),
+      f"a Clone with no source ran anyway: {exc!r}")
+# Both Clone creates stamp the character from trusted fields,
+# because their composed body names no character pick.
+check(SRC.count('_trusted_character_id=plan["character"]["id"])')
+      == 2, "a Clone create lost its character stamp")
+
 # -- a customer body cannot name trusted fields --
 for field in ("_trusted_final_prompt", "_trusted_character_id",
-              "_trusted_char_verdict"):
+              "_trusted_char_verdict", "editclone_source_id",
+              "clone_mode"):
     exc = refused(lambda f=field: real_core(
         U, {"model": "seedance2", "prompt": "a moon", f: "x"},
         "", ""))

@@ -8242,8 +8242,8 @@ _HF_FIELD_LIMITS = {
 # bodies, and agent requests really send. Bot fields and the
 # attempt key ride every kind. Clip quotes also read a plain
 # duration, so that one field joins the quote list alone. A
-# Clip create may name the minutes its link quote showed, so
-# that one field joins the create list alone.
+# Clip create may name the minutes and seconds its link quote
+# showed, so those fields join the create list alone.
 _COMMON_CREATE_FIELDS = frozenset((
     "challenge_id", "challenge_nonce", "turnstile_token",
     "idempotency_key"))
@@ -8270,9 +8270,11 @@ _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "seed", "source_image"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
-    "quoted_source_minutes", "upload_id", "url"))
+    "quoted_source_minutes", "quoted_source_seconds",
+    "upload_id", "url"))
 _CLIP_QUOTE_FIELDS = ((_CLIP_CREATE_FIELDS
-                       - {"quoted_source_minutes"})
+                       - {"quoted_source_minutes",
+                          "quoted_source_seconds"})
                       | {"duration_seconds"})
 _ASSEMBLY_CREATE_FIELDS = _COMMON_CREATE_FIELDS | {"job_ids"}
 _SHORT_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
@@ -15027,15 +15029,59 @@ document.getElementById('go').onclick = async () => {{
                        for v in SPEECH_VOICES],
             "training_ready": CHARACTER_TRAINING_READY}
 
-    def _save_character_core(user, profile, images, attempt=None):
+    def _character_create_fingerprint(user, profile, images,
+                                      source_id):
+        """One hash for the exact website character work.
+
+        Account, cleaned words and voice, source job, and a
+        digest of every picture in order ride the hash. No
+        key, picture bytes, or other private copy is stored
+        for the attempt itself.
+        """
+        return hashlib.sha256(json.dumps({
+            "scope": "character_create", "user_id": user["id"],
+            "profile": profile, "source_job_id": source_id,
+            "images": [hashlib.sha256((
+                type(raw).__name__ + "\0" + (
+                    raw if isinstance(raw, str) else json.dumps(
+                        raw, sort_keys=True, default=str))
+                ).encode()).hexdigest() for raw in images],
+        }, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+
+    def _character_create_seen(characters, attempt, fingerprint):
+        """The character one create attempt already made.
+
+        The same work reads it back. Different work under
+        the same attempt refuses before a picture is stored
+        or judged and before another character is minted. A
+        record from before fingerprints cannot be told apart
+        that way, so it is adopted as it always was and no
+        duplicate is made.
+        """
+        if not attempt:
+            return None
+        for c in characters or []:
+            if c.get("save_attempt") != attempt:
+                continue
+            if fingerprint and c.get("save_fingerprint") \
+                    and c["save_fingerprint"] != fingerprint:
+                raise HTTPException(
+                    status_code=409,
+                    detail="that attempt was already used for different work. Try again.")
+            return c
+        return None
+
+    def _save_character_core(user, profile, images, attempt=None,
+                             fingerprint=None):
         """Save one checked character. Caller holds the account
         lock and has crossed the paid, words, and count gates.
         Pictures are judged now and the verdict is stamped, so
         a saved picture never becomes an unjudged reference."""
-        if attempt:
-            for c in user.get("characters") or []:
-                if c.get("save_attempt") == attempt:
-                    return _public_character(c)
+        seen = _character_create_seen(
+            user.get("characters"), attempt, fingerprint)
+        if seen:
+            return _public_character(seen)
         stored = _store_character_images(images)
         character = {
             "id": pysecrets.token_hex(8),
@@ -15047,15 +15093,20 @@ document.getElementById('go').onclick = async () => {{
             "input_verdict": classify_input_images(
                 b64_images=[im["b64"] for im in stored]),
             **({"save_attempt": attempt} if attempt else {}),
+            **({"save_fingerprint": fingerprint}
+               if attempt and fingerprint else {}),
         }
         user["characters"] = list(
             user.get("characters") or []) + [character]
         save_user(user)
         committed = users.get(f"id:{user['id']}") or {}
         for c in committed.get("characters") or []:
-            if c.get("id") == character["id"] or (
-                    attempt and c.get("save_attempt") == attempt):
+            if c.get("id") == character["id"]:
                 return _public_character(c)
+        seen = _character_create_seen(
+            committed.get("characters"), attempt, fingerprint)
+        if seen:
+            return _public_character(seen)
         # A worker took the last place first and the merge kept
         # the cap. Refuse the way the count gate does.
         raise HTTPException(
@@ -15316,6 +15367,7 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail=f"a character holds up to {MAX_CHARACTER_IMAGES} images")
         attempt = None
+        source_id = None
         if body.get("source_job_id"):
             source = jobs.get(str(body["source_job_id"]))
             if (not source or source.get("user_id") != user["id"]
@@ -15325,25 +15377,28 @@ document.getElementById('go').onclick = async () => {{
                     status_code=422,
                     detail="pick one of your finished image jobs")
             attempt = "job:" + source["id"]
+            source_id = source["id"]
         elif body.get("idempotency_key") is not None:
             key = body["idempotency_key"]
             if not isinstance(key, str) or not 8 <= len(key) <= 128:
                 raise HTTPException(
                     status_code=422, detail="bad idempotency key")
             attempt = "key:" + hashlib.sha256(key.encode()).hexdigest()
+        fingerprint = (_character_create_fingerprint(
+            user, profile, images, source_id) if attempt else None)
         with _user_lock(user["id"]):
             fresh = users.get(f"id:{user['id']}") or user
             _character_paid(fresh)
-            if attempt:
-                for c in fresh.get("characters") or []:
-                    if c.get("save_attempt") == attempt:
-                        return _public_character(c)
+            seen = _character_create_seen(
+                fresh.get("characters"), attempt, fingerprint)
+            if seen:
+                return _public_character(seen)
             if len(fresh.get("characters") or []) >= MAX_CHARACTERS:
                 raise HTTPException(
                     status_code=422,
                     detail=f"an account holds up to {MAX_CHARACTERS} characters")
             return _save_character_core(
-                fresh, profile, images, attempt)
+                fresh, profile, images, attempt, fingerprint)
 
     def _character_edit_record(user: dict, character_id: str):
         """Fresh paid account and owned character, or refuse."""
@@ -26427,8 +26482,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 _verdict = {
                     "score": None,
                     "error": parent["input_classifier_error"]}
+            _clone_fields = None
+            if parent.get("editclone_source_id"):
+                # The Clone stamp is server work, never a body
+                # field. Without it a house Wan 2.2 retry read
+                # as a plain start picture job, so the worker
+                # never pulled the source video and the source
+                # sound never landed. That lane checks the
+                # owned source file again before any hold. Other
+                # lanes already carry their exact stored media,
+                # so the stamp keeps the job the Clone it was.
+                if new_body["model"] == "wan2.2":
+                    _editclone_source_job(
+                        user, parent["editclone_source_id"])
+                _clone_fields = {
+                    "editclone_source_id":
+                        parent["editclone_source_id"],
+                    "clone_mode": (parent.get("clone_mode")
+                                   if parent.get("clone_mode")
+                                   in ("move", "mix") else None)}
             result = create_job_core(
                 user, new_body, base_url(request), client_ip(request),
+                _trusted_job_fields=_clone_fields,
                 _trusted_char_verdict=_verdict,
                 _trusted_final_prompt=(
                     parent["prompt"]
@@ -28547,10 +28622,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         length = options["length"]
         caption_style = options["caption_style"]
         layout = options["layout"]
-        # The minutes a link quote showed, when the caller
-        # names them. Optional, so a retry and an older caller
-        # with no displayed quote run the way they always did.
-        # An upload is pinned bytes and takes no such field.
+        # The minutes and seconds a link quote showed, when
+        # the caller names them. Optional, so a retry and an
+        # older caller with no displayed quote run the way
+        # they always did. An upload is pinned bytes and
+        # takes no such field.
         quoted_minutes = body.get("quoted_source_minutes")
         if quoted_minutes is not None and (
                 not isinstance(quoted_minutes, int)
@@ -28566,6 +28642,21 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail=("quoted_source_minutes belongs to a link. "
+                        "Leave it out beside an upload"))
+        quoted_seconds = body.get("quoted_source_seconds")
+        if quoted_seconds is not None and (
+                isinstance(quoted_seconds, bool)
+                or not isinstance(quoted_seconds, (int, float))
+                or not math.isfinite(quoted_seconds)
+                or not 0 < quoted_seconds
+                <= pricing.CLIP_MAX_SOURCE_SECONDS):
+            raise HTTPException(
+                status_code=422,
+                detail="quoted_source_seconds must be in the clipping limit")
+        if quoted_seconds is not None and body.get("upload_id"):
+            raise HTTPException(
+                status_code=422,
+                detail=("quoted_source_seconds belongs to a link. "
                         "Leave it out beside an upload"))
         upload_path = None
         source_url = None
@@ -28608,13 +28699,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if duration > pricing.CLIP_MAX_SOURCE_SECONDS:
             raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
         q = pricing.clip_quote(duration, owner=is_owner(user))
-        if quoted_minutes is not None \
-                and q["source_minutes"] != quoted_minutes:
+        if (quoted_minutes is not None
+                and q["source_minutes"] != quoted_minutes) or (
+                quoted_seconds is not None
+                and abs(duration - float(quoted_seconds)) > 5):
             # The link changed between the quote and this
-            # probe. The server still prices its own probe,
-            # and nobody is held to a price they never saw.
-            # This lands before the ceiling, any auto reload,
-            # any hold, and any free place.
+            # probe. Billed minutes still decide the price,
+            # and more than five seconds of probe drift is a
+            # changed link even inside the same billed minute.
+            # Five seconds or less is ordinary probe drift.
+            # No identity check is invented for a same length
+            # swap. The server still prices its own probe, and
+            # nobody is held to work they never saw. This lands
+            # before the ceiling, any auto reload, any hold,
+            # and any free place.
             raise HTTPException(
                 status_code=409,
                 detail=("that video changed length. Check the "
@@ -29899,7 +29997,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             _trusted_job_fields={
                 "editclone_source_id": plan["source"]["id"],
                 "clone_mode": plan.get("clone_mode")},
-            _trusted_char_verdict=char_verdict)
+            _trusted_char_verdict=char_verdict,
+            _trusted_character_id=plan["character"]["id"])
     create_clone_core = _account_create_locked(create_clone_core)
 
     @web.post("/api/editclone/clone/quote")
@@ -29958,7 +30057,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 _trusted_job_fields={
                     "editclone_source_id": plan["source"]["id"],
                     "clone_mode": plan.get("clone_mode")},
-                _trusted_char_verdict=char_verdict)
+                _trusted_char_verdict=char_verdict,
+                _trusted_character_id=plan["character"]["id"])
         return _idempotent_create(user, "clone", body, _create)
 
     # -- template lane (HyperFrames on Kaggle) ----------------------------
@@ -44380,7 +44480,7 @@ async function mfSavePerson(p) {
     const url = await mfJobImageDataUrl(mfState[p].personJobId);
     const b64 = String(url).split(',', 2)[1];
     const c = await api('/api/characters', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name: name, images: [b64] }) });
+      body: JSON.stringify({ name: name, source_job_id: mfState[p].personJobId, images: [b64] }) });
     mfState[p].characterId = c.id;
     mfMsg(p, 'Saved. ' + name + ' is your model for step 2.', 'ok');
     await mfRefresh();
@@ -45675,12 +45775,15 @@ $('make-clips').onclick = async () => {
       if (pick.kind === 'upload') payload.upload_id = pick.uploadId;
       else {
         payload.url = pick.url;
-        // The minutes the price on screen was built from.
-        // The server probes the link again and prices its
-        // own answer. A changed length refuses below.
+        // The minutes and seconds the price on screen was
+        // built from. The server probes the link again and
+        // prices its own answer. A changed length refuses.
         if (pick.quote
             && Number.isInteger(pick.quote.source_minutes))
           payload.quoted_source_minutes = pick.quote.source_minutes;
+        if (pick.quote && Number.isFinite(pick.quote.duration_seconds)
+            && pick.quote.duration_seconds > 0)
+          payload.quoted_source_seconds = pick.quote.duration_seconds;
       }
       return { job: await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload) }) };
@@ -46327,6 +46430,7 @@ $('ec-make-char').onclick = async () => {
   const files = [...$('ec-char-files').files].slice(0, 10);
   if (!files.length) { msg('ec-char-msg', 'Pick at least one picture for the character.', 'err'); return; }
   const btn = $('ec-make-char');
+  mfWorkAttempt(btn, name + '|' + mfFileWork(files));
   btnBusy(btn, 'Saving...');
   try {
     const images = [];
@@ -46335,7 +46439,8 @@ $('ec-make-char').onclick = async () => {
       images.push(String(dataUrl).split(',')[1]);
     }
     const c = await api('/api/characters', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ name, images }) });
+      body: JSON.stringify({ name, images, idempotency_key: btn.dataset.attempt }) });
+    delete btn.dataset.attempt; delete btn.dataset.work;
     await ecRefreshCharacters();
     $('ec-character').value = c.id;
     msg('ec-char-msg', 'Your character ' + c.name + ' is saved and picked for you.', 'ok');
@@ -47313,6 +47418,11 @@ function renderCharacterElements(boxId, character, changed) {
 }
 const portraitQuotes = {};
 function mfAttemptKey() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); }
+function mfWorkAttempt(btn, work) {
+  if (btn.dataset.work !== work) { btn.dataset.work = work; btn.dataset.attempt = mfAttemptKey(); }
+  return btn.dataset.attempt;
+}
+function mfFileWork(files) { return files.map(f => [f.name, f.size, f.lastModified].join(':')).join('|'); }
 function mfPending(name, value) {
   try {
     if (value === undefined) return JSON.parse(sessionStorage.getItem('mf-' + name) || 'null');
@@ -47421,10 +47531,11 @@ $('character-toggle').onclick = () => {
 };
 $('character-save').onclick = async () => {
   const btn = $('character-save'); if (btn.disabled) return;
-  btn.disabled = true; btn.dataset.attempt = btn.dataset.attempt || mfAttemptKey();
+  btn.disabled = true;
   try {
     const files = [...$('character-files').files].slice(0, 10);
     if (!files.length) { msg('job-msg', 'Pick at least one reference image for the character.', 'err'); return; }
+    mfWorkAttempt(btn, $('character-name').value + '|' + $('character-description').value + '|' + mfFileWork(files));
     const images = [];
     for (const f of files) {
       const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
@@ -47432,7 +47543,7 @@ $('character-save').onclick = async () => {
     }
     const c = await api('/api/characters', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({ name: $('character-name').value, description: $('character-description').value, images, idempotency_key: btn.dataset.attempt }) });
-    delete btn.dataset.attempt;
+    delete btn.dataset.attempt; delete btn.dataset.work;
     msg('job-msg', 'Your character ' + c.name + ' is saved.', 'ok');
     $('character-new').style.display = 'none';
     await loadCharacters();
@@ -47670,7 +47781,13 @@ function setImageMode(on) {
   $('mode-video').className = 'btn' + (on ? ' secondary' : '');
   $('mode-image').className = 'btn' + (on ? '' : ' secondary');
   $('image-opts').style.display = on ? '' : 'none';
+  // The video prompt and its Improve my prompt block step
+  // aside too. The image form has its own prompt box, and an
+  // edit lane has its own instruction box, so Image never
+  // shows two prompts. Coming back, updateModelUI repaints
+  // the picked video form and syncMagi2UI its own tools.
   const videoBits = [$('dropzone'),
+    document.querySelector('label[for="prompt"]'), $('prompt'), $('prompt-count'), $('prompt-help-wrap'), $('magi2-tools'), $('magi2-refs'),
     $('model').closest('.row'), $('model-note'), document.querySelector('details.more'),
     $('api-opts'), $('house-price'), $('segments-note'), $('motion-fields'), $('lane-refs')];
   for (const el of videoBits) if (el) el.style.display = on ? 'none' : '';
@@ -48189,11 +48306,12 @@ async function loadLibCharacters() {
 }
 $('lib-char-save').onclick = async () => {
   const btn = $('lib-char-save'); if (btn.disabled) return;
-  btn.disabled = true; btn.dataset.attempt = btn.dataset.attempt || libAttemptKey();
+  btn.disabled = true;
   try {
+    libWorkAttempt(btn, $('lib-char-name').value + '|' + $('lib-char-desc').value + '|' + libFileWork($('lib-char-files')));
     const images = await charFiles($('lib-char-files'), 10);
     const c = await api('/api/characters', charJson('POST', {name: $('lib-char-name').value, description: $('lib-char-desc').value, images, idempotency_key: btn.dataset.attempt}));
-    delete btn.dataset.attempt;
+    delete btn.dataset.attempt; delete btn.dataset.work;
     libCharacterId = c.id; charMsg(c.name + ' is saved.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
   finally { btn.disabled = false; }

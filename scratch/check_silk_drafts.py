@@ -327,7 +327,10 @@ check("async function promptHelp(" in SRC, "the help action exists")
 check(SRC.count("promptHelp('") == 4,
       "all three prompt fields and the shorts script wire "
       "the help action")
-check(SRC.count("$('prompt-help-wrap')") == 5,
+# Motion, title cards, shorts, drama, the video restore,
+# and Image mode. Image was the missing list, so it showed
+# the video prompt beside the image form prompt.
+check(SRC.count("$('prompt-help-wrap')") == 6,
       "the video help block rides the prompt show and hide lists")
 check('id="prompt-help-btn"' in SRC, "the video help button exists")
 check('id="image-help-btn"' in SRC, "the image help button exists")
