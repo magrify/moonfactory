@@ -172,7 +172,7 @@ rns = {
     "_rate_limited": lambda *a: False,
     "bot_check_ok": lambda *a: True, "client_ip": lambda r: "ip",
     "base_url": lambda r: "https://x",
-    "create_job_core": lambda u, b, base, ip: created(b),
+    "create_job_core": lambda u, b, base, ip, **kw: created(b),
     "MAX_FREE_RETRIES": 0, "users": {}, "save_user": lambda u: None,
     "Request": object, "Cookie": lambda default="": default,
     "meta": {}, "hashlib": hashlib, "_now": lambda: 99.0,
@@ -183,11 +183,12 @@ rns = {
 for _node in TREE.body:
     if isinstance(_node, ast.Assign) and any(
             isinstance(t, ast.Name)
-            and t.id in ("_COMMON_CREATE_FIELDS",
+            and t.id in ("_COMMON_CREATE_FIELDS", "MOTION_MODELS",
                          "PER_SECOND_MODELS", "LANE_AUDIO")
             for t in _node.targets):
         exec(ast.get_source_segment(SRC, _node), rns)
 for _name in ("lane_audio", "_silent_captions",
+              "_end_frame_only_allowed",
               "_unknown_create_fields", "_unknown_fields_detail",
               "_refuse_unknown_fields", "_idempotent_create"):
     exec(func_src(_name), rns)

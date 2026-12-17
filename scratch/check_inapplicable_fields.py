@@ -932,7 +932,7 @@ retry_ns.update({
     "base_url": lambda request: "",
     "client_ip": lambda request: "",
     "_idempotent_create": lambda user, key, body, make: make(),
-    "create_job_core": lambda user, body, base, ip: (
+    "create_job_core": lambda user, body, base, ip, **kw: (
         retry_bodies.append(copy.deepcopy(body))
         or SimpleNamespace(body=json.dumps({"id": "child"}))),
     "create_short_core": lambda user, body, ip: (

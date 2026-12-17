@@ -6677,6 +6677,21 @@ PER_SECOND_MODELS = (
 # the input contract. The Kling lanes' documented schema
 # requires the prompt; Wan's treats it as optional steering.
 MOTION_MODELS = ("wan_motion", "kling26_motion", "kling3_motion")
+
+
+def _end_frame_only_allowed(model: str, resolution: str) -> bool:
+    """The documented last frame only shapes, in one place.
+
+    Creation reads this to call an end frame on its own an
+    image job. Retry reads the same answer for an older
+    record that never said whether an end frame rode along,
+    so the two can never drift apart.
+    """
+    return (model in ("happywan_prime", "seedance2_fast",
+                      "seedance2_mini")
+            or (model == "seedance2" and resolution != "480p"))
+
+
 # Which supplier serves each per-second model. Internal only: the
 # picker, the pricing page, and every error show model names, never
 # suppliers (Amendment 1). Route rule (Jack, 2026-11-16): where a
@@ -18264,11 +18279,9 @@ document.getElementById('go').onclick = async () => {{
             )
         if ref_images or ref_videos or ref_audios:
             mode = "reference"
-        elif start_image or (end_image and (
-                model in ("happywan_prime", "seedance2_fast",
-                          "seedance2_mini")
-                or (model == "seedance2"
-                    and resolution != "480p"))):
+        elif start_image or (end_image
+                             and _end_frame_only_allowed(
+                                 model, resolution)):
             # Documented last frame only shapes. Other lanes
             # refuse an end frame with no start below.
             mode = "image"
@@ -22512,7 +22525,8 @@ document.getElementById('go').onclick = async () => {{
                        created_ip: str = "",
                        _trusted_no_auto_reload: bool = False,
                        _trusted_job_fields: dict = None,
-                       _trusted_already_counted: bool = False):
+                       _trusted_already_counted: bool = False,
+                       _trusted_character_id: str = None):
         """Quote -> hold -> submit, per design s.3. Any failure at or
         before submission leaves an error job with the clean public
         message and the hold fully released: no charge, nothing
@@ -22662,7 +22676,12 @@ document.getElementById('go').onclick = async () => {{
             "caption_style": caption_style,
             "lower_third": lower_third,
             "lower_third_status": None,
-            "character_id": body.get("character_id"),
+            # A retry stamps the parent character from the
+            # trusted field alone. Its pictures already ride
+            # in the stored references, so resolving the
+            # character again would prepend them twice.
+            "character_id": (_trusted_character_id
+                             or body.get("character_id")),
             # Built-in lip sync (Jack's rule, 2026-11-17): planned
             # at creation when the job carries speech on a lane
             # that does not speak natively; the finishing stage
@@ -22706,11 +22725,19 @@ document.getElementById('go').onclick = async () => {{
                 body.get("seed") if isinstance(body.get("seed"), int)
                 else None),
             "reference_video_seconds": params["reference_video_seconds"],
-            # Whether the user supplied the start image (the
-            # bytes themselves ride only in the submit params):
-            # the gallery's image-input bar reads this off the
-            # record (job_has_image_input).
+            # The frames themselves, in the house record
+            # shape, so a retry makes the same job instead of
+            # a prompt only one. Each frame already passed
+            # the same size check a house frame passes. The
+            # end fact always lands, true or false, so an
+            # older record with no such key stays readable
+            # as older. The gallery image bar reads the
+            # start fact and the bytes off the record, and
+            # the public shape names neither picture.
             "has_start_image": bool(params.get("start_image")),
+            "has_end_frame": bool(params.get("end_image")),
+            "start_image_png_b64": params.get("start_image"),
+            "end_image_png_b64": params.get("end_image"),
             "reference_image_urls": params["reference_image_urls"],
             "reference_video_urls": params["reference_video_urls"],
             "reference_audio_urls": params["reference_audio_urls"],
@@ -22817,7 +22844,9 @@ document.getElementById('go').onclick = async () => {{
     def create_job_core(user: dict, body: dict, base: str, ip: str,
                         _trusted_no_auto_reload: bool = False,
                         _trusted_job_fields: dict = None,
-                        _trusted_char_verdict: dict = None):
+                        _trusted_char_verdict: dict = None,
+                        _trusted_final_prompt: str = None,
+                        _trusted_character_id: str = None):
         """The one video creation path behind both create
         surfaces (the website's /api/jobs and the customer API's
         /api/v1/jobs). Every gate the website enforces lives
@@ -22932,6 +22961,27 @@ document.getElementById('go').onclick = async () => {{
             user, model, ip,
             prompt, music_prompt, speech_script,
             clone_reference_text, body.get("negative_prompt"))
+        if _trusted_final_prompt is not None:
+            # A retry carries the parent final words in this
+            # private field alone, never in the body, so a
+            # customer naming it gets the unknown field
+            # refusal above. The final words pass the same
+            # gate as the typed words. A per second parent
+            # already met that gate in create_api_job and
+            # meets it there again. A house parent met it on
+            # the typed words alone, so this is stricter,
+            # never looser. A flagged or unjudged picture
+            # verdict the parent earned refuses a regular
+            # lane here and stamps the child below, so hosted
+            # references can never wash it off.
+            enforce_prompt_gate(
+                user, model, ip, _trusted_final_prompt)
+            refusal = input_gate_refusal(
+                {"model": model, "lane": lane},
+                _trusted_char_verdict)
+            if refusal:
+                raise HTTPException(
+                    status_code=400, detail=refusal)
         # The 18+ gate (Jack, 2026-11-24): an uncensored scope
         # pick refuses an account without the one time
         # confirmation, here before any quote, hold, charge,
@@ -22990,7 +23040,15 @@ document.getElementById('go').onclick = async () => {{
             ],
             "camera_look": camera_look,
         }
-        if camera_ids or camera_look:
+        if _trusted_final_prompt is not None:
+            # The parent final words exactly as stored. The
+            # camera picks above were still checked, and the
+            # Fun Camera pose and speed still resolve below,
+            # but no words compose a second time and the
+            # typed words alone met the prompt cap, the same
+            # cap the parent met. An empty final stays empty.
+            prompt = _trusted_final_prompt
+        elif camera_ids or camera_look:
             prompt = compose_camera_prompt(prompt, camera_ids, camera_look)
         # Form finishers (Pass 1): shape validation for every lane,
         # always before a quote, hold, charge, or dispatch. Unknown
@@ -23036,7 +23094,8 @@ document.getElementById('go').onclick = async () => {{
         # lines can name them.
         magi2_char_images = 0
         magi2_char_name = ""
-        if body.get("character_id"):
+        if body.get("character_id") \
+                and _trusted_final_prompt is None:
             # Character reuse (2026-11-17): the saved character's
             # first image becomes the start image when the job has
             # none, and its hosted images ride as references on
@@ -23326,7 +23385,7 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=403, detail="model switching is a paid feature"
                 )
-            if model == "magi2":
+            if model == "magi2" and _trusted_final_prompt is None:
                 # MAGI-2 reference instructions (2026-11-26):
                 # the references ride in the body's own arrays,
                 # in the order they are sent, and their
@@ -23358,6 +23417,7 @@ document.getElementById('go').onclick = async () => {{
                 created_ip=ip,
                 _trusted_no_auto_reload=_trusted_no_auto_reload,
                 _trusted_job_fields=_trusted_job_fields,
+                _trusted_character_id=_trusted_character_id,
             )
         # The input classifier (Jack, 2026-11-24): the house
         # record keeps the start and end frames themselves, so
@@ -23588,7 +23648,8 @@ document.getElementById('go').onclick = async () => {{
             "caption_style": caption_style,
             "lower_third": lower_third,
             "lower_third_status": None,
-            "character_id": body.get("character_id"),
+            "character_id": (_trusted_character_id
+                             or body.get("character_id")),
             # Built-in lip sync (Jack's rule, 2026-11-17): the
             # house lanes do not speak natively, so a spoken line
             # here always plans the finishing lip sync stage.
@@ -26163,11 +26224,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _refuse_unknown_fields(body, _COMMON_CREATE_FIELDS)
         new_body = {
             "lane": parent["lane"],
-            # Recompose from the original prompt and the stored
-            # camera selection, so a regenerate runs the identical
-            # final prompt instead of composing a second time on top
-            # of the already-composed one.
-            "prompt": parent.get("user_prompt") or parent["prompt"],
+            # The typed words ride the body and meet every
+            # gate and cap again. The stored final words
+            # ride a private field below, because camera,
+            # saved element, and MAGI-2 reference words live
+            # only there. An explicitly empty typed prompt
+            # stays empty. A record older than the field
+            # falls back to its one stored prompt.
+            "prompt": (parent["user_prompt"]
+                       if isinstance(parent.get("user_prompt"), str)
+                       else parent.get("prompt") or ""),
             "camera_presets": parent.get("camera_presets") or [],
             "camera_look": parent.get("camera_look") or {},
             "camera_speed": parent.get("camera_speed"),
@@ -26232,13 +26298,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
             new_body["captions"] = False
         if not new_body.get("captions"):
             new_body["caption_style"] = None
+        if new_body["model"] in MOTION_MODELS \
+                and not new_body.get("reference_video_seconds"):
+            # A motion record stores no billed reference
+            # seconds, because the output is the driving
+            # length. That stored output length is the
+            # driving length creation needs again.
+            new_body["reference_video_seconds"] = \
+                parent.get("duration_seconds")
         if controls.video_entry(new_body["model"]) is not None \
-                and new_body["model"] != "wan_motion" \
+                and new_body["model"] not in MOTION_MODELS \
                 and any(new_body.get(key) for key in (
                     "reference_image_urls", "reference_video_urls",
                     "reference_audio_urls")):
             # A saved character start already rides in the
             # references. Reference mode never sent it twice.
+            # Every motion lane keeps its subject picture
+            # beside the driving video.
             new_body["start_image_png_b64"] = None
         if parent.get("has_start_image") \
                 and not new_body.get("start_image_png_b64") \
@@ -26252,6 +26328,34 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail="the start picture was not kept. Make it again with the picture")
+        if parent.get("has_end_frame") \
+                and not new_body.get("end_image_png_b64"):
+            # The record says an end picture ran and the
+            # picture itself is gone. Making the job without
+            # it would sell a different video.
+            raise HTTPException(
+                status_code=422,
+                detail="the end picture was not kept. Make it again with the picture")
+        if "has_end_frame" not in parent \
+                and _end_frame_only_allowed(
+                    new_body["model"],
+                    new_body.get("resolution") or "720p") \
+                and int(parent.get("segments_total") or 1) == 1 \
+                and not parent.get("has_start_image") \
+                and not new_body.get("start_image_png_b64") \
+                and not new_body.get("end_image_png_b64") \
+                and not any(new_body.get(key) for key in (
+                    "reference_image_urls",
+                    "reference_video_urls",
+                    "reference_audio_urls")):
+            # An older per second record never said whether
+            # an end picture rode along. On a lane and size
+            # that take an end picture alone, one clip with
+            # no start and no references may have been that
+            # job or plain text, and nothing left can tell.
+            raise HTTPException(
+                status_code=422,
+                detail="this older video may have used a lost picture. Make it again so every picture rides along")
         if new_body.get("speech_voice") == CLONE_VOICE_ID:
             # The reference clip is kept under the original job,
             # the same way a cloned voice short retries. Without
@@ -26290,8 +26394,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # The free retry refund rides inside the claim, so
             # a lost answer can never refund a second child.
             # Retry sends no key and keeps its own claim.
+            # No character, element, note, or sheet picks
+            # ride the body. The stored references are the
+            # exact final list, so resolving any of them
+            # again would prepend pictures twice, trim real
+            # ones, or misalign the numbered words. The
+            # character id and a flagged or unjudged picture
+            # verdict stamp from trusted fields alone.
+            _verdict = None
+            if parent.get("input_flagged"):
+                _verdict = {
+                    "score": parent.get("input_nsfw_score"),
+                    "flagged": True}
+            elif parent.get("input_classifier_error"):
+                _verdict = {
+                    "score": None,
+                    "error": parent["input_classifier_error"]}
             result = create_job_core(
-                user, new_body, base_url(request), client_ip(request))
+                user, new_body, base_url(request), client_ip(request),
+                _trusted_char_verdict=_verdict,
+                _trusted_final_prompt=(
+                    parent["prompt"]
+                    if isinstance(parent.get("prompt"), str)
+                    else new_body["prompt"]),
+                _trusted_character_id=parent.get("character_id"))
             created = json.loads(result.body)
             if parent["status"] == "error" and free_retries < MAX_FREE_RETRIES:
                 child = jobs.get(created["id"])
