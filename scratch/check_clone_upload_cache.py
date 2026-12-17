@@ -179,12 +179,19 @@ check("botFields('botcheck4')" in SRC[
 # -- frontend, the exact sliced blocks ------------------------------------
 start = SRC.index("async function api(path, opts) {")
 api_block = SRC[start:SRC.index("\n// Screen reader announcements", start)]
+start = SRC.index("function mfStoredUpload(store) {")
+helper_block = SRC[start:SRC.index("\nasync function mfPickedUpload", start)]
 start = SRC.index("async function ecUploadDigest(file) {")
 clone_block = SRC[start:SRC.index("\n$('ec-add').onclick", start)]
 for frag in ("'clone-upload'", "String.fromCharCode(0)",
-             "mf-clone-upload", "7 * 86400 * 1000",
-             "e.status !== 404", "e.message !== 'unknown upload'"):
+             "mf-clone-upload", "'Idempotency-Key'",
+             "mfStoredUpload(", "mfSaveUpload(", "mfClearUpload(",
+             "mfDeadUpload('clone', e)", "mfUploadIdOf(q)",
+             "mfUploadRefused(", "mfRandomAttemptKey()"):
     check(frag in clone_block, f"clone cache block lost {frag}")
+check("7 * 86400 * 1000" in helper_block
+      and "slot === 'clip' || slot === 'clone'" in helper_block,
+      "the shared upload helper lost its life or Clone death")
 check("localStorage" not in clone_block.split(
     "async function ecUploadDigest")[1].split("function ecStored")[0],
       "the digest helper touches storage")
@@ -207,6 +214,7 @@ function msg() {}
 function spinMsg() {}
 let ecUploadCache = null;
 let uploads = 0, ingests = [], botCount = 0, uploadIds = [];
+let uploadCalls = [], uploadAnswer = null;
 let ingestAnswer = () => ({ status: 202, body: { id: 'job1' } });
 async function botFields(id) {
   if (id !== 'botcheck4') throw new Error('wrong bot ' + id);
@@ -215,6 +223,13 @@ async function botFields(id) {
 async function fetch(path, opts) {
   if (path === '/api/editclone/upload') {
     uploads++;
+    uploadCalls.push(opts);
+    if (uploadAnswer) {
+      const a = uploadAnswer(uploads, opts);
+      if (a === 'offline') throw new Error('Failed to fetch');
+      if (a) return { ok: a.status >= 200 && a.status < 300,
+                      status: a.status, json: async () => a.body || {} };
+    }
     const id = uploadIds.length ? uploadIds.shift() : 'up-' + uploads;
     return { ok: true, status: 200,
              json: async () => ({ upload_id: id }) };
@@ -226,17 +241,23 @@ async function fetch(path, opts) {
   return { ok: a.status >= 200 && a.status < 300, status: a.status,
            json: async () => a.body || {} };
 }
-""" + api_block + "\n" + clone_block + """
+""" + api_block + "\n" + helper_block + "\n" + clone_block + """
 const file = { name: 'SECRET-NAME-video.mp4', size: 12345,
                lastModified: 1700000000000, type: 'video/mp4' };
 function reset(ids) {
   store.clear(); ecUploadCache = null; uploads = 0; ingests = [];
   botCount = 0; uploadIds = ids || []; storageDown = false;
+  uploadCalls = []; uploadAnswer = null;
   crypto = realCrypto;
   ingestAnswer = () => ({ status: 202, body: { id: 'job1' } });
 }
 async function fails(fn) {
   try { await fn(); return null; } catch (e) { return e; }
+}
+async function seedAttempt(attempt, digest) {
+  store.set('mf-clone-upload', JSON.stringify({
+    digest: digest || await ecUploadDigest(file), attempt,
+    expires: Date.now() + 86400000 }));
 }
 async function seed(uploadId, expires, digest) {
   store.set('mf-clone-upload', JSON.stringify({
@@ -360,15 +381,106 @@ async function seed(uploadId, expires, digest) {
          'a ' + (a.status || a) + ' fell back or dropped the caches');
   }
 
+  // A lost upload answer. The attempt alone rides storage,
+  // naming no upload, and a reload retries that same key so
+  // the server reads the one landed copy back.
+  reset([]);
+  uploadAnswer = n => n === 1 ? 'offline'
+    : { status: 200, body: { upload_id: 'up-landed' } };
+  e = await fails(() => ecAddCloneFile(file));
+  let kept = JSON.parse(store.get('mf-clone-upload') || '{}');
+  want(!!e && uploads === 1 && ingests.length === 0
+       && Object.keys(kept).sort().join() === 'attempt,digest,expires'
+       && kept.attempt === uploadCalls[0].headers['Idempotency-Key']
+       && !JSON.stringify(kept).includes('SECRET'),
+       'a lost upload kept the wrong entry: ' + JSON.stringify(kept));
+  ecUploadCache = null;
+  job = await ecAddCloneFile(file);
+  want(job.id === 'job1' && uploads === 2
+       && uploadCalls[1].headers['Idempotency-Key'] === kept.attempt
+       && ingests[0].upload_id === 'up-landed'
+       && !store.has('mf-clone-upload'),
+       'a reload named a second Clone upload attempt');
+
+  // A cut answer names no upload and keeps its attempt. A
+  // busy answer and a server error keep it too. An answered
+  // refusal accepted nothing, so its key is done.
+  for (const [answer, stays] of [
+        [{ status: 200, body: {} }, true],
+        [{ status: 409, body: { detail: 'that upload may still be running. Try again in a moment.' } }, true],
+        [{ status: 500, body: {} }, true],
+        [{ status: 403, body: { detail: 'Clone is a paid feature' } }, false],
+        [{ status: 422, body: { detail: 'that file could not be read' } }, false],
+        [{ status: 429, body: { detail: 'too many uploads, slow down' } }, false]]) {
+    reset([]);
+    uploadAnswer = () => answer;
+    e = await fails(() => ecAddCloneFile(file));
+    want(!!e && uploads === 1 && ingests.length === 0
+         && store.has('mf-clone-upload') === stays
+         && (!stays || JSON.parse(store.get('mf-clone-upload')).attempt
+             === uploadCalls[0].headers['Idempotency-Key']),
+         'a ' + answer.status + ' upload end kept the wrong attempt');
+  }
+
+  // An attempt only entry is never a cached id. Its exact
+  // answered death rotates once under a fresh key, and a
+  // second death is the answer, no loop past it.
+  reset([]);
+  await seedAttempt('dead-attempt-1');
+  uploadAnswer = n => n === 1
+    ? { status: 404, body: { detail: 'unknown upload' } }
+    : { status: 200, body: { upload_id: 'up-again' } };
+  job = await ecAddCloneFile(file);
+  want(job.id === 'job1' && uploads === 2
+       && uploadCalls[0].headers['Idempotency-Key'] === 'dead-attempt-1'
+       && uploadCalls[1].headers['Idempotency-Key'] !== 'dead-attempt-1'
+       && ingests[0].upload_id === 'up-again',
+       'a dead reused Clone attempt did not rotate once');
+  reset([]);
+  await seedAttempt('dead-attempt-2');
+  uploadAnswer = () => ({ status: 404,
+                          body: { detail: 'unknown upload' } });
+  e = await fails(() => ecAddCloneFile(file));
+  want(e && e.status === 404 && uploads === 2 && ingests.length === 0
+       && !store.has('mf-clone-upload'),
+       'the dead Clone attempt rotate ran more than once');
+  // A fresh attempt's death never rotates in the same press,
+  // and a near death is not the exact one.
+  reset([]);
+  uploadAnswer = () => ({ status: 404,
+                          body: { detail: 'unknown upload' } });
+  e = await fails(() => ecAddCloneFile(file));
+  want(e && uploads === 1 && !store.has('mf-clone-upload'),
+       'a fresh Clone death rotated');
+  reset([]);
+  await seedAttempt('kept-attempt-1');
+  uploadAnswer = () => ({ status: 404, body: { detail: 'no such job' } });
+  e = await fails(() => ecAddCloneFile(file));
+  want(e && uploads === 1 && !store.has('mf-clone-upload'),
+       'a near death rotated the Clone attempt');
+
+  // Clearing is match only, for a landed id and never for
+  // an attempt still in flight.
+  reset([]);
+  await seed('up-other', undefined, 'f'.repeat(64));
+  ecClearCloneUpload('up-mine');
+  want(JSON.parse(store.get('mf-clone-upload')).uploadId === 'up-other',
+       'another file entry was cleared');
+  await seedAttempt('flying-attempt-1');
+  ecClearCloneUpload('up-mine');
+  want(JSON.parse(store.get('mf-clone-upload')).attempt
+       === 'flying-attempt-1', 'an in flight attempt was cleared by id');
+
   // No digest route and no storage both fail open to the
   // page cache, the exact old behavior.
   reset(['up-page']);
   crypto = { randomUUID: () => 'one-off-key-123' };
   job = await ecAddCloneFile(file);
   want(job.id === 'job1' && uploads === 1
+       && uploadCalls[0].headers['Idempotency-Key'] === 'one-off-key-123'
        && !store.has('mf-clone-upload')
        && ecUploadCache.uploadId === 'up-page',
-       'no subtle did not fail open');
+       'no subtle did not send a one off key and fail open');
   reset(['up-page']);
   storageDown = true;
   job = await ecAddCloneFile(file);

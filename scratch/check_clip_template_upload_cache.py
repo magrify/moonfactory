@@ -448,11 +448,12 @@ check("uploadidem:u1:old" not in meta
 
 # -- wiring pins -------------------------------------------------------------
 for name in ("upload_clip_source", "v1_upload_clip_source",
-             "upload_template_source", "v1_upload_template_source"):
+             "upload_template_source", "v1_upload_template_source",
+             "upload_editclone_source", "v1_upload_character_photo"):
     check('request.headers.get("idempotency-key")' in func_src(name),
           f"{name} lost the attempt header")
-check(SRC.count('request.headers.get("idempotency-key")') == 4,
-      "the attempt header reached a fifth route")
+check(SRC.count('request.headers.get("idempotency-key")') == 6,
+      "the attempt header reached a seventh route")
 check("await file.read" not in func_src("_idempotent_upload")
       and func_src("_idempotent_upload").index("with _list_lock")
       < func_src("_idempotent_upload").index("await run("),
@@ -460,8 +461,9 @@ check("await file.read" not in func_src("_idempotent_upload")
 check("uploadidem" not in (ROOT / "platform" / "mcp_server.py").read_text(),
       "MCP gained an upload claim it has no tool for")
 check("mf-clone-upload" in SRC and "ecAddCloneFile" in SRC
-      and "_idempotent_upload" not in func_src("upload_editclone_source"),
-      "Clone moved with this wave")
+      and "_idempotent_upload(" in func_src("upload_editclone_source")
+      and "_idempotent_upload(" in func_src("_character_upload_core"),
+      "Clone or character left the shared upload claim")
 fire = SRC[SRC.index("async function fireCreate(d) {"):]
 fire = fire[:fire.index("\n// After any sign in")]
 for frag in ("delete d.body.lane;", "d.body.speech_voice = '';",
@@ -1008,7 +1010,7 @@ check(keys[0] and keys[0] == keys[1] and keys[0] != keys[2]
       and keys[0] != "user-attempt-1" and 8 <= len(keys[0]) <= 128,
       f"the CLI attempt header moved: {keys}")
 check(keys[3] is None and keys[4] is None,
-      "an unkeyed or character CLI upload gained a header")
+      "an unkeyed CLI upload gained a header")
 # That exact header recovers the one landed copy server side,
 # and no header stores a fresh one, the old behavior.
 probe_seconds[0] = 60

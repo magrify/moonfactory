@@ -354,8 +354,13 @@ class Client:
         return self._upload(path, "/api/v1/clips/upload",
                             _upload_attempt("clip", attempt_key))
 
-    def upload_character(self, path):
-        return self._upload(path, "/api/v1/characters/upload")
+    def upload_character(self, path, attempt_key=None, index=0):
+        # One derived key per photo place, so a lost answer
+        # on the second photo never reads the first one back
+        # and no two photos share a claim.
+        return self._upload(
+            path, "/api/v1/characters/upload",
+            _upload_attempt(f"character-{index}", attempt_key))
 
     def download(self, job_id, path, what="file"):
         """Stream one finished file to disk (2026-12-16).
@@ -562,8 +567,10 @@ def run(args, client, ask=input, interactive=None):
             if not 1 <= len(args.photo) <= 10:
                 raise CliError("pass one to ten photos")
             inputs["upload_ids"] = [
-                client.upload_character(path)["upload_id"]
-                for path in args.photo]
+                client.upload_character(
+                    path, getattr(args, "idempotency_key", None),
+                    index)["upload_id"]
+                for index, path in enumerate(args.photo)]
         if bool(inputs.get("image_job_ids")) == bool(
                 inputs.get("upload_ids")):
             raise CliError(

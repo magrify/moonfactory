@@ -67,7 +67,8 @@ for name in (
         "save_user", "is_paid", "_public_character",
         "_character_paid", "_store_character_images",
         "_find_character", "_characters_core",
-        "_save_character_core", "_character_job_plan",
+        "_save_character_core", "_character_upload_rec",
+        "_character_job_plan",
         "quote_character_core", "create_character_core",
         "_character_edit_record", "_character_attempt",
         "_character_attempt_seen", "_character_attempt_note",
@@ -300,7 +301,7 @@ class Fake:
                     "quote": {"generation_count": 0}}
         return {"ok": tool}
 
-    def upload_character(self, path):
+    def upload_character(self, path, attempt_key=None, index=0):
         self.calls.append(("upload_character", path))
         return {"upload_id": f"up{len(self.calls)}"}
 

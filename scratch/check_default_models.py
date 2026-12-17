@@ -45,10 +45,11 @@ _helper=S[_at:S.index("function mfDeadUpload", _at)]
 _helper_local=[x for x in _helper.splitlines() if "localStorage" in x]
 assert _helper_local and all(re.search(r"localStorage\.(getItem|setItem|removeItem)\(store[,)]", x) for x in _helper_local), _helper_local
 _local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x]
-assert _local and all("mf-create-attempts" in x or "mf-clone-upload" in x for x in _local), _local
-assert any("mf-create-attempts" in x for x in _local) and any("mf-clone-upload" in x for x in _local), _local
+assert _local and all("mf-create-attempts" in x for x in _local), _local
+assert S.count("const EC_UPLOAD_HOME = { store: 'mf-clone-upload' };") == 1
 # No caller names a key of its own: home is the one slot
-# lookup, and the two direct clears read a slot's own key.
+# lookup, Clone reads its one named home, and the two
+# direct clears read a slot's own key.
 _calls=S
 for _def in ("function mfStoredUpload(store)",
              "function mfSaveUpload(store, entry)",
@@ -58,8 +59,8 @@ for _def in ("function mfStoredUpload(store)",
     _calls=_calls.replace(_def, "", 1)
 assert set(re.findall(r"mf(?:Stored|Save|Clear)Upload\(([^,)]+)", _calls)) == {
  "home.store", "MF_UPLOAD_SLOTS.clip.store",
- "MF_UPLOAD_SLOTS[d.body.template].store"}
-assert set(re.findall(r"mfUploadRefused\(([^,)]+)", _calls)) == {"home"}
+ "MF_UPLOAD_SLOTS[d.body.template].store", "EC_UPLOAD_HOME.store"}
+assert set(re.findall(r"mfUploadRefused\(([^,)]+)", _calls)) == {"home", "EC_UPLOAD_HOME"}
 assert S.count("const home = MF_UPLOAD_SLOTS[slot];") == 1 and S.count("const home") == 1
 # Session storage holds only an in-flight portrait or sheet
 # attempt, never a model pick or default.

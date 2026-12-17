@@ -151,15 +151,15 @@ check(TEXT.count("httpErrText(r.status, q)") == 3,
 errtext_at = TEXT.index("function errText(e) {")
 errtext_end = TEXT.index("\n}", errtext_at)
 outside = TEXT[:errtext_at] + TEXT[errtext_end:]
-# The Clone upload mend compares the one answered detail it
-# may mend, and mfDeadUpload compares the two the Clip and
-# template facts answer, each beside its exact status.
-# Neither prints the message. Those exact comparisons, in
-# that one helper and nowhere else, are the only reads
-# outside errText.
+# mfDeadUpload compares the two answered details the Clip,
+# Clone, and template facts answer, each beside its exact
+# status. It never prints the message. Those exact
+# comparisons, in that one helper and nowhere else, are
+# the only reads outside errText.
 dead_at = TEXT.index("function mfDeadUpload(slot, e) {")
 dead = TEXT[dead_at:TEXT.index("\n}", dead_at)]
 check(dead.count("e.message") == 2
+      and "slot === 'clip' || slot === 'clone'" in dead
       and "e.status === 404 && e.message === 'unknown upload'" in dead
       and "e.status === 422" in dead
       and "e.message === 'that upload could not be found'" in dead
@@ -167,7 +167,6 @@ check(dead.count("e.message") == 2
       "mfDeadUpload is no longer the two exact answered-death "
       "comparisons, so its .message reads are not excused")
 outside = outside.replace(dead, "", 1)
-outside = outside.replace("e.message !== 'unknown upload'", "", 1)
 check("e.message" not in outside and "err.message" not in outside,
       "a caught error's .message is printed outside errText "
       "somewhere: a raw browser error (Load failed) can "

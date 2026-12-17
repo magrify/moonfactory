@@ -15000,6 +15000,22 @@ document.getElementById('go').onclick = async () => {{
             status_code=422,
             detail=f"an account holds up to {MAX_CHARACTERS} characters")
 
+    def _character_upload_rec(user: dict, upload_id):
+        """One owned, finished character photo upload.
+
+        A record that is gone, another account's, reaped to
+        no path, missing its file, or still the pending
+        reserve (no hash lands until the picture checked
+        out) is one plain unknown upload.
+        """
+        rec = meta.get(f"characterupload:{upload_id}")
+        if (not rec or rec.get("user_id") != user["id"]
+                or not Path(str(rec.get("path") or "")).is_file()
+                or not rec.get("sha256")):
+            raise HTTPException(
+                status_code=404, detail="unknown upload")
+        return rec
+
     def _character_job_plan(user, body, ip):
         """Checked agent character plan from owned pictures.
 
@@ -15032,13 +15048,8 @@ document.getElementById('go').onclick = async () => {{
         facts, images = [], []
         for source_id in ids:
             if source_kind == "upload_ids":
-                rec = meta.get(f"characterupload:{source_id}")
-                path = Path(str((rec or {}).get("path") or ""))
-                if not rec or rec.get("user_id") != fresh["id"] \
-                        or not path.is_file():
-                    raise HTTPException(status_code=404,
-                                        detail="unknown upload")
-                raw = path.read_bytes()
+                rec = _character_upload_rec(fresh, source_id)
+                raw = Path(str(rec["path"])).read_bytes()
                 fact = {"upload_id": source_id}
             else:
                 job = jobs.get(source_id)
@@ -15102,7 +15113,8 @@ document.getElementById('go').onclick = async () => {{
             return _save_character_core(fresh, profile, images)
 
     async def _character_upload_core(user: dict, file: UploadFile,
-                                     ip: str):
+                                     ip: str,
+                                     attempt_key: str = ""):
         """One owned local character photo for the CLI.
 
         API key only at the route below. Bytes decide the
@@ -15123,50 +15135,75 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=403,
                 detail="your subscription payment is past due")
-        if _rate_limited("characterupload", fresh["id"], 30):
-            raise HTTPException(status_code=429,
-                                detail="too many uploads, slow down")
-        upload_id = pysecrets.token_hex(8)
-        src_dir = Path("/data/character-sources")
-        src_dir.mkdir(parents=True, exist_ok=True)
-        dest = src_dir / upload_id
-        size = 0
-        try:
-            with dest.open("wb") as fh:
-                while True:
-                    chunk = await file.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    size += len(chunk)
-                    if size > MAX_IMAGE_BYTES:
-                        raise HTTPException(
-                            status_code=413,
-                            detail="character image is larger than 10 MB")
-                    if not _upload_quota_allows(fresh, size):
-                        raise HTTPException(
-                            status_code=413,
-                            detail=UPLOAD_QUOTA_DETAIL)
-                    fh.write(chunk)
-            raw = dest.read_bytes()
+
+        async def run(upload_id):
+            if _rate_limited("characterupload", fresh["id"], 30):
+                raise HTTPException(status_code=429,
+                                    detail="too many uploads, slow down")
+            src_dir = Path("/data/character-sources")
+            src_dir.mkdir(parents=True, exist_ok=True)
+            dest = src_dir / upload_id
+            # The pending reserve lands before the first
+            # byte, so a crash mid write can never leave a
+            # file no record knows. It carries no length,
+            # kind, or hash, so every reader refuses it, it
+            # holds no quota, and the reaper takes it in
+            # time. The finished record overwrites it. A
+            # failure never deletes it.
+            meta[f"characterupload:{upload_id}"] = {
+                "user_id": fresh["id"], "path": str(dest),
+                "bytes": 0, "created_at": _now()}
+            size = 0
             try:
-                _validate_image_b64(
-                    base64.b64encode(raw).decode(),
-                    "character image")
-            except ValueError as exc:
-                raise HTTPException(status_code=422, detail=str(exc))
-        except Exception:
-            dest.unlink(missing_ok=True)
-            raise
-        data_volume.commit()
-        fact = {
-            "upload_id": upload_id, "bytes": len(raw),
-            "format": "png" if raw.startswith(b"\x89PNG") else "jpeg",
-            "sha256": hashlib.sha256(raw).hexdigest()}
-        meta[f"characterupload:{upload_id}"] = {
-            "user_id": fresh["id"], "path": str(dest),
-            "bytes": fact["bytes"], "format": fact["format"],
-            "sha256": fact["sha256"], "created_at": _now()}
-        return fact
+                with dest.open("wb") as fh:
+                    while True:
+                        chunk = await file.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        size += len(chunk)
+                        if size > MAX_IMAGE_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="character image is larger than 10 MB")
+                        if not _upload_quota_allows(fresh, size):
+                            raise HTTPException(
+                                status_code=413,
+                                detail=UPLOAD_QUOTA_DETAIL)
+                        fh.write(chunk)
+                raw = dest.read_bytes()
+                try:
+                    _validate_image_b64(
+                        base64.b64encode(raw).decode(),
+                        "character image")
+                except ValueError as exc:
+                    raise HTTPException(status_code=422, detail=str(exc))
+            except Exception:
+                dest.unlink(missing_ok=True)
+                raise
+            data_volume.commit()
+            fact = {
+                "upload_id": upload_id, "bytes": len(raw),
+                "format": "png" if raw.startswith(b"\x89PNG") else "jpeg",
+                "sha256": hashlib.sha256(raw).hexdigest()}
+            meta[f"characterupload:{upload_id}"] = {
+                "user_id": fresh["id"], "path": str(dest),
+                "bytes": fact["bytes"], "format": fact["format"],
+                "sha256": fact["sha256"], "created_at": _now()}
+            return fact
+        if not attempt_key:
+            return await run(pysecrets.token_hex(8))
+
+        def answer(upload_id):
+            # The stored facts alone. A replay never reads
+            # the picture bytes back.
+            rec = _character_upload_rec(fresh, upload_id)
+            return {"upload_id": upload_id,
+                    "bytes": int(rec.get("bytes") or 0),
+                    "format": rec.get("format"),
+                    "sha256": rec.get("sha256")}
+
+        return await _idempotent_upload(
+            fresh, "character", attempt_key, file, answer, run)
 
     @web.post("/api/v1/characters/upload")
     async def v1_upload_character_photo(
@@ -15175,7 +15212,8 @@ document.getElementById('go').onclick = async () => {{
         # API keys only. An OAuth token bound to /mcp cannot upload.
         return await _character_upload_core(
             require_api_user(authorization), file,
-            client_ip(request))
+            client_ip(request),
+            request.headers.get("idempotency-key") or "")
 
     @web.get("/api/characters")
     def list_characters(request: Request, mf_session: str = Cookie(default="")):
@@ -28073,7 +28111,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
     async def _idempotent_upload(user: dict, scope: str, key: str,
                                  file: UploadFile, answer, run):
-        """One named Clip or template upload attempt.
+        """One named upload attempt, any of the four scopes.
 
         The header is optional. Without one the cores run their
         exact old path and never reach here. With one, a short
@@ -28115,8 +28153,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
         store_key = ("uploadidem:" + user["id"] + ":"
                      + hashlib.sha256(
                          (scope + "\0" + key).encode()).hexdigest())
-        dead = ((404, "unknown upload") if scope == "clip"
-                else (422, "that upload could not be found"))
+        # The exact answered death each scope's own record
+        # check gives, and nothing near it. A pending reserve
+        # reads dead here too, so a recent running claim is a
+        # 409 and a stale one is taken over, never replayed.
+        dead = {"clip": (404, "unknown upload"),
+                "clone": (404, "unknown upload"),
+                "character": (404, "unknown upload"),
+                "template": (422,
+                             "that upload could not be found")}[scope]
         with _list_lock(store_key):
             record = meta.get(store_key) or {}
             if float(record.get("expires") or 0) > _now():
@@ -28187,6 +28232,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
                 suffix = ".mp4"
             dest = src_dir / f"{upload_id}{suffix}"
+            # The pending reserve lands before the first
+            # byte, so a crash mid write can never leave a
+            # file no record knows. It carries no length,
+            # kind, hash, or name, so every reader refuses
+            # it, it holds no quota, and the reaper takes
+            # it in time. The finished record overwrites it.
+            # A failure never deletes it.
+            meta[f"clipupload:{upload_id}"] = {
+                "user_id": user["id"], "path": str(dest),
+                "bytes": 0, "created_at": _now()}
             size = 0
             with dest.open("wb") as fh:
                 while True:
@@ -28541,49 +28596,71 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(status_code=403, detail="verify your email before creating")
         if not is_paid(user):
             raise HTTPException(status_code=403, detail="Clone is a paid feature")
-        if _rate_limited("ecupload", user["id"], 6):
-            raise HTTPException(status_code=429, detail="too many uploads, slow down")
-        upload_id = pysecrets.token_hex(8)
-        src_dir = Path("/data/ec-sources")
-        src_dir.mkdir(parents=True, exist_ok=True)
-        suffix = Path(file.filename or "upload.mp4").suffix.lower()
-        if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
-            suffix = ".mp4"
-        dest = src_dir / f"{upload_id}{suffix}"
-        size = 0
-        with dest.open("wb") as fh:
-            while True:
-                chunk = await file.read(1024 * 1024)
-                if not chunk:
-                    break
-                size += len(chunk)
-                if size > EDITCLONE_MAX_UPLOAD_BYTES:
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail="file is larger than the 1 GiB upload limit")
-                if not _upload_quota_allows(user, size):
-                    fh.close()
-                    dest.unlink(missing_ok=True)
-                    raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
-                fh.write(chunk)
-        data_volume.commit()
-        try:
-            info = clipping.probe_media(dest)
-        except Exception as exc:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail=str(exc)[:200])
-        if float(info["duration"]) > EDITCLONE_MAX_SOURCE_SECONDS:
-            dest.unlink(missing_ok=True)
-            raise HTTPException(status_code=422, detail="this video is longer than the Clone limit of 10 minutes")
-        meta[f"ecupload:{upload_id}"] = {
-            "user_id": user["id"], "path": str(dest),
-            "bytes": size,
-            "duration": float(info["duration"]),
-            "filename": (file.filename or "upload")[:120],
-            "created_at": _now(),
-        }
-        return {"upload_id": upload_id,
-                "duration_seconds": round(float(info["duration"]), 2)}
+
+        async def run(upload_id):
+            if _rate_limited("ecupload", user["id"], 6):
+                raise HTTPException(status_code=429, detail="too many uploads, slow down")
+            src_dir = Path("/data/ec-sources")
+            src_dir.mkdir(parents=True, exist_ok=True)
+            suffix = Path(file.filename or "upload.mp4").suffix.lower()
+            if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
+                suffix = ".mp4"
+            dest = src_dir / f"{upload_id}{suffix}"
+            # The pending reserve lands before the first
+            # byte, so a crash mid write can never leave a
+            # file no record knows. It carries no length,
+            # kind, hash, or name, so every reader refuses
+            # it, it holds no quota, and the reaper takes
+            # it in time. The finished record overwrites it.
+            # A failure never deletes it.
+            meta[f"ecupload:{upload_id}"] = {
+                "user_id": user["id"], "path": str(dest),
+                "bytes": 0, "created_at": _now()}
+            size = 0
+            with dest.open("wb") as fh:
+                while True:
+                    chunk = await file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > EDITCLONE_MAX_UPLOAD_BYTES:
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail="file is larger than the 1 GiB upload limit")
+                    if not _upload_quota_allows(user, size):
+                        fh.close()
+                        dest.unlink(missing_ok=True)
+                        raise HTTPException(status_code=413, detail=UPLOAD_QUOTA_DETAIL)
+                    fh.write(chunk)
+            data_volume.commit()
+            try:
+                info = clipping.probe_media(dest)
+            except Exception as exc:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=422, detail=str(exc)[:200])
+            if float(info["duration"]) > EDITCLONE_MAX_SOURCE_SECONDS:
+                dest.unlink(missing_ok=True)
+                raise HTTPException(status_code=422, detail="this video is longer than the Clone limit of 10 minutes")
+            meta[f"ecupload:{upload_id}"] = {
+                "user_id": user["id"], "path": str(dest),
+                "bytes": size,
+                "duration": float(info["duration"]),
+                "filename": (file.filename or "upload")[:120],
+                "created_at": _now(),
+            }
+            return {"upload_id": upload_id,
+                    "duration_seconds": round(float(info["duration"]), 2)}
+        attempt_key = request.headers.get("idempotency-key") or ""
+        if not attempt_key:
+            return await run(pysecrets.token_hex(8))
+
+        def answer(upload_id):
+            _rec, duration = _editclone_upload_rec(user, upload_id)
+            return {"upload_id": upload_id,
+                    "duration_seconds": round(duration, 2)}
+
+        return await _idempotent_upload(
+            user, "clone", attempt_key, file, answer, run)
 
     @web.post("/api/editclone/ingest")
     async def create_editclone_source(request: Request, mf_session: str = Cookie(default="")):
@@ -30088,6 +30165,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if not is_image and suffix not in (".mp4", ".mov", ".mkv", ".webm", ".m4v"):
                 suffix = ".mp4"
             dest = src_dir / f"{upload_id}{suffix}"
+            # The pending reserve lands before the first
+            # byte, so a crash mid write can never leave a
+            # file no record knows. It carries no length,
+            # kind, hash, or name, so every reader refuses
+            # it, it holds no quota, and the reaper takes
+            # it in time. The finished record overwrites it.
+            # A failure never deletes it.
+            meta[f"templateupload:{upload_id}"] = {
+                "user_id": user["id"], "path": str(dest),
+                "bytes": 0, "created_at": _now()}
             size = 0
             with dest.open("wb") as fh:
                 while True:
@@ -44942,7 +45029,7 @@ function mfDeadUpload(slot, e) {
   // The exact answered death each fact gives, and nothing
   // near it. Every other end may mean work already exists.
   if (!e) return false;
-  return slot === 'clip'
+  return slot === 'clip' || slot === 'clone'
     ? e.status === 404 && e.message === 'unknown upload'
     : e.status === 422
       && e.message === 'that upload could not be found';
@@ -45623,8 +45710,9 @@ async function ecPollJob(id, onDone, msgId) {
 // and the create attempt keyed on that id could never find
 // the first ingest again. Only a digest of the picked
 // file's name, size, date, and type rides local storage
-// with the upload id, never the name itself, the file, or
-// anything about the account. The customer still picks the
+// with the upload id or with the one attempt key still in
+// flight, never the name itself, the file, or anything
+// about the account. The customer still picks the
 // file and presses Add. Nothing resumes on its own. No
 // digest or no storage in this browser keeps the page
 // cache exactly as it was.
@@ -45639,39 +45727,69 @@ async function ecUploadDigest(file) {
       .map(b => b.toString(16).padStart(2, '0')).join('');
   } catch (e) { return ''; }
 }
+const EC_UPLOAD_HOME = { store: 'mf-clone-upload' };
 function ecStoredCloneUpload() {
-  let entry = null;
-  try { entry = JSON.parse(localStorage.getItem('mf-clone-upload') || 'null'); }
-  catch (e) { return null; }
-  if (!entry || typeof entry !== 'object'
-      || typeof entry.digest !== 'string' || !entry.digest
-      || typeof entry.uploadId !== 'string' || !entry.uploadId) {
-    return null;
-  }
-  if (!(entry.expires > Date.now())) {
-    try { localStorage.removeItem('mf-clone-upload'); }
-    catch (e) { /* page cache only from here */ }
-    return null;
-  }
-  return entry;
+  return mfStoredUpload(EC_UPLOAD_HOME.store);
 }
 function ecSaveCloneUpload(digest, uploadId) {
   if (!digest || !uploadId) return;
-  try { localStorage.setItem('mf-clone-upload', JSON.stringify({ digest, uploadId, expires: Date.now() + 7 * 86400 * 1000 })); }
-  catch (e) { /* the page cache still holds this upload */ }
+  mfSaveUpload(EC_UPLOAD_HOME.store, { digest, uploadId });
 }
 function ecClearCloneUpload(uploadId) {
+  // Match only. Another file's entry, and an attempt still
+  // in flight, are never this success or death to clear.
   const entry = ecStoredCloneUpload();
   if (!entry || entry.uploadId !== uploadId) return;
-  try { localStorage.removeItem('mf-clone-upload'); }
-  catch (e) { /* it runs out on its own */ }
+  mfClearUpload(EC_UPLOAD_HOME.store);
 }
 async function ecUploadCloneFile(file, fileKey, digest) {
   spinMsg('ec-msg', 'Uploading your file...');
-  const fd = new FormData(); fd.append('file', file);
-  const r = await fetch('/api/editclone/upload', { method: 'POST', body: fd });
-  const q = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(httpErrText(r.status, q));
+  // One attempt key bound to this picked file rides storage
+  // while it is in flight, the Clip shape, so a lost answer
+  // or a reload retries the same attempt and the server
+  // reads the one landed copy back. An attempt only entry
+  // names no upload yet. No digest in this browser sends a
+  // one off key and stores nothing.
+  let entry = digest ? ecStoredCloneUpload() : null;
+  if (entry && entry.digest !== digest) entry = null;
+  let attempt = (entry && entry.attempt) || mfRandomAttemptKey();
+  const reused = !!(entry && entry.attempt);
+  if (digest && !reused)
+    mfSaveUpload(EC_UPLOAD_HOME.store, { digest, attempt });
+  const send = async () => {
+    const fd = new FormData(); fd.append('file', file);
+    const r = await fetch('/api/editclone/upload', { method: 'POST',
+      headers: { 'Idempotency-Key': attempt }, body: fd });
+    const q = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(httpErrText(r.status, q));
+      err.status = r.status;
+      throw err;
+    }
+    return mfUploadIdOf(q);
+  };
+  const refused = e => {
+    const kept = digest ? ecStoredCloneUpload() : null;
+    if (kept && kept.digest === digest)
+      mfUploadRefused(EC_UPLOAD_HOME, digest, e);
+  };
+  let q;
+  try {
+    q = await send();
+  } catch (e) {
+    if (!reused || !mfDeadUpload('clone', e)) {
+      refused(e);
+      throw e;
+    }
+    // That attempt finished and its upload is dead. A fresh
+    // key, one more send, and no loop past it.
+    mfClearUpload(EC_UPLOAD_HOME.store);
+    attempt = mfRandomAttemptKey();
+    if (digest)
+      mfSaveUpload(EC_UPLOAD_HOME.store, { digest, attempt });
+    try { q = await send(); }
+    catch (e2) { refused(e2); throw e2; }
+  }
   ecUploadCache = { fileKey, uploadId: q.upload_id };
   ecSaveCloneUpload(digest, q.upload_id);
 }
@@ -45692,7 +45810,7 @@ async function ecAddCloneFile(file) {
   let cached = !!(ecUploadCache && ecUploadCache.fileKey === fileKey);
   if (!cached && digest) {
     const entry = ecStoredCloneUpload();
-    if (entry && entry.digest === digest) {
+    if (entry && entry.digest === digest && entry.uploadId) {
       ecUploadCache = { fileKey, uploadId: entry.uploadId };
       cached = true;
     }
@@ -45710,8 +45828,7 @@ async function ecAddCloneFile(file) {
     // server error, and above all an unknown attempt may
     // mean work already exists, so none of them ever falls
     // back to a second copy.
-    if (!cached || !e || e.status !== 404
-        || e.message !== 'unknown upload') throw e;
+    if (!cached || !mfDeadUpload('clone', e)) throw e;
     const dead = ecUploadCache.uploadId;
     ecUploadCache = null;
     ecClearCloneUpload(dead);
