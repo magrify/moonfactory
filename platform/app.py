@@ -22526,11 +22526,19 @@ document.getElementById('go').onclick = async () => {{
                        _trusted_no_auto_reload: bool = False,
                        _trusted_job_fields: dict = None,
                        _trusted_already_counted: bool = False,
-                       _trusted_character_id: str = None):
+                       _trusted_character_id: str = None,
+                       _trusted_job_id: str = None):
         """Quote -> hold -> submit, per design s.3. Any failure at or
         before submission leaves an error job with the clean public
         message and the hold fully released: no charge, nothing
         stuck."""
+        if _trusted_job_id and jobs.get(_trusted_job_id):
+            # A server claim named this child before any charge.
+            # An existing record under that name is never charged
+            # or written over a second time.
+            raise HTTPException(
+                status_code=409,
+                detail="That job already exists. Nothing new was started.")
         # The illegal-content gate (Jack, 2026-11-24) runs
         # before the quote, the hold, and the submit: the
         # prompt, the music words, the spoken line, and the
@@ -22639,7 +22647,7 @@ document.getElementById('go').onclick = async () => {{
             )
         save_user(user)
         job = {
-            "id": pysecrets.token_hex(8),
+            "id": _trusted_job_id or pysecrets.token_hex(8),
             "user_id": user["id"],
             "worker_job_id": None,
             "provider": provider_for(model, params["resolution"],
@@ -22781,8 +22789,17 @@ document.getElementById('go').onclick = async () => {{
             job["clone_charged"] = True
             job["clone_charge_cents"] = pricing.voice_clone_price_cents(
                 owner=is_owner(user))
-        for _field in ("editclone_source_id", "clone_mode"):
-            if (_trusted_job_fields or {}).get(_field):
+        # Server composed identity only, stamped before the
+        # first store and index. A Drama retake is therefore
+        # linked and not public from its first write, never a
+        # top level orphan a crash can leave behind. False is
+        # a real value here, so presence decides, not truth.
+        # Nothing in a customer body reaches this allowlist.
+        for _field in ("editclone_source_id", "clone_mode", "kind",
+                       "drama_parent", "drama_id", "drama_shot_id",
+                       "gallery_public"):
+            if _field in (_trusted_job_fields or {}) \
+                    and _trusted_job_fields[_field] is not None:
                 job[_field] = _trusted_job_fields[_field]
         jobs[job["id"]] = job
         _index_job(job)
@@ -33397,12 +33414,71 @@ document.getElementById('login').addEventListener('submit', async event => {{
         data_volume.commit()
         return job
 
+    def _drama_retake_claim(rec: dict):
+        # The one unresolved retake an episode names, if any.
+        # A claim written before the charge wins. An older
+        # record with only a child pointer reads as the same
+        # claim, because that pointer was written only after
+        # a paid child existed.
+        claim = (rec or {}).get("retake_claim")
+        if isinstance(claim, dict) and claim.get("child_id"):
+            return {"child_id": claim["child_id"],
+                    "shot_id": (claim.get("shot_id")
+                                or rec.get("retake_shot_id")),
+                    "started_at": claim.get("started_at")}
+        if (rec or {}).get("retake_child_id"):
+            return {"child_id": rec["retake_child_id"],
+                    "shot_id": rec.get("retake_shot_id"),
+                    "started_at": None}
+        return None
+
+    def _drama_retake_stamp(rec: dict, claim: dict):
+        # Claim and pointers in one record write by the caller.
+        # The child id also joins the history deletion and
+        # late reads already collect, once.
+        rec["retake_claim"] = dict(claim)
+        rec["retake_child_id"] = claim["child_id"]
+        rec["retake_shot_id"] = claim.get("shot_id")
+        if claim["child_id"] not in (rec.get("retake_child_ids")
+                                     or []):
+            rec.setdefault("retake_child_ids", []).append(
+                claim["child_id"])
+
+    def _drama_retake_clear(rec: dict):
+        # Only the live claim and its pointers go. The child
+        # history and any late child stay recorded, so late
+        # reads and deletion still find every paid attempt.
+        rec["retake_claim"] = None
+        rec["retake_child_id"] = None
+        rec["retake_shot_id"] = None
+
+    def _drama_retake_running(job: dict):
+        job["status"] = "running"
+        job["drama_state"] = "retaking"
+        job["stage"] = "Making one shot again"
+        jobs[job["id"]] = job
+
+    def _drama_retake_parent_done(job: dict):
+        job["status"] = "done"
+        job["drama_state"] = "done"
+        job["stage"] = None
+        jobs[job["id"]] = job
+
     def _drama_drive_retake(job: dict, rec: dict,
                             user: dict) -> dict:
         """Advance a shot retake: the retake job is a normal
         priced job of its own; when it lands, its shot swaps in
         and the episode reassembles without settling again."""
-        child = jobs.get(rec.get("retake_child_id") or "")
+        claim = _drama_retake_claim(rec)
+        child = jobs.get((claim or {}).get("child_id") or "")
+        if claim and not child:
+            # The claim landed before the charge, so a missing
+            # child is unknown, not finished. A hold may exist
+            # with no record to show for it. Polling never
+            # resets the episode, refunds by guess, or starts
+            # a second paid child. A person reconciles it.
+            _drama_retake_running(job)
+            return job
         if child:
             if child.get("status") in ("queued", "running") and \
                     _now() - float(child.get("created_at") or _now()) \
@@ -33426,18 +33502,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # never charges the customer again.
             if child and _drama_late_pollable(child):
                 rec["late_retake_child_id"] = child["id"]
-            job["status"] = "done"
-            job["drama_state"] = "done"
-            job["stage"] = None
-            jobs[job["id"]] = job
-            rec["retake_child_id"] = None
+            _drama_retake_parent_done(job)
+            _drama_retake_clear(rec)
             rec["status"] = "done"
             dramas[rec["id"]] = rec
             return job
         if child.get("status") == "done":
+            shot_id = ((claim or {}).get("shot_id")
+                       or rec.get("retake_shot_id")
+                       or child.get("drama_shot_id"))
             shot = next(
                 (s for s in rec["shots"]
-                 if s["id"] == rec.get("retake_shot_id")), None)
+                 if s["id"] == shot_id), None)
             if shot is not None:
                 shot["child_job_id"] = child["id"]
                 if child["id"] not in (shot.get("child_job_ids") or []):
@@ -33448,7 +33524,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     child.get("provider_cost_cents")
                 shot["version"] = int(shot.get("version") or 1) + 1
                 shot["status"] = "done"
-            rec["retake_child_id"] = None
+            _drama_retake_clear(rec)
             rec["status"] = "done"
             dramas[rec["id"]] = rec
             job["word_check_status"] = None
@@ -34022,10 +34098,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
                           shot_index: int, ip: str, base: str):
         """One shot retake on the committed account.
 
-        The finished episode check, the child hold and
-        submit, and the retaking stamp share the account
-        lock, so two tabs cannot both remake a shot from
-        the same done copy or spend past the same balance.
+        The claim, the child hold and submit, and the
+        retaking stamp share the account lock, so two tabs
+        cannot both remake a shot or spend past the same
+        balance. One server claim naming the child lands on
+        the episode before any charge, so a crash or a lost
+        answer reads the same child back instead of minting
+        a second paid one. The claim lives only until the
+        driver swaps the shot in or closes it, so a later
+        retake of the same shot is fresh work.
         """
         if not user["verified"]:
             raise HTTPException(status_code=403, detail="verify your email before creating")
@@ -34035,15 +34116,77 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not job or job.get("user_id") != user["id"] \
                 or job.get("kind") != "drama":
             raise HTTPException(status_code=404, detail="episode not found")
+        rec = dramas.get(job.get("drama_id") or "")
+        if not rec or not 0 <= shot_index < len(rec.get("shots") or []):
+            raise HTTPException(status_code=404, detail="that shot is gone")
+        shot = rec["shots"][shot_index]
+        unknown = "That remake could not be confirmed. Nothing new was started."
+        claim = _drama_retake_claim(rec)
+        if not claim:
+            # An older crash could link an active child and
+            # die before the episode named it. A linked
+            # active child of this episode is that child.
+            # An unlinked orphan is never guessed at, and
+            # two linked children are unknown, not a pick.
+            linked = {}
+            for other in _indexed_active_records(user["id"]):
+                if other.get("kind") == "drama_retake" \
+                        and other.get("drama_parent") == job["id"] \
+                        and other.get("status") in (
+                            "queued", "running"):
+                    linked[other["id"]] = other
+            if len(linked) > 1:
+                raise HTTPException(status_code=409, detail=unknown)
+            if linked:
+                found = next(iter(linked.values()))
+                claim = {"child_id": found["id"],
+                         "shot_id": found.get("drama_shot_id"),
+                         "started_at": found.get("created_at")}
+        if claim:
+            # Recovery runs before the finished check. A
+            # crash can leave a paid child beside a parent
+            # that still reads done, or a running parent
+            # whose answer was lost.
+            child = jobs.get(claim["child_id"])
+            if not child or child.get("user_id") != user["id"] \
+                    or child.get("drama_parent") != job["id"]:
+                # Missing is unknown. The hold may have landed
+                # with no child record, so nothing mints, no
+                # claim expires by time, and no money moves
+                # by guess. A person reconciles it.
+                raise HTTPException(status_code=409, detail=unknown)
+            claim["shot_id"] = (claim.get("shot_id")
+                                or child.get("drama_shot_id"))
+            if child.get("hold_released"):
+                # The money came back, so the claim is over
+                # and fresh work may start below.
+                _drama_retake_clear(rec)
+                dramas[rec["id"]] = rec
+                if job.get("drama_state") == "retaking":
+                    _drama_retake_parent_done(job)
+            elif child.get("status") in ("queued", "running",
+                                         "done"):
+                if claim["shot_id"] != shot["id"]:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="One shot is already being remade. Wait for it to finish.")
+                # Adopt the one child. Pointers and the
+                # parent are repaired, the driver polls or
+                # swaps it, and nothing is submitted again.
+                _drama_retake_stamp(rec, claim)
+                dramas[rec["id"]] = rec
+                _drama_retake_running(job)
+                return JSONResponse(public_job(job), status_code=202)
+            else:
+                # An error with no released hold, or a state
+                # nobody can name, may still hold money. It
+                # never clears the way for a second charge.
+                raise HTTPException(status_code=409, detail=unknown)
         if job.get("status") != "done" \
                 or job.get("drama_state") != "done":
             raise HTTPException(
                 status_code=409,
                 detail="The episode needs to finish before a shot can be remade.")
-        rec = dramas.get(job.get("drama_id") or "")
-        if not rec or not 0 <= shot_index < len(rec.get("shots") or []):
-            raise HTTPException(status_code=404, detail="that shot is gone")
-        shot = rec["shots"][shot_index]
         pack, line = drama.build_prompt_pack(shot, rec["entities"])
         by_name = {p["name"]: p for p in rec["entities"]["people"]}
         refs = []
@@ -34058,27 +34201,42 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "reference_image_urls": refs[:7],
             "speech_script": line,
         }
-        resp = create_api_job(
-            user, child_body, drama.DRAMA_MODEL_ID,
-            base, pack, "", None, line, "", False,
-            created_ip=ip,
-            _trusted_already_counted=True)
-        child_id = json.loads(resp.body)["id"]
-        child = jobs.get(child_id)
-        child["drama_parent"] = job["id"]
-        child["drama_id"] = rec["id"]
-        child["drama_shot_id"] = shot["id"]
-        child["kind"] = "drama_retake"
-        child["gallery_public"] = False
-        jobs[child_id] = child
-        rec["retake_child_id"] = child_id
-        rec.setdefault("retake_child_ids", []).append(child_id)
-        rec["retake_shot_id"] = shot["id"]
+        child_id = pysecrets.token_hex(8)
+        while jobs.get(child_id):
+            child_id = pysecrets.token_hex(8)
+        _drama_retake_stamp(rec, {"child_id": child_id,
+                                  "shot_id": shot["id"],
+                                  "started_at": _now()})
         dramas[rec["id"]] = rec
-        job["status"] = "running"
-        job["drama_state"] = "retaking"
-        job["stage"] = "Making one shot again"
-        jobs[job["id"]] = job
+        _drama_retake_running(job)
+        try:
+            create_api_job(
+                user, child_body, drama.DRAMA_MODEL_ID,
+                base, pack, "", None, line, "", False,
+                created_ip=ip,
+                _trusted_already_counted=True,
+                _trusted_job_id=child_id,
+                _trusted_job_fields={
+                    "kind": "drama_retake",
+                    "drama_parent": job["id"],
+                    "drama_id": rec["id"],
+                    "drama_shot_id": shot["id"],
+                    "gallery_public": False})
+        except HTTPException:
+            child = jobs.get(child_id)
+            if child is None or (child.get("status") == "error"
+                                 and child.get("hold_released")):
+                # An answered refusal only. No answered
+                # refusal sits between the saved hold and
+                # the child store, so a missing child here
+                # means the hold never landed. A failed
+                # submit lands as an error whose hold came
+                # back. Any other child, and any crash,
+                # keeps the claim above.
+                _drama_retake_clear(rec)
+                dramas[rec["id"]] = rec
+                _drama_retake_parent_done(job)
+            raise
         return JSONResponse(public_job(job), status_code=202)
 
     retake_drama_core = _account_create_locked(retake_drama_core)

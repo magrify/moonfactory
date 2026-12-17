@@ -96,10 +96,11 @@ def hold_rails(user, est):
 
 def create_api_job(user, body, *args, **kwargs):
     time.sleep(0.03)
-    child_id = f"retake{len(children) + 1}"
+    child_id = kwargs.get("_trusted_job_id") or f"retake{len(children) + 1}"
     children.append(child_id)
     jobs[child_id] = {"id": child_id, "user_id": user["id"],
-                      "status": "running"}
+                      "status": "running",
+                      **(kwargs.get("_trusted_job_fields") or {})}
     return Response({"id": child_id}, 202)
 
 
@@ -171,7 +172,9 @@ for name in ("_unknown_create_fields", "_unknown_fields_detail",
              "_character_attempt_note", "_character_edit_record",
              "_add_character_element_core",
              "_add_character_images_core", "_check_video_concurrency",
-             "create_drama_core",
+             "create_drama_core", "_drama_retake_claim",
+             "_drama_retake_stamp", "_drama_retake_clear",
+             "_drama_retake_running", "_drama_retake_parent_done",
              "retake_drama_core"):
     exec(textwrap.dedent(func_src(name)), ns)  # noqa: S102
 
@@ -308,7 +311,8 @@ check(sorted(getattr(x, "status_code", 0) for x in out) == [202, 409]
       and users.get("id:u")["free_jobs_total"] == 1,
       f"drama plan made twice {out} {holds} {shots_made}")
 
-# One retake child from one done episode.
+# One retake child from one done episode. The waiting tab
+# reads the same claimed child back.
 parent = dramas.get("plan")["parent_job_id"]
 job = jobs.get(parent)
 job.update(status="done", drama_state="done")
@@ -316,7 +320,7 @@ jobs[parent] = job
 retake = ns["_account_create_locked"](ns["retake_drama_core"])
 out = together([
     lambda: retake({"id": "u"}, parent, 0, "ip", "base")] * 2)
-check(sorted(getattr(x, "status_code", 0) for x in out) == [202, 409]
+check(sorted(getattr(x, "status_code", 0) for x in out) == [202, 202]
       and len(children) == 1
       and jobs.get(parent)["drama_state"] == "retaking",
       f"drama shot remade twice {out} {children}")
