@@ -69,7 +69,7 @@ check(pair == ["nano_banana_3"],
 ASPECTS = ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3",
            "4:5", "5:4", "21:9", "4:1", "1:4", "8:1", "1:8")
 RAWS = {"1K": 2.5, "2K": 2.5, "4K": 3.5, "8K": 5.0}
-CHARGES = {"1K": 4, "2K": 4, "4K": 5, "8K": 7}
+CHARGES = {"1K": 3.125, "2K": 4, "4K": 5, "8K": 7}
 
 lane_id = "nano_banana_3"
 lane = pricing.IMAGE_LANES[lane_id]

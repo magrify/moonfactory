@@ -1762,6 +1762,26 @@ HIGGSFIELD_POLICY_CENTS_PER_SECOND = {
 }
 
 
+# Public API price caps read 2026-12-17. These are customer
+# sell caps, not provider routes. Only cells whose actual
+# whole-cent debit lost are listed. Seedance 2.5 takes the
+# established 0.97 undercut of 7.9, 17.0 and 45.9c/s. Its 4K
+# cell already wins and stays put. MAGI-2 takes true cost
+# x1.25, 7.2c/s against 7.5. HappyWan 480p published under
+# 4.7c/s but rounded to 19c for four seconds against 18.8c,
+# so 4.5 is the highest rate whose shortest debit wins. Its
+# other cells already win. Kling 4.5 Preview and Gemini Omni
+# 1.1 Flash have no caps here because the public figures sit
+# below our existing raw cost. A cap can only lower a sell
+# rate, and the true-cost x1.25 floor still governs if a
+# refreshed route gets dearer.
+PUBLIC_PRICE_SELL_CAPS_CENTS_PER_SECOND = {
+    "seedance": {"480p": 7.663, "720p": 16.49, "1080p": 44.523},
+    "magi2": {"1080p": 7.2},
+    "happywan": {"480p": 4.5},
+}
+
+
 def _higgsfield_policy_cents_per_second(model, resolution):
     """The round-2 comparison figure for a lane outside the
     Amendment 3 target tables, or None where no published
@@ -1969,8 +1989,18 @@ def frontier_lane(model: str, resolution: str, rates=None,
     # true cost x FRONTIER_MIN_MARKUP (3.763 at 480p). The
     # internal minimum above still drives the sell computation
     # exactly as before, so no sell or debit moves.
+    public_cap = PUBLIC_PRICE_SELL_CAPS_CENTS_PER_SECOND.get(
+        model, {}).get(resolution)
+    if public_cap is not None:
+        capped = max(float(public_cap),
+                     cost * FRONTIER_MIN_MARKUP)
+        if capped < sell:
+            sell = capped
+            basis = "public_price_undercut"
+            if effective is not None:
+                can_undercut = sell < effective
     published_minimum = minimum
-    if basis == "debit_safe_undercut":
+    if basis in ("debit_safe_undercut", "public_price_undercut"):
         published_minimum = cost * FRONTIER_MIN_MARKUP
     picture = {
         "cost_cents_per_second": round(cost, 3),
@@ -2023,6 +2053,11 @@ def customer_debit_cents(amount: float) -> int:
 # preserves the fraction untouched.
 SUBCENT_UNITS_PER_CENT = 10000
 EXACT_IMAGE_LANES = frozenset({"soul2"})
+# Nano Banana 3 1K joined 2026-12-17. Raw x1.25 is 3.125c,
+# under the verified public 3.4c figure, but whole-cent
+# rounding charged 4c and lost. Its winning 2K, 4K and 8K
+# cells keep whole cents.
+EXACT_IMAGE_CELLS = frozenset({("nano_banana_3", "1K")})
 
 
 def exact_cents(amount: float) -> float:
@@ -4186,9 +4221,11 @@ def image_lane_charge_cents(model: str, size: str,
     _raw, debit = image_lane_price(
         model, size, owner=owner, reference_count=reference_count,
         picked=picked)
-    if model in EXACT_IMAGE_LANES:
-        # Soul 2.0 only. Customer 0.4c at 720p and 0.5871c
-        # at 1080p, owner raw 0.32c and 0.57c. The exact
+    if model in EXACT_IMAGE_LANES or \
+            (model, size.partition("-")[0]) in EXACT_IMAGE_CELLS:
+        # Soul 2.0 and named exact cells only. Customer 0.4c
+        # at 720p and 0.5871c at 1080p, owner raw 0.32c and
+        # 0.57c. The exact
         # ledger rounds the 1080p fee floor up, never down.
         # No winning image cell moves.
         return exact_cents(debit)

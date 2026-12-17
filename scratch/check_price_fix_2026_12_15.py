@@ -62,6 +62,8 @@ for lane_id, lane in pricing.IMAGE_LANES.items():
     if lane_id in pricing.EXACT_IMAGE_LANES:
         continue
     for size in lane["raw_cents"]:
+        if (lane_id, size.partition("-")[0]) in pricing.EXACT_IMAGE_CELLS:
+            continue  # later losing cell, own check
         _raw, debit = pricing.image_lane_price(lane_id, size)
         check(pricing.image_lane_charge_cents(lane_id, size)
               == pricing.customer_debit_cents(debit),

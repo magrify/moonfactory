@@ -138,14 +138,14 @@ check(pricing.per_second_lane_cost_cents("magi2", "1080p") == 5.76,
       "magi2 true cost is not FrameHush rate + cut post")
 rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 lane = pricing.frontier_lane("magi2", "1080p", rates)
-check(lane["pricing_basis"] == "standard",
-      "magi2 does not resolve on the standard pricing basis")
+check(lane["pricing_basis"] == "public_price_undercut",
+      "magi2 does not resolve on the public price basis")
 check(lane["cost_cents_per_second"] == 5.76,
       "magi2 reported cost is not the FrameHush rate + post")
-check(lane["sell_cents_per_second"] == 10.125,
-      "magi2 customer rate moved off the frozen (8.0 + 0.1) x 1.25")
-check(lane["minimum_cents_per_second"] == 10.125,
-      "magi2 customer minimum moved off the frozen shelf figure")
+check(lane["sell_cents_per_second"] == 7.2,
+      "magi2 customer rate is not true cost x1.25")
+check(lane["minimum_cents_per_second"] == 7.2,
+      "magi2 customer minimum is not the true cost floor")
 owner_lane = pricing.frontier_lane("magi2", "1080p", rates,
                                    owner=True)
 check(owner_lane["sell_cents_per_second"] == 5.76,
@@ -156,8 +156,8 @@ check(round(est["raw_cost_cents"], 2) == 28.8,
 check(pricing.per_second_estimate("magi2", "1080p", 4, 0.0, rates)
       ["raw_cost_cents"] >= 23.0,
       "magi2 shortest clip falls below the flat 23c charge")
-check(est["balance_debit_cents"] == 51,
-      "magi2 5s customer debit moved off the frozen shelf figure")
+check(est["balance_debit_cents"] == 36,
+      "magi2 5s customer debit drifted")
 check(est["balance_debit_cents"] > est["raw_cost_cents"],
       "magi2 customer debit carries no markup")
 owner_est = pricing.per_second_estimate(

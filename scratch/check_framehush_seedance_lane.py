@@ -117,19 +117,21 @@ check(app.offered_resolutions(
 rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 expected = {
     # res: (provider $/s, owner c/s, customer sell c/s, higgsfield c/s)
-    "480p": (3.5, 3.51, 14.308, 14.75),
-    "720p": (4.7, 4.71, 33.368, 34.4),
-    "1080p": (8.0, 8.01, 76.307, 78.666),
+    "480p": (3.5, 3.51, 7.663, 14.75),
+    "720p": (4.7, 4.71, 16.49, 34.4),
+    "1080p": (8.0, 8.01, 44.523, 78.666),
     "4K": (9.0, 9.01, 133.537, 137.666),
 }
 for res, (provider, owner_sell, sell, higgs) in expected.items():
     lane = pricing.frontier_lane("seedance", res, rates)
-    check(lane["pricing_basis"] == "standard",
-          f"seedance {res} does not resolve on the standard basis")
+    check(lane["pricing_basis"] == (
+              "standard" if res == "4K"
+              else "public_price_undercut"),
+          f"seedance {res} pricing basis drifted")
     check(lane["cost_cents_per_second"] == owner_sell,
           f"seedance {res} cost is not FrameHush rate + post")
     check(lane["sell_cents_per_second"] == sell,
-          f"seedance {res} customer sell moved off the Higgsfield target")
+          f"seedance {res} customer sell drifted")
     check(lane["higgsfield_effective_cents_per_second"] == higgs,
           f"seedance {res} Higgsfield comparison figure drifted")
     check(lane["minimum_cents_per_second"]

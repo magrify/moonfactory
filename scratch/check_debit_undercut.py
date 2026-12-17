@@ -154,11 +154,10 @@ for model, res, want_sell in (("wan3", "480p", 4.0),
           f"{model} {res}: sell {pic['sell_cents_per_second']} "
           f"!= debit-safe rate {want_sell}")
 
-# The two verified cells: prices untouched.
+# Wan 3.0 Prime stays untouched. Seedance 480p later took a public price cap, pinned in check_public_price_undercut.py.
 for model, res, want_sell in (("wan3_prime", "480p", 14.357),
                               ("wan3_prime", "720p", 14.357),
-                              ("wan3_prime", "1080p", 14.357),
-                              ("seedance", "480p", 14.308)):
+                              ("wan3_prime", "1080p", 14.357)):
     pic = pricing.frontier_lane(model, res)
     check(pic["pricing_basis"] == "standard",
           f"{model} {res}: basis moved to {pic['pricing_basis']}")

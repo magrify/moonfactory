@@ -92,7 +92,9 @@ for lane_id, lane in pricing.IMAGE_LANES.items():
                 lane_id, size, owner=owner)
             charge = pricing.image_lane_charge_cents(
                 lane_id, size, owner=owner)
-            exact = lane_id in pricing.EXACT_IMAGE_LANES
+            exact = lane_id in pricing.EXACT_IMAGE_LANES or \
+                (lane_id, size.partition("-")[0]) in \
+                pricing.EXACT_IMAGE_CELLS
             check(exact or isinstance(charge, int),
                   f"image {lane_id} {size} owner={owner}: "
                   "charge is not whole cents")

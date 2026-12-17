@@ -124,7 +124,7 @@ EXPECT = {
         "label": "HappyWan", "provider": "framehush",
         "rates": {"480p": 3.0, "720p": 6.0, "1080p": 9.0},
         "costs": {"480p": 3.01, "720p": 6.01, "1080p": 9.01},
-        "sells": {"480p": 4.538, "720p": 8.95, "1080p": 17.775},
+        "sells": {"480p": 4.5, "720p": 8.95, "1080p": 17.775},
         "bounds": (4, 45),
     },
     "happywan_prime": {
@@ -193,10 +193,14 @@ for mid, exp in EXPECT.items():
         check(lane["sell_cents_per_second"] == exp["sells"][res],
               f"{mid} {res} customer sell is not the 1.25x "
               "minimum")
-        check(lane["minimum_cents_per_second"] == exp["sells"][res],
-              f"{mid} {res} minimum is not the 1.25x figure")
-        check(lane["pricing_basis"] == "standard",
-              f"{mid} {res} does not resolve on the standard basis")
+        capped = (mid, res) == ("happywan", "480p")
+        check(lane["minimum_cents_per_second"] == (
+                  3.763 if capped else exp["sells"][res]),
+              f"{mid} {res} minimum drifted")
+        check(lane["pricing_basis"] == (
+                  "public_price_undercut" if capped
+                  else "standard"),
+              f"{mid} {res} pricing basis drifted")
         check(lane["can_undercut"] is None
               and lane["higgsfield_effective_cents_per_second"]
               is None,
