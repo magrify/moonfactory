@@ -1063,6 +1063,39 @@ cli.run(cli.build_parser().parse_args([
     "clip", "quote", "--file", "talk.mp4"]), fake)
 check(fake.calls[0] == ("upload_clip", "talk.mp4", None),
       "a CLI quote invented an upload key")
+fake = FakeClient()
+cli.run(cli.build_parser().parse_args([
+    "template", "quote", "--template", "captions",
+    "--file", "clip.mp4", "--fields", '{"caption": "Hi"}']), fake)
+check(fake.calls[0] == ("upload_template", "clip.mp4", None),
+      "a CLI template quote invented an upload key")
+# A keyed quote names its upload alone. The derived key is
+# the exact one the create derives, the quote call carries
+# no key or spend field, and the parser has no spend flag.
+for argv, upload, scope, tool, derived in (
+        (["clip", "quote", "--file", "talk.mp4",
+          "--idempotency-key", "user-attempt-1"],
+         ("upload_clip", "talk.mp4", "user-attempt-1"),
+         "clip", "quote_clip", keys[0]),
+        (["template", "quote", "--template", "captions",
+          "--file", "clip.mp4", "--fields", '{"caption": "Hi"}',
+          "--idempotency-key", "user-attempt-1"],
+         ("upload_template", "clip.mp4", "user-attempt-1"),
+         "template", "quote_template", keys[2])):
+    fake = FakeClient()
+    args = cli.build_parser().parse_args(argv)
+    check(not hasattr(args, "yes")
+          and not hasattr(args, "max_cents"),
+          f"a CLI {scope} quote gained a spend flag")
+    cli.run(args, fake)
+    check(fake.calls[0] == upload
+          and cli._upload_attempt(scope, "user-attempt-1") == derived
+          and fake.calls[1][0] == tool
+          and not ({"idempotency_key", "quote_token",
+                    "confirm_spend", "max_cents"}
+                   & set(fake.calls[1][1]))
+          and len(fake.calls) == 2,
+          f"a keyed CLI {scope} quote moved: {fake.calls}")
 check("localStorage" not in (ROOT / "cli" / "moonfactory.py").read_text()
       and "_upload_attempt" in (ROOT / "cli" / "moonfactory.py").read_text(),
       "the CLI gained local upload state")

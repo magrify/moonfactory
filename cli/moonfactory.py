@@ -757,6 +757,17 @@ def _spend_flags(parser):
                              "request")
 
 
+def _upload_key_flag(parser):
+    # A quote that uploads first may name that upload, and
+    # nothing more. No spend flag rides a quote, the key
+    # never reaches the quote call, and nothing is stored.
+    parser.add_argument(
+        "--idempotency-key", default=None,
+        help="name the upload attempt. Reuse it only with "
+             "the same files in the same order. The same "
+             "key may ride the create that follows")
+
+
 def _request_flags(parser):
     parser.add_argument("--request", default=None,
                         help="request body as JSON")
@@ -812,6 +823,8 @@ def build_parser():
         command.add_argument("--input-file", default=None)
         if name == "create":
             _spend_flags(command)
+        else:
+            _upload_key_flag(command)
     update = characters.add_parser(
         "update", help="edit name, notes, or stock voice")
     update.add_argument("character_id")
@@ -878,6 +891,8 @@ def build_parser():
                              help="an owned template upload id")
         if name == "render":
             _spend_flags(command)
+        else:
+            _upload_key_flag(command)
 
     assembly = sub.add_parser(
         "assembly", help="put your finished clips together")
@@ -928,6 +943,8 @@ def build_parser():
                              help="file holding the full input JSON")
         if name == "create":
             _spend_flags(command)
+        else:
+            _upload_key_flag(command)
 
     clone = sub.add_parser(
         "clone", help="clone one owned video with a character")

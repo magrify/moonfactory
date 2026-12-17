@@ -154,7 +154,7 @@ outside = TEXT[:errtext_at] + TEXT[errtext_end:]
 # mfDeadUpload compares the two answered details the Clip,
 # Clone, and template facts answer, each beside its exact
 # status. It never prints the message. Those exact
-# comparisons, in that one helper and nowhere else, are
+# comparisons, and the Clip changed link one below, are
 # the only reads outside errText.
 dead_at = TEXT.index("function mfDeadUpload(slot, e) {")
 dead = TEXT[dead_at:TEXT.index("\n}", dead_at)]
@@ -167,6 +167,19 @@ check(dead.count("e.message") == 2
       "mfDeadUpload is no longer the two exact answered-death "
       "comparisons, so its .message reads are not excused")
 outside = outside.replace(dead, "", 1)
+# clipChangedLink is the same shape for the one answered
+# Clip link change, its exact status and detail, printed
+# nowhere.
+changed_at = TEXT.index("function clipChangedLink(e) {")
+changed = TEXT[changed_at:TEXT.index("\n}", changed_at)]
+check(changed.count("e.message") == 1
+      and "e.status === 409" in changed
+      and ("e.message === 'that video changed length. "
+           "Check the new price and try again.'") in changed
+      and "msg(" not in changed and "alert(" not in changed,
+      "clipChangedLink is no longer the one exact answered "
+      "comparison, so its .message read is not excused")
+outside = outside.replace(changed, "", 1)
 check("e.message" not in outside and "err.message" not in outside,
       "a caught error's .message is printed outside errText "
       "somewhere: a raw browser error (Load failed) can "

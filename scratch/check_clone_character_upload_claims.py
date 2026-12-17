@@ -644,6 +644,27 @@ cli.run(cli.build_parser().parse_args([
     "--yes", "--max-cents", "0"]), fake)
 check(fake.calls[0] == ("upload_character", "one.jpg", None, 0),
       "an unkeyed CLI character create invented an upload key")
+# A keyed quote names its uploads alone. The per photo keys
+# are the exact ones the create above derived, the quote call
+# carries no key or spend field, and the parser has no spend
+# flag to give it.
+fake = FakeClient()
+args = cli.build_parser().parse_args([
+    "character", "quote", "--name", "Mia", "--photo", "one.jpg",
+    "--photo", "two.jpg", "--idempotency-key", "user-attempt-1"])
+check(not hasattr(args, "yes") and not hasattr(args, "max_cents"),
+      "a CLI character quote gained a spend flag")
+cli.run(args, fake)
+check(fake.calls[:2] == [
+        ("upload_character", "one.jpg", "user-attempt-1", 0),
+        ("upload_character", "two.jpg", "user-attempt-1", 1)]
+      and [cli._upload_attempt(f"character-{i}", "user-attempt-1")
+           for i in (0, 1)] == keys[:2]
+      and fake.calls[2][0] == "quote_character"
+      and not ({"idempotency_key", "quote_token", "confirm_spend",
+                "max_cents"} & set(fake.calls[2][1]))
+      and len(fake.calls) == 3,
+      f"a keyed CLI character quote moved: {fake.calls}")
 
 shutil.rmtree(ROOT_TMP, ignore_errors=True)
 if failures:

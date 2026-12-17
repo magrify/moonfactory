@@ -1435,6 +1435,30 @@ def _clip_settle(job: dict):
     job["settled"] = True
     jobs[job["id"]] = job
 
+
+def _clip_link_length_changed(job: dict, duration: float) -> bool:
+    """A downloaded link is no longer the length its hold paid
+    for. Billed minutes decide, the way the price does. Five
+    seconds of probe drift never counts, even across a minute
+    line. A record without both stored facts cannot be held
+    to them, so an older job runs the way it always did. The
+    worker never reprices. A changed link fails and refunds
+    through the plain failure path."""
+    minutes = job.get("source_minutes")
+    if isinstance(minutes, bool) or not isinstance(minutes, int) \
+            or minutes < 1:
+        return False
+    try:
+        stored = float(job.get("duration_seconds"))
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(stored) or stored <= 0:
+        return False
+    if abs(float(duration) - stored) <= 5:
+        return False
+    return pricing.clip_source_minutes(duration) != minutes
+
+
 @app.function(
     image=clip_image,
     volumes={"/data": data_volume},
@@ -1503,6 +1527,13 @@ def process_clip_job(job_id: str):
         duration = float(info["duration"])
         if duration > clipping.MAX_SOURCE_SECONDS:
             raise RuntimeError("this video is longer than the 3 hour clipping limit")
+        if not job.get("upload_path") \
+                and _clip_link_length_changed(job, duration):
+            # The link changed after the hold. Nothing here
+            # reprices it. The failure path below refunds
+            # the hold in full. An upload is pinned bytes
+            # and never takes this check.
+            raise RuntimeError("the link changed length after the hold")
         job["duration_seconds"] = round(duration, 2)
         job["source_title"] = title
         _save_worker_job(job)
@@ -4108,26 +4139,38 @@ def reap_retained_uploads(now=None) -> list:
             if not path:
                 continue
             created = float(rec.get("created_at") or 0)
-            drop = now - created > UPLOAD_TTL_SECONDS
-            if not drop and \
-                    now - created > UPLOAD_CONSUMED_GRACE_SECONDS:
-                active = finished = False
+            past_ttl = now - created > UPLOAD_TTL_SECONDS
+            drop = False
+            if now - created > UPLOAD_CONSUMED_GRACE_SECONDS:
+                # One look at the account's jobs serves both
+                # lives. A source a queued or running job
+                # still needs, or one a held job points at,
+                # is never reaped, past the week or not.
+                active = finished = held = False
                 ent = _user_job_index(rec.get("user_id") or "")
                 for entry in ent.get("ids") or []:
                     other = jobs.get(entry[0])
                     if other and other.get("upload_path") == path:
+                        held = held or legal_hold_active(entry[0])
                         if other.get("status") in ("queued",
                                                    "running"):
                             active = True
                         elif other.get("status") in ("done",
                                                      "error"):
                             finished = True
-                drop = finished and not active
+                drop = ((past_ttl or finished)
+                        and not active and not held)
             if drop:
+                target = Path(path)
                 try:
-                    Path(path).unlink(missing_ok=True)
+                    target.unlink(missing_ok=True)
                 except Exception:
-                    pass
+                    continue
+                if target.exists():
+                    # The file is still there, so the record
+                    # keeps naming it and a later pass can
+                    # try again. Nothing is nulled on hope.
+                    continue
                 meta[key] = {"user_id": rec.get("user_id"),
                              "path": None, "reaped": True,
                              "created_at": created}
@@ -8183,7 +8226,9 @@ _HF_FIELD_LIMITS = {
 # union each core, its cleaners, the studio builders, retry
 # bodies, and agent requests really send. Bot fields and the
 # attempt key ride every kind. Clip quotes also read a plain
-# duration, so that one field joins the quote list alone.
+# duration, so that one field joins the quote list alone. A
+# Clip create may name the minutes its link quote showed, so
+# that one field joins the create list alone.
 _COMMON_CREATE_FIELDS = frozenset((
     "challenge_id", "challenge_nonce", "turnstile_token",
     "idempotency_key"))
@@ -8210,8 +8255,10 @@ _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "seed", "source_image"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
-    "upload_id", "url"))
-_CLIP_QUOTE_FIELDS = _CLIP_CREATE_FIELDS | {"duration_seconds"}
+    "quoted_source_minutes", "upload_id", "url"))
+_CLIP_QUOTE_FIELDS = ((_CLIP_CREATE_FIELDS
+                       - {"quoted_source_minutes"})
+                      | {"duration_seconds"})
 _ASSEMBLY_CREATE_FIELDS = _COMMON_CREATE_FIELDS | {"job_ids"}
 _SHORT_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "beat_sync", "caption_style", "clone_reference_audio_b64",
@@ -27812,13 +27859,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if not fresh or fresh.get("user_id") != user["id"]:
                 raise HTTPException(
                     status_code=404, detail="unknown job")
+            # The shared upload call is made again here, from
+            # the fresh record under the account lock every
+            # create uses. A retry that landed while the work
+            # above ran is seen now, so its source file is
+            # never taken on the stale call.
+            shared = False
+            if fresh.get("upload_path"):
+                _others = [e[0] for e in (
+                    _user_job_index(user["id"]).get("ids") or [])
+                    if e[0] != job_id]
+                shared = any(
+                    (rec or {}).get("upload_path")
+                    == fresh["upload_path"]
+                    for rec in _dict_get_many(jobs, _others))
             _note_daily_cap_deletion(fresh)
             del jobs[job_id]
             _unindex_job(user["id"], job_id)
-            # Cleanup reads the fresh children, but the shared
-            # upload call above stands: another job may still
-            # ride that source file.
-            job = {**fresh, "upload_path": job.get("upload_path")}
+            job = {**fresh,
+                   "upload_path": (None if shared
+                                   else fresh.get("upload_path"))}
         _gallery_cache_clear(job_id)
         # Every derivative on the shared manifest goes with
         # the record (fix, 2026-11-27,
@@ -28344,6 +28404,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
         length = options["length"]
         caption_style = options["caption_style"]
         layout = options["layout"]
+        # The minutes a link quote showed, when the caller
+        # names them. Optional, so a retry and an older caller
+        # with no displayed quote run the way they always did.
+        # An upload is pinned bytes and takes no such field.
+        quoted_minutes = body.get("quoted_source_minutes")
+        if quoted_minutes is not None and (
+                not isinstance(quoted_minutes, int)
+                or isinstance(quoted_minutes, bool)
+                or not 1 <= quoted_minutes
+                <= pricing.CLIP_MAX_SOURCE_SECONDS // 60):
+            raise HTTPException(
+                status_code=422,
+                detail=("quoted_source_minutes must be a whole "
+                        "number between 1 and "
+                        f"{pricing.CLIP_MAX_SOURCE_SECONDS // 60}"))
+        if quoted_minutes is not None and body.get("upload_id"):
+            raise HTTPException(
+                status_code=422,
+                detail=("quoted_source_minutes belongs to a link. "
+                        "Leave it out beside an upload"))
         upload_path = None
         source_url = None
         source_title = ""
@@ -28385,6 +28465,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if duration > pricing.CLIP_MAX_SOURCE_SECONDS:
             raise HTTPException(status_code=422, detail="this video is longer than the 3 hour clipping limit")
         q = pricing.clip_quote(duration, owner=is_owner(user))
+        if quoted_minutes is not None \
+                and q["source_minutes"] != quoted_minutes:
+            # The link changed between the quote and this
+            # probe. The server still prices its own probe,
+            # and nobody is held to a price they never saw.
+            # This lands before the ceiling, any auto reload,
+            # any hold, and any free place.
+            raise HTTPException(
+                status_code=409,
+                detail=("that video changed length. Check the "
+                        "new price and try again."))
         reload_state = {}
         if not free_clip and not ceiling_allows(user, q["worst_case_cost_cents"]):
             attempt_auto_reload(user, reload_state,
@@ -45163,6 +45254,12 @@ function clipChargeLine(q) {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. Clipping costs $' + (q.balance_charge_cents / 100).toFixed(2) + ' from your balance.';
   }
 }
+function clipChangedLink(e) {
+  // The exact answered change, and nothing near it. Every
+  // other end may mean work already exists.
+  return !!e && e.status === 409
+    && e.message === 'that video changed length. Check the new price and try again.';
+}
 // One explicit last pick owns Clip. The pick object itself
 // is the race token. A link typed after a file, or a file
 // picked after a link, is a new object, so a slow answer for
@@ -45292,7 +45389,15 @@ $('make-clips').onclick = async () => {
       if (clipPick !== pick) return null;
       const payload = { ...options, ...bot };
       if (pick.kind === 'upload') payload.upload_id = pick.uploadId;
-      else payload.url = pick.url;
+      else {
+        payload.url = pick.url;
+        // The minutes the price on screen was built from.
+        // The server probes the link again and prices its
+        // own answer. A changed length refuses below.
+        if (pick.quote
+            && Number.isInteger(pick.quote.source_minutes))
+          payload.quoted_source_minutes = pick.quote.source_minutes;
+      }
       return { job: await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload) }) };
     };
@@ -45300,6 +45405,18 @@ $('make-clips').onclick = async () => {
     try {
       landed = await make();
     } catch (e) {
+      if (pick.kind === 'link' && clipPick === pick
+          && clipChangedLink(e)) {
+        // The old quote goes, the same pick is priced
+        // again, and no job starts until another tap.
+        pick.quote = null;
+        pick.error = null;
+        try { await clipResolvePick(pick); }
+        catch (e2) { return; }
+        if (clipPick === pick)
+          msg('clip-msg', 'That video changed length. Check the new price, then tap Make clips again.', 'err');
+        return;
+      }
       // The one answered dead upload before any charge mends
       // once on the same pick, a fresh quote and a fresh bot
       // check, the template shape. A pick replaced during

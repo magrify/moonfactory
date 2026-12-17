@@ -294,3 +294,7 @@ generation back.
 Creates quote first and print exact cents. Terminals ask first.
 Scripts need `--yes` and `--max-cents`. Reuse an idempotency key
 only for the same request. `MOONFACTORY_BASE_URL` sets the base.
+
+A character, Clip, or template quote that uploads first can take
+`--idempotency-key`. Reuse it only with the same files in the same
+order. The same key may ride the create that follows.

@@ -106,6 +106,7 @@ ns = {"meta": FakeDict(meta), "jobs": FakeDict(jobs),
       "_now": lambda: now, "Path": Path,
       "_user_job_index": lambda uid: {
           "ids": [[j["id"], 0, "video", False] for j in jobs.values()]},
+      "legal_hold_active": lambda job_id: False,
       "data_volume": Volume(),
       "UPLOAD_RECORD_PREFIXES": ("templateupload:", "clipupload:",
                                  "ecupload:"),
