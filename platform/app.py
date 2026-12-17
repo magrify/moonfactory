@@ -27875,6 +27875,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return {"clip_count": clip_count, "length": length,
                 "caption_style": caption_style, "layout": layout}
 
+    def _clip_quote_source(body: dict):
+        """The one Clip quote source, cleaned, or no source.
+
+        A link and an upload together refuse, and a plain
+        duration beside either one refuses too, whatever
+        shape it arrived in. The source itself prices a
+        source quote. A duration on its own stays the plain
+        website quote it always was.
+        """
+        upload_id = str(body.get("upload_id") or "").strip()
+        url = str(body.get("url") or "").strip()
+        if upload_id and url:
+            raise HTTPException(
+                status_code=422,
+                detail="pick one video, a link or an upload")
+        if (upload_id or url) \
+                and body.get("duration_seconds") not in (None, ""):
+            raise HTTPException(
+                status_code=422,
+                detail="duration_seconds is a plain quote on its "
+                "own. Leave it out beside a link or an upload")
+        return upload_id, url
+
     def _clip_upload_fact(user: dict, upload_id: str):
         """One owned, existing Clip upload and its safe facts."""
         rec = meta.get(f"clipupload:{upload_id}")
@@ -27925,16 +27948,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
         the live record again through the website core.
         """
         _refuse_unknown_fields(body, _CLIP_QUOTE_FIELDS)
+        upload_id, url = _clip_quote_source(body)
         if _rate_limited("clipquote", user["id"], 30):
             raise HTTPException(
                 status_code=429, detail="too many quotes, slow down")
-        if body.get("url") or not body.get("upload_id"):
+        if url or not upload_id:
             raise HTTPException(
                 status_code=422,
                 detail="upload your video first. Links stay on the website")
         options = _clean_clip_options(body)
-        rec, upload = _clip_upload_fact(
-            user, str(body["upload_id"]))
+        rec, upload = _clip_upload_fact(user, upload_id)
         enforce_prompt_gate(
             user, "clip", ip, rec.get("filename") or "")
         q = _clip_quote_for(user, upload["duration_seconds"])
@@ -27980,28 +28003,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # before a link is probed, instead of waiting for
         # create to say so.
         _clean_clip_options(body)
-        if str(body.get("upload_id") or "").strip() \
-                and str(body.get("url") or "").strip():
-            raise HTTPException(
-                status_code=422,
-                detail="pick one video, a link or an upload")
-        if body.get("upload_id"):
+        upload_id, url = _clip_quote_source(body)
+        if upload_id:
             # A remembered upload is checked and priced here,
             # from the live record alone. The page never stores
             # a price, and a dead record answers the same plain
             # 404 create gives it.
-            _rec, upload = _clip_upload_fact(
-                user, str(body["upload_id"]))
+            _rec, upload = _clip_upload_fact(user, upload_id)
             return {"upload_id": upload["upload_id"],
                     **_clip_quote_for(
                         user, upload["duration_seconds"])}
-        if body.get("url"):
+        if url:
             try:
-                clipping.validate_fetch_url(body["url"])
+                url = clipping.validate_fetch_url(url)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc))
             try:
-                info = clip_probe.remote(body["url"])
+                info = clip_probe.remote(url)
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc))
             except Exception:
@@ -45025,8 +45043,7 @@ function mfTemplateUploadSlot(template) {
 }
 
 // ---- Clip tab ----
-let clipUploadId = null;
-let clipQuote = null;
+let clipPick = null;
 function showTab(which) {
   // One composer surface (Jack, 2026-11-19): Create is the
   // composer for every visitor, signed out, free, or paid, and
@@ -45050,7 +45067,6 @@ $('tab-clip').onclick = () => showTab('clip');
 $('tab-clone').onclick = () => showTab('clone');
 function clipChargeLine(q) {
   if (!q) { $('clip-charge').textContent = ''; return; }
-  clipQuote = q;
   const m = q.source_minutes;
   if (q.method === 'free') {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. It uses one of your free clips.';
@@ -45060,78 +45076,165 @@ function clipChargeLine(q) {
     $('clip-charge').textContent = 'This video is ' + m + ' minutes. Clipping costs $' + (q.balance_charge_cents / 100).toFixed(2) + ' from your balance.';
   }
 }
-$('clip-url').addEventListener('change', async () => {
+// One explicit last pick owns Clip. The pick object itself
+// is the race token. A link typed after a file, or a file
+// picked after a link, is a new object, so a slow answer for
+// the pick before it can never set the quote, the price, or
+// the message, and Make can never fall back to the other
+// input still sitting in the form.
+function clipNewPick(kind, url, file) {
+  clipPick = { kind, url: url || '', file: file || null,
+    uploadId: null, quote: null, pending: null, error: null };
+  $('clip-charge').textContent = '';
+  msg('clip-msg', '', '');
+  return clipPick;
+}
+function clipDropPick(kind) {
+  // Clearing one input drops its own pick alone. Clearing a
+  // link never drops the file picked after it, and the other
+  // way round.
+  if (!clipPick || clipPick.kind !== kind) return;
+  clipPick = null;
+  $('clip-charge').textContent = '';
+  msg('clip-msg', '', '');
+}
+function clipResolvePick(pick) {
+  // The one quote path for a pick. A quoted pick stays
+  // quoted, callers in flight share the one pending promise,
+  // and a failed pick keeps its error with no quote, so the
+  // next ask retries that same pick. Only the current pick
+  // may set its quote, the price, or the message.
+  if (!pick || pick.quote) return Promise.resolve(pick && pick.quote);
+  if (pick.pending) return pick.pending;
+  pick.error = null;
+  const pending = (async () => {
+    if (clipPick === pick) {
+      if (pick.kind === 'upload') spinMsg('clip-msg', 'Uploading your file...');
+      else msg('clip-msg', 'Reading that link...');
+    }
+    // The field itself shows the upload until it lands. The
+    // input sits disabled and its line carries the spinner.
+    if (pick.kind === 'upload') $('clip-file').disabled = true;
+    try {
+      const q = pick.kind === 'upload'
+        ? await mfPickedUpload('clip', pick.file)
+        : await api('/api/clips/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ url: pick.url }) });
+      if (clipPick === pick) {
+        pick.quote = q;
+        pick.uploadId = q.upload_id || null;
+        clipChargeLine(q);
+        if (pick.kind === 'upload') msg('clip-msg', 'File ready.', 'ok');
+        else msg('clip-msg', q.title ? 'Found it. ' + q.title : '', '');
+      }
+      return q;
+    } catch (e) {
+      pick.error = e;
+      if (clipPick === pick) {
+        $('clip-charge').textContent = '';
+        msg('clip-msg', errText(e), 'err');
+      }
+      throw e;
+    } finally {
+      if (pick.kind === 'upload'
+          && !(clipPick && clipPick !== pick
+               && clipPick.kind === 'upload' && clipPick.pending))
+        $('clip-file').disabled = false;
+    }
+  })();
+  pick.pending = pending;
+  const settled = () => {
+    if (pick.pending === pending) pick.pending = null;
+  };
+  pending.then(settled, settled);
+  return pending;
+}
+function clipLinkPick() {
+  // The link box read as a pick. The same trimmed link keeps
+  // its pick and its quote. Any other link is a new unquoted
+  // pick, and an empty box drops a link pick alone.
   const url = $('clip-url').value.trim();
-  if (!url) return;
-  clipUploadId = null;
-  try {
-    msg('clip-msg', 'Reading that link...');
-    const q = await api('/api/clips/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ url }) });
-    clipChargeLine(q);
-    msg('clip-msg', q.title ? 'Found it. ' + q.title : '', '');
-  } catch (e) { msg('clip-msg', errText(e), 'err'); $('clip-charge').textContent = ''; }
+  if (!url) { clipDropPick('link'); return null; }
+  if (clipPick && clipPick.kind === 'link' && clipPick.url === url)
+    return clipPick;
+  return clipNewPick('link', url, null);
+}
+$('clip-url').addEventListener('input', () => { clipLinkPick(); });
+$('clip-url').addEventListener('change', async () => {
+  const pick = clipLinkPick();
+  if (!pick) return;
+  try { await clipResolvePick(pick); }
+  catch (e) { /* the resolve already said it */ }
 });
 async function clipUploadPicked(f) {
-  // A new pick drops the old id first, so a file that fails
+  // A new pick drops the old one first, so a file that fails
   // can never leave Create spending on the one before it.
-  // The field itself shows the upload until it lands: the
-  // input sits disabled and its line carries the spinner.
-  clipUploadId = null;
-  $('clip-file').disabled = true;
-  try {
-    spinMsg('clip-msg', 'Uploading your file...');
-    const q = await mfPickedUpload('clip', f);
-    clipUploadId = q.upload_id;
-    clipChargeLine(q);
-    msg('clip-msg', 'File ready.', 'ok');
-    return q;
-  } finally { $('clip-file').disabled = false; }
+  return await clipResolvePick(clipNewPick('upload', '', f));
 }
 $('clip-file').addEventListener('change', async () => {
   const f = $('clip-file').files[0];
-  clipUploadId = null;
-  if (!f) return;
+  if (!f) { clipDropPick('upload'); return; }
   try { await clipUploadPicked(f); }
-  catch (e) { msg('clip-msg', errText(e), 'err'); }
+  catch (e) { /* the resolve already said it */ }
 });
+// A link the browser restored into the box is the pick,
+// unquoted until it is read like any other link.
+clipLinkPick();
 $('make-clips').onclick = async () => {
   if (!currentUser) { openAuthPanel(); return; }
   const btn = $('make-clips');
   btnBusy(btn, 'Starting...');
+  // The pick and the options are captured at the click.
+  // Nothing below reads the form again, so an edit in flight
+  // can never change the job or bring the other input back.
+  const pick = clipPick;
+  const options = { clip_count: $('clip-count').value === 'auto' ? 'auto' : Number($('clip-count').value), length: $('clip-length').value,
+    caption_style: $('clip-style').value, layout: $('clip-layout').value };
   try {
-    const file = $('clip-file').files[0];
-    const url = $('clip-url').value.trim();
-    // A picked file whose upload never landed goes up here,
-    // the retry the button always owed it. A link in the box
-    // is the pick, so it never brings a file back.
-    if (!clipUploadId && file && !url) await clipUploadPicked(file);
-    if (!clipUploadId && !url) { msg('clip-msg', 'Paste a link or upload a file first.', 'err'); return; }
+    if (!pick) { msg('clip-msg', 'Paste a link or upload a file first.', 'err'); return; }
+    // An unquoted pick is read here and a failed pick retries
+    // itself, the same pick alone. A pick replaced in flight
+    // starts nothing.
+    try { await clipResolvePick(pick); }
+    catch (e) { return; }
+    if (clipPick !== pick) return;
     const make = async () => {
       msg('clip-msg', 'Working on the bot check...');
       btnLabel(btn, 'Working on the bot check...');
       const bot = await botFields('botcheck3');
-      const payload = { clip_count: $('clip-count').value === 'auto' ? 'auto' : Number($('clip-count').value), length: $('clip-length').value,
-        caption_style: $('clip-style').value, layout: $('clip-layout').value, ...bot };
-      if (clipUploadId) payload.upload_id = clipUploadId;
-      else payload.url = url;
-      return await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload) });
+      if (clipPick !== pick) return null;
+      const payload = { ...options, ...bot };
+      if (pick.kind === 'upload') payload.upload_id = pick.uploadId;
+      else payload.url = pick.url;
+      return { job: await api('/api/clips', { method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload) }) };
     };
+    let landed;
     try {
-      await make();
+      landed = await make();
     } catch (e) {
       // The one answered dead upload before any charge mends
-      // once while its file is still picked, the template
-      // shape. Every other end stays put.
-      if (!clipUploadId || !file || !mfDeadUpload('clip', e)) throw e;
+      // once on the same pick, a fresh quote and a fresh bot
+      // check, the template shape. A pick replaced during
+      // the mend starts no second job. Every other end stays.
+      if (pick.kind !== 'upload' || !pick.file
+          || !mfDeadUpload('clip', e) || clipPick !== pick) throw e;
       mfClearUpload(MF_UPLOAD_SLOTS.clip.store);
-      await clipUploadPicked(file);
-      await make();
+      pick.uploadId = null;
+      pick.quote = null;
+      pick.error = null;
+      try { await clipResolvePick(pick); }
+      catch (e2) { return; }
+      if (clipPick !== pick) return;
+      landed = await make();
     }
-    msg('clip-msg', 'Clipping started. We will find and cut the best moments.', 'ok');
+    if (!landed) return;
+    if (clipPick === pick)
+      msg('clip-msg', 'Clipping started. We will find and cut the best moments.', 'ok');
     loadJobs();
-  } catch (e) { msg('clip-msg', errText(e), 'err'); }
+  } catch (e) {
+    if (clipPick === pick) msg('clip-msg', errText(e), 'err');
+  }
   finally { btnDone(btn); }
 };
 // ---- Clone ----

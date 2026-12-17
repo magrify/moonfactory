@@ -1167,7 +1167,8 @@ clip_ns.update({
         probes.append(url)
         or {"duration": 600, "title": "A video"})),
 })
-for name in ("_clean_clip_options", "_clip_quote_for", "quote_clip"):
+for name in ("_clean_clip_options", "_clip_quote_source",
+             "_clip_quote_for", "quote_clip"):
     exec(fn(name), clip_ns)  # noqa: S102
 
 

@@ -658,6 +658,12 @@ def run(args, client, ask=input, interactive=None):
         if args.clip_command == "options":
             return client.call("get_clip_options")
         body = _input_body(args)
+        if "duration_seconds" in body:
+            # The upload itself prices a Clip. A duration
+            # beside it refuses here, before any file goes up.
+            raise CliError(
+                "duration_seconds is a plain quote on its own. "
+                "Leave it out beside a link or an upload")
         upload_id = args.upload_id
         if args.file and upload_id:
             raise CliError("pass --file or --upload-id, not both")

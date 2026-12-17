@@ -88,7 +88,7 @@ for name in (
         "is_paid", "is_owner", "ceiling_allows", "free_jobs_total",
         "reserve_free_slot", "release_free_slot", "public_job",
         "_refuse_unknown_fields",
-        "_clip_quote_for", "_clean_clip_options",
+        "_clip_quote_for", "_clean_clip_options", "_clip_quote_source",
         "_clip_upload_fact", "_clip_options_core",
         "quote_clip_core", "create_clip_core"):
     exec(fn(name), ns)  # noqa: S102

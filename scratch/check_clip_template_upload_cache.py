@@ -176,6 +176,7 @@ ns = {
 for name in ("_upload_bytes_retained", "_upload_quota_allows",
              "_clip_upload_fact", "_template_upload_fact",
              "_idempotent_upload", "_clip_upload_core",
+             "_clip_quote_source",
              "_template_upload_core", "_idempotent_create",
              "quote_clip", "check_template_upload",
              "sweep_expired_meta"):
@@ -474,7 +475,7 @@ start = SRC.index("async function api(path, opts) {")
 api_block = SRC[start:SRC.index("\n// Screen reader announcements", start)]
 start = SRC.index("const MF_UPLOAD_SLOTS = {")
 helper_block = SRC[start:SRC.index("\n// ---- Clip tab ----", start)]
-start = SRC.index("let clipUploadId = null;")
+start = SRC.index("let clipPick = null;")
 clip_block = SRC[start:SRC.index("\n// ---- Clone ----", start)]
 start = SRC.index("let tplUploadId = null;")
 tpl_block = SRC[start:SRC.index("\nfunction buildTitleCard()", start)]
@@ -542,6 +543,7 @@ const quote = id => ({ upload_id: id, method: 'balance',
   source_minutes: 2, balance_charge_cents: 500, duration_seconds: 60 });
 """ + api_block + "\n" + helper_block + "\n" + fire + "\n" \
         + clip_block + "\n" + tpl_block + r"""
+const clipId = () => clipPick && clipPick.uploadId;
 const fileA = { name: 'SECRET-NAME-talk.mp4', size: 12345,
                 lastModified: 1700000000000, type: 'video/mp4' };
 const fileB = { name: 'other.mp4', size: 999,
@@ -552,7 +554,7 @@ function reset() {
   store.clear(); calls = []; routes = {}; msgs = []; botCount = 0;
   storageDown = false; crypto = realCrypto;
   currentUser = { id: 'u1' };
-  clipUploadId = null; tplUploadId = null; presenterUploadId = null;
+  clipPick = null; tplUploadId = null; presenterUploadId = null;
   showcaseUploadId = null; laptopUploadId = null;
   tplClipFile = null; presenterPhotoFile = null;
   showcasePhotoFile = null; laptopPhotoFile = null;
@@ -595,11 +597,11 @@ async function seed(slot, file, entry) {
        'storage kept the file or the price: ' + raw);
   await $('make-clips').onclick();
   const firstKey = seen('/api/clips')[0].body.idempotency_key;
-  clipUploadId = null;  // the reload
+  clipPick = null;  // the reload
   routes['/api/clips/quote'] = () => ({ status: 200,
     body: { ...quote('up1'), balance_charge_cents: 450 } });
   await $('clip-file').onchange();
-  want(clipUploadId === 'up1' && seen('/api/clips/upload').length === 1
+  want(clipId() === 'up1' && seen('/api/clips/upload').length === 1
        && seen('/api/clips/quote')[0].body.upload_id === 'up1'
        && $('clip-charge').textContent.includes('$4.50'),
        'a reload uploaded again or kept a stale price');
@@ -620,9 +622,9 @@ async function seed(slot, file, entry) {
   let e = await fails(() => clipUploadPicked(fileA));
   const flight = JSON.parse(store.get('mf-clip-upload'));
   want(!!e && Object.keys(flight).sort().join() === 'attempt,digest,expires'
-       && clipUploadId === null, 'the in flight entry moved');
+       && clipId() === null, 'the in flight entry moved');
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up2'
+  want(clipId() === 'up2'
        && seen('/api/clips/upload')[0].headers['Idempotency-Key']
           === seen('/api/clips/upload')[1].headers['Idempotency-Key']
        && seen('/api/clips/upload')[1].headers['Idempotency-Key']
@@ -634,12 +636,12 @@ async function seed(slot, file, entry) {
   routes['/api/clips/upload'] = (c, n) => n === 1
     ? { status: 200, body: {} } : { status: 200, body: quote('up3') };
   e = await fails(() => clipUploadPicked(fileA));
-  want(!!e && clipUploadId === null
+  want(!!e && clipId() === null
        && !!JSON.parse(store.get('mf-clip-upload')).attempt
        && !msgs.some(m => m[1] === 'File ready.'),
        'a cut 200 read ready');
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up3'
+  want(clipId() === 'up3'
        && seen('/api/clips/upload')[0].headers['Idempotency-Key']
           === seen('/api/clips/upload')[1].headers['Idempotency-Key'],
        'a cut answer lost its attempt');
@@ -682,7 +684,7 @@ async function seed(slot, file, entry) {
     ? { status: 404, body: { detail: 'unknown upload' } }
     : { status: 200, body: quote('up6') };
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up6' && seen('/api/clips/upload').length === 2
+  want(clipId() === 'up6' && seen('/api/clips/upload').length === 2
        && seen('/api/clips/upload')[1].headers['Idempotency-Key']
           !== 'old-attempt-key', 'a reaped claim did not rotate once');
   reset();
@@ -702,7 +704,7 @@ async function seed(slot, file, entry) {
     body: { detail: 'unknown upload' } });
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up7') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up7' && seen('/api/clips/upload').length === 1,
+  want(clipId() === 'up7' && seen('/api/clips/upload').length === 1,
        'a dead remembered Clip did not mend on pick');
   for (const a of [{ status: 401, body: { detail: 'sign in first' } },
                    { status: 403, body: { detail: 'verify your email before creating' } },
@@ -726,29 +728,29 @@ async function seed(slot, file, entry) {
   await seed('clip', fileA, { uploadId: 'up-old', expires: Date.now() - 1 });
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up8') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up8' && seen('/api/clips/quote').length === 0,
+  want(clipId() === 'up8' && seen('/api/clips/quote').length === 0,
        'an expired entry rode');
   reset();
   store.set('mf-clip-upload', '{not json');
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up8') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up8', 'a corrupt entry broke the pick');
+  want(clipId() === 'up8', 'a corrupt entry broke the pick');
   reset();
   await seed('clip', fileB, { uploadId: 'up-b' });
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up8') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up8' && seen('/api/clips/quote').length === 0,
+  want(clipId() === 'up8' && seen('/api/clips/quote').length === 0,
        'another file entry rode');
   reset();
   storageDown = true;
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up8') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up8', 'dead storage did not fail open');
+  want(clipId() === 'up8', 'dead storage did not fail open');
   reset();
   crypto = { randomUUID: () => 'one-off-key-123' };
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up8') });
   await clipUploadPicked(fileA);
-  want(clipUploadId === 'up8' && !store.has('mf-clip-upload'),
+  want(clipId() === 'up8' && !store.has('mf-clip-upload'),
        'no digest did not fail open');
 
   // A new pick that fails leaves no old id to spend on.
@@ -760,7 +762,7 @@ async function seed(slot, file, entry) {
   await $('clip-file').onchange();
   $('clip-file').files = [fileB];
   await $('clip-file').onchange();
-  want(clipUploadId === null, 'a failed Clip pick kept the old id');
+  want(clipId() === null, 'a failed Clip pick kept the old id');
   reset();
   routes['/api/templates/upload'] = (c, n) => n === 1
     ? { status: 200, body: { upload_id: 'up-a', kind: 'image' } }
@@ -772,19 +774,26 @@ async function seed(slot, file, entry) {
   want(presenterUploadId === null,
        'a failed photo pick kept the old id');
 
-  // Create retries a picked file with no link. A link in the
-  // box never brings the file back.
+  // Create retries a failed file pick itself. A link picked
+  // after a file never brings the file back.
   reset();
   $('clip-file').files = [fileA];
-  routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up9') });
+  routes['/api/clips/upload'] = (c, n) => n === 1
+    ? { status: 422, body: { detail: 'that file cannot be read' } }
+    : { status: 200, body: quote('up9') };
   routes['/api/clips'] = () => ({ status: 202, body: { id: 'j' } });
+  await $('clip-file').onchange();
   await $('make-clips').onclick();
-  want(seen('/api/clips/upload').length === 1
+  want(seen('/api/clips/upload').length === 2
        && seen('/api/clips')[0].body.upload_id === 'up9',
        'Create did not retry the picked file');
   reset();
   $('clip-file').files = [fileA];
   $('clip-url').value = 'https://x.test/v';
+  $('clip-url').oninput();
+  routes['/api/clips/quote'] = () => ({ status: 200, body: {
+    method: 'balance', source_minutes: 2, balance_charge_cents: 500,
+    duration_seconds: 60, title: 'V' } });
   routes['/api/clips'] = () => ({ status: 202, body: { id: 'j' } });
   await $('make-clips').onclick();
   want(seen('/api/clips/upload').length === 0
@@ -796,7 +805,8 @@ async function seed(slot, file, entry) {
   // death is the answer, and no other end mends.
   reset();
   $('clip-file').files = [fileA];
-  clipUploadId = 'up-dead';
+  clipPick = { kind: 'upload', url: '', file: fileA, uploadId: 'up-dead',
+    quote: quote('up-dead'), pending: null, error: null };
   await seed('clip', fileA, { uploadId: 'up-dead' });
   routes['/api/clips/upload'] = () => ({ status: 200, body: quote('up-new') });
   routes['/api/clips'] = c => c.body.upload_id === 'up-dead'
@@ -815,7 +825,8 @@ async function seed(slot, file, entry) {
                    { status: 500, body: {} }, 'offline']) {
     reset();
     $('clip-file').files = [fileA];
-    clipUploadId = 'up-kept';
+    clipPick = { kind: 'upload', url: '', file: fileA, uploadId: 'up-kept',
+      quote: quote('up-kept'), pending: null, error: null };
     await seed('clip', fileA, { uploadId: 'up-kept' });
     routes['/api/clips'] = () => a;
     await $('make-clips').onclick();
