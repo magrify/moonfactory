@@ -32,7 +32,7 @@ for lane in LANES:
 # validation and repairs
 check(app.prompt_max_chars("kling3")==2500 and app.prompt_max_chars("omni11")==5000,"prompt caps")
 check(app.offered_resolutions("kling3",pricing.PROVIDER_RATES_CENTS_PER_SECOND)==["720p","1080p","4K"],"kling3 picker")
-check(app.offered_resolutions("omni11",pricing.PROVIDER_RATES_CENTS_PER_SECOND)==["720p","1080p","4K"],"omni11 4K")
+check(app.offered_resolutions("omni11",pricing.PROVIDER_RATES_CENTS_PER_SECOND)==["360p","720p","1080p","4K"],"omni11 resolutions")
 p=ok("kling3",controls={"audio":False,"guidance_scale":0.7,"negative_prompt":"no text","shot_type":"multi"})
 check(p["controls"]["shot_type"]=="multi","kling3 settings")
 check(bad("kling3",controls={"shot_type":"customize"}),"custom shots held")
@@ -60,9 +60,12 @@ check(bad("veo3_lite",duration_seconds=6,resolution="4K",reference_image_urls=["
 check(bad("veo3_lite_relaxed",duration_seconds=45,reference_image_urls=["https://x/a.png"]),"relaxed chained refs")
 check(ok("omni12",aspect_ratio="auto",reference_image_urls=["https://x/a.png"]*7,controls={"seed":2147483647})["mode"]=="reference","omni12")
 check(bad("omni12",reference_image_urls=["https://x/a.png"],reference_video_urls=["https://x/a.mp4"],reference_video_seconds=5),"omni12 dropped video")
-check(ok("omni11",resolution="4K",reference_image_urls=["https://x/a.png"]*10,reference_video_urls=["https://x/a.mp4"]*3,reference_video_seconds=15)["mode"]=="reference","omni11 refs")
-check(bad("omni11",reference_video_urls=["https://x/a.mp4"],reference_video_seconds=5),"omni11 video alone")
-check(bad("omni11",seed=1),"omni11 seed rejected")
+check(ok("omni11",resolution="4K",reference_video_urls=["https://x/a.mp4"],reference_video_seconds=10)["mode"]=="reference","omni11 video")
+check(bad("omni11",reference_image_urls=["https://x/a.png"]),"omni11 ref images held")
+check(bad("omni11",reference_video_urls=["https://x/a.mp4"]*2,reference_video_seconds=5),"omni11 two videos held")
+check(bad("omni11",reference_video_urls=["https://x/a.mp4"],reference_video_seconds=11),"omni11 video length held")
+check(ok("omni11",seed=1)["controls"]["seed"]==1,"omni11 seed legacy")
+check(ok("omni11",controls={"seed":7})["controls"]["seed"]==7,"omni11 seed")
 check(bad("grok",reference_image_urls=["https://x/a.png"]),"grok dead refs")
 check(bad("grok15",start_image_png_b64="a",end_image_png_b64="b"),"grok15 end")
 check(ok("grok15",reference_image_urls=["https://x/a.png"]*7),"grok15 existing refs")
@@ -76,7 +79,8 @@ for m,r,ctl,raw in [("kling3","720p",{"audio":True},50.45),("kling3","720p",{"au
     e=est(m,r,5,ctl=ctl); check(round(e["raw_cost_cents"],2)==raw and e["balance_debit_cents"]>e["raw_cost_cents"],f"billing {m} {r} {e}")
     if ctl.get("audio") is False and r!="4K": check(e["sell_cents_per_second"]>=(e["raw_cost_cents"]/5)*1.25,f"silent profit {m}")
 check(est("kling3","720p",5,ctl={"audio":True})["sell_cents_per_second"]==10.485,"kling3 720 sound cheapest non-losing 2026-12-15")
-e=est("omni11","4K",5,15,"reference"); check(e["billed_seconds"]==5 and round(e["raw_cost_cents"],2)==90.05 and e["sell_cents_per_second"]==22.625,f"omni11 input {e}")
+e=est("omni11","4K",5,5,"reference"); check(e["billed_seconds"]==5 and round(e["raw_cost_cents"],2)==30.05 and e["balance_debit_cents"]==39 and e["sell_cents_per_second"]==7.625,f"omni11 input {e}")
+e=est("omni11","720p",5); check(round(e["raw_cost_cents"],2)==10.05 and e["balance_debit_cents"]==14 and e["sell_cents_per_second"]==2.625,f"omni11 flat {e}")
 check(est("kling26_pro","1080p",5,ctl={"audio":False},owner=True)["balance_debit_cents"]==32,"owner raw")
 check(pricing.video_billing_settlement(e["control_billing"],0)==(0.0,0),"failed variant")
 # builders
@@ -87,10 +91,12 @@ class Resp:
     def json(self): return {"data":{"id":"t"}}
 ns.update({"jobs":{},"_submit_post":fake_post,"_api_headers":lambda p:{},"_beatapi_headers":lambda:{},
  "_beatapi_media_url":lambda v,k: v if v.startswith("https://") else f"https://m/{k}",
+ "_youart_media_url":lambda v,k: v if v.startswith("https://") else f"https://m/{k}",
+ "YOUART_BASE":"https://y","YOUART_MODEL_IDS":{"omni11":"GeminiOmni11FlashGenerate"},
  "_submit_failed":lambda j,d:(_ for _ in ()).throw(AssertionError(d)),
  "requests":SimpleNamespace(post=lambda *a,**k:(posts.append(k["json"]),Resp())[1]),
  "UNIFICALLY_BASE":"https://u","SPICYAPI_BASE":"https://s"})
-for n in ("submit_unifically_job","submit_spicyapi_job","submit_beatapi_job"): exec(source_of(n),ns)
+for n in ("submit_unifically_job","submit_spicyapi_job","submit_beatapi_job","submit_youart_job"): exec(source_of(n),ns)
 def run(b,m,p):
     posts.clear(); ns[b]({"id":"j","model":m,"chain_index":0},{},p,"prompt"); return posts[-1]
 out=run("submit_spicyapi_job","kling3",ok("kling3",start_image_png_b64="a",end_image_png_b64="b",controls={"audio":False,"guidance_scale":0.7,"shot_type":"multi"}))["input"]
@@ -111,8 +117,12 @@ out=run("submit_unifically_job","veo3_lite_relaxed",ok("veo3_lite_relaxed",durat
 check(out["reference_image_urls"] and out["seed"]==2,f"relaxed {out}")
 out=run("submit_unifically_job","grok15_lite",ok("grok15_lite",aspect_ratio="2:3",controls={"audio":False}))["input"]
 check(out["audio"] is False and out["aspect_ratio"]=="2:3",f"lite {out}")
-out=run("submit_beatapi_job","omni11",ok("omni11",resolution="4K",reference_image_urls=["https://x/a.png"],reference_video_urls=["https://x/a.mp4"],reference_video_seconds=5))
-check(out["resolution"]=="4K" and out["reference_videos"] and "seed" not in out and "generate_audio" not in out,f"beat {out}")
+out=run("submit_youart_job","omni11",ok("omni11",controls={"seed":11}))
+check(out["model"]=="GeminiOmni11FlashGenerate" and out["params"]["mode"]=="create" and out["params"]["duration"]=="5" and out["params"]["resolution"]=="720p" and out["params"]["seed"]==11 and "inputs" not in out,f"youart text {out}")
+out=run("submit_youart_job","omni11",ok("omni11",resolution="4K",start_image_png_b64="a",end_image_png_b64="b"))
+check(out["params"]["mode"]=="animate" and out["params"]["resolution"]=="4k" and out["inputs"]["first_frame"]=="https://m/first-frame" and out["inputs"]["end_frame"]=="https://m/last-frame",f"youart frames {out}")
+out=run("submit_youart_job","omni11",ok("omni11",reference_video_urls=["https://x/a.mp4"],reference_video_seconds=5))
+check(out["params"]["mode"]=="edit" and out["inputs"]=={"video":"https://x/a.mp4"},f"youart edit {out}")
 check("upscaled" in SRC and app.aspects_for("kling4","4K")==app.KLING4_4K_ASPECTS and app.aspects_for("pixverse_v7",mode="text")==app.PIXVERSE_V7_ASPECTS,"shipped lanes")
 check("control_billing" not in source_of("public_job"),"billing leak")
 if failures:

@@ -616,9 +616,15 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # route audit). Displaced Kie rates in DISPLACED.
     "omni12": {"360p": 1.9, "720p": 4.28, "1080p": 4.75,
                "4K": 10.45},
-    # Gemini Omni 1.1 Flash via BeatAPI: $0.48 / $0.72 per
-    # 8-second clip.
-    "omni11": {"720p": 6.0, "1080p": 9.0, "4K": 18.0},
+    # Gemini Omni 1.1 Flash via YouArt (2026-12-18 route
+    # swap): YouArt bills flat per run by resolution (see
+    # FLAT_CLIP_COST_CENTS below), so this row carries only
+    # the worst-case per-second ceiling, the flat cost at
+    # the lane's shortest sold length (3 s). The displaced
+    # BeatAPI per-second rates are in DISPLACED_RATES below
+    # as omni11_beatapi.
+    "omni11": {"360p": 1.1, "720p": 3.3333, "1080p": 5.0,
+               "4K": 10.0},
     # Hailuo 2.3 via Kie (follow-up pass, 2026-11-16): Kie sells
     # it per clip, from $0.15 per 6 s 768p clip, carried as
     # $0.15/6 s = 2.5c/s at the 720p tier. Kie publishes no
@@ -1150,6 +1156,11 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     "seedance25_flash_vidlab": {"480p": 8.5, "720p": 18.5},
     "seedance2_mini": {"480p": 3.283, "720p": 7.363},
     "omni12": {"720p": 4.9, "1080p": 7.28},
+    # BeatAPI's Gemini Omni 1.1 Flash rates ($0.48 / $0.72 /
+    # $1.44 per 8-second clip), displaced by YouArt's flat
+    # per-run prices 2026-12-18. BeatAPI's submit stays
+    # wired in app.py as the flip back.
+    "omni11_beatapi": {"720p": 6.0, "1080p": 9.0, "4K": 18.0},
     "grok": {"480p": 2.5, "720p": 5.0, "1080p": 9.0},
     # BeatAPI's published rates for its grok-imagine-video-1.5
     # model id ($0.20 / $0.40 / $0.72 per 8-second clip),
@@ -1267,7 +1278,7 @@ MODEL_RESOLUTIONS = {
     "seedance2_mini": ("480p", "720p"),
     "veo3_lite": ("720p", "1080p", "4K"),
     "omni12": ("360p", "720p", "1080p", "4K"),
-    "omni11": ("720p", "1080p", "4K"),
+    "omni11": ("360p", "720p", "1080p", "4K"),
     "hailuo23": ("720p", "1080p"),
     "luma_ray32": ("720p", "1080p"),
     "ltx25": ("720p", "1080p", "2K", "4K"),
@@ -1404,6 +1415,14 @@ FLAT_CLIP_COST_CENTS = {
     # 180 credits ($0.90) per 4K video, native audio included
     # (same published Kie pricing, read 2026-11-25).
     "veo3_fast": {"720p": 30.0, "1080p": 32.5, "4K": 90.0},
+    # Gemini Omni 1.1 Flash via YouArt (2026-12-18): flat
+    # per run by resolution, from YouArt's own API pricing
+    # page and the model's API page, read 2026-12-18
+    # ($0.033 / $0.10 / $0.15 / $0.30 per run). One price
+    # buys one native-length video (3 to 10 s); chained
+    # lengths price per segment, as for the Veo lanes.
+    "omni11": {"360p": 3.3, "720p": 10.0, "1080p": 15.0,
+               "4K": 30.0},
 }
 
 # The native segment lengths a flat-per-clip lane's price
@@ -1416,6 +1435,7 @@ FLAT_CLIP_STEPS = {
     "veo3": (4, 6, 8),
     "veo3_lite_relaxed": (4, 6, 8),
     "veo3_fast": (4, 6, 8),
+    "omni11": (3, 4, 5, 6, 7, 8, 9, 10),
 }
 
 
@@ -2461,7 +2481,11 @@ def per_second_estimate(model: str, resolution: str, output_seconds: float,
     billing = None if flat is not None else _video_billing_snapshot(
         model, resolution, mode, controls,
         reference_video_seconds, segments, output_seconds, rates)
-    if billing is not None and not billing["customer_input_seconds"]:
+    if flat is not None or (
+            billing is not None and not billing["customer_input_seconds"]):
+        # A flat supplier bills the generation itself, never
+        # the reference material, so billed seconds are the
+        # output length alone.
         billed = float(output_seconds)
     if flat is not None:
         # A flat-per-clip lane: raw cost is the per-clip cost
