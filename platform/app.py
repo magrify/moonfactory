@@ -13497,6 +13497,16 @@ def api():
         on every load, so a deploy is never masked — the
         refresh just stops re-downloading 230KB to learn the
         page did not change."""
+        if html_text is APP_HTML:
+            # Redesign round 2 (2026-12-18): the studio shell
+            # goes out with its showcase rail already rendered
+            # from the last built gallery feed, so the imagery
+            # is part of the first paint instead of waiting on
+            # the client-side gallery fetch. The ETag follows
+            # the feed, so a changed feed is a fresh page and
+            # an unchanged one still answers 304.
+            html_text, etag = _seeded_studio_shell(
+                html_text, etag)
         headers = {"ETag": etag, "Cache-Control": cache_control}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
@@ -37128,6 +37138,92 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _gallery_persist(items)
         return {"items": _gallery_visible_items(items)}
 
+    def _showcase_tile_html(item):
+        """One showcase tile rendered on the server (redesign
+        round 2, 2026-12-18), shaped exactly like the tile
+        mfBuildShowcase builds in the page script, so the
+        rail reads the same whether the server or the script
+        filled it."""
+        import html as _html
+        src = item.get("thumb_url") or item.get("file_url") or ""
+        if not src:
+            return ""
+        play = "" if item.get("kind") == "image" else (
+            '<span class="playbadge">▶</span>')
+        return (
+            '<a class="scard" href="/gallery">'
+            f'<img src="{_html.escape(str(src), quote=True)}"'
+            ' alt="" loading="lazy" decoding="async">'
+            f"{play}"
+            '<span class="scard-label">'
+            f"{_html.escape(str(item.get('model') or ''))}"
+            "</span></a>")
+
+    def _seeded_studio_shell(html_text, etag):
+        """The studio shell with the showcase rail rendered
+        from the last built gallery feed and that feed inlined
+        as window.MF_GALLERY_SEED (redesign round 2,
+        2026-12-18).
+
+        Round 1's rail waited on the client fetching
+        /api/gallery and hid itself until items landed, so on
+        a real phone load the first screen carried no imagery
+        at all. The feed is already kept persisted for exactly
+        this cold start (the gallery route serves it the same
+        way), so the shell now takes its first tiles from it:
+        the newest 24 items, each re-checked against its live
+        job record with the same gallery_visible verdict the
+        feed itself applies on the way out, fetched in one
+        batch. Any failure at all serves the plain shell,
+        which is the page as it shipped before this pass."""
+        try:
+            items = _gallery_cache["items"]
+            if items is None:
+                stored = meta.get(GALLERY_FEED_META_KEY) or {}
+                items = stored.get("items")
+            if not items:
+                return html_text, etag
+            head = [it for it in list(items)[:24]
+                    if it.get("thumb_url") or it.get("file_url")]
+            if not head:
+                return html_text, etag
+            records = _dict_get_many(
+                jobs, [it.get("id") or "" for it in head])
+            visible = []
+            for it, job in zip(head, records):
+                if job and gallery_visible(job):
+                    visible.append({
+                        "id": it.get("id"),
+                        "kind": it.get("kind"),
+                        "model": it.get("model"),
+                        "thumb_url": it.get("thumb_url"),
+                        "file_url": it.get("file_url"),
+                    })
+            cards = "".join(
+                _showcase_tile_html(it) for it in visible[:12])
+            if not cards:
+                return html_text, etag
+            seeded = html_text.replace(
+                'showcase-rail" style="display:none"></div>',
+                'showcase-rail">' + cards + "</div>", 1)
+            seeded = seeded.replace(
+                'showcase-cap" style="display:none">',
+                'showcase-cap">', 1)
+            seed = json.dumps(visible).replace("</", "<\\/")
+            seeded = seeded.replace(
+                "</section>",
+                "</section>\n  <script>window.MF_GALLERY_SEED = "
+                + seed + ";</script>", 1)
+            if seeded == html_text:
+                return html_text, etag
+            etag = etag + "+g" + hashlib.sha256(
+                ",".join(str(it.get("id") or "")
+                         for it in visible).encode()
+            ).hexdigest()[:12]
+            return seeded, etag
+        except Exception:
+            return html_text, etag
+
     def _image_media_type(path: Path) -> str:
         """The real type of a finished image from its first bytes.
         Providers hand back more than one format under the same
@@ -40277,7 +40373,7 @@ _CSS = """
   .dur button{flex:1;border:0;background:transparent;padding:9px 10px;border-radius:9px;font:inherit;font-size:15px;font-weight:600;color:var(--gray);cursor:pointer;white-space:nowrap}
   .dur button.on{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.4)}
   .dur.off{opacity:.45;pointer-events:none}
-  .drop{border:1.5px dashed #34343e;border-radius:16px;padding:30px 20px;text-align:center;color:var(--gray);cursor:pointer;transition:border-color .15s,background .15s,color .15s;background:var(--inset)}
+  .drop{border:1.5px dashed #34343e;border-radius:16px;padding:18px 16px;text-align:center;color:var(--gray);cursor:pointer;transition:border-color .15s,background .15s,color .15s;background:var(--inset)}
   .drop:hover,.drop.over{border-color:var(--accent);color:var(--ink);background:rgba(99,91,255,.05)}
   .drop svg{display:block;margin:0 auto 10px}
   .drop .big{font-size:15.5px;font-weight:600;color:var(--ink)}
@@ -41867,12 +41963,20 @@ APP_HTML = (
       <h2 id="composer-heading">Create</h2>
     </div>
     <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
-    <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
 
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
       <button class="btn secondary" id="mode-image" type="button">Image</button>
       <button class="btn secondary" id="mode-audio" type="button">Audio</button>
+    </div>
+
+    <label class="flabel" for="prompt" style="margin-top:6px">Prompt</label>
+    <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
+    <p class="muted" id="prompt-count"></p>
+    <div class="prompt-chips" id="prompt-chips" style="display:none">
+      <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
+      <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
+      <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
     </div>
 
     <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Add a start image" style="margin-top:14px">
@@ -41919,14 +42023,6 @@ APP_HTML = (
       <input id="lane-ref-file" type="file" style="display:none">
     </div>
 
-    <label class="flabel" for="prompt" style="margin-top:6px">Prompt</label>
-    <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
-    <p class="muted" id="prompt-count"></p>
-    <div class="prompt-chips" id="prompt-chips" style="display:none">
-      <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
-      <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
-      <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
-    </div>
     <div id="prompt-help-wrap">
       <label class="flabel" for="prompt-draft-model">Improve my prompt</label>
       <select id="prompt-draft-model">
@@ -42944,6 +43040,7 @@ APP_HTML = (
 
     <div id="api-opts" style="display:none"><p class="under" id="quote"></p></div>
     <p class="under" id="house-price"></p>
+    <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
     <div id="botcheck2"></div>
     <button class="btn gen" id="create">Create video</button>
     <p id="job-msg"></p>
@@ -44672,8 +44769,8 @@ function showStudio(u) {
   const paidSurface = isPaidSurface();
   $('composer-heading').textContent = 'Create';
   $('composer-note').textContent = paidSurface
-    ? 'The full studio. Every model, custom sound, longer clips.'
-    : 'Free plan. Wan 2.2 Draft, watermarked. Payment opens the rest.';
+    ? 'Every model, custom sound, longer clips.'
+    : 'Free plan. Watermarked Wan 2.2 Draft. Payment opens the rest.';
   genLabel(null);
   // Plan and money as stat rows (redesign, 2026-11-24): each
   // fact on its own labeled line, never one run-on sentence.
@@ -50640,6 +50737,7 @@ function mfCard(kind, m, subText, badges) {
   b.type = 'button';
   b.className = 'mcard';
   b.dataset.mfModel = m.id;
+  b.dataset.mfLabel = m.label || '';
   const th = document.createElement('span');
   th.className = 'mthumb';
   const hue = mfHue(m.id);
@@ -50761,6 +50859,10 @@ function mfBuildRails(cfgd) {
 function mfBuildShowcase(items) {
   const rail = $('showcase-rail');
   if (!rail || !items || !items.length) return;
+  // Redesign round 2 (2026-12-18): the served page already
+  // carries these tiles in its first paint, rendered by the
+  // server from the same feed. Never build them twice.
+  if (rail.children.length) return;
   for (const item of items.slice(0, 12)) {
     const a = document.createElement('a');
     a.className = 'scard';
@@ -50797,6 +50899,26 @@ function mfIndexThumbs(items) {
     if (label && !mfThumbs[label] && item.thumb_url)
       mfThumbs[label] = item.thumb_url;
   }
+}
+function mfRefreshCardThumbs() {
+  // The rails can be built before the full gallery index
+  // lands (redesign round 2): when it does, a letter tile
+  // whose model now has a real output trades up in place.
+  document.querySelectorAll('.mcard').forEach(c => {
+    const thumb = mfThumbs[c.dataset.mfLabel || ''];
+    if (!thumb) return;
+    const th = c.querySelector('.mthumb');
+    if (!th || th.querySelector('img')) return;
+    const letter = th.querySelector('.mletter');
+    if (!letter) return;
+    const img = document.createElement('img');
+    img.src = thumb;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => img.remove());
+    letter.replaceWith(img);
+  });
 }
 function mfSyncCards() {
   const v = $('model') ? $('model').value : '';
@@ -50871,19 +50993,33 @@ if ($('aspect'))
   $('aspect').addEventListener('change', mfSyncChips);
 if ($('resolution'))
   $('resolution').addEventListener('change', mfSyncChips);
-Promise.all([
-  fetch('/api/config').then(r => r.json()).catch(() => null),
-  fetch('/api/gallery').then(r => r.json()).catch(() => null),
-]).then(([cfgd, gal]) => {
-  if (gal && gal.items) {
-    mfIndexThumbs(gal.items);
-    mfBuildShowcase(gal.items);
-  }
-  if (cfgd) mfBuildRails(cfgd);
-  mfSyncCards();
-  mfSyncChips();
-  mfSyncMode();
-});
+// Redesign round 2 (2026-12-18): the served page carries
+// the last built gallery feed inline (window.MF_GALLERY_SEED,
+// rendered into the showcase rail by the server), so the
+// imagery is part of the first paint and the model cards
+// open with real thumbnails. The two fetches below now run
+// on their own clocks: the rails build the moment the
+// config lands instead of waiting on the slower gallery
+// feed, and the feed refresh still lands when it lands.
+if (window.MF_GALLERY_SEED && window.MF_GALLERY_SEED.length) {
+  mfIndexThumbs(window.MF_GALLERY_SEED);
+  mfBuildShowcase(window.MF_GALLERY_SEED);
+}
+fetch('/api/config').then(r => r.json()).catch(() => null)
+  .then(cfgd => {
+    if (cfgd) mfBuildRails(cfgd);
+    mfSyncCards();
+    mfSyncChips();
+    mfSyncMode();
+  });
+fetch('/api/gallery').then(r => r.json()).catch(() => null)
+  .then(gal => {
+    if (gal && gal.items) {
+      mfIndexThumbs(gal.items);
+      mfBuildShowcase(gal.items);
+      mfRefreshCardThumbs();
+    }
+  });
 </script>
 <script>
 if ('serviceWorker' in navigator) {

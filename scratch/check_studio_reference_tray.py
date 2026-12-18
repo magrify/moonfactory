@@ -2,14 +2,21 @@
 
 The Create panel's shared reference inputs take the shape
 Jack picked from the Genjutsu sheet: one big reference
-video drop zone at the top of the panel, labelled by what
-a reference video does on the picked lane and carrying
-that lane's real limits, and one Attachments tray under
-it for reference pictures and audio, captioned with the
-lane's real caps. The tray is presentation only: it fills
-the same laneRefs state, and the payload builders are
-pinned byte for byte below. Mocks only, no network, no
-generation, no spend.
+video drop zone, labelled by what a reference video does
+on the picked lane and carrying that lane's real limits,
+and one Attachments tray under it for reference pictures
+and audio, captioned with the lane's real caps. The tray
+is presentation only: it fills the same laneRefs state,
+and the payload builders are pinned byte for byte below.
+Mocks only, no network, no generation, no spend.
+
+Correction (2026-12-18, studio redesign round 2): the
+tray originally sat at the top of the panel, above the
+prompt. Jack's round 2 order rebuilds the first screen
+prompt first, Higgsfield style, with the attachments
+under the composer, quiet and secondary. The panel order
+pin below follows the new order. The tray itself, its
+zones, its copy, and its payload path are unchanged.
 
 Run:  mf-venv python scratch/check_studio_reference_tray.py
 """
@@ -76,10 +83,11 @@ for want in ('id="lane-refs"', 'id="lane-ref-video-zone"',
 for gone in ('id="lane-add-image"', 'id="lane-add-video"',
              'id="lane-add-audio"', 'id="lane-ref-list"'):
     check(gone not in studio, f"studio kept scattered input {gone}")
-# The tray sits at the top of the panel, above the prompt,
-# video zone first and the Attachments tray under it.
-check(studio.index('id="lane-refs"') < studio.index('for="prompt"'),
-      "tray is not above the prompt")
+# The panel opens with the prompt (redesign round 2,
+# 2026-12-18); the tray sits under the composer, video
+# zone first and the Attachments tray under it.
+check(studio.index('for="prompt"') < studio.index('id="lane-refs"'),
+      "tray is not under the prompt")
 check(studio.index('id="lane-ref-video-zone"')
       < studio.index('id="lane-ref-tray"'),
       "video zone is not above the tray")
