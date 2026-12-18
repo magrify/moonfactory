@@ -8,8 +8,9 @@ expires 12 months after each top-up; every other route was
 checked in the 2026-11-28 route audit and none carries the
 model). These checks pin the wired state:
 
-- exactly one image lane carries the Soul name, "Soul 2.0",
-  under its own id, never folded into a composite;
+- the Soul 2.0 lane carries its own name under its own id,
+  never folded into a composite (the Soul ID character lane
+  joined it under its own distinct name on 2026-12-18);
 - the lane rides Higgsfield's direct API at the published
   rates ($0.0032 per image at 720p, $0.0057 at 1080p, read
   from Higgsfield's own model pages 2026-11-28);
@@ -71,10 +72,13 @@ names = {lane_id: lane.get("label", "").split(" · ")[0]
          for lane_id, lane in pricing.IMAGE_LANES.items()}
 soul = sorted(lid for lid, name in names.items()
               if name.startswith("Soul"))
-check(soul == ["soul2"],
-      "exactly one lane carries the Soul name, soul2")
+check(soul == ["soul2", "soul_id"],
+      "exactly two lanes carry the Soul name, soul2 and soul_id "
+      "(Soul ID, the character lane, joined 2026-12-18)")
 check(names["soul2"] == "Soul 2.0",
       "the lane serves its own name Soul 2.0")
+check(names["soul_id"] == "Soul ID",
+      "the character lane serves its own name Soul ID")
 
 lane = pricing.IMAGE_LANES["soul2"]
 check(lane.get("provider") == "higgsfield",

@@ -163,9 +163,10 @@ check(len(app.MODELS) == 96,
       "2026-12-15 on the frontier auto-wire sweep; was 95)")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 71,
-      "image shelf has 71 lanes (FLUX LoRA added 2026-12-18 as "
-      "the Soul ID consumption lane; 33 VidLab lanes added 2026-11-23, "
+check(len(pricing.IMAGE_LANES) == 72,
+      "image shelf has 72 lanes (Soul ID added 2026-12-18 as "
+      "the character consumption lane on WaveSpeed; FLUX LoRA added "
+      "2026-12-18 before it; 33 VidLab lanes added 2026-11-23, "
       "GPT Image 2.6 Sunburst added 2026-11-25, LongCat-Image "
       "added 2026-11-26, MAI Image 2.7 and 2.7 Flash added "
       "2026-11-27, Midjourney V8.2, V8.1, V6.1 and Niji 7 "
