@@ -172,8 +172,11 @@ vidlab_lanes = sorted(
 # seven image lanes to UnificAlly (Grok Imagine Image, Grok
 # Imagine Image 2.0 Quality, Qwen Image 2.0 Pro, Seedream
 # 4.0 / 4.5 / 5.0 Flash, Flux 3 Klein).
-check(len(vidlab_lanes) == 19,
-      f"expected 19 vidlab image lanes, found {len(vidlab_lanes)}")
+# Superseded 2026-12-18: was 19 until the MAI Image 2.6
+# pair flipped back to VidLab (SpicyAPI disabled both
+# models in our account; see check_mai_image_flipback.py).
+check(len(vidlab_lanes) == 21,
+      f"expected 21 vidlab image lanes, found {len(vidlab_lanes)}")
 # Superseded 2026-11-25: was 34 until GPT Image 1 was removed
 # the same day (OpenAI shut the model down 2026-10-23; Jack's
 # order: a dead lane is not left listed). See
@@ -183,6 +186,9 @@ check(len(vidlab_lanes) == 19,
 # and seedream55 to BeatAPI; mai_image26, mai_image26_flash
 # and flux3_image to SpicyAPI). Their new routes are pinned
 # in check_route_audit_image_lanes.py.
+# Superseded in part 2026-12-18: the MAI pair flipped back
+# to VidLab (see the count note above); the other three
+# lanes' routes stand as pinned there.
 for lane_id in vidlab_lanes:
     lane = pricing.IMAGE_LANES[lane_id]
     check(bool(lane.get("endpoint")), f"{lane_id} has no endpoint")

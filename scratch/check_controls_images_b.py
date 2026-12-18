@@ -57,8 +57,14 @@ for lane in LANES:
 L=pricing.IMAGE_LANES
 check(L["seedream5pro_unc"]["endpoint"]==
       "bytedance/seedream-5.0-pro/text-to-image","dotted slug")
-check(set(L["mai_image26"]["raw_cents"])=={"1024x1024","1024x1536",
-      "1536x1024","1344x768","768x1344"},"mai exact sizes")
+# MAI pair flipped back to VidLab 2026-12-18: the size
+# keys are VidLab's tiers, the bare tier plus its six
+# documented ratios per tier (see check_mai_image_flipback).
+_MAI_KEYS={f"{t}{s}" for t in ("1K","2K")
+           for s in ("","-16:9","-9:16","-4:3","-3:4","-3:2","-2:3")}
+check(set(L["mai_image26"]["raw_cents"])==_MAI_KEYS
+      and set(L["mai_image26_flash"]["raw_cents"])==_MAI_KEYS,
+      "mai vidlab tier keys")
 check("2K" not in L["grok_imagine_image"]["raw_cents"]
       and "1K-4:3" not in L["grok_imagine_image"]["raw_cents"],"grok fake out")
 check("square-3:2" not in L["qwen_image20_pro"]["raw_cents"],"qwen invalid out")
@@ -96,7 +102,7 @@ for lane,size,refs,picked in (
         ("zimage_turbo","square",0,{"expand_prompt":True}),
         ("kling4_image","8K",10,{}),
         ("kling4_image","product_long_2K",3,{}),
-        ("mai_image26","1344x768",0,{})):
+        ("mai_image26","2K-16:9",0,{})):
     raw,debit=pricing.image_lane_price(lane,size,reference_count=refs,picked=picked)
     check(debit>=raw*1.25-1e-9 and pricing.image_lane_charge_cents(
         lane,size,reference_count=refs,picked=picked)>=raw*1.25-1e-9,f"profit {lane} {size}")
@@ -115,9 +121,12 @@ def run(lane,size,controls_=None,refs=None,source=None):
     ns["_submit_provider_image"](job,"prompt",source_image=source,
                                  reference_images=refs)
     return posts[-1]
-out=run("mai_image26","1344x768",{"file_format":"webp"})["input"]
-check(out=={"prompt":"prompt","size":"1344x768","num_outputs":1,
-      "output_format":"webp"},f"mai {out}")
+out=run("mai_image26","2K-16:9",{})
+check(out=={"model":"mai-image-2.6","input":{"prompt":"prompt","n":1,
+      "resolution":"2k","aspect_ratio":"16:9"}},f"mai vidlab {out}")
+out=run("mai_image26_flash","1K",{})
+check(out=={"model":"mai-image-2.6-flash","input":{"prompt":"prompt",
+      "n":1,"resolution":"1k"}},f"mai flash vidlab {out}")
 out=run("zimage_pro_unc","1024x1024",
         {"width":1728,"height":2560,"expand_prompt":True,"seed":4217})["input"]
 check(out["width"]==1728 and out["height"]==2560 and out["seed"]==4217

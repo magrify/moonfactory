@@ -35,6 +35,15 @@ The submit payloads stay PAYLOAD-UNVERIFIED, like every
 shelf branch, until a funded job proves them; no live job
 ran under the Modal spend gate.
 
+Superseded in part 2026-12-18: the two MAI Image 2.6
+lanes flipped back to VidLab after the all-providers
+logged-in sweep found SpicyAPI had disabled both models
+in our account (and raised their account prices). Their
+pins live in check_mai_image_flipback.py now; this file
+keeps the Nano Banana, Seedream 5.5 and Flux 3 Image
+moves and the displaced record of the SpicyAPI rates the
+flip moved off.
+
 Run:  modal-venv python scratch/check_route_audit_image_lanes.py
 """
 import sys
@@ -68,14 +77,6 @@ LANES = {
         {"1K": 1.49, "1.5K": 1.49, "2K": 2.64},
         {"1K": 2, "1.5K": 2, "2K": 4},
         {"1K": 2, "1.5K": 2, "2K": 4}),
-    "mai_image26": (
-        "spicyapi", "microsoft/mai-image-2.6/text-to-image",
-        {z: 3.35 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")},
-        {z: 5 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")}, {z: 5 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")}),
-    "mai_image26_flash": (
-        "spicyapi", "microsoft/mai-image-2.6-flash/text-to-image",
-        {z: 1.65 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")},
-        {z: 3 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")}, {z: 3 for z in ("1024x1024", "1024x1536", "1536x1024", "1344x768", "768x1344")}),
     "flux3_image": (
         "spicyapi", "black-forest-labs/flux-3-image/text-to-image",
         {"1K": 4.08, "1.5K": 5.95, "2K": 8.5, "4K": 51.6},
@@ -130,10 +131,23 @@ check(disp["nano_banana_vidlab"] == {"square": 3.0},
 check(disp["seedream55_vidlab"]
       == {"1K": 1.6, "1.5K": 1.6, "2K": 2.8},
       "seedream55 VidLab rates not recorded displaced")
-check(disp["mai_image26_vidlab"] == {"1K": 4.0, "2K": 9.0},
-      "mai_image26 VidLab rates not recorded displaced")
-check(disp["mai_image26_flash_vidlab"] == {"1K": 2.0, "2K": 5.0},
-      "mai_image26_flash VidLab rates not recorded displaced")
+# The MAI pair's VidLab rates are live again since the
+# 2026-12-18 flip back, so the displaced record now holds
+# the SpicyAPI rates that flip moved off (the last wired
+# figures; the account has since disabled the models and
+# raised its prices, so a flip back re-reads them first).
+check("mai_image26_vidlab" not in disp
+      and "mai_image26_flash_vidlab" not in disp,
+      "mai VidLab rates still recorded displaced after the "
+      "flip back")
+check(disp["mai_image26_spicyapi"]
+      == {z: 3.35 for z in ("1024x1024", "1024x1536",
+                            "1536x1024", "1344x768", "768x1344")},
+      "mai_image26 SpicyAPI rates not recorded displaced")
+check(disp["mai_image26_flash_spicyapi"]
+      == {z: 1.65 for z in ("1024x1024", "1024x1536",
+                            "1536x1024", "1344x768", "768x1344")},
+      "mai_image26_flash SpicyAPI rates not recorded displaced")
 check(disp["flux3_image_vidlab"]
       == {"1K": 5.0, "1.5K": 7.0, "2K": 10.0, "4K": 61.0},
       "flux3_image VidLab rates not recorded displaced")

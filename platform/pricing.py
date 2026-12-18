@@ -3776,37 +3776,46 @@ IMAGE_LANES = {
         "raw_cents": {"square": 7.0},
     },
     "mai_image26": {
-        # Rerouted to SpicyAPI (route audit follow-up,
-        # 2026-11-27): its catalog prices the text-to-image
-        # build flat at $0.0335 per image at any size, under
-        # VidLab's $0.04 at 1k and $0.09 at 2k (recorded in
+        # Flipped back to VidLab (2026-12-18, all-providers
+        # logged-in sweep): SpicyAPI disabled this model in
+        # our account and its account prices moved UP to
+        # $0.065, so the SpicyAPI route wired 2026-11-27 is
+        # dead. VidLab's own model page (docs.vidlab.ai/
+        # models/mai-image-2.6, read 2026-12-18) prices the
+        # model at $0.04 per image at 1k and $0.09 at 2k,
+        # billed per image only when it succeeds. The size
+        # keys remap from the SpicyAPI route's exact pixel
+        # sizes to VidLab's resolution tiers: the bare tier
+        # is the 1:1 shape and IMAGE_ASPECTS below adds the
+        # model's six other documented ratios (16:9, 9:16,
+        # 4:3, 3:4, 3:2, 2:3) at the same tier price. The
+        # displaced SpicyAPI rates sit in
         # DISPLACED_IMAGE_RATES_CENTS below as
-        # mai_image26_vidlab; the VidLab submit branch stays
-        # wired as the flip back). The customer price
-        # follows the cost down (the owner's ruling,
-        # 2026-11-27: image prices follow cost).
-        "label": "MAI Image 2.6 · $$", "provider": "spicyapi",
-        "endpoint": "microsoft/mai-image-2.6/text-to-image",
-        # Exact route size enum read 2026-12-15. There is no
-        # resolution tier or aspect field on this route.
-        "raw_cents": {z: 3.35 for z in ("1024x1024", "1024x1536",
-                      "1536x1024", "1344x768", "768x1344")},
+        # mai_image26_spicyapi. The customer price follows
+        # the true cost (the owner's ruling, 2026-11-27:
+        # image prices follow cost).
+        "label": "MAI Image 2.6 · $$$", "provider": "vidlab",
+        "endpoint": "mai-image-2.6",
+        "raw_cents": {"1K": 4.0, "2K": 9.0},
     },
     "mai_image26_flash": {
-        # Rerouted to SpicyAPI (route audit follow-up,
-        # 2026-11-27): its catalog prices the text-to-image
-        # build flat at $0.0165 per image at any size, under
-        # VidLab's $0.02 at 1k and $0.05 at 2k (recorded in
+        # Flipped back to VidLab (2026-12-18, all-providers
+        # logged-in sweep): SpicyAPI disabled this model in
+        # our account and its account prices moved UP to
+        # $0.0195, so the SpicyAPI route wired 2026-11-27 is
+        # dead. VidLab's own model page (docs.vidlab.ai/
+        # models/mai-image-2.6-flash, read 2026-12-18)
+        # prices the model at $0.02 per image at 1k and
+        # $0.05 at 2k, billed per image only when it
+        # succeeds. The size keys remap to VidLab's tiers
+        # exactly as on the flagship lane above; the
+        # displaced SpicyAPI rates sit in
         # DISPLACED_IMAGE_RATES_CENTS below as
-        # mai_image26_flash_vidlab; the VidLab submit branch
-        # stays wired as the flip back). The customer price
-        # follows the cost down (the owner's ruling,
-        # 2026-11-27: image prices follow cost).
+        # mai_image26_flash_spicyapi.
         "label": "MAI Image 2.6 Flash · $",
-        "provider": "spicyapi",
-        "endpoint": "microsoft/mai-image-2.6-flash/text-to-image",
-        "raw_cents": {z: 1.65 for z in ("1024x1024", "1024x1536",
-                      "1536x1024", "1344x768", "768x1344")},
+        "provider": "vidlab",
+        "endpoint": "mai-image-2.6-flash",
+        "raw_cents": {"1K": 2.0, "2K": 5.0},
     },
     "mai_image27": {
         # MAI Image 2.7 (frontier sweep, 2026-11-27): Microsoft's
@@ -4053,14 +4062,30 @@ IMAGE_LANES = {
 # table accompanies this one.
 DISPLACED_IMAGE_RATES_CENTS = {
     # VidLab rates displaced by the 2026-11-27 route audit
-    # follow-up (BeatAPI for the first two, SpicyAPI for the
-    # rest).
+    # follow-up (BeatAPI for the first two, SpicyAPI for
+    # Flux 3 Image).
     "nano_banana_vidlab": {"square": 3.0},
     "seedream55_vidlab": {"1K": 1.6, "1.5K": 1.6, "2K": 2.8},
-    "mai_image26_vidlab": {"1K": 4.0, "2K": 9.0},
-    "mai_image26_flash_vidlab": {"1K": 2.0, "2K": 5.0},
     "flux3_image_vidlab": {"1K": 5.0, "1.5K": 7.0, "2K": 10.0,
                            "4K": 61.0},
+    # SpicyAPI rates displaced by the 2026-12-18 flip back
+    # to VidLab: the all-providers logged-in sweep found
+    # both MAI Image 2.6 models disabled in our SpicyAPI
+    # account, with the account prices moved up to $0.065 /
+    # $0.0195. The rows record the last wired rates (flat
+    # at any of the route's five exact sizes); a flip back
+    # needs the account re-enabled and the prices re-read
+    # first.
+    "mai_image26_spicyapi": {"1024x1024": 3.35,
+                             "1024x1536": 3.35,
+                             "1536x1024": 3.35,
+                             "1344x768": 3.35,
+                             "768x1344": 3.35},
+    "mai_image26_flash_spicyapi": {"1024x1024": 1.65,
+                                   "1024x1536": 1.65,
+                                   "1536x1024": 1.65,
+                                   "1344x768": 1.65,
+                                   "768x1344": 1.65},
     # VidLab rates displaced by the 2026-11-27 UnificAlly
     # catalog audit swaps.
     "grok_imagine_image_vidlab": {"1K": 2.0, "2K": 2.0},
@@ -4144,6 +4169,13 @@ IMAGE_SIZE_LABELS = {
                   "3MP": "3 megapixels", "4MP": "4 megapixels"},
     "flux3_image": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                     "2K": "2048 x 2048", "4K": "4096 x 4096"},
+    # MAI Image 2.6 pair (2026-12-18): the model's own
+    # published tier table (its parameter reference: 1:1 at
+    # 1K is 1024x1024, at 2K is 1536x1536, under its
+    # 2,359,296 total pixel cap), not the Seedream presets.
+    "mai_image26": {"1K": "1024 x 1024", "2K": "1536 x 1536"},
+    "mai_image26_flash": {"1K": "1024 x 1024",
+                          "2K": "1536 x 1536"},
     # BFL's own tier mapping for FLUX 3.1 (its pricing FAQ:
     # 1K is about 1 MP, 2K about 4 MP, 4K about 16 MP), so
     # the square dimensions are the same figures as above.
@@ -4285,6 +4317,13 @@ IMAGE_ASPECTS = {
     "flux2_flex": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux2_max": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "flux3_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    # MAI Image 2.6 pair on VidLab (flipped back
+    # 2026-12-18): VidLab's model pages publish the same
+    # seven ratios as every VidLab image model (1:1 plus
+    # these six).
+    "mai_image26": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "mai_image26_flash": ("16:9", "9:16", "4:3", "3:4", "3:2",
+                          "2:3"),
     # FLUX 3.1 on fal takes these ratios in its aspect_ratio
     # enum (fal's schema, read 2026-12-04); the standard set.
     "flux31_image": ("auto", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4",
