@@ -574,6 +574,34 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # audit): plain rates. Displaced Kie rates in
     # DISPLACED below.
     "seedance2_mini": {"480p": 1.8, "720p": 3.8},
+    # Seedance 2.6 via BeatAPI (2026-12-18, frontier
+    # auto-wire): BeatAPI's live rate card
+    # (api.beatapi.io/v1/pricing, read 2026-12-18) prices
+    # seedance-2.6 per 8-second clip at $1.570248 (720p) /
+    # $3.876984 (1080p) / $6.2532 (4K) with no video input,
+    # carried here per second at 19.63 / 48.46 / 78.17. The
+    # with-video-input specs on the same card ($1.88496 /
+    # $4.61538 / $7.73388 per 8 s) bill over the reference
+    # plus output seconds; that shape is not separately
+    # seeded (flagged, the same treatment as Seedance 2.0
+    # Fast's reference mode above). BeatAPI's blog advertises
+    # a lower launch figure ($0.174/s at 720p); the card is
+    # what the API charges, so the card governs. No
+    # Higgsfield figure is recorded; frontier_lane() sells
+    # the lane at the hard minimum (cost x 1.25), owner raw.
+    # The BeatAPI account balance is $0, so the lane is
+    # dark-safe like the other unfunded lanes: a submit
+    # fails clean and releases the hold.
+    "seedance26": {"720p": 19.63, "1080p": 48.46, "4K": 78.17},
+    # Seedance 2.6 Flash via BeatAPI (2026-12-18, frontier
+    # auto-wire): the same live rate card prices
+    # seedance-2.6-flash per 8-second clip at $1.028304
+    # (720p) / $2.563812 (1080p) with no video input, carried
+    # per second at 12.85 / 32.05; the with-input specs
+    # ($1.2474 / $3.1185 per 8 s) carry the same flag as the
+    # flagship's above. No Higgsfield figure is recorded;
+    # x1.25 minimum, owner raw.
+    "seedance26_flash": {"720p": 12.85, "1080p": 32.05},
     # Veo 3.1 Lite via Kie (rerouted 2026-11-25, Jack's
     # no-expiry wins): Kie bills the model FLAT PER CLIP, not
     # per second — 30 credits ($0.15) per 720p video and 35
@@ -1256,6 +1284,8 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
 MODEL_RESOLUTIONS = {
     "seedance": ("480p", "720p", "1080p", "4K"),
     "seedance2": ("480p", "720p", "1080p", "4K"),
+    "seedance26": ("720p", "1080p", "4K"),
+    "seedance26_flash": ("720p", "1080p"),
     "veo3": ("720p", "1080p", "4K"),
     "veo3_fast": ("720p", "1080p", "4K"),
     "kling3": ("720p", "1080p", "4K"),

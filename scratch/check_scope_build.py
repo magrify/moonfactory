@@ -158,9 +158,9 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- video shelf count ------------------------------------------------
-check(len(app.MODELS) == 96,
-      "video shelf has 96 models (PixVerse V7 added "
-      "2026-12-15 on the frontier auto-wire sweep; was 95)")
+check(len(app.MODELS) == 98,
+      "video shelf has 98 models (Seedance 2.6 pair added "
+      "2026-12-18 on the frontier auto-wire sweep; was 96)")
 
 # --- image shelf (item 1) ------------------------------------------
 check(len(pricing.IMAGE_LANES) == 71,

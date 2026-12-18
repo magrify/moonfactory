@@ -5147,6 +5147,13 @@ VIDEO_ASPECTS = {
                        for m in ("text", "image", "reference")},
     "seedance2_mini": {m: _ADAPTIVE_ASPECTS
                        for m in ("text", "image", "reference")},
+    # Seedance 2.6 pair (BeatAPI's own docs, read 2026-12-18):
+    # the aspect enum is adaptive / 21:9 / 16:9 / 4:3 / 1:1 /
+    # 3:4 / 9:16, exactly _ADAPTIVE_ASPECTS.
+    "seedance26": {m: _ADAPTIVE_ASPECTS
+                   for m in ("text", "image", "reference")},
+    "seedance26_flash": {m: _ADAPTIVE_ASPECTS
+                         for m in ("text", "image", "reference")},
     "seedance25_flash": {"text": _ADAPTIVE_ASPECTS,
                          "image": HOUSE_ASPECTS,
                          "reference": _ADAPTIVE_ASPECTS},
@@ -5646,6 +5653,12 @@ MODELS = [
     {"id": "kling26_motion", "label": "Kling 2.6 Motion Control", "paid_only": True},
     {"id": "kling3_motion", "label": "Kling 3.0 Motion Control", "paid_only": True},
     {"id": "seedance", "label": "Seedance 2.5", "paid_only": True},
+    # Seedance 2.6 and 2.6 Flash (2026-12-18, frontier
+    # auto-wire): ByteDance's new flagship pair on BeatAPI,
+    # the cheapest verified route (see pricing.py); each its
+    # own lane under its own name.
+    {"id": "seedance26", "label": "Seedance 2.6", "paid_only": True},
+    {"id": "seedance26_flash", "label": "Seedance 2.6 Flash", "paid_only": True},
     {"id": "veo3", "label": "Veo 3.1", "paid_only": True},
     {"id": "veo3_fast", "label": "Veo 3.1 Fast", "paid_only": True},
     {"id": "kling3", "label": "Kling 3.0", "paid_only": True},
@@ -6641,7 +6654,7 @@ PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
     "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling45_preview", "kling3_omni", "seedance2", "seedance2_fast",
-    "seedance2_mini", "veo3_lite", "omni12", "omni11", "hailuo23",
+    "seedance2_mini", "seedance26", "seedance26_flash", "veo3_lite", "omni12", "omni11", "hailuo23",
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
     "ltx25", "ltx25_fast",
     "happyhorse", "pika22", "vidu_q2", "vidu_q3", "vidu_q4",
@@ -6731,6 +6744,11 @@ MODEL_PROVIDER = {
     "kling4_flash": "unifically",
     "kling45_preview": "unifically",
     "seedance2": "beatapi",
+    # Seedance 2.6 pair (2026-12-18): BeatAPI is the
+    # cheapest verified route at every tier (see
+    # pricing.py); no per-resolution split.
+    "seedance26": "beatapi",
+    "seedance26_flash": "beatapi",
     # Seedance 2.0 Fast rerouted to VidLab 2026-11-23 the
     # same way ($0.05 / $0.11 vs Kie's $0.059 / $0.124); the
     # VidLab route takes no reference video or audio, so the
@@ -7035,6 +7053,10 @@ LANE_AUDIO = {
                        "note": "Seedance native audio incl. dialogue; generate_audio on"},
     "seedance2_mini": {"native_speech": True, "native_audio": True,
                        "note": "Seedance 2.0 Mini generates native audio incl. dialogue on the wired UnificAlly route; generate_audio on"},
+    "seedance26": {"native_speech": True, "native_audio": True,
+                   "note": "Seedance native audio incl. dialogue; the wired BeatAPI route documents generate_audio (default on, same price either way) and the submit sends it"},
+    "seedance26_flash": {"native_speech": True, "native_audio": True,
+                         "note": "Seedance native audio incl. dialogue; the wired BeatAPI route documents generate_audio (default on, same price either way) and the submit sends it"},
     "veo3_lite": {"native_speech": True, "native_audio": True,
                   "note": "Veo 3.1 Lite native audio incl. dialogue on the wired Kie route; the displaced Eachlabs route was the no-audio tier"},
     "omni12": {"native_speech": True, "native_audio": True,
@@ -10565,6 +10587,11 @@ MODEL_DURATION_BOUNDS = {
     "seedance2": (4, 15),
     "seedance2_fast": (4, 15),
     "seedance2_mini": (4, 15),
+    # Seedance 2.6 pair (BeatAPI's own docs, read
+    # 2026-12-18): 4 to 30 whole seconds in one pass;
+    # the universal longer lengths chain valid segments.
+    "seedance26": (4, 30),
+    "seedance26_flash": (4, 30),
     "veo3_lite": (4, 8),
     "omni12": (3, 15),
     "omni11": (3, 10),
@@ -10822,6 +10849,12 @@ MODEL_REF_CAPS = {
     "seedance2": (9, 3, 3),
     "seedance2_fast": (9, 3, 3),
     "seedance2_mini": (9, 3, 3),
+    # Seedance 2.6 pair (BeatAPI's own docs, read
+    # 2026-12-18): the flagship takes up to 30 reference
+    # images / 10 reference videos / 10 reference audios;
+    # Flash takes 10 / 5 / 5.
+    "seedance26": (30, 10, 10),
+    "seedance26_flash": (10, 5, 5),
     "veo3": (3, 0, 0),
     "veo3_fast": (3, 0, 0),
     # Kling 4.0's UnificAlly route (2026-11-27): reference
@@ -10926,6 +10959,10 @@ MODEL_REF_TOTAL_CAPS = {"flux31_video": 8, "flux31_video_fast": 8,
                         "seedance25_flash": 20}
 MODEL_REF_VIDEO_SECONDS_CAP = {
     "seedance": 30.0,
+    # Seedance 2.6 pair (2026-12-18): the 2.6 family
+    # carries the Seedance 30 second combined cap.
+    "seedance26": 30.0,
+    "seedance26_flash": 30.0,
     "seedance25_flash": 30.0,
     "seedance25_boost": 30.0,
     "vidra3": 30.0,
@@ -11801,6 +11838,10 @@ BEATAPI_MODEL_IDS = {
     "seedance2": "seedance-2",
     "seedance2_fast": "seedance-2-fast",
     "seedance2_mini": "seedance-2-mini",
+    # Seedance 2.6 pair (2026-12-18): BeatAPI's own model
+    # ids, a separate model each, not modes of one another.
+    "seedance26": "seedance-2.6",
+    "seedance26_flash": "seedance-2.6-flash",
     "omni12": "gemini-omni-1.2-flash",
     "omni11": "gemini-omni-1.1-flash",
     "grok": "grok-imagine-video-1.5",
@@ -11820,7 +11861,12 @@ BEATAPI_AUDIO_MODELS = ("seedance", "seedance2", "seedance2_fast",
                         # HappyWan (2026-12-08): generate_audio
                         # is a documented field for this model
                         # on BeatAPI and defaults true there.
-                        "happywan")
+                        "happywan",
+                        # Seedance 2.6 pair (2026-12-18):
+                        # BeatAPI's own docs define
+                        # generate_audio for both, default
+                        # true, the price the same either way.
+                        "seedance26", "seedance26_flash")
 # Resolutions whose value on this supplier differs from the
 # platform's resolution name for the same output size.
 BEATAPI_RESOLUTION_MAP = {
@@ -19327,8 +19373,14 @@ document.getElementById('go').onclick = async () => {{
         # The supplier's schemas are closed: an audio switch goes
         # only to the models that define one, under the name each
         # defines. Every other model on this supplier either
-        # always includes audio or is silent.
-        if model in BEATAPI_AUDIO_MODELS and model != "seedance2":
+        # always includes audio or is silent. Lanes carrying a
+        # sound control (seedance2 and the Seedance 2.6 pair)
+        # are not pre-set here: their controls snapshot always
+        # supplies the value (send_default) and apply_video_
+        # controls writes it below, so a pre-set true would
+        # fight a customer's off.
+        if model in BEATAPI_AUDIO_MODELS and model not in (
+                "seedance2", "seedance26", "seedance26_flash"):
             payload["generate_audio"] = True
         elif model == "kling3":
             payload["sound"] = True

@@ -216,9 +216,9 @@ check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get("happywan")
       "happywan shelf is not frozen on the BeatAPI row")
 check('"happywan": "happywan-wan4",' in SRC,
       "FrameHush model id for happywan drifted")
-check(len(app.MODELS) == 96,
-      "the picker shelf holds 96 video models (PixVerse V7 "
-      "added 2026-12-15)")
+check(len(app.MODELS) == 98,
+      "the picker shelf holds 98 video models (Seedance "
+      "2.6 pair added 2026-12-18)")
 
 est = pricing.per_second_estimate("happywan", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 60.1

@@ -1,0 +1,321 @@
+"""Local checks for the Seedance 2.6 lanes (wired 2026-12-18,
+frontier auto-wire sweep).
+
+ByteDance released Seedance 2.6 on 2026-12-16 in two tiers,
+Flagship and Flash, each its own model. BeatAPI is the
+cheapest verified route for both (its live rate card,
+api.beatapi.io/v1/pricing, read 2026-12-18; the account and
+key are already held, balance $0, so the lanes are dark-safe
+like the other unfunded lanes). WaveSpeed lists the flagship
+at $0.38/s (720p) and fal at $0.4882/s against BeatAPI's
+$0.1963/s; YouArt publishes no 2.6 API price yet and
+Higgsfield sells it only as subscription credits.
+
+BeatAPI's own docs for both models (read 2026-12-18) pin the
+sold surface: 4 to 30 whole seconds; flagship resolutions
+720p / 1080p / 4K, Flash 720p / 1080p; the aspect enum
+adaptive / 21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16;
+generate_audio documented on both (default true, the price
+the same either way), so both lanes join
+BEATAPI_AUDIO_MODELS and carry the sound toggle; reference
+caps 30 images / 10 videos / 10 audios on the flagship and
+10 / 5 / 5 on Flash; audio-only references accepted, so the
+Seedance 2.0 family's audio-needs-media guard does NOT ride
+these lanes. The docs publish no prompt limit, so both lanes
+keep the 2,000 house cap; no per-model figure is invented.
+
+Pinned facts:
+- both lanes are their own picker entries (Seedance 2.6,
+  Seedance 2.6 Flash, paid only), per-second lanes on
+  BeatAPI at every tier, selling at the standard machinery's
+  x1.25 minimum with can_undercut unanswered (no Higgsfield
+  figure recorded) and the owner at raw cost;
+- rates are the rate card's no-video-input figures carried
+  per second (the with-input specs bill over reference plus
+  output seconds and are not separately seeded, flagged in
+  pricing.py like Seedance 2.0 Fast's reference mode);
+- lengths are every whole second 4 to 30 native, and the
+  universal longer lengths chain valid segments through the
+  image mode (45 = 23 + 22, 60 = 30 + 30);
+- the combined reference video cap is the Seedance family's
+  30 seconds on both lanes;
+- the BeatAPI submit payload is driven for real below
+  (model ids, generate_audio default and toggle, the seed,
+  frame and reference fields).
+
+Both lanes are PAYLOAD-UNVERIFIED: no proof job ran
+(MODAL SPEND: NONE AUTHORIZED).
+
+No Modal calls, no network, no generation.
+
+Run:  modal-venv python scratch/check_seedance26_lanes.py
+"""
+import ast
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+
+import app  # noqa: E402
+import pricing  # noqa: E402
+
+failures = []
+
+
+def check(cond, msg):
+    if not cond:
+        failures.append(msg)
+    return cond
+
+
+SRC = (ROOT / "platform" / "app.py").read_text()
+TREE = ast.parse(SRC)
+
+
+def func_src(name):
+    for node in ast.walk(TREE):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == name:
+            return ast.get_source_segment(SRC, node) or ""
+    return ""
+
+
+def literal_assign(name):
+    for node in ast.walk(TREE):
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == name
+                for t in node.targets):
+            return ast.literal_eval(node.value)
+    return None
+
+
+def _boom(job, msg):
+    raise RuntimeError(f"unexpected submit failure: {msg}")
+
+
+# -- the lanes and their routes ------------------------------------------
+
+EXPECT = {
+    "seedance26": {
+        "label": "Seedance 2.6", "beatapi_id": "seedance-2.6",
+        "rates": {"720p": 19.63, "1080p": 48.46, "4K": 78.17},
+        "costs": {"720p": 19.64, "1080p": 48.47, "4K": 78.18},
+        "sells": {"720p": 24.663, "1080p": 60.7, "4K": 97.838},
+        "resolutions": ("720p", "1080p", "4K"),
+        "caps": (30, 10, 10),
+    },
+    "seedance26_flash": {
+        "label": "Seedance 2.6 Flash",
+        "beatapi_id": "seedance-2.6-flash",
+        "rates": {"720p": 12.85, "1080p": 32.05},
+        "costs": {"720p": 12.86, "1080p": 32.06},
+        "sells": {"720p": 16.188, "1080p": 40.188},
+        "resolutions": ("720p", "1080p"),
+        "caps": (10, 5, 5),
+    },
+}
+
+for mid, exp in EXPECT.items():
+    check(pricing.PROVIDER_RATES_CENTS_PER_SECOND.get(mid)
+          == exp["rates"], f"{mid} seeded rates drifted")
+    check(pricing.MODEL_RESOLUTIONS.get(mid) == exp["resolutions"],
+          f"{mid} resolutions are not its sold tiers")
+    check(mid not in pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND,
+          f"{mid} carries a shelf freeze it never had")
+    check(app.MODEL_PROVIDER.get(mid) == "beatapi",
+          f"{mid} does not route to beatapi")
+    for res in exp["rates"]:
+        check(app.provider_for(mid, res) == "beatapi",
+              f"{mid} {res} does not resolve to beatapi")
+    rates = {mid: pricing.PROVIDER_RATES_CENTS_PER_SECOND[mid]}
+    check(app.offered_resolutions(mid, rates)
+          == list(exp["resolutions"]),
+          f"{mid} does not offer exactly its sold tiers")
+    entry = next((m for m in app.MODELS if m["id"] == mid), None)
+    check(entry is not None and entry.get("label") == exp["label"]
+          and entry.get("paid_only") is True,
+          f"{mid} picker entry missing or mislabeled")
+    check(mid in app.PER_SECOND_MODELS,
+          f"{mid} missing from PER_SECOND_MODELS")
+    check(mid in app.CHAIN_CONTINUATION_MODELS,
+          f"{mid} cannot chain its longer lengths")
+    check(app.MODEL_DURATION_BOUNDS.get(mid) == (4, 30),
+          f"{mid} duration bounds drifted from (4, 30)")
+    check(app.native_lengths(mid) == list(range(4, 31)),
+          f"{mid} native lengths are not every whole second "
+          "4 to 30")
+    check(app.duration_plan(mid, 30)["segments"] == [30],
+          f"{mid} 30s is not a single native segment")
+    check(app.duration_plan(mid, 45)["segments"] == [23, 22],
+          f"{mid} 45s does not chain as 23 + 22")
+    check(app.duration_plan(mid, 60)["segments"] == [30, 30],
+          f"{mid} 60s does not chain as 30 + 30")
+    for bad_len in (3, 31):
+        try:
+            app.duration_plan(mid, bad_len)
+            check(False, f"{mid} duration_plan accepted {bad_len}s")
+        except ValueError:
+            pass
+    check(app.ref_caps_for(mid) == exp["caps"],
+          f"{mid} reference caps are not the documented "
+          f"{exp['caps']}")
+    check(app.MODEL_REF_VIDEO_SECONDS_CAP.get(mid) == 30.0,
+          f"{mid} combined reference video cap is not the "
+          "Seedance family's 30 seconds")
+    check(app.prompt_max_chars(mid) == 2000
+          and mid not in app.PROMPT_MAX_CHARS_BY_MODEL,
+          f"{mid} prompt cap is not the 2,000 house cap (the "
+          "route publishes no limit)")
+    audio = app.LANE_AUDIO.get(mid) or {}
+    check(audio.get("native_speech") is True
+          and audio.get("native_audio") is True,
+          f"{mid} is not flagged native speech + audio")
+    check(set(app.aspects_for(mid, "720p", "text"))
+          == {"16:9", "9:16", "1:1", "21:9", "4:3", "3:4",
+              "adaptive"},
+          f"{mid} aspects are not BeatAPI's documented enum")
+
+    # -- pricing picture -------------------------------------------------
+    for res in exp["rates"]:
+        lane = pricing.frontier_lane(mid, res, rates)
+        check(lane["cost_cents_per_second"] == exp["costs"][res],
+              f"{mid} {res} cost is not the provider rate "
+              "plus the cut post figure")
+        check(lane["sell_cents_per_second"] == exp["sells"][res],
+              f"{mid} {res} customer sell is not the 1.25x "
+              "minimum")
+        check(lane["minimum_cents_per_second"] == exp["sells"][res],
+              f"{mid} {res} minimum drifted")
+        check(lane["pricing_basis"] == "standard",
+              f"{mid} {res} pricing basis drifted")
+        check(lane["can_undercut"] is None
+              and lane["higgsfield_effective_cents_per_second"]
+              is None,
+              f"{mid} {res} carries an invented Higgsfield figure")
+        owner_lane = pricing.frontier_lane(mid, res, rates,
+                                           owner=True)
+        check(owner_lane["sell_cents_per_second"]
+              == exp["costs"][res],
+              f"{mid} {res} owner rate is not the raw cost")
+
+check(len(app.MODELS) == 98,
+      "the picker shelf holds 98 video models (Seedance 2.6 "
+      "pair added 2026-12-18)")
+
+est = pricing.per_second_estimate("seedance26", "720p", 10, 0.0)
+check(round(est["raw_cost_cents"], 2) == 196.4
+      and est["balance_debit_cents"] == 247,
+      "seedance26 720p 10s estimate drifted (raw 196.4 / "
+      "debit 247)")
+est_o = pricing.per_second_estimate("seedance26", "720p", 10, 0.0,
+                                    owner=True)
+check(est_o["balance_debit_cents"] == 197,
+      "seedance26 owner debit is not the raw cost rounded up")
+est = pricing.per_second_estimate("seedance26_flash", "1080p",
+                                  8, 0.0)
+check(round(est["raw_cost_cents"], 2) == 256.48
+      and est["balance_debit_cents"] == 322,
+      "seedance26_flash 1080p 8s estimate drifted (raw "
+      "256.48 / debit 322)")
+
+# -- BeatAPI route: model ids, audio switch, driven payload --------------
+
+for mid, exp in EXPECT.items():
+    check(app.BEATAPI_MODEL_IDS.get(mid) == exp["beatapi_id"],
+          f"BeatAPI model id for {mid} drifted")
+    check(mid in app.BEATAPI_AUDIO_MODELS,
+          f"{mid} missing from BEATAPI_AUDIO_MODELS (its "
+          "generate_audio field is documented on BeatAPI)")
+check(app.PROVIDER_KEY_ENV.get("beatapi") == "BEATAPI_KEY",
+      "beatapi key env missing")
+
+beat_captured = {}
+
+
+class _BeatResp:
+    status_code = 200
+    text = ""
+
+    def json(self):
+        return {"data": {"id": "beat-pin-26"}}
+
+
+beat_ns = {
+    "BEATAPI_MODEL_IDS": literal_assign("BEATAPI_MODEL_IDS"),
+    "BEATAPI_RESOLUTION_MAP": literal_assign(
+        "BEATAPI_RESOLUTION_MAP"),
+    "BEATAPI_AUDIO_MODELS": literal_assign("BEATAPI_AUDIO_MODELS"),
+    "BEATAPI_BASE": "https://api.beatapi.io",
+    "jobs": {}, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
+    "_beatapi_media_url": lambda v, kind: (
+        "https://media.example/" + kind + ".png"),
+    "_beatapi_headers": lambda: {"Authorization": "Bearer <redacted>"},
+    "_submit_failed": _boom,
+    "requests": SimpleNamespace(
+        post=lambda url, headers=None, json=None, timeout=None:
+        beat_captured.update(url=url, json=json) or _BeatResp()),
+}
+exec(func_src("submit_beatapi_job"), beat_ns)
+beat_submit = beat_ns["submit_beatapi_job"]
+
+BASE_PARAMS = {"duration": 10, "resolution": "720p",
+               "aspect_ratio": "16:9", "mode": "text",
+               "start_image": None, "end_image": None,
+               "reference_image_urls": [],
+               "reference_video_urls": [],
+               "reference_audio_urls": []}
+
+
+def beat_drive(model, **over):
+    params = dict(BASE_PARAMS)
+    params.update(over)
+    job = {"id": f"pin-{model}", "model": model,
+           "status": "queued"}
+    beat_submit(job, {}, params, "a test prompt")
+    return beat_captured["json"]
+
+
+p = beat_drive("seedance26")
+check(p["model"] == "seedance-2.6"
+      and p["generate_audio"] is True
+      and p["resolution"] == "720p" and p["duration"] == 10
+      and p["aspect_ratio"] == "16:9",
+      f"seedance26 text payload drifted: {p}")
+p = beat_drive("seedance26", controls={"audio": False})
+check(p["generate_audio"] is False,
+      f"seedance26 sound toggle did not reach the payload: {p}")
+p = beat_drive("seedance26", controls={"seed": 42})
+check(p["seed"] == 42,
+      f"seedance26 seed did not reach the payload: {p}")
+p = beat_drive("seedance26", mode="reference",
+               reference_image_urls=["https://x/a.png"],
+               reference_video_urls=["https://x/b.mp4"],
+               reference_audio_urls=["https://x/c.mp3"])
+check(p["reference_images"] == ["https://media.example/"
+                                 "reference-image.png"]
+      and p["reference_videos"] == ["https://media.example/"
+                                     "reference-video.png"]
+      and p["reference_audios"] == ["https://media.example/"
+                                     "reference-audio.png"],
+      f"seedance26 reference payload drifted: {p}")
+p = beat_drive("seedance26", mode="image",
+               start_image="https://x/first.png",
+               end_image="https://x/last.png")
+check(p["images"] == ["https://media.example/first-frame.png",
+                      "https://media.example/last-frame.png"],
+      f"seedance26 frame payload drifted: {p}")
+p = beat_drive("seedance26_flash", resolution="1080p")
+check(p["model"] == "seedance-2.6-flash"
+      and p["generate_audio"] is True
+      and p["resolution"] == "1080p",
+      f"seedance26_flash text payload drifted: {p}")
+
+if failures:
+    print(f"FAIL ({len(failures)})")
+    for f in failures:
+        print(" -", f)
+    sys.exit(1)
+print("PASS check_seedance26_lanes")

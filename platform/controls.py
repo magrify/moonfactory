@@ -284,6 +284,18 @@ VIDEO_CONTROLS = {
         "controls": (_sound("unifically"), _seed("unifically")),
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios")}},
+    # Seedance 2.6 pair (2026-12-18): BeatAPI's own docs
+    # define generate_audio and seed for both models, so
+    # the sound toggle and the seed ride the beatapi
+    # builder; counts stay in the app's lane cap table.
+    "seedance26": {
+        "controls": (_sound("beatapi"), _seed("beatapi")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance26_flash": {
+        "controls": (_sound("beatapi"), _seed("beatapi")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
     "seedance25_flash": {
         "controls": (_sound(("unifically", "vidlab")),
                      _seed(("unifically", "vidlab"), 2147483647)),
