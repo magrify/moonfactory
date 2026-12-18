@@ -107,6 +107,11 @@ MIRROR_PINS = {
         '"success"', '"failed"', '"created"', '"queueing"',
         '_note_unparsed(job, "vidu"', 'creations',
     ],
+    "mirror_youart_status": [
+        '"succeeded"', '"failed"', '"canceled"', '"queued"',
+        '"processing"', '_note_unparsed(job, "youart"',
+        'get("outputs")', '"usd_cost"',
+    ],
     "mirror_minimax_status": [
         '"Success"', '"Fail"', '"Queueing"', '"Preparing"',
         '_note_unparsed(job, "minimax"', '_poll_retry_or_fail',
