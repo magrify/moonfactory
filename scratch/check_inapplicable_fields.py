@@ -829,6 +829,7 @@ native_audio = [model["id"] for model in app.MODELS
                 if not app.lane_audio(model["id"])["native_speech"]
                 and app.lane_audio(model["id"])["native_audio"]]
 check(native_audio == ["kling26_motion", "kling3_motion",
+                       "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",
                        "minimax_h3_max"],
       f"the native audio lanes moved: {native_audio}")

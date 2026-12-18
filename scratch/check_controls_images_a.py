@@ -49,7 +49,7 @@ LANES=("nano_banana_21 nano_banana_3 nano_banana_pro nano_banana_2 "
  "flux2_klein4b flux1_schnell stock sdxl_ovh ugc_image1 house").split()
 check(controls.validate_schema() and len(LANES)==34
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
-check(len(controls.VIDEO_CONTROLS)==90,"video lanes preserved")
+check(len(controls.VIDEO_CONTROLS)==99,"video lanes preserved")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
     check(not any(x in flat for x in ("submit","builder","beatapi","vidlab",

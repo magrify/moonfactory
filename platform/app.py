@@ -5268,6 +5268,35 @@ VIDEO_ASPECTS = {
                for m in ("text", "image", "reference")},
     "omni11": {m: ("9:16", "16:9")
                for m in ("text", "image", "reference")},
+    # YouArt gap fill (2026-12-18): shapes follow each
+    # lane's wired route, as above. The reference-only
+    # lanes name no text or image shape; Happy Horse Edit
+    # follows its source video at every mode.
+    "seedance25_omni": {"text": _ADAPTIVE_ASPECTS,
+                        "image": HOUSE_ASPECTS,
+                        "reference": _ADAPTIVE_ASPECTS},
+    "seedance25_flash_omni": {"text": _ADAPTIVE_ASPECTS,
+                              "image": HOUSE_ASPECTS,
+                              "reference": _ADAPTIVE_ASPECTS},
+    "omni10": {m: ("9:16", "16:9")
+               for m in ("text", "image", "reference")},
+    "flux3_video": {"text": HOUSE_ASPECTS + (
+                        "21:9", "2:1", "4:3", "3:4", "9:21",
+                        "auto"),
+                    "image": HOUSE_ASPECTS + (
+                        "21:9", "2:1", "4:3", "3:4", "9:21",
+                        "auto"),
+                    "reference": ()},
+    "wan3_omni_ref": {"text": (), "image": (),
+                      "reference": _SIX_ASPECTS},
+    "kling_o3_vref": {"text": (), "image": (),
+                      "reference": HOUSE_ASPECTS},
+    "happyhorse_ref": {"text": (), "image": (),
+                       "reference": HOUSE_ASPECTS},
+    "happyhorse_edit": {m: () for m in ("text", "image",
+                                         "reference")},
+    "vidu_20": {m: _FIVE_ASPECTS
+                for m in ("text", "image", "reference")},
     "grok15_lite": {
         "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4", "3:2",
                                  "2:3", "5:2", "auto"),
@@ -5467,6 +5496,19 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "kling4_flash": 8000,
     "kling3": 2500,
     "omni11": 5000,
+    # YouArt gap fill (2026-12-18): the Seedance Omni pair
+    # and Omni Flash 1.0 publish the same 5,000 character
+    # prompt room as their sibling lanes; Wan 3.0 Omni
+    # Reference takes the Wan family's 20,000; the
+    # HappyHorse 1.0 pair and Vidu 2.0 take their routes'
+    # published 5,000.
+    "seedance25_omni": 5000,
+    "seedance25_flash_omni": 5000,
+    "omni10": 5000,
+    "wan3_omni_ref": 20000,
+    "happyhorse_ref": 5000,
+    "happyhorse_edit": 5000,
+    "vidu_20": 5000,
     "wan3": 20000,
     "wan3_prime": 20000,
     # HappyWan family (2026-12-08): Alibaba's own limit for
@@ -5701,6 +5743,13 @@ MODELS = [
     # FLUX 3.1 Video Fast (2026-12-11, frontier auto-wire):
     # fal's fast endpoints, its own individually named lane.
     {"id": "flux31_video_fast", "label": "FLUX 3.1 Video Fast", "paid_only": True},
+    # FLUX 3 Video (2026-12-18, YouArt gap fill): the prior
+    # FLUX generation's video model on fal, its own lane.
+    {"id": "flux3_video", "label": "FLUX 3 Video", "paid_only": True},
+    # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
+    # the reference endpoint sold as its own lane, the one
+    # surface that takes reference videos for Wan 3.0.
+    {"id": "wan3_omni_ref", "label": "Wan 3.0 Omni Reference", "paid_only": True},
     {"id": "wan_motion", "label": "Wan Motion", "paid_only": True},
     {"id": "kling26_motion", "label": "Kling 2.6 Motion Control", "paid_only": True},
     {"id": "kling3_motion", "label": "Kling 3.0 Motion Control", "paid_only": True},
@@ -5719,6 +5768,10 @@ MODELS = [
     # Kling 4.5 Preview (2026-12-15): its own lane.
     {"id": "kling45_preview", "label": "Kling 4.5 Preview", "paid_only": True},
     {"id": "kling3_omni", "label": "Kling 3.0 Omni", "paid_only": True},
+    # Kling O3 Video Reference (2026-12-18, YouArt gap
+    # fill): the O3 reference endpoint with a guiding video,
+    # the one O3 surface that takes a reference video.
+    {"id": "kling_o3_vref", "label": "Kling O3 Video Reference", "paid_only": True},
     {"id": "seedance2", "label": "Seedance 2.0", "paid_only": True},
     {"id": "seedance2_fast", "label": "Seedance 2.0 Fast", "paid_only": True},
     {"id": "seedance2_mini", "label": "Seedance 2.0 Mini", "paid_only": True},
@@ -5728,6 +5781,9 @@ MODELS = [
     # deprecation date; the Veo entries above stay as they are.
     {"id": "omni12", "label": "Gemini Omni 1.2 Flash", "paid_only": True},
     {"id": "omni11", "label": "Gemini Omni 1.1 Flash", "paid_only": True},
+    # Gemini Omni Flash (2026-12-18, YouArt gap fill): the
+    # original 1.0 model, carried by YouArt alone.
+    {"id": "omni10", "label": "Gemini Omni Flash", "paid_only": True},
     {"id": "hailuo23", "label": "Hailuo 2.3", "paid_only": True},
     {"id": "minimax_h3", "label": "MiniMax H3", "paid_only": True},
     {"id": "grok", "label": "Grok Imagine Video", "paid_only": True},
@@ -5742,6 +5798,11 @@ MODELS = [
     {"id": "ltx25", "label": "LTX-2.5", "paid_only": True},
     {"id": "ltx25_fast", "label": "LTX-2.5 Fast", "paid_only": True},
     {"id": "happyhorse", "label": "HappyHorse 1.1", "paid_only": True},
+    # HappyHorse 1.0 Reference and Edit (2026-12-18, YouArt
+    # gap fill): the 1.0 family's reference and video-edit
+    # endpoints on WaveSpeed, each its own lane.
+    {"id": "happyhorse_ref", "label": "HappyHorse 1.0 Reference", "paid_only": True},
+    {"id": "happyhorse_edit", "label": "HappyHorse 1.0 Edit", "paid_only": True},
     {"id": "pika22", "label": "Pika 2.2", "paid_only": True},
     {"id": "vidu_q2", "label": "Vidu Q2", "paid_only": True},
     # Follow-up wiring pass (2026-11-16): Vidu Q3 opens on its
@@ -5752,7 +5813,17 @@ MODELS = [
     # them (MODEL_PROVIDER below).
     {"id": "vidu_q3", "label": "Vidu Q3", "paid_only": True},
     {"id": "vidu_q4", "label": "Vidu Q4", "paid_only": True},
+    # Vidu 2.0 (2026-12-18, YouArt gap fill): the maker's
+    # earlier generation on its own API, 720p clips of 4 or
+    # 8 seconds.
+    {"id": "vidu_20", "label": "Vidu 2.0", "paid_only": True},
     {"id": "seedance25_flash", "label": "Seedance 2.5 Flash", "paid_only": True},
+    # Seedance 2.5 Omni pair (2026-12-18, YouArt gap fill):
+    # the Omni variants of the 2.5 pair on YouArt, the one
+    # route that prices their reference video shape per
+    # second.
+    {"id": "seedance25_omni", "label": "Seedance 2.5 Pro Omni", "paid_only": True},
+    {"id": "seedance25_flash_omni", "label": "Seedance 2.5 Flash Omni", "paid_only": True},
     {"id": "pixverse_v6", "label": "PixVerse V6", "paid_only": True},
     # PixVerse V7 (2026-12-15): its own lane.
     {"id": "pixverse_v7", "label": "PixVerse V7", "paid_only": True},
@@ -6698,9 +6769,12 @@ def image_lane_name(lane_id: str) -> str:
 PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
+    "flux3_video", "wan3_omni_ref",
     "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling45_preview", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "veo3_lite", "omni12", "omni11", "hailuo23",
+    "seedance25_omni", "seedance25_flash_omni", "omni10", "kling_o3_vref",
+    "happyhorse_ref", "happyhorse_edit", "vidu_20",
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
     "ltx25", "ltx25_fast",
     "happyhorse", "pika22", "vidu_q2", "vidu_q3", "vidu_q4",
@@ -6778,6 +6852,21 @@ MODEL_PROVIDER = {
     "happywan_prime": "fal",
     "flux31_video": "fal",
     "flux31_video_fast": "fal",
+    # YouArt gap fill (2026-12-18): FLUX 3 Video and the
+    # Wan 3.0 reference endpoint ride fal; the Seedance
+    # Omni pair and Omni Flash 1.0 ride YouArt; the Kling
+    # O3 video-reference lane and the HappyHorse 1.0 pair
+    # ride WaveSpeed; Vidu 2.0 rides Vidu's own API (the
+    # spare client below, priced at last in pricing.py).
+    "flux3_video": "fal",
+    "wan3_omni_ref": "fal",
+    "seedance25_omni": "youart",
+    "seedance25_flash_omni": "youart",
+    "omni10": "youart",
+    "kling_o3_vref": "wavespeed",
+    "happyhorse_ref": "wavespeed",
+    "happyhorse_edit": "wavespeed",
+    "vidu_20": "vidu",
     "seedance": "framehush",
     "kling3": "kie",
     # Kling 4.0 rerouted to VidLab 2026-11-23: VidLab's
@@ -7101,6 +7190,26 @@ LANE_AUDIO = {
                "note": "Gemini Omni native audio incl. speech; the wired route's audio basis is unconfirmed"},
     "omni11": {"native_speech": True, "native_audio": True,
                "note": "Gemini Omni native audio incl. speech"},
+    # YouArt gap fill (2026-12-18): audio truth per lane's
+    # own route documentation.
+    "omni10": {"native_speech": True, "native_audio": True,
+               "note": "Gemini Omni native audio incl. speech"},
+    "seedance25_omni": {"native_speech": True, "native_audio": True,
+                        "note": "Seedance native audio incl. dialogue; the wired route publishes no audio switch, so the model's own audio applies"},
+    "seedance25_flash_omni": {"native_speech": True, "native_audio": True,
+                              "note": "Seedance native audio incl. dialogue; the wired route publishes no audio switch, so the model's own audio applies"},
+    "flux3_video": {"native_speech": True, "native_audio": True,
+                    "note": "FLUX 3 Video generates video with sound in the same pass on its fal endpoints (fal's own model file, read 2026-12-18); the sound switch rides the wired route"},
+    "wan3_omni_ref": {"native_speech": True, "native_audio": True,
+                      "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass (maker documentation read 2026-12-02); the fal reference endpoint carries the model's own audio"},
+    "kling_o3_vref": {"native_speech": False, "native_audio": True,
+                      "note": "video reference: the guiding video's own sound carries over; the route makes no new audio while a video guides"},
+    "happyhorse_ref": {"native_speech": True, "native_audio": True,
+                       "note": "HappyHorse generates dialogue, ambient sound and effects with the picture (Alibaba's documentation read 2026-12-02); the wired WaveSpeed page does not state audio, so the model's own audio applies"},
+    "happyhorse_edit": {"native_speech": False, "native_audio": True,
+                        "note": "video edit: the source video's own sound carries through the edit"},
+    "vidu_20": {"native_speech": False, "native_audio": False,
+                "note": "silent on every route; Vidu added native audio with Q3"},
     "hailuo23": {"native_speech": False, "native_audio": False,
                  "note": "silent on every route; no native audio mode exists"},
     "minimax_h3": {"native_speech": True, "native_audio": True,
@@ -10628,6 +10737,18 @@ MODEL_DURATION_BOUNDS = {
     "veo3_lite": (4, 8),
     "omni12": (3, 15),
     "omni11": (3, 10),
+    # YouArt gap fill (2026-12-18): native length bounds
+    # per each route's own pages. Vidu 2.0 makes only its
+    # 4 and 8 second bundles (MODEL_DURATION_STEPS below).
+    "seedance25_omni": (4, 30),
+    "seedance25_flash_omni": (4, 30),
+    "omni10": (3, 10),
+    "flux3_video": (5, 20),
+    "wan3_omni_ref": (2, 30),
+    "kling_o3_vref": (3, 15),
+    "happyhorse_ref": (3, 15),
+    "happyhorse_edit": (3, 15),
+    "vidu_20": (4, 8),
     "minimax_h3": (4, 15),
     # Maker-documented minimums (duration verification,
     # 2026-11-17): Grok Imagine takes 1 to 15 seconds (xAI
@@ -10746,6 +10867,9 @@ MODEL_DURATION_STEPS = {
     "veo3_fast": (4, 6, 8),
     "veo3_lite": (4, 6, 8),
     "hailuo23": (6, 10),
+    # Vidu 2.0 (2026-12-18): Vidu's own pricing sells the
+    # model only as 4 and 8 second bundles.
+    "vidu_20": (4, 8),
     "luma_ray32": (5, 10),
     "pika22": (5, 10),
     # LTX takes only the even lengths: fal's LTX API schema
@@ -10915,6 +11039,24 @@ MODEL_REF_CAPS = {
     # YouArt's Omni 1.1 surface takes one video input and
     # no reference image list; frames carry still pictures.
     "omni11": (0, 1, 0),
+    # YouArt gap fill (2026-12-18): caps per each route's
+    # own pages. The Seedance Omni pair takes the Seedance
+    # family surface its sibling lanes sell; Wan 3.0 Omni
+    # Reference takes fal's published 10 images, 5 videos
+    # (15 seconds in total, capped below) and 5 audios;
+    # Kling O3 Video Reference takes one guiding video and
+    # up to 4 images beside it; the HappyHorse pair takes
+    # 9 reference images and, for Edit, one source video
+    # plus 5 images; Vidu 2.0 takes 7 reference images.
+    "seedance25_omni": (9, 3, 3),
+    "seedance25_flash_omni": (9, 3, 3),
+    "omni10": (0, 1, 0),
+    "flux3_video": (0, 0, 0),
+    "wan3_omni_ref": (10, 5, 5),
+    "kling_o3_vref": (4, 1, 0),
+    "happyhorse_ref": (9, 0, 0),
+    "happyhorse_edit": (5, 1, 0),
+    "vidu_20": (7, 0, 0),
     "grok": (0, 0, 0),
     # VidLab lanes (2026-11-23), from each model's published
     # input caps on the route.
@@ -11012,6 +11154,19 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # YouArt Omni 1.1 edit jobs sell one reference clip,
     # capped at 10 seconds.
     "omni11": 10.0,
+    # YouArt gap fill (2026-12-18): reference video length
+    # caps per route. The Seedance Omni pair takes the
+    # family 30 seconds; Omni Flash 1.0 takes one clip of
+    # 10; Wan 3.0 Omni Reference totals 15 across its
+    # clips (fal's published cap); Kling O3's guiding
+    # video caps at 10; a Happy Horse Edit source bills
+    # at most 60 seconds, so 60 may ride.
+    "seedance25_omni": 30.0,
+    "seedance25_flash_omni": 30.0,
+    "omni10": 10.0,
+    "wan3_omni_ref": 15.0,
+    "kling_o3_vref": 10.0,
+    "happyhorse_edit": 60.0,
 }
 
 
@@ -11777,6 +11932,17 @@ FAL_ENDPOINTS = {
     ("flux31_video_fast", "text"): "blackforestlabs/flux-3.1/fast/text-to-video",
     ("flux31_video_fast", "image"): "blackforestlabs/flux-3.1/fast/image-to-video",
     ("flux31_video_fast", "reference"): "blackforestlabs/flux-3.1/fast/reference-to-video",
+    # FLUX 3 Video (2026-12-18, YouArt gap fill): fal's
+    # flux-3 endpoints; text and image modes only (the
+    # first-last-frame, keyframes and extend endpoints are
+    # not sold).
+    ("flux3_video", "text"): "blackforestlabs/flux-3/text-to-video",
+    ("flux3_video", "image"): "blackforestlabs/flux-3/image-to-video",
+    # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
+    # the same fal endpoint the wan3 lane keeps as its
+    # spare, sold here as its own lane because the wired
+    # wan3 route takes no reference videos.
+    ("wan3_omni_ref", "reference"): "alibaba/wan-3.0/reference-to-video",
     ("veo3", "text"): "fal-ai/veo3.1",
     ("veo3", "image"): "fal-ai/veo3.1/image-to-video",
     ("veo3", "reference"): "fal-ai/veo3.1/reference-to-video",
@@ -11869,6 +12035,14 @@ BEATAPI_BASE = "https://api.beatapi.io"
 YOUART_BASE = "https://platform.youart.ai/v1"
 YOUART_MODEL_IDS = {
     "omni11": "GeminiOmni11FlashGenerate",
+    # YouArt gap fill (2026-12-18): the Omni Flash 1.0
+    # Generate id and the Seedance 2.5 Omni pair's, in the
+    # same CamelCase Generate naming YouArt's API pages
+    # publish for the 1.1 lane above. ID-UNVERIFIED until a
+    # funded proof job runs, like the payloads.
+    "omni10": "GeminiOmniFlashGenerate",
+    "seedance25_omni": "Seedance25ProOmniGenerate",
+    "seedance25_flash_omni": "Seedance25FlashOmniGenerate",
 }
 BEATAPI_MODEL_IDS = {
     "seedance": "seedance-2.5",
@@ -16714,12 +16888,15 @@ document.getElementById('go').onclick = async () => {{
         endpoint = lane["endpoint"]
         size = job.get("image_size") or ""
         if reference_images and provider not in (
-                "vidlab", "beatapi", "unifically"):
+                "vidlab", "beatapi", "unifically") \
+                and job["image_model"] != "minimax_h3_edit":
             # Only routes whose branch sends reference pictures
-            # may carry them (VidLab, and UnificAlly lanes that
-            # declare references); a lane on another route that
-            # somehow carries them fails clean here (the caller
-            # refunds) instead of silently dropping the pictures.
+            # may carry them (VidLab, UnificAlly lanes that
+            # declare references, and the WaveSpeed MiniMax
+            # H3 Edit lane whose branch below sends them); a
+            # lane on another route that somehow carries them
+            # fails clean here (the caller refunds) instead of
+            # silently dropping the pictures.
             raise RuntimeError(
                 "this image route takes no reference pictures")
         if dynamic_quote:
@@ -16812,6 +16989,19 @@ document.getElementById('go').onclick = async () => {{
                 payload["loras"] = [{
                     "path": job["character_lora_url"],
                     "scale": 1.0}]
+            if job["image_model"] in ("minimax_h3_image",
+                                      "minimax_h3_edit"):
+                # MiniMax H3 Image pair (2026-12-18, YouArt
+                # gap fill): the endpoints name their tier as
+                # a resolution, and the edit lane's reference
+                # pictures ride as hosted URLs through
+                # WaveSpeed's own media upload.
+                # PAYLOAD-UNVERIFIED until a proof job runs.
+                payload["resolution"] = size.lower()
+                if reference_images:
+                    payload["images"] = [
+                        _wavespeed_media_url(ref, "edit-source")
+                        for ref in reference_images]
             controls.apply_controls(
                 payload, "image", job["image_model"],
                 job.get("controls") or {}, "wavespeed")
@@ -18467,6 +18657,15 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model == "flux3_video" and end_image:
+            # FLUX 3 Video sells its text and image endpoints
+            # only; the first-last-frame endpoint is not
+            # wired, so an end frame is refused rather than
+            # silently dropped, like the 3.1 lanes above.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no end frame",
+            )
         _total_cap = MODEL_REF_TOTAL_CAPS.get(model)
         if _total_cap is not None and (
                 len(ref_images) + len(ref_videos) + len(ref_audios)
@@ -18507,6 +18706,45 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="this model needs a start image or reference images",
+            )
+        if model in ("wan3_omni_ref", "happyhorse_ref",
+                     "kling_o3_vref", "happyhorse_edit") \
+                and mode != "reference" and not for_quote:
+            # YouArt gap fill (2026-12-18): these lanes are
+            # their routes' reference endpoints and nothing
+            # else; a prompt-only or frame job has no endpoint
+            # to go to. Create refuses; a quote still prices
+            # the composition.
+            raise HTTPException(
+                status_code=422,
+                detail="this model needs reference media",
+            )
+        if model == "happyhorse_ref" and mode == "reference" \
+                and not ref_images and not for_quote:
+            # The reference endpoint takes one to nine
+            # reference images; a job with none cannot run.
+            raise HTTPException(
+                status_code=422,
+                detail="this model needs at least one reference image",
+            )
+        if model in ("kling_o3_vref", "happyhorse_edit") \
+                and mode == "reference" and not ref_videos \
+                and not for_quote:
+            # The guiding (or source) video is the product on
+            # these two lanes; images alone cannot run them.
+            raise HTTPException(
+                status_code=422,
+                detail="this model needs a reference video",
+            )
+        if model == "vidu_20" and mode == "reference" \
+                and sum(plan["segments"]) > 4 and not for_quote:
+            # Vidu publishes a 4 second reference bundle for
+            # 2.0 and no 8 second one, so a longer reference
+            # job has no verified price and is refused rather
+            # than guessed (pricing.py carries the bundles).
+            raise HTTPException(
+                status_code=422,
+                detail="reference clips on this model run up to 4 seconds",
             )
         if model in START_IMAGE_REQUIRED_MODELS \
                 and mode != "image" and not for_quote:
@@ -19318,6 +19556,47 @@ document.getElementById('go').onclick = async () => {{
                     payload["video_urls"] = params["reference_video_urls"]
                 if params["reference_audio_urls"]:
                     payload["audio_urls"] = params["reference_audio_urls"]
+        elif model == "flux3_video":
+            # FLUX 3 Video on fal (2026-12-18, YouArt gap
+            # fill), fal's own schema for the flux-3
+            # endpoints (fal's model file, read 2026-12-18):
+            # prompt/aspect_ratio/resolution/duration, the
+            # start frame as image_url, sound riding the
+            # shared controls pass (generate_audio). 2K/4K
+            # map to fal's 1440p/2160p like the 3.1 lanes.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "resolution": {"2K": "1440p", "4K": "2160p"}.get(
+                    params["resolution"], params["resolution"]),
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": params["duration"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+        elif model == "wan3_omni_ref":
+            # Wan 3.0 Omni Reference on fal (2026-12-18,
+            # YouArt gap fill): the reference endpoint's
+            # shape, carried in the HappyWan Prime branch's
+            # field names below (the same maker family on
+            # fal): reference image, video and audio URL
+            # lists, the reference videos' seconds billed in
+            # addition (pricing.py). PAYLOAD-UNVERIFIED
+            # until a proof job runs (MODAL SPEND: NONE
+            # AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": params["duration"],
+            }
+            if params["reference_image_urls"]:
+                payload["reference_image_urls"] = params["reference_image_urls"]
+            if params["reference_video_urls"]:
+                payload["reference_video_urls"] = params["reference_video_urls"]
+            if params["reference_audio_urls"]:
+                payload["reference_audio_urls"] = params["reference_audio_urls"]
         elif model == "happywan_prime":
             # HappyWan Prime on fal (2026-12-08): the
             # Wan-style shape below, carried as its own branch
@@ -21580,10 +21859,62 @@ document.getElementById('go').onclick = async () => {{
             ("pixverse_v6", "text"): "pixverse/pixverse-v6/text-to-video",
             ("pixverse_v6", "image"):
                 "pixverse/pixverse-v6/image-to-video",
+            # YouArt gap fill (2026-12-18): the Kling O3
+            # video-reference lane and the HappyHorse 1.0
+            # pair, shaped in the branch below.
+            ("kling_o3_vref", "reference"):
+                "kwaivgi/kling-video-o3-std/reference-to-video",
+            ("happyhorse_ref", "reference"):
+                "alibaba/happyhorse-1.0/reference-to-video",
+            ("happyhorse_edit", "reference"):
+                "alibaba/happyhorse-1.0/video-edit",
         }
         path = paths.get((model, mode))
         if not path:
             _submit_failed(job, f"no wavespeed path for {model}/{mode}")
+        if model in ("kling_o3_vref", "happyhorse_ref",
+                     "happyhorse_edit"):
+            # Per-model payload shapes from WaveSpeed's own
+            # model pages (read 2026-12-18). The O3
+            # video-reference endpoint takes the guiding clip
+            # in its video field with up to 4 images beside
+            # it and makes no new audio while a video guides,
+            # so no sound field rides. Happy Horse Reference
+            # takes one to nine images. Happy Horse Edit
+            # takes the source video and up to 5 images and
+            # no duration (the output follows the source, at
+            # most 15 seconds). The seed rides the controls
+            # pass. PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {"prompt": prompt}
+            if model != "happyhorse_edit":
+                payload["duration"] = params["duration"]
+            if model in ("happyhorse_ref", "happyhorse_edit"):
+                payload["resolution"] = params["resolution"]
+            if model == "kling_o3_vref":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            try:
+                if model in ("kling_o3_vref", "happyhorse_edit"):
+                    payload["video"] = _beatapi_media_url(
+                        params["reference_video_urls"][0],
+                        "reference-video")
+                if params["reference_image_urls"]:
+                    payload["images"] = [
+                        _beatapi_media_url(u, "reference-image")
+                        for u in params["reference_image_urls"]]
+            except Exception as exc:
+                _submit_failed(job, f"media upload failed: {exc}")
+            apply_video_controls(payload, job, params, "wavespeed")
+            data = _submit_post(
+                job, f"{WAVESPEED_BASE}/api/v3/{path}",
+                _api_headers("wavespeed"), payload)
+            task_id = (data.get("data") or {}).get("id") \
+                or data.get("id")
+            if not task_id:
+                _submit_failed(job, "submit returned no task id")
+            job["provider_task_id"] = task_id
+            jobs[job["id"]] = job
+            return
         payload = {"prompt": prompt, "duration": params["duration"],
                    "resolution": params["resolution"],
                    "aspect_ratio": params["aspect_ratio"]}
@@ -21798,6 +22129,49 @@ document.getElementById('go').onclick = async () => {{
             endpoint = "start-end2video"
         else:
             endpoint = endpoints[mode]
+        if job["model"] == "vidu_20":
+            # Vidu 2.0 on Vidu's own API (2026-12-18, YouArt
+            # gap fill): this client's shape with the 2.0
+            # model id, now the lane's primary route because
+            # pricing.py carries its published bundles. The
+            # priced bundles are the standard queue's, so no
+            # off-peak flag rides, and 2.0 predates the
+            # family's native audio, so no audio field rides.
+            # Durations are the 4 and 8 second steps
+            # validation already holds. PAYLOAD-UNVERIFIED
+            # until a funded proof job runs.
+            payload = {
+                "model": "vidu2.0",
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
+            }
+            try:
+                if mode == "image":
+                    images = [_beatapi_media_url(
+                        params["start_image"], "first-frame")]
+                    if params["end_image"]:
+                        images.append(_beatapi_media_url(
+                            params["end_image"], "last-frame"))
+                    payload["images"] = images
+                elif mode == "reference" \
+                        and params["reference_image_urls"]:
+                    payload["images"] = [
+                        _beatapi_media_url(u, "reference-image")
+                        for u in params["reference_image_urls"]]
+            except Exception as exc:
+                _submit_failed(job, f"media upload failed: {exc}")
+            data = _submit_post(
+                job, f"{VIDU_BASE}/ent/v2/{endpoint}",
+                _api_headers("vidu"), payload)
+            task_id = data.get("task_id") or (
+                data.get("data") or {}).get("task_id")
+            if not task_id:
+                _submit_failed(job, "submit returned no task id")
+            job["provider_task_id"] = task_id
+            jobs[job["id"]] = job
+            return
         payload = {
             "model": "viduq3-turbo",
             "prompt": prompt,
@@ -21982,6 +22356,59 @@ document.getElementById('go').onclick = async () => {{
         shape: a plain prompt creates, a start frame animates,
         a reference video edits."""
         model = job["model"]
+        if model in ("seedance25_omni",
+                     "seedance25_flash_omni"):
+            # Seedance 2.5 Omni pair on YouArt (2026-12-18):
+            # the Omni surface takes the full reference set.
+            # The params follow the Omni 1.1 shape below; the
+            # reference media ride as uploaded file lists
+            # under their media kind names. PAYLOAD-UNVERIFIED
+            # and ID-UNVERIFIED until a funded proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            inner = {
+                "prompt": prompt,
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": str(params["duration"]),
+                "resolution": params["resolution"].lower(),
+            }
+            apply_video_controls(inner, job, params, "youart")
+            inputs = {}
+            try:
+                if params["mode"] == "image":
+                    inputs["first_frame"] = _youart_media_url(
+                        params["start_image"], "first-frame")
+                elif params["mode"] == "reference":
+                    if params["reference_image_urls"]:
+                        inputs["reference_images"] = [
+                            _youart_media_url(u, "reference-image")
+                            for u in params["reference_image_urls"]]
+                    if params["reference_video_urls"]:
+                        inputs["reference_videos"] = [
+                            _youart_media_url(u, "reference-video")
+                            for u in params["reference_video_urls"]]
+                    if params["reference_audio_urls"]:
+                        inputs["reference_audios"] = [
+                            _youart_media_url(u, "reference-audio")
+                            for u in params["reference_audio_urls"]]
+            except Exception as exc:
+                _submit_failed(job, f"media upload failed: {exc}")
+            payload = {"model": YOUART_MODEL_IDS[model],
+                       "params": inner}
+            if inputs:
+                payload["inputs"] = inputs
+            headers = dict(_api_headers("youart"))
+            headers["Idempotency-Key"] = (
+                f"{job['id']}-{int(job.get('chain_index') or 0)}")
+            data = _submit_post(
+                job, f"{YOUART_BASE}/generations", headers,
+                payload)
+            task_id = data.get("id") or (
+                data.get("data") or {}).get("id")
+            if not task_id:
+                _submit_failed(job, "submit returned no generation id")
+            job["provider_task_id"] = task_id
+            jobs[job["id"]] = job
+            return
         inner = {
             "mode": {"text": "create", "image": "animate",
                      "reference": "edit"}[params["mode"]],
@@ -27342,6 +27769,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # old request._body re-encode of the same body changed
         # nothing and is gone (2026-11-27).
         return await regenerate(job_id, request, mf_session)
+
+    def _wavespeed_media_url(value: str, kind: str) -> str:
+        """One media input as a WaveSpeed-hosted URL: an
+        https URL passes through; a data URL or raw base64
+        goes through WaveSpeed's media upload (the ticket
+        flow _wavespeed_upload_bytes wraps). Raises on any
+        failure, so a submit fails clean instead of sending
+        a picture the route cannot read."""
+        if value.startswith("https://"):
+            return value
+        if value.startswith("data:"):
+            header, _, b64 = value.partition(",")
+            mime = header[5:].split(";")[0] or "image/png"
+            raw = base64.b64decode(b64)
+        else:
+            mime = "image/png"
+            raw = base64.b64decode(value)
+        ext = {"image/png": "png", "image/jpeg": "jpg",
+               "image/webp": "webp"}.get(mime, "png")
+        url = _wavespeed_upload_bytes(raw, mime, f"{kind}.{ext}")
+        if not url:
+            raise ValueError("wavespeed media upload failed")
+        return url
 
     def _wavespeed_upload_bytes(data: bytes, content_type: str,
                                 file_name: str):

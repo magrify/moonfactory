@@ -625,6 +625,91 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # as omni11_beatapi.
     "omni11": {"360p": 1.1, "720p": 3.3333, "1080p": 5.0,
                "4K": 10.0},
+    # YouArt gap fill (2026-12-18, Jack's order): the models
+    # YouArt carries that the catalog lacked, each on its
+    # cheapest verified route across every held provider.
+    # Seedance 2.5 Pro Omni via YouArt: YouArt's own API
+    # pricing page (read 2026-12-18) lists the no-input rates
+    # below per second; a job carrying a reference video bills
+    # input and output seconds at its cheaper with-input rates
+    # (480p 6.1, 720p 11.05, 1080p 28.9), recorded in
+    # _REFERENCE_VIDEO_CENTS_PER_SECOND below. The 4K tier is
+    # not sold: its no-input cell ($3.80/s) sits far outside
+    # the family curve and no job shape prices it honestly.
+    # WaveSpeed's reference route for the same model reads
+    # about $0.22/s at 720p on its list, and fal's Seedance
+    # 2.5 reference endpoint is token billed, so YouArt's
+    # per-second with-input row is the cheapest verified.
+    "seedance25_omni": {"480p": 7.9, "720p": 17.0,
+                        "1080p": 45.9},
+    # Seedance 2.5 Flash Omni via YouArt, same page and same
+    # shape: no-input rates here, with-input rates (480p 4.1,
+    # 720p 9.2) in the reference table below. Its published
+    # no-input 720p figure sits above the Pro Omni tier's;
+    # the row is carried exactly as YouArt publishes it.
+    "seedance25_flash_omni": {"480p": 11.0, "720p": 25.0},
+    # Gemini Omni Flash (1.0) via YouArt: flat per run at
+    # 720p only (see FLAT_CLIP_COST_CENTS below), so this row
+    # carries only the worst-case per-second ceiling, the
+    # flat cost at the lane's shortest sold length (3 s).
+    # No other held provider lists the 1.0 model: Kie and
+    # BeatAPI carry 1.1 and 1.2 only.
+    "omni10": {"720p": 6.6667},
+    # FLUX 3 Video via fal (fal's own model file for
+    # blackforestlabs/flux-3/text-to-video, read 2026-12-18):
+    # per second by tier, 720p 17.0, 1080p 29.0, 2K 32.0,
+    # 4K 47.0, durations 5 to 20 whole seconds, sound on by
+    # default. YouArt lists the model at a flat $0.30/s,
+    # above fal at 720p and 1080p.
+    "flux3_video": {"720p": 17.0, "1080p": 29.0, "2K": 32.0,
+                    "4K": 47.0},
+    # Wan 3.0 Omni Reference via fal (fal's own model file
+    # for alibaba/wan-3.0/reference-to-video, read
+    # 2026-12-18): per second by tier; reference video
+    # seconds bill in addition at the same rate (the
+    # reference table below carries the same figures). The
+    # carried wan3 lane sells no reference videos on its
+    # FrameHush route, so this lane is the reference video
+    # surface for the model. YouArt's $0.06/s row names no
+    # resolution tier and cannot price a lane.
+    "wan3_omni_ref": {"480p": 5.0, "720p": 10.0,
+                      "1080p": 20.0},
+    # Kling O3 Video Reference via WaveSpeed (WaveSpeed's
+    # own Kling O3 family pages, read 2026-12-18): on the
+    # standard reference-to-video endpoint a guiding video
+    # rides the optional video field at 1.5 times the silent
+    # rate, 8.4 x 1.5 = 12.6 per second at 720p. New audio
+    # generation is off while a video guides, so no sound
+    # control is sold. The Pro tier's same shape reads
+    # 11.2 x 1.5 = 16.8 at 1080p and is not wired here.
+    "kling_o3_vref": {"720p": 12.6},
+    # Happy Horse Reference via WaveSpeed (WaveSpeed's own
+    # alibaba/happyhorse-1.0/reference-to-video page, read
+    # 2026-12-18): 720p 14.0, 1080p 24.0 per second, one to
+    # nine reference images, 3 to 15 seconds. YouArt lists
+    # the same task at $0.55/s.
+    "happyhorse_ref": {"720p": 14.0, "1080p": 24.0},
+    # Happy Horse Edit via WaveSpeed (same maker's
+    # video-edit page, read 2026-12-18): billed per SOURCE
+    # second, 720p 28.0, 1080p 48.0, source seconds rounded
+    # up with a 3 second minimum and a 60 second billed cap;
+    # the output is at most 15 seconds. The variant branch
+    # in _video_billing_snapshot governs this lane's quotes;
+    # this row is the per-source-second rate it reads.
+    "happyhorse_edit": {"720p": 28.0, "1080p": 48.0},
+    # Vidu 2.0 via Vidu's own API (platform.vidu.com
+    # pricing, read 2026-12-18; 1 credit = $0.005): clips
+    # are flat priced bundles, 4 s at 720p $0.20 and 8 s at
+    # 720p $0.50, carried per second at the worst bundle
+    # rate (6.25) in the hailuo23 manner, settlement
+    # correcting to the supplier's reported charge where one
+    # exists. Reference clips price at 10.0 per second (the
+    # 4 s 720p reference bundle, $0.40) in the reference
+    # table below; reference jobs past 4 seconds are refused
+    # at create because no 8 s reference bundle is published.
+    # YouArt lists every 2.0 task at $0.09/s, above the
+    # official bundles at both lengths.
+    "vidu_20": {"720p": 6.25},
     # Hailuo 2.3 via Kie (follow-up pass, 2026-11-16): Kie sells
     # it per clip, from $0.15 per 6 s 768p clip, carried as
     # $0.15/6 s = 2.5c/s at the 720p tier. Kie publishes no
@@ -1279,6 +1364,17 @@ MODEL_RESOLUTIONS = {
     "veo3_lite": ("720p", "1080p", "4K"),
     "omni12": ("360p", "720p", "1080p", "4K"),
     "omni11": ("360p", "720p", "1080p", "4K"),
+    # YouArt gap fill (2026-12-18): the tiers each new lane
+    # sells, per the route notes at the rate rows above.
+    "seedance25_omni": ("480p", "720p", "1080p"),
+    "seedance25_flash_omni": ("480p", "720p"),
+    "omni10": ("720p",),
+    "flux3_video": ("720p", "1080p", "2K", "4K"),
+    "wan3_omni_ref": ("480p", "720p", "1080p"),
+    "kling_o3_vref": ("720p",),
+    "happyhorse_ref": ("720p", "1080p"),
+    "happyhorse_edit": ("720p", "1080p"),
+    "vidu_20": ("720p",),
     "hailuo23": ("720p", "1080p"),
     "luma_ray32": ("720p", "1080p"),
     "ltx25": ("720p", "1080p", "2K", "4K"),
@@ -1423,6 +1519,12 @@ FLAT_CLIP_COST_CENTS = {
     # lengths price per segment, as for the Veo lanes.
     "omni11": {"360p": 3.3, "720p": 10.0, "1080p": 15.0,
                "4K": 30.0},
+    # Gemini Omni Flash (1.0) via YouArt (2026-12-18): flat
+    # $0.20 per run at 720p, from YouArt's own API pricing
+    # page, read 2026-12-18. One price buys one
+    # native-length video (3 to 10 s); chained lengths price
+    # per segment, as for the Omni 1.1 lane above.
+    "omni10": {"720p": 20.0},
 }
 
 # The native segment lengths a flat-per-clip lane's price
@@ -1436,6 +1538,7 @@ FLAT_CLIP_STEPS = {
     "veo3_lite_relaxed": (4, 6, 8),
     "veo3_fast": (4, 6, 8),
     "omni11": (3, 4, 5, 6, 7, 8, 9, 10),
+    "omni10": (3, 4, 5, 6, 7, 8, 9, 10),
 }
 
 
@@ -2265,6 +2368,21 @@ _REFERENCE_VIDEO_CENTS_PER_SECOND = {
     "seedance2_fast": {"480p": 2.82, "720p": 5.58},
     "seedance2_mini": {"480p": 1.1, "720p": 2.3},
     "seedance25_boost": {"1080p": 16.0},
+    # YouArt gap fill (2026-12-18): with-video-input rates.
+    # The Seedance Omni pair bills input and output seconds
+    # at these figures whenever a reference video rides
+    # (YouArt's own API pricing page, read 2026-12-18).
+    "seedance25_omni": {"480p": 6.1, "720p": 11.05,
+                        "1080p": 28.9},
+    "seedance25_flash_omni": {"480p": 4.1, "720p": 9.2},
+    # Wan 3.0 Omni Reference on fal bills the reference
+    # videos' seconds in addition to the output at the same
+    # per-second rate, so the figures repeat the lane row.
+    "wan3_omni_ref": {"480p": 5.0, "720p": 10.0,
+                      "1080p": 20.0},
+    # Vidu 2.0 reference clips on Vidu's own pricing: the
+    # 4 s 720p reference bundle is $0.40, 10.0 per second.
+    "vidu_20": {"720p": 10.0},
     # Exact video input variant. Its route minimum was not
     # in the audit, so the held cap and reported cost still
     # govern settlement.
@@ -2317,6 +2435,33 @@ def _video_billing_snapshot(model, resolution, mode, controls,
     elif model == "happywan_prime" and ref > 0:
         raw_first = raw_rest = base_rate()
         raw_input = round(raw_rest * 0.6, 10)
+    elif model in ("seedance25_omni", "seedance25_flash_omni",
+                   "vidu_20") and ref > 0:
+        # These lanes carry their cheaper no-input (or plain
+        # text) row as the base, and a job with a reference
+        # video bills input and first-segment output seconds
+        # at the with-input rate in the reference table. The
+        # stored sell rate prices that exact shape at the
+        # standard markup over its own raw (the
+        # spread-the-total shape Happy Horse Edit uses
+        # below); pricing it off the base row would charge
+        # the wrong basis in both directions. Chained
+        # segments continue at the base rate, as the
+        # reference rides the first segment only.
+        with_rate = (
+            _REFERENCE_VIDEO_CENTS_PER_SECOND[model][resolution])
+        raw_first = raw_input = with_rate
+        raw_rest = base_rate()
+        customer_input = True
+        raw_total = (
+            first * raw_first
+            + (float(output_seconds) - first) * raw_rest
+            + ref * raw_input
+            + float(output_seconds)
+            * POST_COST_CENTS_PER_SECOND)
+        billed = float(output_seconds) + ref
+        sell = (_ceil3(raw_total * FRONTIER_MIN_MARKUP / billed)
+                if billed > 0 else 0.0)
     elif ref > 0 and resolution in (
             _REFERENCE_VIDEO_CENTS_PER_SECOND.get(model) or {}):
         raw_first = raw_input = (
@@ -2373,6 +2518,28 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         raw_first = raw_rest = base_rate()
         raw_input = 0.0
         customer_input = False
+    elif model == "happyhorse_edit" and ref > 0:
+        # WaveSpeed bills the SOURCE video's seconds (rounded
+        # up, a 3 second minimum, a 60 second billed cap),
+        # never the output's; the output runs at most 15
+        # seconds whatever the source. Raw is the billed
+        # source seconds at the tier rate plus post on the
+        # output seconds. The stored sell rate spreads that
+        # total, grossed at the standard markup, over the
+        # billed seconds the shared settlement multiplies
+        # (output plus source), so the customer debit lands
+        # at the same markup over raw as every other lane
+        # even though the two lengths differ.
+        rate = base_rate()
+        ref = min(max(ref, 3.0), 60.0)
+        raw_total = (ref * rate + float(output_seconds)
+                     * POST_COST_CENTS_PER_SECOND)
+        billed = float(output_seconds) + ref
+        sell = (_ceil3(raw_total * FRONTIER_MIN_MARKUP / billed)
+                if billed > 0 else 0.0)
+        raw_first = raw_rest = 0.0
+        raw_input = rate
+        customer_input = True
     elif model in _PIXVERSE_SILENT_CENTS_PER_SECOND \
             and controls.get("audio") is False:
         raw_first = raw_rest = (
@@ -3187,6 +3354,31 @@ IMAGE_LANES = {
         "endpoint": "seedream-5.5",
         "raw_cents": {"1K": 1.49, "1.5K": 1.49, "2K": 2.64},
     },
+    "minimax_h3_image": {
+        # MiniMax H3 Image via WaveSpeed (YouArt gap fill,
+        # 2026-12-18): WaveSpeed's own H3 image announcement
+        # (read 2026-12-18) prices its text-to-image endpoint
+        # flat per image, $0.02 at 1K and $0.06 at 2K, under
+        # YouArt's $0.06 flat at an unstated tier and under
+        # MiniMax's own token-derived 4K figure. Kie's
+        # lower figures appear only in third-party roundups,
+        # never on a Kie page, so they do not govern. The
+        # edit endpoint is its own lane below because
+        # WaveSpeed prices it higher.
+        "label": "MiniMax H3 Image · $", "provider": "wavespeed",
+        "endpoint": "wavespeed-ai/minimax-h3/text-to-image",
+        "raw_cents": {"1K": 2.0, "2K": 6.0},
+    },
+    "minimax_h3_edit": {
+        # MiniMax H3 Image Edit via WaveSpeed (same
+        # announcement): the image-edit endpoint takes up to
+        # 9 reference images and prices flat per image,
+        # $0.03 at 1K and $0.09 at 2K.
+        "label": "MiniMax H3 Image Edit · $",
+        "provider": "wavespeed",
+        "endpoint": "wavespeed-ai/minimax-h3/image-edit",
+        "raw_cents": {"1K": 3.0, "2K": 9.0},
+    },
     "seedream5pro": {
         # The moderated Seedream 5.0 Pro (uncensored build
         # stays on SpicyAPI): $0.04 flat across 1k / 1.5k /
@@ -3845,6 +4037,10 @@ IMAGE_SIZE_LABELS = {
     "nano_banana2_lite": {"1K": "1024 x 1024"},
     "seedream55": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                    "2K": "2048 x 2048"},
+    "minimax_h3_image": {"1K": "1024 x 1024",
+                         "2K": "2048 x 2048"},
+    "minimax_h3_edit": {"1K": "1024 x 1024",
+                        "2K": "2048 x 2048"},
     "seedream5pro": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                      "2K": "2048 x 2048"},
     "seedream50_lite": {"4K": "4096 x 4096"},
