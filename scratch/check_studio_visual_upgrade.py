@@ -1,0 +1,220 @@
+"""Local checks for the 2026-12-18 studio visual upgrade.
+
+Jack compared the studio against Higgsfield, YouArt and
+BeatAPI and found ours visibly behind: no hero of real
+outputs, a model picker that reads like a list, no real
+thumbnails or badges on models, and a plainer finish. This
+pass is presentation only:
+
+1. A showcase section over the studio tabs: a headline and
+   a rail of real outputs from the public gallery feed,
+   each tile labeled with its model and linked to the
+   gallery. The rail stays hidden until real items land,
+   so an empty or failed feed never shows an empty hero.
+2. A model card rail above the video model select and one
+   inside the image form. A card carries a real gallery
+   thumbnail when the gallery holds an output under that
+   model's label, and a plain letter tile when it does not
+   (never stock or competitor media). Badges are honest:
+   New only for the lanes named in MF_NEW_VIDEO and
+   MF_NEW_IMAGE (the lanes that actually landed in the ten
+   days before the pass), Free only where the free rules
+   already apply (the free image lanes and the Wan 2.2
+   free clips lane).
+3. Prompt chips under the video prompt box naming the
+   current model, aspect and size. A chip click only
+   focuses the real control it names.
+4. A card pick drives the same selects through the same
+   functions a dropdown pick uses (selectCatalogModel for
+   video; a value set plus a change event for image), so
+   prices, payloads and gates are untouched.
+
+No Modal, no network, no deploys: reads app.py, pins the
+markup, CSS and JS wiring in source, and syntax checks
+every studio script block with node when node is
+available.
+
+Run:  python3 scratch/check_studio_visual_upgrade.py
+"""
+import ast
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parent.parent.joinpath(
+    "platform", "app.py").read_text()
+TREE = ast.parse(SRC)
+
+CSS = ""
+APP = ""
+for node in ast.walk(TREE):
+    if isinstance(node, ast.Assign) and getattr(
+            node.targets[0], "id", "") == "_CSS":
+        CSS = ast.literal_eval(node.value)
+
+fails = []
+
+
+def check(cond, msg):
+    if cond:
+        print("ok:", msg)
+    else:
+        fails.append(msg)
+        print("FAIL:", msg)
+
+
+# ---- Markup: showcase, rails, chips --------------------
+for frag in [
+    '<section class="showcase" id="showcase">',
+    '<h1>Create AI videos and <em>images</em></h1>',
+    'id="showcase-rail"',
+    'id="showcase-cap"',
+    '<span>Made with Moonfactory</span><a href="/gallery">See the gallery</a>',
+    '<div class="modelrail-wrap" id="video-rail-wrap">',
+    '<div class="modelrail" id="video-rail"></div>',
+    '<div class="modelrail-wrap" id="image-rail-wrap">',
+    '<div class="modelrail" id="image-rail"></div>',
+    '<div class="prompt-chips" id="prompt-chips" style="display:none">',
+    'id="chip-model"', 'id="chip-aspect"', 'id="chip-size"',
+    '<span class="pchip-k">Model</span>',
+    '<span class="pchip-k">Aspect</span>',
+    '<span class="pchip-k">Size</span>',
+]:
+    check(SRC.count(frag) == 1, "markup present once: " + frag)
+
+# The showcase sits over the tabs, the video rail over the
+# model select row, the image rail inside the image form,
+# and the chips under the prompt box.
+check(SRC.index('id="showcase"') < SRC.index('<div class="tabs">'),
+      "showcase renders above the Create Clip Clone tabs")
+check(SRC.index('id="prompt-chips"') < SRC.index('id="prompt-help-wrap"'),
+      "chips sit directly under the prompt box")
+check(SRC.index('id="video-rail-wrap"') < SRC.index('for="model">Model</label>'),
+      "video rail renders above the model select")
+check(SRC.index('id="image-opts"') < SRC.index('id="image-rail-wrap"')
+      < SRC.index('id="image-gen-prompt-wrap"'),
+      "image rail renders inside the image form over its prompt")
+
+# ---- CSS: the new surfaces are styled ------------------
+for frag in [
+    ".showcase{", ".showcase-rail{", ".scard{", ".scard-label{",
+    ".modelrail{", ".mcard{", ".mcard.on{", ".mthumb{", ".mletter{",
+    ".mbadge.new{", ".mbadge.free{", ".prompt-chips{", ".pchip{",
+    ".composer-prompt{min-height:104px",
+    ".mode-toggle .btn:not(.secondary){",
+    "@media(max-width:700px)",
+    ".scard{flex-basis:118px",
+    ".mcard{flex-basis:138px",
+]:
+    check(frag in CSS, "CSS present: " + frag)
+
+# ---- JS: data sources and wiring -----------------------
+for frag in [
+    "fetch('/api/gallery')",
+    "fetch('/api/config')",
+    "function mfBuildShowcase(items)",
+    "function mfBuildRails(cfgd)",
+    "function mfIndexThumbs(items)",
+    "item.thumb_url",
+    "selectCatalogModel(id)",
+    "sel.dispatchEvent(new Event('change'))",
+    "function mfSyncChips()",
+    "function mfSyncCards()",
+    "const MF_NEW_VIDEO = ['kling45_preview', 'pixverse_v7',",
+    "'flux31_video', 'flux31_video_fast']",
+    "const MF_NEW_IMAGE = ['soul_id', 'flux_lora']",
+    "if (m.id === 'wan2.2') badges.push(['Free clips', 'free'])",
+    "if (m.free) badges.push(['Free', 'free'])",
+    "img.loading = 'lazy'",
+]:
+    check(frag in SRC, "JS wiring present: " + frag)
+
+# The thumbnail index reads the gallery label the same way
+# the config strips it: at the tier mark separator.
+check("String(item.model || '').split(' · ')[0]" in SRC,
+      "gallery labels are matched to catalog labels at the tier mark")
+
+# No behavior surface moved: the existing controls and the
+# functions the cards and chips lean on are still there.
+for frag in [
+    '<select id="model">',
+    '<select id="image-model">',
+    '<select id="aspect">',
+    '<select id="resolution">',
+    "function selectCatalogModel(id)",
+    "function setImageMode(on)",
+    "function updateModelUI()",
+    "function buildCatalog()",
+    "function buildImageModels()",
+]:
+    check(frag in SRC, "existing control or function intact: " + frag)
+
+# ---- Copy rules: plain sentences, no banned marks ------
+COPY = [
+    "Create AI videos and images",
+    "More than 160 models in one studio. Five free clips to start. "
+    "Paid work has no watermark.",
+    "Made with Moonfactory",
+    "See the gallery",
+    "Pick a model",
+    "Tap a card to pick it",
+    "Speech and sound built in",
+    "Sound built in",
+    "Video model",
+    "Free lane",
+    "Edits your image",
+    "Image model",
+    "Free clips",
+]
+for line in COPY:
+    check(not re.search(r"[:;]", line) and " - " not in line
+          and "—" not in line,
+          "customer copy is plain: " + line[:44])
+
+# ---- Every script block in the page still parses -------
+node = shutil.which("node")
+if node:
+    html_assign = None
+    for node_ in ast.walk(TREE):
+        if isinstance(node_, ast.Assign) and getattr(
+                node_.targets[0], "id", "") == "APP_HTML":
+            html_assign = node_
+    check(html_assign is not None, "APP_HTML assignment found")
+    # Rebuild the page the way the module does: string
+    # parts plus the _CSS name.
+    parts = []
+
+    def collect(expr):
+        if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+            collect(expr.left)
+            collect(expr.right)
+        elif isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+            parts.append(expr.value)
+        elif isinstance(expr, ast.Name) and expr.id == "_CSS":
+            parts.append(CSS)
+
+    collect(html_assign.value)
+    page = "".join(parts)
+    scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+    check(len(scripts) >= 3, "page carries its script blocks")
+    for i, block in enumerate(scripts):
+        with tempfile.NamedTemporaryFile(
+                "w", suffix=".js", delete=False) as fh:
+            fh.write(block)
+            path = fh.name
+        proc = subprocess.run([node, "--check", path],
+                              capture_output=True, text=True)
+        check(proc.returncode == 0,
+              "script block %d passes node --check: %s"
+              % (i, proc.stderr[:300]))
+else:
+    print("note: node not found, script syntax check skipped")
+
+print()
+if fails:
+    print("%d CHECK(S) FAILED" % len(fails))
+    sys.exit(1)
+print("ALL STUDIO VISUAL UPGRADE CHECKS PASSED")

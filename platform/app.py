@@ -38409,6 +38409,72 @@ _CSS = """
     .row{flex-direction:column}
     .hero-entry .row2{flex-direction:column}
   }
+  /* Visual upgrade (2026-12-18): the studio opens with a
+     showcase of real Moonfactory outputs, the model picker
+     gains a card rail with real thumbnails where the
+     gallery has them, and the prompt box carries its key
+     settings as chips. Presentation only: the cards and
+     chips drive the same selects the studio has always
+     had, so every control keeps working as it did. */
+  .showcase{max-width:880px;margin:24px auto 2px;text-align:center}
+  .showcase h1{font-size:36px;line-height:1.15;letter-spacing:-.03em;font-weight:800;margin:0}
+  .showcase h1 em{font-style:normal;color:var(--accent-bright)}
+  .showcase-sub{margin:12px auto 0;color:var(--gray);font-size:16.5px;line-height:1.55;max-width:560px}
+  .showcase-rail{display:flex;gap:12px;overflow-x:auto;padding:20px 4px 8px;scroll-snap-type:x mandatory;scrollbar-width:none;text-align:left}
+  .showcase-rail::-webkit-scrollbar{display:none}
+  .scard{position:relative;flex:0 0 148px;width:148px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--inset);border:1px solid var(--line);scroll-snap-align:start;text-decoration:none;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
+  .scard:hover{transform:translateY(-3px);box-shadow:0 18px 44px -14px rgba(0,0,0,.6);border-color:var(--line-strong)}
+  .scard img{width:100%;height:100%;object-fit:cover;display:block}
+  .scard .scard-label{position:absolute;left:0;right:0;bottom:0;padding:20px 10px 9px;background:linear-gradient(transparent,rgba(5,5,8,.82));color:#fff;font-size:12.5px;font-weight:600;line-height:1.3}
+  .scard .playbadge{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;background:rgba(8,8,12,.62);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .showcase-cap{display:flex;justify-content:space-between;align-items:baseline;max-width:880px;margin:2px auto 0;color:var(--faint);font-size:13.5px;text-align:left}
+  .showcase-cap a{color:var(--gray);text-decoration:none;font-weight:600}
+  .showcase-cap a:hover{color:var(--ink)}
+  .modelrail-wrap{margin-top:18px}
+  .modelrail-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:9px}
+  .modelrail-title{font-size:13px;font-weight:700;color:var(--gray)}
+  .modelrail-note{font-size:12.5px;color:var(--faint)}
+  .modelrail{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity;scrollbar-width:none}
+  .modelrail::-webkit-scrollbar{display:none}
+  .mcard{position:relative;flex:0 0 158px;width:158px;text-align:left;background:var(--inset);border:1px solid var(--line);border-radius:16px;padding:0;overflow:hidden;cursor:pointer;font:inherit;color:var(--ink);scroll-snap-align:start;transition:border-color .18s,box-shadow .18s,transform .18s}
+  .mcard:hover{border-color:#54545f;transform:translateY(-2px)}
+  .mcard.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 6px 18px -6px rgba(99,91,255,.5)}
+  .mcard .mthumb{position:relative;aspect-ratio:16/10;display:block;overflow:hidden}
+  .mcard .mthumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .mcard .mthumb .mletter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:800;color:rgba(255,255,255,.85);letter-spacing:-.02em}
+  .mcard .mbadges{position:absolute;top:8px;left:8px;display:flex;gap:5px;z-index:2}
+  .mbadge{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;line-height:1.35}
+  .mbadge.new{background:#f5d67a;color:#191408}
+  .mbadge.free{background:var(--ok);color:#0b2013}
+  .mcard .mbody{display:block;padding:10px 12px 11px}
+  .mcard .mname{display:block;font-size:14px;font-weight:700;line-height:1.3;letter-spacing:-.01em}
+  .mcard .msub{display:block;margin-top:3px;font-size:12.5px;color:var(--faint);font-weight:600}
+  .prompt-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .pchip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--inset);color:var(--gray);border-radius:999px;padding:6px 12px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;width:auto;transition:border-color .15s,color .15s}
+  .pchip:hover{border-color:#54545f;color:var(--ink)}
+  .pchip b{color:var(--ink);font-weight:700}
+  .pchip .pchip-k{color:var(--faint);font-weight:600}
+  /* The prompt box takes the composer's weight: more
+     room, softer corners, and on focus the same accent
+     glow the primary button carries. */
+  .composer-prompt{min-height:104px;border-radius:16px;padding:15px 16px;background:#121218}
+  .composer-prompt:focus{box-shadow:0 0 0 5px rgba(99,91,255,.14),var(--glow)}
+  /* The Video and Image switch reads as one segmented
+     control, the same dress as the Create Clip Clone
+     tabs above it. The script still swaps the same two
+     classes on the same two buttons. */
+  .mode-toggle{display:flex;width:fit-content;margin:14px auto 0;background:var(--seg-bg);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+  .mode-toggle .btn{background:transparent;color:var(--gray);padding:8px 22px;border-radius:999px;font-size:14px;box-shadow:none;border:1px solid transparent}
+  .mode-toggle .btn:hover{background:transparent;color:var(--ink);transform:none;box-shadow:none}
+  .mode-toggle .btn:not(.secondary){background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+  .mode-toggle .btn:not(.secondary):hover{background:var(--seg-on)}
+  .mode-toggle .btn.secondary{background:transparent;border-color:transparent;box-shadow:none}
+  @media(max-width:700px){
+    .showcase h1{font-size:27px}
+    .showcase-sub{font-size:15px}
+    .scard{flex-basis:118px;width:118px}
+    .mcard{flex-basis:138px;width:138px}
+  }
 </style>
 """
 
@@ -39753,6 +39819,12 @@ APP_HTML = (
 </div>
 
 <div id="studio">
+  <section class="showcase" id="showcase">
+    <h1>Create AI videos and <em>images</em></h1>
+    <p class="showcase-sub">More than 160 models in one studio. Five free clips to start. Paid work has no watermark.</p>
+    <div class="showcase-rail" id="showcase-rail" style="display:none"></div>
+    <p class="showcase-cap" id="showcase-cap" style="display:none"><span>Made with Moonfactory</span><a href="/gallery">See the gallery</a></p>
+  </section>
   <div class="tabs"><div class="seg">
     <button class="btn" id="tab-create">Create</button>
     <button class="btn secondary" id="tab-clip">Clip</button>
@@ -39782,6 +39854,11 @@ APP_HTML = (
     <label class="flabel" for="prompt" style="margin-top:6px">Prompt</label>
     <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
     <p class="muted" id="prompt-count"></p>
+    <div class="prompt-chips" id="prompt-chips" style="display:none">
+      <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
+      <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
+      <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
+    </div>
     <div id="prompt-help-wrap">
       <label class="flabel" for="prompt-draft-model">Improve my prompt</label>
       <select id="prompt-draft-model">
@@ -39910,6 +39987,10 @@ APP_HTML = (
           <label class="flabel" for="image-size">Size</label>
           <select id="image-size"></select>
         </div>
+      </div>
+      <div class="modelrail-wrap" id="image-rail-wrap">
+        <div class="modelrail-head"><span class="modelrail-title">Pick a model</span><span class="modelrail-note">Tap a card to pick it</span></div>
+        <div class="modelrail" id="image-rail"></div>
       </div>
       <div id="image-gen-prompt-wrap">
         <label class="flabel" for="image-gen-prompt">Prompt</label>
@@ -40065,6 +40146,11 @@ APP_HTML = (
         <img id="image-result" style="max-width:100%;border-radius:12px" alt="Your image">
         <p><span id="image-result-save"></span></p>
       </div>
+    </div>
+
+    <div class="modelrail-wrap" id="video-rail-wrap">
+      <div class="modelrail-head"><span class="modelrail-title">Pick a model</span><span class="modelrail-note">Tap a card to pick it</span></div>
+      <div class="modelrail" id="video-rail"></div>
     </div>
 
     <div class="row">
@@ -48189,6 +48275,288 @@ setInterval(() => {
     el.textContent = 'Elapsed ' + fmtElapsed(now - Number(el.dataset.since));
   });
 }, 1000);
+</script>
+<script>
+// Visual upgrade (2026-12-18): the showcase rail of real
+// outputs, the model card rails, and the prompt chips.
+// Presentation only. A card pick drives the same select
+// the studio has always had, through the same function a
+// dropdown pick uses, and a chip only focuses the real
+// control it names. Same models, same prices, same
+// payloads; nothing about a creation changes.
+// The New badges name the lanes that actually landed in
+// the ten days before this pass (video lanes wired
+// 2026-12-10 to 2026-12-15, the Soul image lanes wired
+// 2026-12-18). Retire a name here as it ages out.
+const MF_NEW_VIDEO = ['kling45_preview', 'pixverse_v7',
+  'flux31_video', 'flux31_video_fast'];
+const MF_NEW_IMAGE = ['soul_id', 'flux_lora'];
+const MF_FEATURED_VIDEO = ['seedance', 'kling45_preview',
+  'pixverse_v7', 'omni11', 'veo3_fast', 'kling3',
+  'flux31_video_fast', 'seedance2', 'wan2.2'];
+const MF_FEATURED_IMAGE = ['nano_banana_pro', 'soul_id',
+  'soul2', 'flux_lora', 'house'];
+let mfThumbs = {};
+function mfHue(id) {
+  let h = 0;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return 214 + (h % 44);
+}
+function mfBadge(text, cls) {
+  const s = document.createElement('span');
+  s.className = 'mbadge ' + cls;
+  s.textContent = text;
+  return s;
+}
+function mfCard(kind, m, subText, badges) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'mcard';
+  b.dataset.mfModel = m.id;
+  const th = document.createElement('span');
+  th.className = 'mthumb';
+  const hue = mfHue(m.id);
+  th.style.background = 'linear-gradient(135deg,hsl(' + hue
+    + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
+  const thumb = mfThumbs[m.label];
+  if (thumb) {
+    const img = document.createElement('img');
+    img.src = thumb;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => img.remove());
+    th.appendChild(img);
+  } else {
+    const lt = document.createElement('span');
+    lt.className = 'mletter';
+    lt.textContent = (m.label || '?').trim().charAt(0).toUpperCase();
+    th.appendChild(lt);
+  }
+  if (badges.length) {
+    const bb = document.createElement('span');
+    bb.className = 'mbadges';
+    for (const pair of badges) bb.appendChild(mfBadge(pair[0], pair[1]));
+    th.appendChild(bb);
+  }
+  b.appendChild(th);
+  const body = document.createElement('span');
+  body.className = 'mbody';
+  const nm = document.createElement('span');
+  nm.className = 'mname';
+  nm.textContent = m.label;
+  const sb = document.createElement('span');
+  sb.className = 'msub';
+  sb.textContent = subText;
+  body.appendChild(nm);
+  body.appendChild(sb);
+  b.appendChild(body);
+  b.addEventListener('click', () => mfPickCard(kind, m.id));
+  return b;
+}
+function mfPickCard(kind, id) {
+  if (kind === 'video') {
+    selectCatalogModel(id);
+    mfSyncCards();
+    mfSyncChips();
+    const t = $('composer-heading');
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else {
+    const sel = $('image-model');
+    if (sel && [...sel.options].some(o => o.value === id)) {
+      sel.value = id;
+      sel.dispatchEvent(new Event('change'));
+    }
+    mfSyncCards();
+    const t = $('image-gen-prompt');
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+function mfBuildRails(cfgd) {
+  const vRail = $('video-rail');
+  if (vRail && cfgd.models) {
+    const byId = {};
+    for (const m of cfgd.models) byId[m.id] = m;
+    const picked = [];
+    const seen = new Set();
+    const push = m => {
+      if (m && !seen.has(m.id)) { seen.add(m.id); picked.push(m); }
+    };
+    for (const id of MF_FEATURED_VIDEO) push(byId[id]);
+    const rest = cfgd.models
+      .filter(m => m.available && m.picker_class !== 'uncensored')
+      .sort((a, b) => (a.rate_cents_per_second ?? 1e9)
+        - (b.rate_cents_per_second ?? 1e9));
+    for (const m of rest) {
+      if (picked.length >= 10) break;
+      push(m);
+    }
+    for (const m of picked) {
+      if (m.available === false) continue;
+      const badges = [];
+      if (MF_NEW_VIDEO.includes(m.id)) badges.push(['New', 'new']);
+      if (m.id === 'wan2.2') badges.push(['Free clips', 'free']);
+      const sub = m.id === 'wan2.2' ? 'Made by Moonfactory'
+        : m.audio && m.audio.native_speech ? 'Speech and sound built in'
+        : m.audio && m.audio.native_audio ? 'Sound built in'
+        : 'Video model';
+      vRail.appendChild(mfCard('video', m, sub, badges));
+    }
+  }
+  const iRail = $('image-rail');
+  if (iRail && cfgd.image_models) {
+    const byId = {};
+    for (const m of cfgd.image_models) byId[m.id] = m;
+    const picked = [];
+    const seen = new Set();
+    const push = m => {
+      if (m && !seen.has(m.id)) { seen.add(m.id); picked.push(m); }
+    };
+    for (const id of MF_FEATURED_IMAGE) push(byId[id]);
+    const rest = cfgd.image_models
+      .filter(m => m.picker_class !== 'uncensored')
+      .sort((a, b) => (a.price_cents ?? 1e9) - (b.price_cents ?? 1e9));
+    for (const m of rest) {
+      if (picked.length >= 10) break;
+      push(m);
+    }
+    for (const m of picked) {
+      const badges = [];
+      if (MF_NEW_IMAGE.includes(m.id)) badges.push(['New', 'new']);
+      if (m.free) badges.push(['Free', 'free']);
+      const sub = m.free ? 'Free lane'
+        : m.edit ? 'Edits your image'
+        : 'Image model';
+      iRail.appendChild(mfCard('image', m, sub, badges));
+    }
+  }
+}
+function mfBuildShowcase(items) {
+  const rail = $('showcase-rail');
+  if (!rail || !items || !items.length) return;
+  for (const item of items.slice(0, 12)) {
+    const a = document.createElement('a');
+    a.className = 'scard';
+    a.href = '/gallery';
+    const img = document.createElement('img');
+    img.src = item.thumb_url || item.file_url;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => a.remove());
+    a.appendChild(img);
+    if (item.kind !== 'image') {
+      const p = document.createElement('span');
+      p.className = 'playbadge';
+      p.textContent = '▶';
+      a.appendChild(p);
+    }
+    const lb = document.createElement('span');
+    lb.className = 'scard-label';
+    lb.textContent = item.model || '';
+    a.appendChild(lb);
+    rail.appendChild(a);
+  }
+  if (rail.children.length) {
+    rail.style.display = '';
+    const cap = $('showcase-cap');
+    if (cap) cap.style.display = '';
+  }
+}
+function mfIndexThumbs(items) {
+  mfThumbs = {};
+  for (const item of items || []) {
+    const label = String(item.model || '').split(' · ')[0];
+    if (label && !mfThumbs[label] && item.thumb_url)
+      mfThumbs[label] = item.thumb_url;
+  }
+}
+function mfSyncCards() {
+  const v = $('model') ? $('model').value : '';
+  const i = $('image-model') ? $('image-model').value : '';
+  document.querySelectorAll('#video-rail .mcard').forEach(c =>
+    c.classList.toggle('on', c.dataset.mfModel === v));
+  document.querySelectorAll('#image-rail .mcard').forEach(c =>
+    c.classList.toggle('on', c.dataset.mfModel === i));
+}
+function mfSyncChips() {
+  const bar = $('prompt-chips');
+  if (!bar) return;
+  const mf = $('motion-fields');
+  const motion = mf && mf.style.display !== 'none';
+  const show = !imageMode && !motion;
+  bar.style.display = show ? '' : 'none';
+  if (!show) return;
+  const sel = $('model');
+  const m = ((typeof cfg !== 'undefined' && cfg.models) || [])
+    .find(x => sel && x.id === sel.value);
+  $('chip-model-v').textContent = m ? m.label : '';
+  const asp = $('aspect');
+  $('chip-aspect-v').textContent = asp
+    ? (asp.options[asp.selectedIndex] || {}).textContent || asp.value : '';
+  const rw = $('resolution-wrap');
+  const showSize = rw && rw.style.display !== 'none';
+  $('chip-size').style.display = showSize ? '' : 'none';
+  if (showSize) {
+    const res = $('resolution');
+    $('chip-size-v').textContent = res
+      ? (res.options[res.selectedIndex] || {}).textContent || res.value : '';
+  }
+}
+function mfSyncMode() {
+  const vw = $('video-rail-wrap');
+  if (vw) vw.style.display = imageMode ? 'none' : '';
+  mfSyncChips();
+}
+function mfFocusControl(id) {
+  const el = $(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+}
+if (typeof setImageMode === 'function') {
+  const mfSetImageMode = setImageMode;
+  setImageMode = function (on) {
+    mfSetImageMode(on);
+    mfSyncMode();
+    mfSyncCards();
+  };
+}
+if (typeof updateModelUI === 'function') {
+  const mfUpdateModelUI = updateModelUI;
+  updateModelUI = function () {
+    mfUpdateModelUI();
+    mfSyncChips();
+    mfSyncCards();
+  };
+}
+if ($('chip-model'))
+  $('chip-model').addEventListener('click', () => mfFocusControl('model'));
+if ($('chip-aspect'))
+  $('chip-aspect').addEventListener('click', () => mfFocusControl('aspect'));
+if ($('chip-size'))
+  $('chip-size').addEventListener('click', () => mfFocusControl('resolution'));
+if ($('model'))
+  $('model').addEventListener('change', () => { mfSyncCards(); mfSyncChips(); });
+if ($('image-model'))
+  $('image-model').addEventListener('change', mfSyncCards);
+if ($('aspect'))
+  $('aspect').addEventListener('change', mfSyncChips);
+if ($('resolution'))
+  $('resolution').addEventListener('change', mfSyncChips);
+Promise.all([
+  fetch('/api/config').then(r => r.json()).catch(() => null),
+  fetch('/api/gallery').then(r => r.json()).catch(() => null),
+]).then(([cfgd, gal]) => {
+  if (gal && gal.items) {
+    mfIndexThumbs(gal.items);
+    mfBuildShowcase(gal.items);
+  }
+  if (cfgd) mfBuildRails(cfgd);
+  mfSyncCards();
+  mfSyncChips();
+  mfSyncMode();
+});
 </script>
 <script>
 if ('serviceWorker' in navigator) {
