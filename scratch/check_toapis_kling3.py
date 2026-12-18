@@ -21,11 +21,11 @@ def est(res, mode="text", audio=True, seconds=5, owner=False):
         controls={"audio": audio}, owner=owner)
 
 old = {("720p","text",True):10.485,("720p","image",True):10.485,
- ("720p","reference",True):11.792,("720p","text",False):8.525,
- ("720p","image",False):8.525,("720p","reference",False):8.525,
+ ("720p","reference",True):11.792,("720p","text",False):7.513,
+ ("720p","image",False):7.513,("720p","reference",False):8.525,
  ("1080p","text",True):19.0,("1080p","image",True):19.0,
- ("1080p","reference",True):19.0,("1080p","text",False):11.326,
- ("1080p","image",False):11.326,("1080p","reference",False):11.326,
+ ("1080p","reference",True):19.0,("1080p","text",False):10.013,
+ ("1080p","image",False):10.013,("1080p","reference",False):11.326,
  ("4K","text",True):47.313,("4K","image",True):47.313,
  ("4K","reference",True):47.313,("4K","text",False):47.313,
  ("4K","image",False):47.313,("4K","reference",False):47.313}
@@ -44,7 +44,11 @@ if True:
             check(round(est(res, mode, True, owner=True)
                         ["sell_cents_per_second"], 2) == sound,
                   f"owner raw {res} {mode}")
-    # Only losing 720p sound text/image customer cells move.
+    # Only losing 720p sound text/image customer cells move
+    # on the sound side. Silent text/image cells moved to
+    # the ToAPIs basis 2026-12-18 (cheapest-route pass):
+    # 7.513 at 720p, 10.013 at 1080p; silent reference
+    # cells keep the frozen Kie shelf (8.525 / 11.326).
     for key, sell in old.items():
         got = est(key[0], key[1], key[2])["sell_cents_per_second"]
         want = 9.666 if key[0] == "720p" and key[1] != "reference" and key[2] else sell

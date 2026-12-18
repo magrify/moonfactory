@@ -166,12 +166,18 @@ for res, want in (("480p", 3.51), ("720p", 4.71), ("1080p", 8.01)):
           f"seedance {res}: owner sell {pic['sell_cents_per_second']} != {want}")
 
 # --- flat lanes: true raw carries the cut figure --------------
+# A lane with a documented per-second companion (Vidu Q2
+# at 1080p on fal, 2026-12-18: $0.20 per video plus $0.10
+# per video second) adds it once on the finished seconds.
 for model, resmap in pricing.FLAT_CLIP_COST_CENTS.items():
     for res, flat in resmap.items():
         for seconds in (4, 8, 30):
             raw = pricing.flat_clip_raw_cents(model, res, seconds)
             want = flat * pricing.flat_clip_segments(model, seconds) \
                 + 0.01 * seconds
+            companion = pricing.flat_clip_per_second_cents(model, res)
+            if companion is not None:
+                want += companion * seconds
             check(close(raw, want, 1e-6),
                   f"{model} {res} {seconds}s: flat raw is not cut-based")
 

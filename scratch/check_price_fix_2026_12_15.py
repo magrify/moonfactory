@@ -77,7 +77,8 @@ for (m, r), sell in WINNING.items():
     check(got == sell, f"winning cell moved {m} {r}: {got} != {sell}")
 
 # Kling 3.0 720p sound: text/image cheapest non-losing,
-# reference and silent unchanged.
+# reference unchanged. Silent text/image moved to the
+# ToAPIs basis 2026-12-18 (cheapest-route pass): 7.513.
 for mode in ("text", "image"):
     e = pricing.per_second_estimate("kling3", "720p", 5, mode=mode,
                                     controls={"audio": True})
@@ -90,7 +91,7 @@ ref = pricing.per_second_estimate("kling3", "720p", 5, mode="reference",
 check(ref["sell_cents_per_second"] == 11.792, "kling3 reference moved")
 silent = pricing.per_second_estimate("kling3", "720p", 5, mode="text",
                                      controls={"audio": False})
-check(silent["sell_cents_per_second"] == 8.525, "kling3 silent moved")
+check(silent["sell_cents_per_second"] == 7.513, "kling3 silent moved")
 
 # Picker display (2026-12-15 follow-up): the shelf figure
 # menus and pricing payloads show for Kling 3.0 720p is the
