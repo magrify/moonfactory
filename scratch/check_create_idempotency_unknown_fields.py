@@ -115,7 +115,7 @@ for node in TREE.body:
                      "_CLONE_CHARACTER_FIELDS")):
         wanted.add(node.targets[0].id)
         exec(ast.get_source_segment(SRC, node), ns)  # noqa: S102
-check(len(wanted) == 13, f"field lists moved: {sorted(wanted)}")
+check(len(wanted) == 14, f"field lists moved: {sorted(wanted)}")
 for name in ("_unknown_create_fields", "_unknown_fields_detail",
              "_refuse_unknown_fields", "_idempotent_create",
              "hf_clean_fields"):
@@ -315,6 +315,8 @@ KINDS = {
                              "controls": {}, **BOT},
     "_IMAGE_CREATE_FIELDS": {"prompt": "p", "image_model": "m",
                              "image_quote_token": "q", **BOT},
+    "_AUDIO_CREATE_FIELDS": {"audio_model": "m", "prompt": "p",
+                             "lyrics": "l", "controls": {}, **BOT},
     "_CLIP_CREATE_FIELDS": {"upload_id": "u", "clip_count": 3, **BOT},
     "_CLIP_QUOTE_FIELDS": {"duration_seconds": 60, **BOT},
     "_ASSEMBLY_CREATE_FIELDS": {"job_ids": ["a", "b"], **BOT},
@@ -449,6 +451,7 @@ check(isinstance(exc, mcp_server.InvalidParams),
 WIRED = {
     "create_job": '"video"', "v1_create_job": '"video"',
     "create_image": '"image"', "v1_create_image": '"image"',
+    "create_audio": '"audio"',
     "create_clip": '"clip"', "create_template": '"template"',
     "create_short": '"short"', "create_assembly": '"assembly"',
     "create_drama": '"drama"',
@@ -478,6 +481,8 @@ check(regen.index("def _create():") < regen.index("create_job_core(")
 for fname, fields in (
         ("quote_image_core", "_IMAGE_CREATE_FIELDS"),
         ("create_image_core", "_IMAGE_CREATE_FIELDS"),
+        ("quote_audio_core", "_AUDIO_CREATE_FIELDS"),
+        ("create_audio_core", "_AUDIO_CREATE_FIELDS"),
         ("quote_clip_core", "_CLIP_QUOTE_FIELDS"),
         ("quote_clip", "_CLIP_QUOTE_FIELDS"),
         ("create_clip_core", "_CLIP_CREATE_FIELDS"),
@@ -524,7 +529,7 @@ for frag in ("mfCreateAttempt", "MF_CREATE_PATHS", "mfCanonical",
              "attempt.clear()", "'/api/characters'",
              "parts[4] === 'regenerate'"):
     check(frag in block, f"sliced api block lost {frag}")
-for path in ("/api/jobs", "/api/images", "/api/clips", "/api/templates",
+for path in ("/api/jobs", "/api/images", "/api/audio", "/api/clips", "/api/templates",
              "/api/shorts", "/api/assemblies", "/api/drama",
              "/api/editclone/ingest", "/api/editclone/hook",
              "/api/editclone/character", "/api/editclone/clone",

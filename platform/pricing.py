@@ -4264,6 +4264,143 @@ def image_quote(owner: bool = False) -> dict:
     }
 
 
+# --- Audio lanes (2026-12-18) ------------------------------------
+# Jack's order: the five audio models from his YouArt
+# screenshot (ElevenLabs v3, Seed Audio 1.5, Seed Audio 1.0,
+# Open Suno, MiniMax Music 2.0) as named lanes in the Create
+# studio's audio category, each on the cheapest verified
+# route the platform already holds. Every lane bills in the
+# model's own unit and every audio lane is an exact-ledger
+# lane: the rates are fractions of a cent per unit, so the
+# whole-cent rounding path would misprice nearly every job.
+# The customer pays raw x FRONTIER_MIN_MARKUP through
+# exact_cents, the owner pays raw. Nothing audio is free and
+# no audio lane carries a free flag: a paid account pays from
+# balance, and a clean submit counts one generation like a
+# paid shelf image does.
+#
+# Route audit (each supplier's own pages, read 2026-12-18):
+# - ElevenLabs v3: fal sells it at $0.10 per 1,000 characters
+#   (fal's model page); WaveSpeed sells the same model at
+#   $0.20 per 1,000 characters; YouArt's API price table
+#   carries no ElevenLabs row at all (the name appears only
+#   in its consumer app). fal wins.
+# - Seed Audio 1.0: fal bills $0.1875 per minute of output
+#   audio (fal's model page), which is 0.3125 cents per
+#   output second; WaveSpeed bills $0.00375 per second of a
+#   duration the caller picks, dearer per second and billed
+#   on the pick rather than the result; YouArt's API table
+#   wants a flat $0.30 per run. fal wins on the model's own
+#   unit, the second of audio actually delivered.
+# - Seed Audio 1.5: fal bills $0.15 per minute of output on
+#   its text-to-audio endpoint (fal's model page), 0.25 cents
+#   per output second; WaveSpeed bills $0.006 per second of
+#   a picked duration; YouArt's API table wants a flat $0.60
+#   per run. fal wins.
+# - MiniMax Music 2.0: fal and WaveSpeed both sell one
+#   generation at $0.03 (each one's own model page). The tie
+#   goes to fal, whose queue transport the shelf already
+#   runs; YouArt's API table wants $0.06 per run.
+# - Open Suno: Kie's music API sells one generate request at
+#   12 credits, about $0.06 at Kie's own credit price of
+#   $0.005 (kie.ai/music-api, read 2026-12-18), returning
+#   several track variations; YouArt's API table sells its
+#   suno-v5 at $0.12 per run. Kie wins. Suno has no official
+#   self-serve API; Kie is the route the platform already
+#   holds for it.
+# Output-second lanes hold the model's own maximum output
+# at create (the cap is the most a job can cost, the Rule 3
+# shape) and settle on the seconds the delivered file
+# actually runs, releasing the rest. PAYLOAD-UNVERIFIED like
+# every new lane until a funded job proves the submit.
+AUDIO_LANES = {
+    "elevenlabs_v3": {
+        "label": "ElevenLabs v3", "provider": "fal",
+        "endpoint": "fal-ai/elevenlabs/tts/eleven-v3",
+        "kind": "speech",
+        "unit": "1000_characters", "raw_cents": 10.0,
+    },
+    "seed_audio_15": {
+        "label": "Seed Audio 1.5", "provider": "fal",
+        "endpoint": "bytedance/seed-audio-1.5/text-to-audio",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.25,
+        "max_output_seconds": 360,
+    },
+    "seed_audio_10": {
+        "label": "Seed Audio 1.0", "provider": "fal",
+        "endpoint": "bytedance/seed-audio-1.0",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.3125,
+        "max_output_seconds": 120,
+    },
+    "open_suno": {
+        "label": "Open Suno", "provider": "kie",
+        "endpoint": "ai-music-api/generate",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+    },
+    "minimax_music2": {
+        "label": "MiniMax Music 2.0", "provider": "fal",
+        "endpoint": "fal-ai/minimax-music/v2",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 3.0,
+    },
+}
+
+
+def audio_lane_quantity(lane_id: str, text: str = "",
+                        output_seconds: float = 0.0) -> float:
+    """How many of the lane's billing units one job carries:
+    thousands of characters for the speech lane, one for a
+    per generation lane, and the delivered seconds for an
+    output second lane."""
+    lane = AUDIO_LANES[lane_id]
+    if lane["unit"] == "1000_characters":
+        return len(text or "") / 1000.0
+    if lane["unit"] == "output_second":
+        return float(output_seconds or 0.0)
+    return 1.0
+
+
+def audio_lane_price(lane_id: str, quantity: float,
+                     owner: bool = False):
+    """(raw provider cost, customer debit) in cents for the
+    given number of the lane's billing units, before the
+    exact ledger rounding the charge path applies."""
+    raw = float(AUDIO_LANES[lane_id]["raw_cents"]) * float(quantity)
+    if owner:
+        return raw, raw
+    return raw, raw * FRONTIER_MIN_MARKUP
+
+
+def audio_lane_charge_cents(lane_id: str, quantity: float,
+                            owner: bool = False) -> float:
+    """The exact cents one audio job debits: every audio lane
+    rides the exact ledger, so a fraction of a cent is charged
+    as the fraction it is, rounded up only to the ledger unit.
+    The quote returns this figure and creation charges this
+    figure, so the two cannot disagree."""
+    _raw, debit = audio_lane_price(lane_id, quantity, owner=owner)
+    return exact_cents(debit)
+
+
+def audio_lane_cap(lane_id: str, owner: bool = False):
+    """(raw, charge) at the most one job on this lane can
+    cost: the fixed quantity for a character or generation
+    lane is the job itself, so only an output second lane has
+    a cap above its settle-as-you-go price, at the model's
+    own maximum output length."""
+    lane = AUDIO_LANES[lane_id]
+    if lane["unit"] == "output_second":
+        quantity = float(lane["max_output_seconds"])
+        raw, _debit = audio_lane_price(lane_id, quantity,
+                                       owner=owner)
+        return raw, audio_lane_charge_cents(
+            lane_id, quantity, owner=owner)
+    return None, None
+
+
 # Voice cloning (2026-11-21): CosyVoice zero-shot cloning on
 # the house Kaggle voice worker, wired as the "Voice cloning"
 # pick in the voice picker. Same economics as the Krea 2

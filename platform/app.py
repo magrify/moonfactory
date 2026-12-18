@@ -7265,6 +7265,7 @@ API_POLL_PROVIDERS = (
 PROVIDER_POLL_LIMIT_SECONDS = 7200
 HOUSE_POLL_LIMIT_SECONDS = 7200
 IMAGE_POLL_LIMIT_SECONDS = 1800
+AUDIO_POLL_LIMIT_SECONDS = 1800
 CLIP_POLL_LIMIT_SECONDS = 3900
 # Short jobs carry the same bound shape as clip jobs: the
 # runner's own 3600 second function timeout plus margin.
@@ -8268,6 +8269,8 @@ _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "image_size", "negative_prompt", "prompt",
     "reference_count", "reference_images", "retry_of",
     "seed", "source_image"))
+_AUDIO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "audio_model", "controls", "lyrics", "prompt"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
     "quoted_source_minutes", "quoted_source_seconds",
@@ -13549,6 +13552,37 @@ def api():
                  "uncensored": bool(lane.get("uncensored"))}
                 for mid, lane in pricing.IMAGE_LANES.items()
             ],
+            # The audio shelf (2026-12-18): five named audio
+            # models beside the image shelf, priced in each
+            # model's own unit through the exact ledger. The
+            # studio's audio mode reads this. price_cents is
+            # the exact charge for one unit of the lane's
+            # billing (1000 characters, one generation, or the
+            # most one output second job can cost at its cap).
+            "audio_models": [
+                {"id": mid,
+                 "label": lane["label"],
+                 "kind": lane["kind"],
+                 "unit": lane["unit"],
+                 "paid_only": True,
+                 "free": False,
+                 "price_cents": (
+                     pricing.audio_lane_cap(mid)[1]
+                     if lane["unit"] == "output_second"
+                     else pricing.audio_lane_charge_cents(mid, 1.0)),
+                 "rate_cents": lane["raw_cents"]
+                 * pricing.FRONTIER_MIN_MARKUP,
+                 "max_output_seconds": lane.get("max_output_seconds"),
+                 "takes_lyrics": lane["kind"] == "music",
+                 "prompt_label": (
+                     "Words to speak" if lane["kind"] == "speech"
+                     else "Describe the sound"
+                     if lane["kind"] == "scene"
+                     else "Style" if mid == "minimax_music2"
+                     else "Song idea"),
+                 **controls.public_audio(mid)}
+                for mid, lane in pricing.AUDIO_LANES.items()
+            ],
             "effects": {
                 "paid_only": True,
                 "requires_start_image": True,
@@ -17809,6 +17843,8 @@ document.getElementById('go').onclick = async () => {{
             job["poll_final_signature"] = signature
             job["last_poll"] = 0
             jobs[job["id"]] = job
+        if job.get("kind") == "audio" and job.get("audio_model"):
+            return mirror_provider_audio(job)
         if job.get("kind") == "image" and job.get("image_model"):
             return mirror_provider_image(job)
         if job.get("kind") == "image":
@@ -17942,7 +17978,10 @@ document.getElementById('go').onclick = async () => {{
             "id": job["id"],
             "lane": job.get("lane") or "",
             "model": (
-                "First frame" if job.get("kind") == "image"
+                (pricing.AUDIO_LANES.get(job.get("audio_model") or "")
+                 or {}).get("label", "Audio")
+                if job.get("kind") == "audio"
+                else "First frame" if job.get("kind") == "image"
                 else "Clip" if job.get("kind") in ("clip_job", "clip_output")
                 else (job.get("template_name") or "Title card")
                 if job.get("kind") == "template"
@@ -19847,6 +19886,8 @@ document.getElementById('go').onclick = async () => {{
                     else TEMPLATE_POLL_LIMIT_SECONDS)
         if job.get("kind") == "image":
             return IMAGE_POLL_LIMIT_SECONDS
+        if job.get("kind") == "audio":
+            return AUDIO_POLL_LIMIT_SECONDS
         if job.get("provider") in URL_RESULT_PROVIDERS:
             return PROVIDER_POLL_LIMIT_SECONDS
         return HOUSE_POLL_LIMIT_SECONDS
@@ -19890,6 +19931,10 @@ document.getElementById('go').onclick = async () => {{
         # bookkeeping are wrong for it (found live 2026-11-20,
         # when a fallback job whose kernel session died during
         # the Klein staging took the shelf message).
+        if job.get("kind") == "audio" and job.get("audio_model"):
+            _fail_provider_audio(
+                job, "the audio took too long, nothing was charged")
+            return
         if job.get("kind") == "image" and job.get("image_model") \
                 and job.get("provider") != "kaggle-comfy":
             _fail_provider_image(
@@ -24395,6 +24440,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "default_model": catalog["default_model"],
             "models": catalog["models"],
             "image_models": catalog["image_models"],
+            "audio_models": catalog["audio_models"],
             "house_lanes": catalog["house_lanes"],
             "start_image": catalog["start_image"],
             "effects": catalog["effects"],
@@ -25615,6 +25661,490 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return {"method": "balance", "charge_cents": charge}
         return {"method": "insufficient", "charge_cents": charge,
                 "balance_cents": int(user.get("balance_cents", 0))}
+
+    # --- Audio lanes (2026-12-18) --------------------------------
+    # The five audio models Jack named, sold like the image
+    # shelf: paid accounts only, charged at submit through the
+    # exact ledger, refunded in full when nothing is delivered.
+    # Output second lanes hold the model's own maximum at
+    # submit and settle on the seconds the delivered file
+    # actually runs, releasing the rest at delivery. No audio
+    # lane is free and none rides the included budget: the
+    # charge is small, exact, and always from balance.
+
+    def _audio_params(body: dict, lane_id: str):
+        """The prompt and lyrics one audio create carries,
+        checked against the lane's own caps. The prompt is the
+        words to speak on the speech lane, the scene on the
+        Seed Audio lanes, the style on MiniMax Music and the
+        song idea or lyrics on Open Suno. Lyrics ride their
+        own field on the two music lanes only."""
+        lane = pricing.AUDIO_LANES.get(lane_id)
+        if not lane:
+            raise HTTPException(status_code=400,
+                                detail="unknown audio model")
+        for _field in ("prompt", "lyrics", "audio_model"):
+            if body.get(_field) is not None \
+                    and not isinstance(body[_field], str):
+                raise HTTPException(status_code=422,
+                                    detail=f"{_field} must be text")
+        prompt = (body.get("prompt") or "").strip()
+        entry = controls.audio_entry(lane_id) or {}
+        cap = entry.get("prompt_max") or 10000
+        if not prompt or len(prompt) > cap:
+            raise HTTPException(
+                status_code=422,
+                detail=f"a prompt of up to {cap} characters is required")
+        if lane_id == "elevenlabs_v3" and len(prompt) < 1:
+            raise HTTPException(status_code=422,
+                                detail="write the words to speak first")
+        if lane_id == "minimax_music2" and len(prompt) < 10:
+            raise HTTPException(
+                status_code=422,
+                detail="the style needs at least 10 characters")
+        lyrics = (body.get("lyrics") or "").strip()
+        if lane["kind"] != "music":
+            if lyrics:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes no separate lyrics")
+            return prompt, ""
+        if lane_id == "minimax_music2":
+            if not 10 <= len(lyrics) <= 3000:
+                raise HTTPException(
+                    status_code=422,
+                    detail="lyrics of 10 to 3000 characters are required")
+        elif len(lyrics) > 5000:
+            raise HTTPException(
+                status_code=422,
+                detail="lyrics of up to 5000 characters are required")
+        return prompt, lyrics
+
+    def _audio_controls(body: dict, lane_id: str,
+                        user: dict = None, ip: str = "") -> dict:
+        """Shared scalar settings for one audio lane. A quote
+        and a create read the same validator, and words typed
+        into a text setting pass the content gate on create,
+        before any charge."""
+        try:
+            picked = controls.validate_audio(lane_id, body, {})
+        except controls.ControlError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        words = controls.gate_text_values("audio", lane_id, picked)
+        if user is not None and words:
+            enforce_prompt_gate(user, lane_id, ip, *words)
+        return picked
+
+    def _audio_bill(user: dict, lane_id: str, prompt: str):
+        """The money facts for one audio job, computed once so
+        the quote and the create cannot disagree. A character
+        or generation lane knows its whole price up front. An
+        output second lane is held at the model's maximum and
+        settles on the delivered seconds."""
+        lane = pricing.AUDIO_LANES[lane_id]
+        owner = is_owner(user)
+        if lane["unit"] == "output_second":
+            raw, charge = pricing.audio_lane_cap(lane_id, owner=owner)
+            return {"quantity": float(lane["max_output_seconds"]),
+                    "raw_cents": raw, "charge_cents": charge,
+                    "hold": True}
+        quantity = pricing.audio_lane_quantity(
+            lane_id, text=prompt)
+        raw, _debit = pricing.audio_lane_price(
+            lane_id, quantity, owner=owner)
+        return {"quantity": quantity, "raw_cents": raw,
+                "charge_cents": pricing.audio_lane_charge_cents(
+                    lane_id, quantity, owner=owner),
+                "hold": False}
+
+    def quote_audio_core(user: dict, body: dict) -> dict:
+        _refuse_unknown_fields(body, _AUDIO_CREATE_FIELDS)
+        lane_id = str(body.get("audio_model") or "")
+        prompt, _lyrics = _audio_params(body, lane_id)
+        picked_controls = _audio_controls(body, lane_id)
+        bill = _audio_bill(user, lane_id, prompt)
+        lane = pricing.AUDIO_LANES[lane_id]
+        return {
+            "price_cents": bill["charge_cents"],
+            "hold": bill["hold"],
+            "unit": lane["unit"],
+            "controls": picked_controls,
+            "controls_version": controls.CONTROLS_VERSION,
+            "paid_only": True,
+            "ceiling_ok": (
+                True if is_owner(user)
+                else ceiling_allows(user, bill["raw_cents"])),
+            "balance_ok": pricing.balance_total_cents(user)
+            >= bill["charge_cents"],
+        }
+
+    @web.post("/api/audio/quote")
+    async def quote_audio(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        body = await request.json()
+        return quote_audio_core(user, body)
+
+    @web.post("/api/audio")
+    async def create_audio(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("audiocreate", user["id"], 10):
+            raise HTTPException(status_code=429, detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(status_code=403, detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(status_code=403, detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403, detail="bot check failed")
+        return _idempotent_create(
+            user, "audio", body,
+            lambda: create_audio_core(user, body, client_ip(request)))
+
+    def create_audio_core(user: dict, body: dict, ip: str):
+        """The one audio creation path: the content gate, the
+        paid gate, the ceiling, the exact charge and the submit
+        all run here, exactly as they do for a shelf image."""
+        _refuse_unknown_fields(body, _AUDIO_CREATE_FIELDS)
+        lane_id = str(body.get("audio_model") or "")
+        prompt, lyrics = _audio_params(body, lane_id)
+        lane = pricing.AUDIO_LANES[lane_id]
+        enforce_prompt_gate(user, lane_id, ip, prompt)
+        if lyrics:
+            enforce_prompt_gate(user, lane_id, ip, lyrics)
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=402,
+                detail="audio models need a payment first")
+        picked_controls = _audio_controls(
+            body, lane_id, user=user, ip=ip)
+        bill = _audio_bill(user, lane_id, prompt)
+        raw = bill["raw_cents"]
+        charge = bill["charge_cents"]
+        reload_state = {}
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            attempt_auto_reload(user, reload_state)
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            raise HTTPException(
+                status_code=402,
+                detail=reload_fail_detail(reload_state, "this audio would pass what you have paid in. Top up first"))
+        if not is_owner(user):
+            if pricing.balance_total_cents(user) < charge:
+                attempt_auto_reload(
+                    user, reload_state,
+                    needed_cents=pricing.customer_debit_cents(charge))
+            if pricing.balance_total_cents(user) < charge:
+                raise HTTPException(
+                    status_code=402,
+                    detail=reload_fail_detail(reload_state, "your balance is too low for this audio. Top up first"))
+        job_id = uuid.uuid4().hex[:16]
+        job = {
+            "id": job_id, "user_id": user["id"], "kind": "audio",
+            "lane": "audio",
+            "audio_model": lane_id,
+            "provider": lane["provider"],
+            "model": lane_id,
+            "prompt": prompt, "status": "running",
+            "created_at": _now(), "last_poll": 0,
+            "created_ip": ip,
+            "audio_raw_cents": raw, "audio_charge_cents": charge,
+            "audio_hold": bool(bill["hold"]),
+            "free_tier": False,
+            "controls": dict(picked_controls),
+            "controls_version": controls.CONTROLS_VERSION,
+            "error": None,
+            **({"audio_lyrics": lyrics} if lyrics else {}),
+        }
+        pricing.debit_balance_exact(user, charge)
+        save_user(user)
+        jobs[job_id] = job
+        _index_job(job)
+        try:
+            _submit_provider_audio(job, prompt)
+        except Exception:
+            _fail_provider_audio(
+                job, "the audio model is unavailable right now, nothing was charged")
+            raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
+        # A paid audio job counts one generation once it is
+        # actually submitted, like a paid shelf image. The
+        # stamp is the only safe evidence, so a later terminal
+        # failure gives exactly that count back.
+        count_generation(user)
+        job["generation_counted"] = True
+        jobs[job_id] = job
+        save_user(user)
+        return {"job_id": job_id, "status": "running",
+                "charged_cents": charge}
+
+    def _submit_provider_audio(job: dict, prompt: str):
+        """Submit one audio job to its provider. Payload shapes
+        are the providers' own documented forms and are
+        PAYLOAD-UNVERIFIED until a real job proves them; on an
+        unfunded provider a submit can only fail clean, which
+        refunds in the caller."""
+        lane = pricing.AUDIO_LANES[job["audio_model"]]
+        provider = lane["provider"]
+        endpoint = lane["endpoint"]
+        picked = job.get("controls") or {}
+        if provider == "fal":
+            if job["audio_model"] == "elevenlabs_v3":
+                payload = {"text": prompt}
+            elif job["audio_model"] == "minimax_music2":
+                payload = {"prompt": prompt,
+                           "lyrics_prompt": job.get("audio_lyrics") or ""}
+            else:
+                payload = {"prompt": prompt}
+            controls.apply_controls(
+                payload, "audio", job["audio_model"], picked, "fal")
+            resp = requests.post(
+                f"https://queue.fal.run/{endpoint}",
+                headers=_fal_headers(),
+                json=payload,
+                timeout=30)
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"audio submit http {resp.status_code}")
+            sub = resp.json() or {}
+            if not sub.get("status_url") or not sub.get("response_url"):
+                raise RuntimeError("audio submit returned no queue urls")
+            job["fal_status_url"] = sub["status_url"]
+            job["fal_response_url"] = sub["response_url"]
+        elif provider == "kie":
+            inp = {"prompt": prompt}
+            if job.get("audio_lyrics"):
+                inp["lyrics"] = job["audio_lyrics"]
+            controls.apply_controls(
+                inp, "audio", job["audio_model"], picked, "kie")
+            # A direct POST, not the shared _submit_post: that
+            # helper fails through the video lanes' path, and an
+            # audio job must fail through its own refund above.
+            resp = requests.post(
+                f"{KIE_BASE}/api/v1/jobs/createTask",
+                headers=_api_headers("kie"),
+                json={"model": endpoint, "input": inp},
+                timeout=30)
+            if resp.status_code not in (200, 201, 202):
+                raise RuntimeError(
+                    f"audio submit http {resp.status_code}")
+            data = resp.json() or {}
+            payload = data.get("data") or {}
+            task_id = (payload.get("taskId") or payload.get("task_id")
+                       or payload.get("id"))
+            if not task_id:
+                raise RuntimeError("audio submit returned no task id")
+            job["provider_task_id"] = task_id
+        else:
+            raise RuntimeError("audio route is not configured")
+        jobs[job["id"]] = job
+
+    def _audio_ext(job: dict, url: str = "") -> str:
+        """The file extension a delivered audio job is stored
+        and served under, from the setting the customer picked
+        where the lane has one, else from the result address,
+        else MP3."""
+        picked = job.get("controls") or {}
+        fmt = picked.get("output_format") or picked.get("format") or ""
+        if fmt.startswith("mp3"):
+            return "mp3"
+        if fmt in ("wav", "flac", "ogg_opus", "pcm"):
+            return {"ogg_opus": "ogg"}.get(fmt, fmt)
+        tail = (url or "").split("?", 1)[0].rsplit(".", 1)
+        if len(tail) == 2 and tail[1].lower() in (
+                "mp3", "wav", "flac", "ogg", "opus", "m4a"):
+            return tail[1].lower()
+        return "mp3"
+
+    def _audio_file_seconds(path) -> float:
+        """The real length of a delivered audio file, probed
+        from the file itself. Zero when the probe cannot read
+        it, which settles an output second lane at its hold
+        rather than inventing a shorter length."""
+        try:
+            probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries",
+                 "format=duration", "-of", "json", str(path)],
+                capture_output=True, timeout=60)
+            return float(json.loads(
+                probe.stdout.decode() or "{}").get(
+                    "format", {}).get("duration") or 0)
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    def _settle_provider_audio(job: dict, audio_url: str,
+                               headers=None):
+        """Download a finished audio job onto the Volume and
+        settle it. The balance moved at submit: a fixed price
+        lane only books its raw cost, and an output second lane
+        releases the part of its hold the delivered seconds did
+        not use, so the final charge is the exact price of the
+        seconds that landed."""
+        resp = requests.get(audio_url, timeout=120,
+                            headers=headers)
+        if resp.status_code != 200:
+            raise RuntimeError("finished audio download failed")
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if (stored.get("status") in ("done", "error")
+                    or stored.get("audio_refunded")):
+                job.update(stored)
+                return
+            for field in ("audio_cost_booked",
+                          "generation_counted",
+                          "generation_restored"):
+                if field in stored:
+                    job[field] = stored[field]
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            ext = _audio_ext(job, audio_url)
+            out_path = FILES_DIR / f"{job['id']}.{ext}"
+            out_path.write_bytes(resp.content)
+            data_volume.commit()
+            job["audio_ext"] = ext
+            job["bytes"] = len(resp.content)
+            lane = pricing.AUDIO_LANES[job["audio_model"]]
+            owner = users.get(f"id:{job['user_id']}")
+            if lane["unit"] == "output_second":
+                seconds = _audio_file_seconds(out_path)
+                job["duration_seconds"] = round(seconds, 2)
+                if seconds > 0:
+                    quantity = min(
+                        seconds, float(lane["max_output_seconds"]))
+                    raw, _debit = pricing.audio_lane_price(
+                        job["audio_model"], quantity,
+                        owner=is_owner(owner) if owner else False)
+                    final = pricing.audio_lane_charge_cents(
+                        job["audio_model"], quantity,
+                        owner=is_owner(owner) if owner else False)
+                    held = float(job.get("audio_charge_cents") or 0)
+                    if owner and final < held:
+                        pricing.credit_balance_exact(
+                            owner, held - final)
+                    job["audio_raw_cents"] = raw
+                    job["audio_charge_cents"] = final
+            if owner and not job.get("audio_cost_booked"):
+                owner["cost_settled_cents"] = (
+                    float(owner.get("cost_settled_cents") or 0.0)
+                    + float(job.get("audio_raw_cents") or 0.0))
+                job["audio_cost_booked"] = True
+                save_user(owner)
+            job["status"] = "done"
+            job["error"] = None
+            jobs[job["id"]] = job
+            _gallery_feed_finished(job)
+
+    def _fail_provider_audio(job: dict, message: str):
+        """A failed audio job refunds its submit charge in
+        full, hold included: the customer pays only for
+        delivered audio. Its counted generation comes back
+        once, the paid shelf image rule."""
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if stored.get("status") == "done":
+                job.update(stored)
+                return
+            for field in ("audio_refunded", "generation_counted",
+                          "generation_restored", "free_tier"):
+                if field in stored:
+                    job[field] = stored[field]
+            if not job.get("audio_refunded"):
+                owner = users.get(f"id:{job['user_id']}")
+                charge = float(job.get("audio_charge_cents") or 0)
+                if owner and charge:
+                    pricing.credit_balance_exact(owner, charge)
+                    save_user(owner)
+                job["audio_refunded"] = True
+            job["status"] = "error"
+            job["error"] = message
+            jobs[job["id"]] = job
+            if job.get("generation_counted") \
+                    and job.get("free_tier") is not True:
+                _restore_generation_once(
+                    job,
+                    lambda record: bool(
+                        record.get("kind") == "audio"
+                        and record.get("generation_counted")
+                        and record.get("free_tier") is not True),
+                    platform_slot=False)
+
+    def mirror_provider_audio(job: dict) -> dict:
+        """Poll an audio job on the standard cadence. Any
+        provider failure refunds the charge in full."""
+        if job["status"] not in ("queued", "running"):
+            return job
+        if _now() - job.get("last_poll", 0) <= 8:
+            return job
+        job["last_poll"] = _now()
+        jobs[job["id"]] = job
+        provider = job.get("provider")
+        try:
+            if provider == "fal":
+                st = requests.get(
+                    job["fal_status_url"], headers=_fal_headers(),
+                    timeout=15)
+                if st.status_code == 200:
+                    status = (st.json() or {}).get("status")
+                    if status == "COMPLETED":
+                        got = requests.get(
+                            job["fal_response_url"],
+                            headers=_fal_headers(), timeout=30)
+                        body = got.json() or {}
+                        payload = body.get("data") or body
+                        audio = payload.get("audio") or {}
+                        url = audio.get("url") \
+                            if isinstance(audio, dict) else None
+                        if url:
+                            _settle_provider_audio(job, url)
+                        else:
+                            _fail_provider_audio(
+                                job, "the audio came back empty, nothing was charged")
+                    elif status in ("FAILED", "ERROR"):
+                        _fail_provider_audio(
+                            job, "the audio could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "kie":
+                resp = requests.get(
+                    f"{KIE_BASE}/api/v1/jobs/recordInfo",
+                    params={"taskId": job["provider_task_id"]},
+                    headers=_api_headers("kie"), timeout=15)
+                if resp.status_code == 200:
+                    data = (resp.json() or {}).get("data") or {}
+                    state = data.get("state") or data.get("status")
+                    if state in ("success", "SUCCESS"):
+                        url = None
+                        response = data.get("response") or {}
+                        tracks = response.get("sunoData") or []
+                        if tracks and isinstance(tracks[0], dict):
+                            url = tracks[0].get("audioUrl") \
+                                or tracks[0].get("audio_url")
+                        if not url:
+                            raw = data.get("resultJson")
+                            if raw:
+                                try:
+                                    parsed = json.loads(raw) or {}
+                                    urls = parsed.get("resultUrls") or []
+                                    url = urls[0] if urls else None
+                                except Exception:
+                                    url = None
+                        credits = data.get("consumeCredits")
+                        if credits is not None:
+                            # Kie: 1 credit is $0.005 = 0.5 cents.
+                            job["provider_settled_cents"] = \
+                                float(credits) * 0.5
+                        if url:
+                            _settle_provider_audio(job, url)
+                        else:
+                            _fail_provider_audio(
+                                job, "the audio came back empty, nothing was charged")
+                    elif state in ("fail", "FAIL", "FAILED"):
+                        _fail_provider_audio(
+                            job, "the audio could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+        except Exception:  # noqa: BLE001
+            if job.get("status") in ("queued", "running"):
+                jobs[job["id"]] = job
+        return job
 
     @web.post("/api/images/quote")
     async def quote_image(request: Request, mf_session: str = Cookie(default="")):
@@ -27973,6 +28503,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 ensure_image_file(job), "image/png",
                 filename=f"moonfactory-{job_id}.png",
                 cache_control=_media_cache(job))
+        if job.get("kind") == "audio":
+            ext = job.get("audio_ext") or "mp3"
+            audio_path = FILES_DIR / f"{job_id}.{ext}"
+            if not audio_path.exists():
+                try:
+                    data_volume.reload()
+                except Exception:
+                    pass
+            if not audio_path.exists():
+                raise HTTPException(
+                    status_code=404, detail="the audio file is missing")
+            return _serve_file(
+                audio_path,
+                {"mp3": "audio/mpeg", "wav": "audio/wav",
+                 "flac": "audio/flac", "ogg": "audio/ogg",
+                 "opus": "audio/opus", "m4a": "audio/mp4",
+                 "pcm": "application/octet-stream"}.get(
+                     ext, "audio/mpeg"),
+                filename=f"moonfactory-{job_id}.{ext}",
+                cache_control=_media_cache(job), inline=True)
         if job.get("kind") == "clip_job":
             raise HTTPException(status_code=409, detail="this clip job made several clips, open one of them")
         out_path = ensure_processed(job)
@@ -39630,6 +40180,7 @@ APP_HTML = (
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
       <button class="btn secondary" id="mode-image" type="button">Image</button>
+      <button class="btn secondary" id="mode-audio" type="button">Audio</button>
     </div>
 
     <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Add a start image" style="margin-top:14px">
@@ -39924,6 +40475,29 @@ APP_HTML = (
       <div id="image-result-wrap" style="display:none">
         <img id="image-result" style="max-width:100%;border-radius:12px" alt="Your image">
         <p><span id="image-result-save"></span></p>
+      </div>
+    </div>
+
+    <div id="audio-opts" style="display:none">
+      <div class="row">
+        <div class="grow">
+          <label class="flabel" for="audio-model">Audio model</label>
+          <select id="audio-model"></select>
+        </div>
+      </div>
+      <div id="audio-gen-prompt-wrap">
+        <label class="flabel" for="audio-gen-prompt"><span id="audio-prompt-label">Prompt</span></label>
+        <textarea id="audio-gen-prompt" rows="3" placeholder="Write what the audio should say or sound like"></textarea>
+      </div>
+      <div id="audio-lyrics-wrap" style="display:none">
+        <label class="flabel" for="audio-lyrics">Lyrics</label>
+        <textarea id="audio-lyrics" rows="4" placeholder="Write the words of the song"></textarea>
+      </div>
+      <div id="audio-control-fields"></div>
+      <p class="muted" id="audio-shelf-note"></p>
+      <div id="audio-result-wrap" style="display:none">
+        <audio id="audio-result" controls style="width:100%"></audio>
+        <p><span id="audio-result-save"></span></p>
       </div>
     </div>
 
@@ -41201,7 +41775,8 @@ async function api(path, opts) {
 // token are not new work. Quotes, uploads, drafts, and
 // retry keep their own paths. These helpers live inside
 // this block because the library page is sliced from it.
-const MF_CREATE_PATHS = ['/api/jobs', '/api/images', '/api/clips',
+const MF_CREATE_PATHS = ['/api/jobs', '/api/images', '/api/audio',
+  '/api/clips',
   '/api/templates', '/api/shorts', '/api/assemblies', '/api/drama',
   '/api/editclone/ingest', '/api/editclone/hook',
   '/api/editclone/character', '/api/editclone/clone',
@@ -41934,6 +42509,7 @@ async function fireCreate(d) {
   // works while the submit is in flight, its label starts
   // at Starting and follows the flow from there, and it is
   // restored when the request settles, error included.
+  if (d.kind === 'audio') { await fireAudio(d); return; }
   if (d.kind === 'image') { await fireImage(d); return; }
   if (d.kind === 'drama' && !(d.body && d.body.drama_id)) {
     // A parked drama is a story, not a creation: an episode
@@ -44739,6 +45315,7 @@ for (const p of ['mf1', 'mf2']) {
 // the sign-in form opens in place instead: nothing submits,
 // nothing clears.
 function buildCreate() {
+  if (audioMode) return buildAudio();
   if (imageMode) return buildImage();
   const model = $('model').value;
   if (model === TITLE_CARDS_ID) return buildTitleCard();
@@ -47642,6 +48219,7 @@ if (mfPending('portrait-clone')) makeCharacterPortrait('clone', 'botcheck4', 'ec
 // Image mode: a small curated shelf alongside video, with the
 // same simplicity: a prompt, a model, a size, one button.
 let imageMode = false;
+let audioMode = false;
 let editSourceDataUrl = null;
 let imageRefDataUrl = null;
 let imageRefDataUrls = [];
@@ -47852,6 +48430,9 @@ async function refreshImageQuote() {
 }
 function setImageMode(on) {
   imageMode = on;
+  audioMode = false;
+  $('mode-audio').className = 'btn secondary';
+  $('audio-opts').style.display = 'none';
   if (on) { $('titlecard-fields').style.display = 'none'; $('shorts-fields').style.display = 'none'; }
   $('mode-video').className = 'btn' + (on ? ' secondary' : '');
   $('mode-image').className = 'btn' + (on ? '' : ' secondary');
@@ -48007,6 +48588,144 @@ async function fireImage(d) {
     if (j.status === 'error') { msg('job-msg', j.error || 'The image could not be made.', 'err'); return; }
   }
   msg('job-msg', 'Still working. Your image will appear in your library below when it lands.', 'ok');
+}
+// Audio mode: five named audio models beside video and
+// image in the same Create flow. A model, a prompt, lyrics
+// where the model sings, its own settings, one button.
+let audioQuoteTimer = null;
+function audioLane() {
+  return (cfg.audio_models || []).find(m => m.id === $('audio-model').value);
+}
+function audioPriceText(cents) {
+  return cents < 1 || !Number.isInteger(cents)
+    ? (cents / 100).toFixed(6).replace(/0+$/, '').replace(/[.]$/, '')
+    : (cents / 100).toFixed(2);
+}
+function buildAudioModels() {
+  const sel = $('audio-model');
+  const keep = sel.value;
+  sel.innerHTML = '';
+  for (const m of (cfg.audio_models || [])) {
+    const o = document.createElement('option');
+    o.value = m.id; o.textContent = m.label;
+    sel.appendChild(o);
+  }
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  buildAudioForm();
+}
+function buildAudioForm() {
+  const lane = audioLane();
+  if (!lane) return;
+  $('audio-prompt-label').textContent = lane.prompt_label || 'Prompt';
+  $('audio-gen-prompt').maxLength = lane.prompt_max_chars || 10000;
+  $('audio-lyrics-wrap').style.display = lane.takes_lyrics ? '' : 'none';
+  renderControls('audio', lane, {}, () => refreshAudioQuote(), {});
+  refreshAudioQuote();
+}
+async function refreshAudioQuote() {
+  if (!audioMode) return;
+  const lane = audioLane();
+  if (!lane) return;
+  const btn = $('create');
+  const promptText = $('audio-gen-prompt').value.trim();
+  if (!currentUser) {
+    btn.textContent = 'Make audio';
+    $('audio-shelf-note').textContent = 'Sign in to see the price.';
+    return;
+  }
+  if (!promptText) {
+    btn.textContent = 'Make audio';
+    $('audio-shelf-note').textContent = lane.unit === 'output_second'
+      ? 'Write your prompt to see the most it can cost.'
+      : 'Write your prompt to see the price.';
+    return;
+  }
+  const body = { audio_model: lane.id, prompt: promptText,
+    controls: readControls('audio') };
+  if (lane.takes_lyrics && $('audio-lyrics').value.trim())
+    body.lyrics = $('audio-lyrics').value.trim();
+  try {
+    const q = await api('/api/audio/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body) });
+    btn.textContent = 'Make audio · $' + audioPriceText(q.price_cents);
+    $('audio-shelf-note').textContent = q.hold
+      ? 'That is the most it can cost. You pay for the seconds you get. Failures refund in full.'
+      : lane.unit === '1000_characters'
+        ? 'Priced by the words you write. Failures refund in full.'
+        : 'One song at one flat price. Failures refund in full.';
+  } catch (e) {
+    btn.textContent = 'Make audio';
+    $('audio-shelf-note').textContent = errText(e);
+  }
+}
+function setAudioMode(on) {
+  if (on) setImageMode(false);
+  audioMode = on;
+  $('mode-video').className = 'btn' + (on ? ' secondary' : '');
+  $('mode-image').className = 'btn secondary';
+  $('mode-audio').className = 'btn' + (on ? '' : ' secondary');
+  $('audio-opts').style.display = on ? '' : 'none';
+  const videoBits = [$('dropzone'),
+    document.querySelector('label[for="prompt"]'), $('prompt'), $('prompt-count'), $('prompt-help-wrap'), $('magi2-tools'), $('magi2-refs'),
+    $('model').closest('.row'), $('model-note'), document.querySelector('details.more'),
+    $('api-opts'), $('house-price'), $('segments-note'), $('motion-fields'), $('lane-refs')];
+  for (const el of videoBits) if (el) el.style.display = on ? 'none' : '';
+  if (on) { buildAudioModels(); }
+  else { $('create').textContent = 'Create video'; updateModelUI(); }
+}
+$('mode-audio').onclick = () => setAudioMode(true);
+$('audio-model').addEventListener('change', buildAudioForm);
+$('audio-gen-prompt').addEventListener('input', () => {
+  clearTimeout(audioQuoteTimer);
+  audioQuoteTimer = setTimeout(refreshAudioQuote, 600);
+});
+$('audio-lyrics').addEventListener('input', () => {
+  clearTimeout(audioQuoteTimer);
+  audioQuoteTimer = setTimeout(refreshAudioQuote, 600);
+});
+function buildAudio() {
+  const lane = audioLane();
+  if (!lane) { msg('job-msg', 'Pick an audio model first.', 'err'); return null; }
+  const promptText = $('audio-gen-prompt').value.trim();
+  if (!promptText) { msg('job-msg', 'Write your prompt first.', 'err'); return null; }
+  const body = { audio_model: lane.id, prompt: promptText,
+    controls: readControls('audio') };
+  if (lane.takes_lyrics) {
+    const lyrics = $('audio-lyrics').value.trim();
+    if (lyrics) body.lyrics = lyrics;
+  }
+  return { kind: 'audio', msgId: 'job-msg', body };
+}
+async function fireAudio(d) {
+  const btn = $('create');
+  btnBusy(btn, 'Starting...');
+  let r;
+  try {
+    msg('job-msg', 'Working on the bot check...');
+    btnLabel(btn, 'Working on the bot check...');
+    const bot = await botFields('botcheck2');
+    const body = { ...d.body, ...bot };
+    r = await api('/api/audio', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body) });
+  } catch (e) { msg('job-msg', errText(e), 'err'); return; }
+  finally { btnDone(btn); }
+  msg('job-msg', 'Making your audio...', 'ok');
+  $('audio-result-wrap').style.display = 'none';
+  $('audio-result-save').innerHTML = '';
+  for (let i = 0; i < 150; i++) {
+    await new Promise(res => setTimeout(res, 4000));
+    const j = await api('/api/jobs/' + r.job_id);
+    if (j.status === 'done') {
+      $('audio-result').src = '/api/jobs/' + r.job_id + '/file';
+      $('audio-result-save').innerHTML = saveControlHtml(r.job_id, 'audio');
+      $('audio-result-wrap').style.display = '';
+      msg('job-msg', 'Your audio is ready. It is also saved in your library below.', 'ok');
+      loadJobs();
+      return;
+    }
+    if (j.status === 'error') { msg('job-msg', j.error || 'The audio could not be made.', 'err'); return; }
+  }
+  msg('job-msg', 'Still working. Your audio will appear in your library below when it lands.', 'ok');
 }
 // The config landing re-runs the crypto method gate
 // (2026-11-28): renderCryptoBilling reads cfg and is

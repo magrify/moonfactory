@@ -802,6 +802,201 @@ IMAGE_CONTROLS = {
         _seed("unifically")), "inputs": {}, "prompt_max": 800},
 }
 
+# Audio lanes (2026-12-18): the five models Jack named from
+# his YouArt screenshot, each selling only the settings its
+# verified route really takes. Speech sells a voice, a
+# language and delivery settings. The Seed Audio scene lanes
+# sell output shape and delivery settings. The music lanes
+# sell what their routes take, lyrics and style words riding
+# the create body and the settings below.
+_ELEVENLABS_VOICES = (
+    ("Rachel", "Rachel"), ("Aria", "Aria"), ("Roger", "Roger"),
+    ("Sarah", "Sarah"), ("Laura", "Laura"),
+    ("Charlie", "Charlie"), ("George", "George"),
+    ("Callum", "Callum"), ("River", "River"), ("Liam", "Liam"),
+    ("Charlotte", "Charlotte"), ("Alice", "Alice"),
+    ("Matilda", "Matilda"), ("Will", "Will"),
+    ("Jessica", "Jessica"), ("Eric", "Eric"),
+    ("Chris", "Chris"), ("Brian", "Brian"),
+    ("Daniel", "Daniel"), ("Lily", "Lily"), ("Bill", "Bill"),
+)
+_AUDIO_LANGUAGES = (
+    ("en", "English"), ("es", "Spanish"), ("fr", "French"),
+    ("de", "German"), ("it", "Italian"), ("pt", "Portuguese"),
+    ("zh", "Chinese"), ("ja", "Japanese"), ("ko", "Korean"),
+    ("hi", "Hindi"), ("ar", "Arabic"), ("ru", "Russian"),
+    ("nl", "Dutch"), ("pl", "Polish"), ("sv", "Swedish"),
+    ("tr", "Turkish"), ("id", "Indonesian"),
+    ("uk", "Ukrainian"), ("cs", "Czech"), ("el", "Greek"),
+    ("fi", "Finnish"), ("da", "Danish"),
+    ("no", "Norwegian"), ("ro", "Romanian"),
+)
+_SEED_SAMPLE_RATES = (
+    (8000, "8000 Hz"), (16000, "16000 Hz"), (24000, "24000 Hz"),
+    (32000, "32000 Hz"), (44100, "44100 Hz"), (48000, "48000 Hz"),
+)
+
+
+def _seed_audio_controls():
+    return (
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("ogg_opus", "Ogg Opus"), ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "output_format"}},
+        {"id": "sample_rate", "type": "select",
+         "label": "Sample rate", "optional": True,
+         "options": _SEED_SAMPLE_RATES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "sample_rate"}},
+        {"id": "speed", "type": "number", "label": "Speed",
+         "help": "One is normal speed.",
+         "optional": True, "min": 0.5, "max": 2, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "speed"}},
+        {"id": "volume", "type": "number", "label": "Volume",
+         "help": "One is normal volume.",
+         "optional": True, "min": 0.5, "max": 2, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "volume"}},
+        {"id": "pitch", "type": "int", "label": "Pitch shift",
+         "help": "Semitones up or down. Zero is the natural pitch.",
+         "optional": True, "min": -12, "max": 12,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "pitch"}},
+    )
+
+
+AUDIO_CONTROLS = {
+    "elevenlabs_v3": {"controls": (
+        {"id": "voice", "type": "select", "label": "Voice",
+         "optional": True, "options": _ELEVENLABS_VOICES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "voice"}},
+        {"id": "language_code", "type": "select",
+         "label": "Language", "optional": True,
+         "options": _AUDIO_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "language_code"}},
+        {"id": "stability", "type": "number", "label": "Stability",
+         "help": "Higher holds one tone. Lower moves more.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "stability"}},
+        {"id": "apply_text_normalization", "type": "select",
+         "label": "Reading numbers and dates", "optional": True,
+         "options": (("auto", "Let the model decide"),
+                     ("on", "Always read them out"),
+                     ("off", "Read them as written")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "apply_text_normalization"}},
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3_44100_128", "MP3 standard"),
+                     ("mp3_44100_192", "MP3 high"),
+                     ("mp3_44100_64", "MP3 small"),
+                     ("mp3_22050_32", "MP3 smallest")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "output_format"}}),
+        "inputs": {}, "prompt_max": 5000},
+    "seed_audio_15": {"controls": _seed_audio_controls(),
+                      "inputs": {}, "prompt_max": 5000},
+    "seed_audio_10": {"controls": _seed_audio_controls(),
+                      "inputs": {}, "prompt_max": 2048},
+    "open_suno": {"controls": (
+        {"id": "custom_mode", "type": "toggle",
+         "label": "Custom mode",
+         "help": "Write your own style and lyrics.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "custom_mode"}},
+        {"id": "instrumental", "type": "toggle",
+         "label": "Instrumental only",
+         "help": "Music with no singing.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "instrumental"}},
+        {"id": "suno_model", "type": "select", "label": "Model",
+         "default": "V6", "send_default": True,
+         "options": (("V6", "V6"), ("V6_MINI", "V6 Mini"),
+                     ("V6_WILD", "V6 Wild")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "model"}},
+        {"id": "title", "type": "text", "label": "Song title",
+         "optional": True, "max_chars": 80, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "title"}},
+        {"id": "style", "type": "text", "label": "Style",
+         "help": "The sound you want, in a few words.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "style"}},
+        {"id": "negative_tags", "type": "text",
+         "label": "Leave out",
+         "help": "Sounds the song should avoid.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "negative_tags"}},
+        {"id": "vocal_gender", "type": "select",
+         "label": "Singer", "optional": True,
+         "options": (("f", "Female voice"), ("m", "Male voice")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "vocal_gender"}},
+        {"id": "duration", "type": "int",
+         "label": "Target length in seconds",
+         "help": "Custom mode only. The model aims for it.",
+         "optional": True, "min": 10, "max": 360,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "duration"}},
+        {"id": "style_weight", "type": "number",
+         "label": "Style strength",
+         "help": "Custom mode only. Higher follows the style harder.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "style_weight"}},
+        {"id": "weirdness_constraint", "type": "number",
+         "label": "Surprise",
+         "help": "Custom mode only. Higher takes more chances.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie",
+                    "field": "weirdness_constraint"}},
+        {"id": "audio_weight", "type": "number",
+         "label": "Audio weight",
+         "help": "Custom mode only. How hard the sound leans on the words.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "audio_weight"}}),
+        "inputs": {}, "prompt_max": 3000},
+    "minimax_music2": {"controls": (
+        {"id": "sample_rate", "type": "select",
+         "label": "Sample rate", "optional": True,
+         "options": (("8000", "8000 Hz"), ("16000", "16000 Hz"),
+                     ("22050", "22050 Hz"), ("24000", "24000 Hz"),
+                     ("32000", "32000 Hz"), ("44100", "44100 Hz")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "sample_rate")}},
+        {"id": "bitrate", "type": "select", "label": "Bitrate",
+         "optional": True,
+         "options": (("32000", "32 kbps"), ("64000", "64 kbps"),
+                     ("128000", "128 kbps"),
+                     ("256000", "256 kbps")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "bitrate")}},
+        {"id": "format", "type": "select", "label": "File type",
+         "optional": True,
+         "options": (("mp3", "MP3"), ("flac", "FLAC"),
+                     ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "format")}}),
+        "inputs": {}, "prompt_max": 300},
+}
+
 _TYPES = ("toggle", "select", "int", "number", "text")
 _GROUPS = ("main", "sound", "camera", "details")
 _CHAIN = ("same", "first", "drop", "refuse_chained", "increment")
@@ -826,7 +1021,11 @@ class ControlError(ValueError):
 def _registry(kind, registry):
     if registry is not None:
         return registry
-    return VIDEO_CONTROLS if kind == "video" else IMAGE_CONTROLS
+    if kind == "video":
+        return VIDEO_CONTROLS
+    if kind == "audio":
+        return AUDIO_CONTROLS
+    return IMAGE_CONTROLS
 
 
 def _records(kind, lane, registry=None):
@@ -955,10 +1154,11 @@ def _check_record(record, where):
         _coerce(record, record["default"])
 
 
-def validate_schema(video=None, image=None):
+def validate_schema(video=None, image=None, audio=None):
     """Fail on a schema a later wave could serve by mistake."""
     for kind, registry in (("video", _registry("video", video)),
-                           ("image", _registry("image", image))):
+                           ("image", _registry("image", image)),
+                           ("audio", _registry("audio", audio))):
         if not isinstance(registry, dict):
             raise ValueError(f"{kind} settings must be a record")
         for lane, entry in registry.items():
@@ -967,12 +1167,14 @@ def validate_schema(video=None, image=None):
                 raise ValueError(f"{kind} {lane} entry is not supported")
             prompt_max = entry.get("prompt_max")
             if prompt_max is not None and (
-                    kind != "image" or not isinstance(prompt_max, int)
+                    kind not in ("image", "audio")
+                    or not isinstance(prompt_max, int)
                     or isinstance(prompt_max, bool) or prompt_max <= 0):
                 raise ValueError(f"{kind} {lane} prompt cap is bad")
             inputs = entry.get("inputs")
             if inputs is not None:
                 allowed = ({"references"} if kind == "image" else
+                           set() if kind == "audio" else
                            {"end_frame", "references", "reference_total"})
                 if not isinstance(inputs, dict) or set(inputs) - allowed:
                     raise ValueError(
@@ -1075,6 +1277,15 @@ def public_video(lane, registry=None):
 
 def public_image(lane, registry=None):
     return _public("image", lane, registry)
+
+
+def audio_entry(lane, registry=None):
+    """The private migrated entry for one audio lane, or None."""
+    return _registry("audio", registry).get(lane)
+
+
+def public_audio(lane, registry=None):
+    return _public("audio", lane, registry)
 
 
 def _refuse():
@@ -1223,6 +1434,10 @@ def validate_video(lane, body, facts=None, registry=None):
 
 def validate_image(lane, body, facts=None, registry=None):
     return _validate("image", lane, body, facts, registry)
+
+
+def validate_audio(lane, body, facts=None, registry=None):
+    return _validate("audio", lane, body, facts, registry)
 
 
 def gate_text_values(kind, lane, values, registry=None):
