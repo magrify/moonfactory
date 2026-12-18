@@ -112,6 +112,25 @@ LONGCAT_NEGATIVE_PROMPT = (
     "messy composition, distorted face, extra fingers, bad "
     "anatomy, cheap jewelry, plastic texture, cartoon, "
     "illustration, anime, watermark, text, logo")
+# The HF scan house image lanes (2026-12-04 wiring, kernel
+# side landed with the dataset mounts): the four SDXL
+# checkpoint lanes share the classic SDXL quality negative,
+# baked the way the Krea and LongCat lanes bake theirs.
+SDXL_NEGATIVE_PROMPT = (
+    "lowres, bad anatomy, bad hands, text, error, missing "
+    "fingers, extra digit, fewer digits, cropped, worst "
+    "quality, low quality, normal quality, jpeg artifacts, "
+    "signature, watermark, username, blurry, artist name")
+# Lumina Image 2.0 (2026-12-04): the official example's
+# negative, and the system prefix its positive prompts are
+# composed with (the example exposes the prefix as part of
+# the prompt text; the model was trained with it in place).
+LUMINA2_NEGATIVE_PROMPT = "blurry ugly bad"
+LUMINA2_PROMPT_PREFIX = (
+    "You are an assistant designed to generate superior "
+    "images with the superior degree of image-text "
+    "alignment based on textual prompts or user prompts. "
+    "<Prompt Start> ")
 ASPECT_RATIOS = ("9:16", "16:9", "1:1")
 
 # Which model families a job needs on disk before it renders.
@@ -128,6 +147,16 @@ JOB_FAMILIES = {
     "longcat": ("longcat",),
     "animate": ("shared", "animate"),
     "animate_mix": ("shared", "animate", "sam3"),
+    # The HF scan house image lanes (2026-12-04): one
+    # family per lane, staged from the attached Kaggle
+    # datasets (see the manifest's dataset field), never
+    # downloaded at job time.
+    "pony": ("pony",),
+    "animagine": ("animagine",),
+    "realvis": ("realvis",),
+    "juggernaut": ("juggernaut",),
+    "lumina2": ("lumina2",),
+    "auraflow": ("auraflow",),
 }
 # Keep at least this much disk free after staging a family.
 DISK_RESERVE_BYTES = 6 * 1024 ** 3
@@ -152,6 +181,18 @@ HEARTBEAT_SECONDS = 60
 # with headroom and stays inside the platform's six
 # hour bound.
 RENDER_POLL_TIMEOUT = 19800
+# The standard video render bound (speed audit, 2026-12-04):
+# the 19,800 second figure above is the MIX recipe's own
+# bound (its full render is documented at ~4.5 hours in
+# build_animate_workflow), and as the universal bound it let
+# an ordinary stuck render sit for five and a half hours
+# before failing. Every other video path now polls against
+# this bound instead: the slowest measured standard render
+# is an A14B distilled segment at 75 to 90 minutes, so two
+# hours is that plus headroom, and a render stuck past it
+# fails clean through the platform's restore path in
+# minutes-scale time, not hours.
+RENDER_POLL_TIMEOUT_STANDARD = 7_200
 
 STARTED = time.time()
 
@@ -201,6 +242,16 @@ def job_headers(claim_token=None):
 
 NOTE = {"text": "starting", "since": time.time()}
 SESSION_ID = None
+# Queued house jobs the platform reports on each heartbeat
+# (speed audit, 2026-12-04): while work waits in the queue
+# this session stays warm instead of taking the idle exit,
+# because a job can be unclaimable by this session for a
+# stretch (bound to a session that is still shutting down)
+# and a cold start on the next claim is the 51 minute median
+# wait the audit measured. The count is only trusted fresh:
+# a heartbeat answer older than three cycles no longer holds
+# the session open.
+PENDING = {"count": 0, "at": 0.0}
 
 
 def set_note(text: str):
@@ -211,13 +262,18 @@ def set_note(text: str):
 
 def heartbeat():
     try:
-        requests.post(
+        resp = requests.post(
             f"{PLATFORM}/api/worker/comfy/heartbeat",
             headers=HEADERS, timeout=20,
             json={"note": NOTE["text"],
                   "session": SESSION_ID,
                   "note_age_s": round(time.time() - NOTE["since"], 1),
                   "session_age_s": round(time.time() - STARTED, 1)})
+        if resp.status_code == 200:
+            pending = (resp.json() or {}).get("pending")
+            if isinstance(pending, int):
+                PENDING["count"] = pending
+                PENDING["at"] = time.time()
     except Exception:
         pass
 
@@ -311,6 +367,43 @@ def ensure_families(families) -> int:
             dest = MODELS_DIR / m["dest"]
             if dest.exists() and dest.stat().st_size == m["size"]:
                 continue
+            if m.get("dataset"):
+                # Pre-mounted weights (Jack, 2026-12-04: the
+                # house lanes' files ride attached Kaggle
+                # datasets, mounted at kernel start, so a job
+                # never waits on a download): link the mounted
+                # file into the staging tree. The size is
+                # pinned by the manifest; the dataset transit
+                # itself is Kaggle's own verified upload, so
+                # no hash pass runs on this path (it would
+                # cost the very latency the mount exists to
+                # save). A missing or short mount falls
+                # through to the Hugging Face download below,
+                # which stays as the repair path.
+                # The dataset API stores a folder's top
+                # level only, so a mounted file sits under
+                # its basename even when its manifest dest
+                # carries a category folder; try the dest
+                # path first, then the basename.
+                mounted = None
+                for cand in (INPUT / m["dataset"] / m["dest"],
+                             INPUT / m["dataset"]
+                             / Path(m["dest"]).name):
+                    if cand.exists() and cand.stat().st_size \
+                            == m["size"]:
+                        mounted = cand
+                        break
+                if mounted is not None:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    if dest.is_symlink() or dest.exists():
+                        dest.unlink()
+                    os.symlink(mounted, dest)
+                    log(f"staged {m['dest']} from dataset "
+                        f"{m['dataset']} (mounted, no download)")
+                    downloaded += 1
+                    continue
+                log(f"dataset mount for {m['dest']} missing or "
+                    f"short, falling back to download")
             set_note(f"downloading {m['dest']} "
                      f"({m['size'] / 1e9:.1f} GB)")
             log(f"downloading {m['repo']} :: {m['file']}")
@@ -702,6 +795,146 @@ def build_longcat_image_workflow(prompt: str, seed: int,
         elif ct == "KSampler":
             inputs["seed"] = seed
         elif ct == "EmptySD3LatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_sdxl_image_workflow(template: str, prompt: str, seed: int,
+                              width: int = 1024, height: int = 1024,
+                              prefix: str = ""):
+    # The shared SDXL checkpoint graph (2026-12-04): one
+    # CheckpointLoaderSimple graph serves all four SDXL
+    # house lanes; each lane's template file differs only
+    # in the checkpoint it names and the sampler recipe its
+    # model card prescribes, both baked into the template.
+    # The classic SDXL quality negative is baked the way
+    # the Krea and LongCat negatives are. The sold sizes
+    # are pixel dimensions, so width and height ride in
+    # directly.
+    workflow = json.loads(json.dumps(WORKFLOW_TEMPLATES[template]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = prompt
+            elif inputs.get("text") == "PLACEHOLDER_NEGATIVE_PROMPT":
+                inputs["text"] = SDXL_NEGATIVE_PROMPT
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptyLatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_pony_image_workflow(prompt: str, seed: int,
+                              width: int = 1024, height: int = 1024,
+                              prefix: str = ""):
+    # Pony Diffusion V6 XL (2026-12-04): PurpleSmartAI's
+    # SDXL fine-tune (CDLA-Permissive-2.0), the card's own
+    # recipe baked into the template (Euler ancestral,
+    # 25 steps, cfg 7).
+    return build_sdxl_image_workflow(
+        "pony_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_animagine_image_workflow(prompt: str, seed: int,
+                                   width: int = 1024,
+                                   height: int = 1024,
+                                   prefix: str = ""):
+    # Animagine XL 4.0 (2026-12-04): Cagliostro Labs'
+    # anime SDXL (OpenRAIL++), the card's recipe baked
+    # into the template (Euler ancestral, 25 steps, cfg 5).
+    return build_sdxl_image_workflow(
+        "animagine_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_realvis_image_workflow(prompt: str, seed: int,
+                                 width: int = 1024,
+                                 height: int = 1024,
+                                 prefix: str = ""):
+    # RealVisXL V5.0 (2026-12-04): SG161222's photoreal
+    # SDXL (OpenRAIL++), the card's recipe baked into the
+    # template (DPM++ 2M Karras, 30 steps, cfg 6).
+    return build_sdxl_image_workflow(
+        "realvis_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_juggernaut_image_workflow(prompt: str, seed: int,
+                                    width: int = 1024,
+                                    height: int = 1024,
+                                    prefix: str = ""):
+    # Juggernaut XL v9 (2026-12-04): RunDiffusion's
+    # cinematic photoreal SDXL (CreativeML OpenRAIL-M),
+    # the card's recipe baked into the template (DPM++ 2M
+    # Karras, 30 steps, cfg 6).
+    return build_sdxl_image_workflow(
+        "juggernaut_t2i.json", prompt, seed, width, height, prefix)
+
+
+def build_lumina2_image_workflow(prompt: str, seed: int,
+                                 width: int = 1024,
+                                 height: int = 1024,
+                                 prefix: str = ""):
+    # Lumina Image 2.0 (2026-12-04): Alpha-VLLM's 2.6B
+    # text to image model (Apache-2.0), the split-file
+    # form of Comfy-Org's official example: the BF16
+    # diffusion model, the Gemma 2 2B encoder loaded as
+    # type lumina2, the Flux AE VAE, ModelSamplingAuraFlow
+    # at the example's shift 6, res_multistep on the
+    # simple scheduler at 25 steps and cfg 4. The
+    # positive carries the official example's system
+    # prefix (the model was trained with it in place) and
+    # the negative is the example's own, both baked here
+    # the way the Krea lane bakes its stamps.
+    workflow = json.loads(
+        json.dumps(WORKFLOW_TEMPLATES["lumina2_t2i.json"]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = LUMINA2_PROMPT_PREFIX + prompt
+            elif inputs.get("text") == "PLACEHOLDER_NEGATIVE_PROMPT":
+                inputs["text"] = LUMINA2_NEGATIVE_PROMPT
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptySD3LatentImage":
+            inputs["width"] = width
+            inputs["height"] = height
+        elif ct == "SaveImage":
+            inputs["filename_prefix"] = prefix or "sinclip/api_image"
+    return workflow
+
+
+def build_auraflow_image_workflow(prompt: str, seed: int,
+                                  width: int = 1024,
+                                  height: int = 1024,
+                                  prefix: str = ""):
+    # AuraFlow v0.3 (2026-12-04): fal's fully open
+    # flow-matching model (Apache-2.0), fal's own ComfyUI
+    # workflow shape: the all-in-one checkpoint (model,
+    # encoder and VAE in one file), ModelSamplingAuraFlow
+    # at shift 1.73, uni_pc on the normal scheduler at
+    # 25 steps and cfg 3.5, and the empty negative the
+    # reference workflow ships.
+    workflow = json.loads(
+        json.dumps(WORKFLOW_TEMPLATES["auraflow_t2i.json"]))
+    for node in workflow.values():
+        ct = node.get("class_type")
+        inputs = node.get("inputs", {})
+        if ct == "CLIPTextEncode":
+            if inputs.get("text") == "PLACEHOLDER_POSITIVE_PROMPT":
+                inputs["text"] = prompt
+        elif ct == "KSampler":
+            inputs["seed"] = seed
+        elif ct == "EmptyLatentImage":
             inputs["width"] = width
             inputs["height"] = height
         elif ct == "SaveImage":
@@ -1191,10 +1424,13 @@ def check_nodes(workflow: dict):
 
 
 def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
-                 images: dict = None) -> bytes:
+                 images: dict = None,
+                 timeout: float = RENDER_POLL_TIMEOUT_STANDARD) -> bytes:
     """Submit one patched workflow and return the produced
     video as bytes. The Modal worker's run_workflow, verbatim
-    in shape."""
+    in shape. The poll bound defaults to the standard render
+    bound; the mix recipe passes its own long bound, the one
+    path whose measured render runs to hours."""
     import uuid
 
     input_dir = COMFY_DIR / "input"
@@ -1217,7 +1453,7 @@ def run_workflow(workflow: dict, image_bytes=None, image_name: str = "",
     prompt_id = data["prompt_id"]
     log(f"submitted prompt {prompt_id}")
 
-    deadline = time.time() + RENDER_POLL_TIMEOUT
+    deadline = time.time() + timeout
     entry = None
     while time.time() < deadline:
         # A stalled poll is not a failed render: while a
@@ -1541,9 +1777,12 @@ def run_animate_job(job: dict) -> dict:
 
         threading.Thread(target=_watch_mask,
                          daemon=True).start()
-    video = run_workflow(workflow, images={
-        video_name: conv_path.read_bytes(),
-        image_name: start_bytes})
+    video = run_workflow(
+        workflow,
+        images={video_name: conv_path.read_bytes(),
+                image_name: start_bytes},
+        timeout=(RENDER_POLL_TIMEOUT if mode == "mix"
+                 else RENDER_POLL_TIMEOUT_STANDARD))
     if mask_stop is not None:
         mask_stop.set()
     return {
@@ -1748,7 +1987,56 @@ def run_video_job(job: dict) -> dict:
     }
 
 
+# The HF scan house image lanes (2026-12-04): image_model
+# -> (builder, families, default size). One dispatch shape
+# for all six, the LongCat branch's discipline: stage the
+# family (from the attached datasets, see ensure_families),
+# restart ComfyUI when the model set changed under it,
+# render, and let the caller's upload carry the result.
+HOUSE_IMAGE_LANES = {
+    "pony_v6": (build_pony_image_workflow, JOB_FAMILIES["pony"],
+                "1024x1024"),
+    "animagine4": (build_animagine_image_workflow,
+                   JOB_FAMILIES["animagine"], "1024x1024"),
+    "realvisxl": (build_realvis_image_workflow,
+                  JOB_FAMILIES["realvis"], "1024x1024"),
+    "juggernaut_xl": (build_juggernaut_image_workflow,
+                      JOB_FAMILIES["juggernaut"], "1024x1024"),
+    "lumina2": (build_lumina2_image_workflow,
+                JOB_FAMILIES["lumina2"], "1024x1024"),
+    "auraflow": (build_auraflow_image_workflow,
+                 JOB_FAMILIES["auraflow"], "1024x1024"),
+}
+
+
 def run_image_job(job: dict) -> dict:
+    house_lane = HOUSE_IMAGE_LANES.get(job.get("image_model") or "")
+    if house_lane is not None:
+        builder, families, default_size = house_lane
+        if ensure_families(families):
+            restart_comfy()
+        started = time.time()
+        width, height = 1024, 1024
+        try:
+            w_s, h_s = str(
+                job.get("image_size") or default_size).split("x", 1)
+            width, height = int(w_s), int(h_s)
+        except Exception:
+            pass
+        workflow = builder(
+            job.get("prompt") or "", int(job.get("seed") or 12345),
+            width, height,
+            prefix=f"sinclip/api_image_{job['id']}")
+        check_nodes(workflow)
+        data, exec_seconds = run_image_workflow(workflow)
+        return {
+            "data": data,
+            "render_seconds": round(time.time() - started, 1),
+            "exec_seconds": round(float(exec_seconds or 0), 1),
+            "segments_done": 1,
+            "partial": False,
+            "partial_error": "",
+        }
     if job.get("image_model") == "longcat":
         # LongCat-Image (2026-11-26): the clean Apache 2.0
         # house image lane on this worker. Same discipline as
@@ -1924,6 +2212,16 @@ def main():
             log(f"claim failed: {exc}")
             job = None
         if not job:
+            if PENDING["count"] > 0 \
+                    and time.time() - PENDING["at"] < 180:
+                # Jobs are waiting on the platform side:
+                # stay warm for the claim instead of taking
+                # the idle exit (keep-warm, speed audit
+                # 2026-12-04). The session cap above still
+                # bounds the stay.
+                idle = 0
+                time.sleep(POLL_SECONDS)
+                continue
             idle += POLL_SECONDS
             if idle >= IDLE_LIMIT_SECONDS:
                 log("idle limit reached, shutting down")
