@@ -5193,6 +5193,13 @@ VIDEO_ASPECTS = {
                     "reference": HOUSE_ASPECTS},
     "kling_o1": {m: HOUSE_ASPECTS
                  for m in ("text", "image", "reference")},
+    # Kling O3 (2026-12-18): WaveSpeed documents 16:9,
+    # 9:16 and 1:1 for text and reference modes, which is
+    # exactly HOUSE_ASPECTS; image mode follows the frame.
+    "kling_o3": {"text": HOUSE_ASPECTS, "image": (),
+                 "reference": HOUSE_ASPECTS},
+    "kling_o3_pro": {"text": HOUSE_ASPECTS, "image": (),
+                     "reference": HOUSE_ASPECTS},
     "kling21": {m: () for m in ("text", "image", "reference")},
     "kling21_master": {m: () for m in ("text", "image", "reference")},
     "kling25_turbo": {"text": HOUSE_ASPECTS, "image": (),
@@ -5782,6 +5789,8 @@ MODELS = [
     {"id": "kling26_std", "label": "Kling 2.6 Standard", "paid_only": True},
     {"id": "kling26_pro", "label": "Kling 2.6 Pro", "paid_only": True},
     {"id": "kling_o1", "label": "Kling O1", "paid_only": True},
+    {"id": "kling_o3", "label": "Kling O3", "paid_only": True},
+    {"id": "kling_o3_pro", "label": "Kling O3 Pro", "paid_only": True},
     {"id": "hailuo23_fast", "label": "Hailuo 2.3 Fast", "paid_only": True},
     {"id": "minimax_h3_max", "label": "MiniMax H3 Max", "paid_only": True},
     {"id": "vidu_q3_pro", "label": "Vidu Q3 Pro", "paid_only": True},
@@ -6655,7 +6664,7 @@ PER_SECOND_MODELS = (
     # VidLab lanes (2026-11-23).
     "vidlab15", "vidlab2", "vidra3", "seedance25_boost", "wan25",
     "wan26", "wan26_flash", "wan27", "kling26_std", "kling26_pro",
-    "kling_o1",
+    "kling_o1", "kling_o3", "kling_o3_pro",
     "hailuo23_fast", "minimax_h3_max", "vidu_q3_pro",
     "vidu_q3_turbo", "vidu_q3_mix", "skyreels_v4_fast",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
@@ -6800,6 +6809,10 @@ MODEL_PROVIDER = {
     "kling26_std": "unifically",
     "kling26_pro": "unifically",
     "kling_o1": "unifically",
+    # Kling O3 Standard and Pro (2026-12-18): WaveSpeed is
+    # the only verified route (see pricing.py).
+    "kling_o3": "wavespeed",
+    "kling_o3_pro": "wavespeed",
     "hailuo23_fast": "unifically",
     "minimax_h3_max": "vidlab",
     "vidu_q3_pro": "vidlab",
@@ -6827,8 +6840,13 @@ MODEL_PROVIDER = {
     # Uncensored lanes (2026-11-17): cheapest route per model
     # across the three uncensored suppliers (route rule).
     "wan22_unc": "spicyapi",
-    "wan3_unc": "spicyapi",
-    "seedance25_unc": "spicyapi",
+    # Wan 3.0 and Seedance 2.5 (uncensored builds) moved
+    # from SpicyAPI to WaveSpeed 2026-12-18: WaveSpeed's
+    # list prices undercut SpicyAPI at every tier (see
+    # pricing.py). The SpicyAPI submit path and its model
+    # ids stay wired as the spare route.
+    "wan3_unc": "wavespeed",
+    "seedance25_unc": "wavespeed",
     "vidu_q3_unc": "spicyapi",
     "minimax_h3_unc": "hotapi",
     # Wan 2.6 / 2.7 moved from Wiro to SpicyAPI 2026-11-17:
@@ -7101,6 +7119,10 @@ LANE_AUDIO = {
                     "note": "Kling 2.6 Pro generates native dialogue and audio in the same pass (UnificAlly's Kling 2.6 page, read 2026-12-02: native_audio is pro-mode only and is required for voices); this lane sells the 1080p pro mode and the wired submit sends native_audio on every job; speech is documented for the route but unproven until a proof job runs"},
     "kling_o1": {"native_speech": False, "native_audio": False,
                  "note": "silent on the wired route; music and voice run in post"},
+    "kling_o3": {"native_speech": False, "native_audio": True,
+                 "note": "Kling O3 generates synchronized sound on the wired WaveSpeed route when its sound toggle is on (WaveSpeed's model pages, read 2026-12-18); generated dialogue is not documented for the route, so talking content rides the voiceover path"},
+    "kling_o3_pro": {"native_speech": False, "native_audio": True,
+                     "note": "Kling O3 Pro generates synchronized sound on the wired WaveSpeed route when its sound toggle is on (WaveSpeed's model pages, read 2026-12-18); generated dialogue is not documented for the route, so talking content rides the voiceover path"},
     "hailuo23_fast": {"native_speech": False, "native_audio": False,
                       "note": "silent on the wired route, like Hailuo 2.3; music and voice run in post"},
     "minimax_h3_max": {"native_speech": False, "native_audio": True,
@@ -10631,6 +10653,10 @@ MODEL_DURATION_BOUNDS = {
     # accepts any whole second from 3 to 10, so it left
     # the steps table.
     "kling_o1": (3, 10),
+    # Kling O3 Standard and Pro (2026-12-18): WaveSpeed
+    # documents any whole second from 3 to 15.
+    "kling_o3": (3, 15),
+    "kling_o3_pro": (3, 15),
     "kling3_turbo": (3, 15),
     "seedance10": (4, 12),
     "seedance10_pro": (4, 12),
@@ -10867,6 +10893,13 @@ MODEL_REF_CAPS = {
     "wan26": (0, 0, 0),
     "wan26_flash": (0, 0, 0),
     "kling_o1": (7, 0, 0),
+    # Kling O3 reference mode (2026-12-18): WaveSpeed
+    # documents 2 to 7 reference images; its optional
+    # reference video is not sold (it bills at 1.5x the
+    # no-sound rate, a shape the lane's single rate row
+    # does not price), so the video and audio caps are 0.
+    "kling_o3": (7, 0, 0),
+    "kling_o3_pro": (7, 0, 0),
     "minimax_h3_max": (4, 3, 3),
     "vidu_q3_mix": (7, 0, 0),
     "vidu_q4": (15, 0, 3),
@@ -21442,10 +21475,15 @@ document.getElementById('go').onclick = async () => {{
         """WaveSpeed v3 predictions: POST /api/v3/{model-path},
         poll GET /api/v3/predictions/{id}/result. Endpoint shapes
         are documented on WaveSpeed's own model pages. The three
-        models wired here moved to the VidLab route 2026-11-23
-        (WaveSpeed publishes only per-run "from" prices for
-        them, never a per-second rate), so this path is the
-        spare route, kept wired for a flip back."""
+        models wired here first moved to the VidLab route
+        2026-11-23 (WaveSpeed publishes only per-run "from"
+        prices for them, never a per-second rate), so their
+        paths stay as the spare route. The 2026-12-18 catalog
+        sweep made this the primary route for the Wan 3.0 and
+        Seedance 2.5 spicy lanes and for the new Kling O3
+        lanes; those endpoints take per-model payload shapes
+        (the spicy pair take resolution, the O3 pair take no
+        resolution field at all), built below."""
         model = job["model"]
         mode = params["mode"]
         paths = {
@@ -21460,10 +21498,74 @@ document.getElementById('go').onclick = async () => {{
             ("pixverse_v6", "text"): "pixverse/pixverse-v6/text-to-video",
             ("pixverse_v6", "image"):
                 "pixverse/pixverse-v6/image-to-video",
+            # 2026-12-18 sweep: the spicy pair (image mode
+            # only, like their displaced SpicyAPI routes) and
+            # the Kling O3 pair.
+            ("wan3_unc", "image"):
+                "alibaba/wan-3.0/image-to-video-spicy",
+            ("seedance25_unc", "image"):
+                "bytedance/seedance-2.5/image-to-video-spicy",
+            ("kling_o3", "text"):
+                "kwaivgi/kling-video-o3-std/text-to-video",
+            ("kling_o3", "image"):
+                "kwaivgi/kling-video-o3-std/image-to-video",
+            ("kling_o3", "reference"):
+                "kwaivgi/kling-video-o3-std/reference-to-video",
+            ("kling_o3_pro", "text"):
+                "kwaivgi/kling-video-o3-pro/text-to-video",
+            ("kling_o3_pro", "image"):
+                "kwaivgi/kling-video-o3-pro/image-to-video",
+            ("kling_o3_pro", "reference"):
+                "kwaivgi/kling-video-o3-pro/reference-to-video",
         }
         path = paths.get((model, mode))
         if not path:
             _submit_failed(job, f"no wavespeed path for {model}/{mode}")
+        if model in ("wan3_unc", "seedance25_unc", "kling_o3",
+                     "kling_o3_pro"):
+            # Per-model payload shapes from WaveSpeed's own
+            # model pages (read 2026-12-18). The spicy pair
+            # take resolution; Wan 3.0 spicy also takes an
+            # aspect ratio (omitted for its adaptive "auto");
+            # Seedance 2.5 spicy takes none (the output
+            # follows the frame). The O3 endpoints take no
+            # resolution field, and aspect ratio only outside
+            # image mode. Sound, prompt expansion and seed
+            # ride the controls pass below.
+            payload = {"prompt": prompt,
+                       "duration": params["duration"]}
+            if model in ("wan3_unc", "seedance25_unc"):
+                payload["resolution"] = params["resolution"]
+            if model == "wan3_unc" and params.get(
+                    "aspect_ratio") not in (None, "", "auto"):
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if model in ("kling_o3", "kling_o3_pro") \
+                    and mode != "image":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            try:
+                if mode == "image":
+                    payload["image"] = _beatapi_media_url(
+                        params["start_image"], "first-frame")
+                    if params.get("end_image"):
+                        payload["last_image"] = _beatapi_media_url(
+                            params["end_image"], "last-frame")
+                elif mode == "reference":
+                    payload["images"] = [
+                        _beatapi_media_url(u, "reference-image")
+                        for u in params["reference_image_urls"]]
+            except Exception as exc:
+                _submit_failed(job, f"media upload failed: {exc}")
+            apply_video_controls(payload, job, params, "wavespeed")
+            data = _submit_post(
+                job, f"{WAVESPEED_BASE}/api/v3/{path}",
+                _api_headers("wavespeed"), payload)
+            task_id = (data.get("data") or {}).get("id") \
+                or data.get("id")
+            if not task_id:
+                _submit_failed(job, "submit returned no task id")
+            job["provider_task_id"] = task_id
+            jobs[job["id"]] = job
+            return
         payload = {"prompt": prompt, "duration": params["duration"],
                    "resolution": params["resolution"],
                    "aspect_ratio": params["aspect_ratio"]}
