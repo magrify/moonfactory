@@ -557,5 +557,14 @@
   "sha256": "c9e3e68f89b8e38689e1097d4be4573cf308de4e3fd044c64ca697bdb4aa8bca",
   "family": "juggernaut",
   "dataset": "moonfactory-ckpt-juggernaut"
+ },
+ {
+  "repo": "fal/AuraFlow-v0.3",
+  "file": "aura_flow_0.3.safetensors",
+  "dest": "checkpoints/aura_flow_0.3.safetensors",
+  "size": 16463323066,
+  "sha256": "526be97cf581c89ad87c6b19c1f7c2378851137698f7ec436596d061a382d37b",
+  "family": "auraflow",
+  "dataset": "moonfactory-auraflow"
  }
 ]
