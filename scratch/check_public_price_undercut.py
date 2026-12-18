@@ -3,8 +3,10 @@
 Only losing customer cells move. Actual whole-cent debits
 must win at every sold whole-second length, keep at least
 25 percent over true raw cost, and leave the owner at raw.
-Kling 4.5 Preview and Gemini Omni 1.1 Flash stay put because
-the public figures sit below existing raw cost.
+Kling 4.5 Preview stays put because the public figures sit
+below existing raw cost. Gemini Omni 1.1 Flash moved to
+YouArt's flat per-run prices on 2026-12-18; its ceiling sell
+is the flat run price grossed up at the shortest sold length.
 """
 import sys
 from pathlib import Path
@@ -58,24 +60,29 @@ for model, res, sell in [
         ("happywan", "720p", 8.95),
         ("happywan", "1080p", 17.775),
         ("kling45_preview", "480p", 7.0),
-        ("kling45_preview", "1080p", 25.876),
-        ("omni11", "720p", 7.625),
-        ("omni11", "1080p", 11.375),
-        ("omni11", "4K", 22.625)]:
+        ("kling45_preview", "1080p", 25.876)]:
     check(pricing.frontier_lane(model, res)
           ["sell_cents_per_second"] == sell,
           f"{model} {res} moved")
 
-# Public Kling figures are below raw. Omni public run prices
-# are below even three seconds of raw.
+# Public Kling figures are below raw. YouArt's public Omni
+# run prices are now the lane's raw flat costs: the flat
+# table carries the run price itself, and the ceiling sell
+# is that price (plus the shelf post figure) grossed up by
+# the standard markup at the shortest sold length (3 s).
 check(pricing.frontier_lane("kling45_preview", "480p")
       ["cost_cents_per_second"] == 5.51 > 4.48, "Kling draft raw")
 check(pricing.frontier_lane("kling45_preview", "1080p")
       ["cost_cents_per_second"] == 20.61 > 17.91, "Kling raw")
-for res, public_run in [("720p", 10), ("1080p", 15), ("4K", 30)]:
-    raw = pricing.frontier_lane("omni11", res)[
-        "cost_cents_per_second"]
-    check(raw * 3 > public_run, f"Omni {res} raw")
+for res, public_run, sell in [("360p", 3.3, 1.501),
+                              ("720p", 10.0, 4.292),
+                              ("1080p", 15.0, 6.375),
+                              ("4K", 30.0, 12.625)]:
+    lane = pricing.frontier_lane("omni11", res)
+    check(pricing.flat_clip_cost_cents("omni11", res) == public_run,
+          f"Omni {res} flat raw")
+    check(lane["sell_cents_per_second"] == sell,
+          f"Omni {res} ceiling sell")
 
 # Nano Banana 3 exact 1K only, every shape.
 for size, raw in pricing.IMAGE_LANES["nano_banana_3"][

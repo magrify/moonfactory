@@ -6738,7 +6738,7 @@ MODEL_PROVIDER = {
     "seedance2_fast": "unifically",
     "seedance2_mini": "unifically",
     "omni12": "unifically",
-    "omni11": "beatapi",
+    "omni11": "youart",
     "grok": "kie",
     "grok15": "kie",
     # Grok Imagine spicy (2026-11-27): the same Kie route as
@@ -6892,6 +6892,7 @@ PROVIDER_KEY_ENV = {
     "higgsfield": "HIGGSFIELD_API_KEY",
     "framehush": "FRAMEHUSH_API_KEY",
     "unifically": "UNIFICALLY_API_KEY",
+    "youart": "YOUART_API_KEY",
 }
 # Per-resolution route overrides: a lane whose cheapest route
 # is a different supplier at some resolutions than at others
@@ -7239,7 +7240,7 @@ URL_RESULT_PROVIDERS = (
     "fal", "beatapi", "kie", "cometapi", "piapi", "openrouter",
     "novita", "wavespeed", "eachlabs", "runway", "vidu", "minimax",
     "spicyapi", "hotapi", "wiro", "vidlab", "higgsfield",
-    "framehush", "unifically",
+    "framehush", "unifically", "youart",
 )
 # Suppliers polled through mirror_api_status (fal and BeatAPI keep
 # their original mirror functions).
@@ -7247,7 +7248,7 @@ API_POLL_PROVIDERS = (
     "kie", "cometapi", "piapi", "openrouter", "novita",
     "wavespeed", "eachlabs", "runway", "vidu", "minimax",
     "spicyapi", "hotapi", "wiro", "vidlab", "higgsfield",
-    "framehush", "unifically",
+    "framehush", "unifically", "youart",
 )
 # Bounded poll lifetimes, in seconds from job creation (the
 # universal safety net, 2026-11-17). The SpicyAPI lesson: a
@@ -10852,7 +10853,9 @@ MODEL_REF_CAPS = {
     "ltx25_unc": (0, 0, 0), "hunyuan15": (0, 0, 0),
     "veo3_lite": (3, 0, 0),
     "omni12": (7, 0, 0),
-    "omni11": (10, 3, 0),
+    # YouArt's Omni 1.1 surface takes one video input and
+    # no reference image list; frames carry still pictures.
+    "omni11": (0, 1, 0),
     "grok": (0, 0, 0),
     # VidLab lanes (2026-11-23), from each model's published
     # input caps on the route.
@@ -10947,6 +10950,9 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     "flux31_video": 160.0,
     "flux31_video_fast": 160.0,
     "minimax_h3_unc": 600.0,
+    # YouArt Omni 1.1 edit jobs sell one reference clip,
+    # capped at 10 seconds.
+    "omni11": 10.0,
 }
 
 
@@ -11789,6 +11795,16 @@ def fal_endpoint_for(model: str, mode: str, resolution: str) -> str:
 # task stopped by a processing timeout sends no event, so polling
 # is the contract's reliable path and the only one wired.
 BEATAPI_BASE = "https://api.beatapi.io"
+# YouArt (2026-12-18): an async generation API. Create returns
+# a generation id; the platform polls it until it succeeds or
+# fails, then downloads the result from the generation's
+# outputs. Media inputs must first be uploaded through
+# YouArt's own three-step upload flow. The supplier's model
+# ids are the CamelCase Generate names its API pages publish.
+YOUART_BASE = "https://platform.youart.ai/v1"
+YOUART_MODEL_IDS = {
+    "omni11": "GeminiOmni11FlashGenerate",
+}
 BEATAPI_MODEL_IDS = {
     "seedance": "seedance-2.5",
     "wan3": "wan-3.0",
@@ -18521,10 +18537,6 @@ document.getElementById('go').onclick = async () => {{
                 raise HTTPException(
                     status_code=422,
                     detail="reference images on this model need one 8 second clip")
-            if model == "omni11" and ref_videos and not ref_images:
-                raise HTTPException(
-                    status_code=422,
-                    detail="reference video on this model needs a reference image too")
             if model in ("seedance2", "seedance2_fast",
                          "seedance2_mini") and ref_audios \
                     and not (ref_images or ref_videos):
@@ -21740,6 +21752,205 @@ document.getElementById('go').onclick = async () => {{
             pass
         return job
 
+    # -- YouArt -------------------------------------------------
+    def _youart_upload(data: bytes, filename: str, mime: str) -> str:
+        """Upload one media file to YouArt and return its
+        file_url. Generation inputs read only from YouArt
+        media storage, so every input rides the three-step
+        upload from YouArt's published API docs (read
+        2026-12-18): request a signed URL, PUT the bytes with
+        exactly the headers it names, then complete."""
+        headers = _api_headers("youart")
+        resp = requests.post(
+            f"{YOUART_BASE}/uploads", headers=headers,
+            json={"filename": filename, "content_type": mime,
+                  "file_size": len(data)}, timeout=30)
+        if resp.status_code not in (200, 201):
+            raise ValueError(f"upload request http {resp.status_code}")
+        up = resp.json() or {}
+        if not up.get("upload_url") or not up.get("upload_token"):
+            raise ValueError("upload request returned no upload url")
+        put = requests.request(
+            up.get("upload_method") or "PUT", up["upload_url"],
+            headers=up.get("headers") or {}, data=data, timeout=120)
+        if put.status_code not in (200, 201, 204):
+            raise ValueError(f"upload put http {put.status_code}")
+        done = requests.post(
+            f"{YOUART_BASE}/uploads/complete", headers=headers,
+            json={"upload_token": up["upload_token"]}, timeout=30)
+        if done.status_code not in (200, 201):
+            raise ValueError(f"upload complete http {done.status_code}")
+        url = (done.json() or {}).get("file_url")
+        if not url:
+            raise ValueError("upload returned no file url")
+        return url
+
+    def _youart_media_url(value: str, kind: str) -> str:
+        """One generation input as a YouArt file_url: the
+        bytes always go through YouArt's upload, whether they
+        arrive as an https URL, a data URL or raw base64."""
+        supported = {
+            "image/png": "png", "image/jpeg": "jpg",
+            "image/webp": "webp", "video/mp4": "mp4",
+            "video/quicktime": "mov", "video/webm": "webm",
+            "audio/mpeg": "mp3", "audio/wav": "wav",
+            "audio/x-wav": "wav", "audio/mp4": "m4a",
+            "audio/aac": "aac",
+        }
+        if value.startswith("https://"):
+            resp = requests.get(value, timeout=60)
+            if resp.status_code != 200:
+                raise ValueError(f"media download http {resp.status_code}")
+            raw = resp.content
+            mime = (resp.headers.get("Content-Type") or ""
+                    ).split(";")[0].strip()
+            if mime not in supported:
+                path = value.split("?")[0].lower()
+                for ext, guess in (
+                        (".png", "image/png"), (".jpg", "image/jpeg"),
+                        (".jpeg", "image/jpeg"), (".webp", "image/webp"),
+                        (".mp4", "video/mp4"), (".mov", "video/quicktime"),
+                        (".webm", "video/webm")):
+                    if path.endswith(ext):
+                        mime = guess
+                        break
+        elif value.startswith("data:"):
+            header, _, b64 = value.partition(",")
+            mime = header[5:].split(";")[0] or "application/octet-stream"
+            raw = base64.b64decode(b64)
+        else:
+            # Start and end frames arrive as raw base64 PNG.
+            mime = "image/png"
+            raw = base64.b64decode(value)
+        if mime not in supported:
+            raise ValueError(f"unsupported media type {mime}")
+        return _youart_upload(raw, f"{kind}.{supported[mime]}", mime)
+
+    def _youart_result(outputs):
+        """The finished video in a YouArt generation's
+        outputs: results keyed by output name, "edge-out"
+        first, each a media object with a url (a bare URL
+        string or a list also occur). Returns (url,
+        duration_seconds or None)."""
+        def _one(value):
+            if isinstance(value, str):
+                return value, None
+            if isinstance(value, list):
+                for item in value:
+                    url, duration = _one(item)
+                    if url:
+                        return url, duration
+                return None, None
+            if isinstance(value, dict):
+                if value.get("url"):
+                    duration = value.get("duration")
+                    return value["url"], (
+                        float(duration) if duration else None)
+                urls = value.get("urls") or []
+                if urls:
+                    return urls[0], None
+            return None, None
+
+        if not isinstance(outputs, dict):
+            return None, None
+        keys = ["edge-out"] + [k for k in outputs if k != "edge-out"]
+        for key in keys:
+            url, duration = _one(outputs.get(key))
+            if url:
+                return url, duration
+        return None, None
+
+    def submit_youart_job(job: dict, body: dict, params: dict, prompt: str):
+        """YouArt route for Gemini Omni 1.1 Flash (2026-12-18):
+        flat per run by resolution (pricing.py's FLAT_CLIP
+        tables). The submit follows YouArt's published API
+        docs and the model's own API page (read 2026-12-18):
+        POST /v1/generations with the model's Generate id,
+        its params (mode, prompt, aspect_ratio, duration,
+        resolution, seed) and its media inputs (first_frame,
+        end_frame, video), each input uploaded to YouArt
+        storage first. PAYLOAD-UNVERIFIED until a funded proof
+        job runs. The model's mode names map from the job
+        shape: a plain prompt creates, a start frame animates,
+        a reference video edits."""
+        model = job["model"]
+        inner = {
+            "mode": {"text": "create", "image": "animate",
+                     "reference": "edit"}[params["mode"]],
+            "prompt": prompt,
+            "aspect_ratio": params["aspect_ratio"],
+            "duration": str(params["duration"]),
+            "resolution": params["resolution"].lower(),
+        }
+        apply_video_controls(inner, job, params, "youart")
+        inputs = {}
+        try:
+            if params["mode"] == "image":
+                inputs["first_frame"] = _youart_media_url(
+                    params["start_image"], "first-frame")
+                if params["end_image"]:
+                    inputs["end_frame"] = _youart_media_url(
+                        params["end_image"], "last-frame")
+            elif params["mode"] == "reference" \
+                    and params["reference_video_urls"]:
+                inputs["video"] = _youart_media_url(
+                    params["reference_video_urls"][0], "reference-video")
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        payload = {"model": YOUART_MODEL_IDS[model], "params": inner}
+        if inputs:
+            payload["inputs"] = inputs
+        headers = dict(_api_headers("youart"))
+        # One key per segment. A retry replays that segment,
+        # never the first segment of a longer video.
+        headers["Idempotency-Key"] = (
+            f"{job['id']}-{int(job.get('chain_index') or 0)}")
+        data = _submit_post(
+            job, f"{YOUART_BASE}/generations", headers, payload)
+        task_id = data.get("id") or (data.get("data") or {}).get("id")
+        if not task_id:
+            _submit_failed(job, "submit returned no generation id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
+    def mirror_youart_status(job: dict) -> dict:
+        if not _poll_gate(job):
+            return job
+        try:
+            resp = requests.get(
+                f"{YOUART_BASE}/generations/{job['provider_task_id']}",
+                headers=_api_headers("youart"), timeout=15)
+            if resp.status_code == 200:
+                data = resp.json() or {}
+                status = str(data.get("status") or "")
+                if status == "succeeded":
+                    url, seg_duration = _youart_result(
+                        data.get("outputs") or {})
+                    if url:
+                        seg_cost = None
+                        if data.get("usd_cost"):
+                            seg_cost = round(
+                                float(data["usd_cost"]) * 100, 2)
+                        _poll_done(
+                            job, url, cost_cents=seg_cost,
+                            duration=seg_duration)
+                    else:
+                        _poll_retry_or_fail(job)
+                elif status in ("failed", "canceled"):
+                    error = data.get("error") or {}
+                    detail = (
+                        f"{error.get('code')}: {error.get('message')}"
+                        if error else status)
+                    _poll_fail(job, detail[:200])
+                elif status in ("queued", "processing"):
+                    job["status"] = "running"
+                    jobs[job["id"]] = job
+                else:
+                    _note_unparsed(job, "youart", status, data)
+        except Exception:
+            pass
+        return job
+
     # -- MiniMax direct (spare route) --------------------------------------------
     def submit_minimax_job(job: dict, body: dict, params: dict,
                            prompt: str):
@@ -22559,6 +22770,8 @@ document.getElementById('go').onclick = async () => {{
             submit_vidlab_job(job, body, params, prompt)
         elif provider == "higgsfield":
             submit_higgsfield_job(job, body, params, prompt)
+        elif provider == "youart":
+            submit_youart_job(job, body, params, prompt)
         else:
             submit_fal_job(job, body, params, prompt, base)
 
@@ -22599,6 +22812,8 @@ document.getElementById('go').onclick = async () => {{
             return mirror_vidlab_status(job)
         if provider == "higgsfield":
             return mirror_higgsfield_status(job)
+        if provider == "youart":
+            return mirror_youart_status(job)
         return job
 
 
