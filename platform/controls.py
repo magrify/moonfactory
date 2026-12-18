@@ -796,12 +796,16 @@ IMAGE_CONTROLS = {
                     "inputs": {"references": 9}, "prompt_max": 5000},
     "wan27_image_pro": {"controls": (_seed("vidlab"),),
                         "inputs": {"references": 9}, "prompt_max": 5000},
-    "mai_image26": {"controls": (
-        _format("spicyapi", ("png", "jpeg", "webp")),),
-        "inputs": {}, "prompt_max": 5000},
-    "mai_image26_flash": {"controls": (
-        _format("spicyapi", ("png", "jpeg", "webp")),),
-        "inputs": {}, "prompt_max": 5000},
+    # MAI Image 2.6 pair on VidLab (flipped back
+    # 2026-12-18): VidLab's model pages document no output
+    # format field (prompt, resolution, aspect ratio and n
+    # only, and VidLab refuses a field the model does not
+    # take), so the SpicyAPI format control is gone; the
+    # prompt cap is VidLab's documented 20,000 characters.
+    "mai_image26": {"controls": (), "inputs": {},
+                    "prompt_max": 20000},
+    "mai_image26_flash": {"controls": (), "inputs": {},
+                          "prompt_max": 20000},
     "mai_image27": {"controls": (), "inputs": {}},
     "mai_image27_flash": {"controls": (), "inputs": {}},
     "hunyuan_image35": {"controls": (_seed("vidlab"),),
