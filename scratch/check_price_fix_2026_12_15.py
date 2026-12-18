@@ -79,20 +79,21 @@ for (m, r), sell in WINNING.items():
     check(got == sell, f"winning cell moved {m} {r}: {got} != {sell}")
 
 # Kling 3.0 720p sound: text/image cheapest non-losing,
-# reference and silent unchanged.
+# reference unchanged. Silent text/image moved to the
+# ToAPIs basis 2026-12-18 (cheapest-route pass): 7.513.
 for mode in ("text", "image"):
     e = pricing.per_second_estimate("kling3", "720p", 5, mode=mode,
                                     controls={"audio": True})
-    check(e["sell_cents_per_second"] == 10.485, f"kling3 {mode} {e}")
-    check(e["balance_debit_cents"] == 53, f"kling3 debit {mode}")
-    check(e["sell_cents_per_second"] * (1 - pricing.STRIPE_PCT) >= 10.18 - 1e-9,
+    check(e["sell_cents_per_second"] == 9.666, f"kling3 {mode} {e}")
+    check(e["balance_debit_cents"] == 49, f"kling3 debit {mode}")
+    check(e["sell_cents_per_second"] * (1 - pricing.STRIPE_PCT) >= 9.01 - 1e-9,
           "kling3 below cost plus Stripe percentage")
 ref = pricing.per_second_estimate("kling3", "720p", 5, mode="reference",
                                   controls={"audio": True})
 check(ref["sell_cents_per_second"] == 11.792, "kling3 reference moved")
 silent = pricing.per_second_estimate("kling3", "720p", 5, mode="text",
                                      controls={"audio": False})
-check(silent["sell_cents_per_second"] == 8.525, "kling3 silent moved")
+check(silent["sell_cents_per_second"] == 7.513, "kling3 silent moved")
 
 # Picker display (2026-12-15 follow-up): the shelf figure
 # menus and pricing payloads show for Kling 3.0 720p is the
@@ -101,17 +102,17 @@ check(silent["sell_cents_per_second"] == 8.525, "kling3 silent moved")
 # and silent charges above stay exact, and every other lane
 # still displays its frontier rate.
 shown = pricing.displayed_sell_cents_per_second("kling3", "720p")
-check(shown == 10.485, f"kling3 picker figure {shown}")
+check(shown == 9.666, f"kling3 picker figure {shown}")
 check(min(pricing.displayed_sell_cents_per_second("kling3", r)
-          for r in ("720p", "1080p", "4K")) == 10.485,
+          for r in ("720p", "1080p", "4K")) == 9.666,
       "kling3 lowest picker rate moved")
 check(pricing.frontier_lane("kling3", "720p")["sell_cents_per_second"]
       == 11.792, "kling3 shelf row moved")
 check(ref["balance_debit_cents"] == 59, "kling3 reference debit moved")
 check(pricing.public_pricing()["frontier_lanes"]["kling3"]["720p"]
-      ["sell_cents_per_second"] == 10.485, "public pricing picker figure")
+      ["sell_cents_per_second"] == 9.666, "public pricing picker figure")
 check(pricing.displayed_sell_cents_per_second("kling3", "720p", owner=True)
-      == 10.09, "kling3 owner display")
+      == 9.01, "kling3 owner display")
 for m, rs in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items():
     for r in rs:
         if (m, r) == ("kling3", "720p"):

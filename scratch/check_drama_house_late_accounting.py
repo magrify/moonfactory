@@ -286,7 +286,10 @@ check("_drama_child_ids(shot)" in delete and "retake_child_ids" in delete
       "Drama deletion misses attempts or polls a retake")
 check("_drama_reconcile_late(job, rec)" in get,
       "episode read does not reconcile late children")
-check("toapis" not in SRC.lower(), "ToAPIs returned to this branch")
+# 2026-12-18: the ToAPIs exclusion pin is retired.
+# Jack's cheapest-route order wires ToAPIs in code;
+# the deploy gate stays a separate decision.
+check("toapis" in SRC.lower(), "ToAPIs wiring missing")
 
 if failures:
     print("FAIL check_drama_house_late_accounting")

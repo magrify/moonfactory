@@ -39,21 +39,21 @@ check(drama.DRAMA_RESOLUTION == "720p", "episodes render at 720p")
 check(drama.DRAMA_ASPECT == "9:16", "episodes are tall")
 check(drama.DRAMA_MAX_PEOPLE == 2, "at most two people")
 check(app.DRAMA_POLL_LIMIT_SECONDS == 7200, "drama poll bound is 7200s")
-check(app.provider_for("grok15", "720p") == "kie",
-      "the drama lane routes to Kie")
+check(app.provider_for("grok15", "720p") == "toapis",
+      "the drama lane routes to ToAPIs (cheapest-anywhere pass, 2026-12-18)")
 
 # --- pricing math (the scope's numbers, from the live tables) ---------
 est = pricing.per_second_estimate("grok15", "720p", 20, 0.0, None)
-check(round(est["raw_cost_cents"], 2) == 45.2, "episode raw cost is 45.2 cents (post cut, 2026-11-26)")
-check(est["balance_debit_cents"] == 59, "episode customer price is 59")
+check(round(est["raw_cost_cents"], 2) == 38.4, "episode raw cost is 38.4 cents (ToAPIs grok-video-1.5 rate, 2026-12-18)")
+check(est["balance_debit_cents"] == 51, "episode customer price is 51")
 est_o = pricing.per_second_estimate(
     "grok15", "720p", 20, 0.0, None, owner=True)
-check(est_o["balance_debit_cents"] == 46, "episode owner price is 46 (post cut, 2026-11-26)")
+check(est_o["balance_debit_cents"] == 39, "episode owner price is 39 (ToAPIs rate, 2026-12-18)")
 one = pricing.per_second_estimate("grok15", "720p", 5, 0.0, None)
-check(one["balance_debit_cents"] == 15, "one shot retake is 15 customer")
+check(one["balance_debit_cents"] == 13, "one shot retake is 13 customer")
 one_o = pricing.per_second_estimate(
     "grok15", "720p", 5, 0.0, None, owner=True)
-check(one_o["balance_debit_cents"] == 12, "one shot retake is 12 owner")
+check(one_o["balance_debit_cents"] == 10, "one shot retake is 10 owner")
 
 # --- draft parsing ------------------------------------------------------
 RAW = (

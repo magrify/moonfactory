@@ -6799,9 +6799,15 @@ MODEL_PROVIDER = {
     "kling4": "framehush",  # 720p/1080p 2026-12-10; 4K override below
     # Kling 4.0 Flash via Kie (2026-11-27, Kling route hunt):
     # Kie's flash endpoints price at a flat $0.085/s at 720p,
-    # under Higgsfield's $0.1475/s at the standard markup.
+    # under Higgsfield's $0.094/s (corrected 2026-12-18) at
+    # the standard markup.
     "kling4_flash": "unifically",
-    "kling45_preview": "unifically",
+    # Kling 4.5 Preview rerouted to Kie 2026-12-18
+    # (cheapest-route pass): Kie's text-to-video and
+    # image-to-video endpoints undercut UnificAlly at
+    # both tiers (pricing.py). The UnificAlly submit
+    # stays wired below as the spare.
+    "kling45_preview": "kie",
     "seedance2": "beatapi",
     # Seedance 2.6 pair (2026-12-18): BeatAPI is the
     # cheapest verified route at every tier (see
@@ -6812,12 +6818,12 @@ MODEL_PROVIDER = {
     # same way ($0.05 / $0.11 vs Kie's $0.059 / $0.124); the
     # VidLab route takes no reference video or audio, so the
     # lane is image-references-only (IMAGE_REFS_ONLY_MODELS).
-    "seedance2_fast": "unifically",
+    "seedance2_fast": "toapis",
     "seedance2_mini": "unifically",
     "omni12": "unifically",
     "omni11": "youart",
     "grok": "kie",
-    "grok15": "kie",
+    "grok15": "toapis",
     # Grok Imagine spicy (2026-11-27): the same Kie route as
     # the moderated lane; the mode rides in the submit input.
     "grok_unc": "kie",
@@ -6840,7 +6846,7 @@ MODEL_PROVIDER = {
     # stay wired below as spares.
     "veo3": "unifically",
     "veo3_fast": "kie",
-    "kling3_omni": "unifically",
+    "kling3_omni": "toapis",
     # Veo 3.1 Lite rides Kie since 2026-11-25: Kie bills the
     # model flat per clip ($0.15 at 720p, $0.175 at 1080p,
     # native audio included) where the Eachlabs route billed
@@ -6850,7 +6856,7 @@ MODEL_PROVIDER = {
     "hailuo23": "kie",
     "luma_ray32": "fal",
     "ltx25": "spicyapi",
-    "ltx25_fast": "fal",
+    "ltx25_fast": "replicate",
     "pika22": "fal",
     "vidu_q2": "fal",
     "vidu_q3": "novita",
@@ -6871,20 +6877,20 @@ MODEL_PROVIDER = {
     "vidra3": "vidlab",
     "seedance25_boost": "vidlab",
     "wan25": "vidlab",
-    "wan26": "vidlab",
+    "wan26": "toapis",
     "wan26_flash": "vidlab",
-    "wan27": "unifically",
-    "kling26_std": "unifically",
-    "kling26_pro": "unifically",
-    "kling_o1": "unifically",
+    "wan27": "kie",
+    "kling26_std": "toapis",
+    "kling26_pro": "toapis",
+    "kling_o1": "toapis",
     "hailuo23_fast": "unifically",
     "minimax_h3_max": "vidlab",
-    "vidu_q3_pro": "vidlab",
-    "vidu_q3_turbo": "vidlab",
+    "vidu_q3_pro": "vidu",
+    "vidu_q3_turbo": "vidu",
     "vidu_q3_mix": "vidlab",
     "skyreels_v4_fast": "vidlab",
     "skyreels_v4_std": "vidlab",
-    "seedance15pro": "vidlab",
+    "seedance15pro": "toapis",
     "seedance10pro_fast": "unifically",
     "pixverse_v6_max": "vidlab",
     # UnificAlly catalog wiring (2026-11-27): lanes the
@@ -6892,20 +6898,20 @@ MODEL_PROVIDER = {
     "kling21": "unifically",
     "kling21_master": "unifically",
     "kling25_turbo": "unifically",
-    "kling3_turbo": "unifically",
+    "kling3_turbo": "toapis",
     "seedance10": "unifically",
     "seedance10_pro": "unifically",
-    "hailuo20": "unifically",
+    "hailuo20": "toapis",
     "h3_lite": "unifically",
-    "h3_fast": "unifically",
+    "h3_fast": "minimax",
     "h3_max_turbo": "unifically",
     "happyhorse10": "unifically",
     "veo3_lite_relaxed": "unifically",
     # Uncensored lanes (2026-11-17): cheapest route per model
     # across the three uncensored suppliers (route rule).
     "wan22_unc": "spicyapi",
-    "wan3_unc": "spicyapi",
-    "seedance25_unc": "spicyapi",
+    "wan3_unc": "wavespeed",
+    "seedance25_unc": "wavespeed",
     "vidu_q3_unc": "spicyapi",
     "minimax_h3_unc": "hotapi",
     # Wan 2.6 / 2.7 moved from Wiro to SpicyAPI 2026-11-17:
@@ -6916,12 +6922,12 @@ MODEL_PROVIDER = {
     # submit path stays wired as the spare.
     "wan26_unc": "spicyapi",
     "wan27_unc": "spicyapi",
-    "wan3pro_unc": "wiro",
+    "wan3pro_unc": "spicyapi",
     "wan3prime_unc": "spicyapi",
     "wan22_lora_unc": "spicyapi",
     "seedance2_unc": "spicyapi",
-    "seedance2fast_unc": "spicyapi",
-    "seedance2mini_unc": "spicyapi",
+    "seedance2fast_unc": "hotapi",
+    "seedance2mini_unc": "hotapi",
     "seedance15pro_unc": "spicyapi",
     "ltx23_unc": "spicyapi",
     "ltx23_lora_unc": "spicyapi",
@@ -6950,6 +6956,7 @@ PROVIDER_KEY_ENV = {
     "fal": "FAL_KEY",
     "beatapi": "BEATAPI_KEY",
     "kie": "KIE_API_KEY",
+    "toapis": "TOAPIS_API_KEY",
     "cometapi": "COMETAPI_API_KEY",
     "piapi": "PIAPI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
@@ -6988,16 +6995,30 @@ MODEL_PROVIDER_OVERRIDES = {
     # UnificAlly plain rates. MiniMax H3 Max: 480p/720p
     # run on UnificAlly; 1080p stays on VidLab because
     # UnificAlly's H3 Max caps at 768p (the 720p tier).
-    "seedance2": {"720p": "unifically",
+    "seedance2": {"480p": "cometapi", "720p": "unifically",
                   "1080p": "unifically", "4K": "unifically"},
     "minimax_h3_max": {"480p": "unifically",
-                       "720p": "unifically"},
+                       "720p": "cometapi"},
     # Kling 4.0 (2026-12-10): FrameHush has no 4K tier.
     "kling4": {"4K": "unifically"},
     # 2026-12-15: only the new tiers move; the older
     # Vidu Q4 and Veo 3.1 Lite tiers stay on their route.
-    "vidu_q4": {"2K": "unifically", "4K": "unifically"},
-    "veo3_lite": {"4K": "unifically"},
+    "vidu_q4": {"1080p": "vidu", "2K": "unifically",
+                "4K": "unifically"},
+    "veo3_lite": {"720p": "toapis", "1080p": "toapis",
+                  "4K": "unifically"},
+    # Cheapest-anywhere pass (2026-12-18): per-tier splits
+    # for the lanes whose cheapest route covers only some
+    # tiers. Grok 1.0's ToAPIs rate wins at 480p and 720p;
+    # 1080p stays on Kie. Veo 3.1 Fast's ToAPIs gateway
+    # tier is 720p only. LTX-2.5 Pro and Wan 2.5 move to
+    # Kie at 720p and 1080p only. Vidu Q3 Mix's official
+    # rate is verified at 720p only.
+    "grok": {"480p": "toapis", "720p": "toapis"},
+    "veo3_fast": {"720p": "toapis"},
+    "ltx25": {"720p": "kie", "1080p": "kie"},
+    "wan25": {"720p": "kie", "1080p": "kie"},
+    "vidu_q3_mix": {"720p": "vidu"},
 }
 
 # Per-mode route overrides: a lane whose cheapest route covers
@@ -7018,7 +7039,7 @@ MODEL_PROVIDER_OVERRIDES = {
 # text and image jobs. SpicyAPI's rates are recorded in
 # pricing.py's DISPLACED_RATES as kling3_spicyapi.
 MODEL_PROVIDER_MODE_OVERRIDES = {
-    "kling3": {"text": "spicyapi", "image": "spicyapi"},
+    "kling3": {"text": "toapis", "image": "toapis"},
     # Seedance 2.5 Flash (2026-11-27 route check): text
     # and reference modes run on UnificAlly (cheaper at
     # both tiers); image mode stays on VidLab because
@@ -7032,6 +7053,18 @@ MODEL_PROVIDER_MODE_OVERRIDES = {
     "seedance25_flash": {"text": "unifically",
                          "reference": "unifically",
                          "image": "vidlab"},
+    # Cheapest-anywhere pass (2026-12-18): Seedance 2.0
+    # Fast reference jobs stay on UnificAlly (ToAPIs bills
+    # that model per token and a reference video's input
+    # tokens are not separately priced in its published
+    # rate). Wan 2.6 Flash text jobs stay on VidLab
+    # (ToAPIs' flash model errors on prompt-only
+    # requests). LTX-2.5 reference jobs stay on SpicyAPI
+    # (Kie publishes no LTX reference endpoint).
+    "seedance2_fast": {"reference": "unifically"},
+    "wan26_flash": {"image": "toapis",
+                    "reference": "toapis"},
+    "ltx25": {"reference": "spicyapi"},
 }
 
 
@@ -7148,7 +7181,7 @@ LANE_AUDIO = {
     "pika22": {"native_speech": False, "native_audio": False,
                "note": "silent"},
     "vidu_q2": {"native_speech": False, "native_audio": True,
-                "note": "Vidu native audio; speech unconfirmed; lane price-paused"},
+                "note": "Vidu native audio; speech unconfirmed; priced per finished video on the fal route (2026-12-18)"},
     "vidu_q3": {"native_speech": True, "native_audio": True,
                 "note": "Vidu Q3 native audio incl. speech; audio on in the wired payload"},
     "vidu_q4": {"native_speech": True, "native_audio": True,
@@ -11187,6 +11220,14 @@ def _duration_shape(model: str, resolution=None, mode=None,
             natives = chain = list(range(3, 16))
     elif model == "omni12" and resolution == "4K":
         natives = chain = list(range(5, 16))
+    elif model == "veo3_fast" and resolution == "720p":
+        # ToAPIs' Veo gateway (cheapest-anywhere pass,
+        # 2026-12-18) fixes every generation at 8 seconds,
+        # so this tier sells 8 second segments only; the
+        # Kie tiers keep the 4 / 6 / 8 steps.
+        natives = chain = [8]
+    elif model == "veo3_lite" and resolution in ("720p", "1080p"):
+        natives = chain = [8]
     return natives, chain
 
 
@@ -11878,9 +11919,11 @@ FAL_ENDPOINTS = {
     ("ltx25_fast", "image"): "lightricks/ltx-2.5/image-to-video/fast",
     ("pika22", "text"): "fal-ai/pika/v2.2/text-to-video",
     ("pika22", "image"): "fal-ai/pika/v2.2/image-to-video",
-    # Vidu Q2: wired but price-paused (no published per-second
-    # rate in the 2026-11-16 audit, so pricing.py carries no rate
-    # for it and the lane stays paused until one is recorded).
+    # Vidu Q2: priced per finished video on this route
+    # (fal's published per-video prices, recorded in
+    # pricing.py 2026-12-18; the lane was price-paused
+    # from its 2026-11-16 wiring until then, because fal
+    # published no per-second rate for it).
     ("vidu_q2", "text"): "fal-ai/vidu/q2/text-to-video",
     ("vidu_q2", "image"): "fal-ai/vidu/q2/image-to-video",
 }
@@ -17008,6 +17051,49 @@ document.getElementById('go').onclick = async () => {{
             if not task_id:
                 raise RuntimeError("image submit returned no task id")
             job["provider_task_id"] = task_id
+        elif provider == "kie":
+            # FLUX.1 Kontext on Kie's jobs API (cheapest-
+            # anywhere pass, 2026-12-18): the market model
+            # rides createTask like the video lanes, with the
+            # exact flux-kontext-pro build named in the input.
+            tier, _, aspect = size.partition("-")
+            image_input = {"prompt": prompt, "model": endpoint,
+                           "aspect_ratio": aspect or "1:1",
+                           "output_format": "png"}
+            if source_image:
+                image_input["input_image"] = _beatapi_media_url(
+                    source_image, "edit-source")
+            data = _submit_post(
+                job, f"{KIE_BASE}/api/v1/jobs/createTask",
+                _api_headers("kie"),
+                {"model": "flux1-kontext", "input": image_input})
+            payload = data.get("data") or {}
+            task_id = (payload.get("taskId")
+                       or payload.get("task_id") or payload.get("id"))
+            if not task_id:
+                raise RuntimeError("image submit returned no task id")
+            job["provider_task_id"] = task_id
+        elif provider == "toapis":
+            # GPT Image 2 on ToAPIs (cheapest-anywhere pass,
+            # 2026-12-18): POST /v1/images/generations, flat
+            # per image at every tier. PAYLOAD-UNVERIFIED
+            # until a funded job runs.
+            tier, _, aspect = size.partition("-")
+            payload = {"model": endpoint, "prompt": prompt}
+            if aspect:
+                payload["aspect_ratio"] = aspect
+            resp = requests.post(
+                f"{TOAPIS_BASE}/v1/images/generations",
+                headers=_api_headers("toapis"),
+                json=payload, timeout=30)
+            if resp.status_code not in (200, 201, 202):
+                raise RuntimeError(
+                    f"image submit http {resp.status_code}")
+            data = (resp.json() or {}).get("data") or {}
+            task_id = data.get("id") or data.get("task_id")
+            if not task_id:
+                raise RuntimeError("image submit returned no task id")
+            job["provider_task_id"] = task_id
         elif provider == "wiro":
             # Wiro's own quick-start requires a resolution on this
             # model (lowercase values, "1k"/"1.5k"/"2k"); the
@@ -17591,6 +17677,60 @@ document.getElementById('go').onclick = async () => {{
                         # where a provider keeps a refusal fee.
                         # That fee is the platform's cost of a
                         # failed lane, never the customer's.
+                        _fail_provider_image(
+                            job, "the image could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "kie":
+                resp = requests.get(
+                    f"{KIE_BASE}/api/v1/jobs/recordInfo",
+                    params={"taskId": job["provider_task_id"]},
+                    headers=_api_headers("kie"), timeout=15)
+                if resp.status_code == 200:
+                    data = (resp.json() or {}).get("data") or {}
+                    state = data.get("state")
+                    if state == "success":
+                        urls = []
+                        raw = data.get("resultJson")
+                        if raw:
+                            try:
+                                urls = (json.loads(raw) or {}).get(
+                                    "resultUrls") or []
+                            except Exception:
+                                urls = []
+                        if urls:
+                            _settle_provider_image(job, urls[0])
+                        else:
+                            _fail_provider_image(
+                                job, "the image came back empty, nothing was charged")
+                    elif state == "fail":
+                        _fail_provider_image(
+                            job, "the image could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "toapis":
+                resp = requests.get(
+                    f"{TOAPIS_BASE}/v1/images/generations/"
+                    f"{job['provider_task_id']}",
+                    headers=_api_headers("toapis"), timeout=15)
+                if resp.status_code == 200:
+                    data = (resp.json() or {}).get("data") or {}
+                    status = str(data.get("status") or "").lower()
+                    if status == "completed":
+                        url = None
+                        results = ((data.get("result") or {})
+                                   .get("data") or [])
+                        if results and isinstance(results[0], dict):
+                            url = results[0].get("url")
+                        if url:
+                            _settle_provider_image(job, url)
+                        else:
+                            _fail_provider_image(
+                                job, "the image came back empty, nothing was charged")
+                    elif status in ("failed", "error", "cancelled",
+                                     "canceled"):
                         _fail_provider_image(
                             job, "the image could not be made, nothing was charged")
                     else:
@@ -19641,6 +19781,8 @@ document.getElementById('go').onclick = async () => {{
     # Uncensored-lane suppliers (2026-11-17 wiring pass).
     SPICYAPI_BASE = "https://api.spicyapi.ai"
     HOTAPI_BASE = "https://api.hotapi.ai"
+    TOAPIS_BASE = "https://api.toapis.com"
+    REPLICATE_BASE = "https://api.replicate.com"
     WIRO_BASE = "https://api.wiro.ai"
 
     def _api_headers(provider: str) -> dict:
@@ -20191,6 +20333,12 @@ document.getElementById('go').onclick = async () => {{
             # published.
             _submit_kie_pixverse_v7(job, params, prompt)
             return
+        if model == "kling45_preview":
+            # Its own documented input shapes (Kie's two
+            # preview endpoints); the generic branches
+            # below would send fields they never published.
+            _submit_kie_kling45(job, params, prompt)
+            return
         if model in ("veo3", "veo3_fast"):
             # The Quality and Fast tiers ride the same unified
             # veo-3-1 endpoint since the 2026-11-25 reroute,
@@ -20250,6 +20398,16 @@ document.getElementById('go').onclick = async () => {{
             # supplier's 540p tier.
             ("vidu_q4", "image"): "vidu-q4/image-to-video",
             ("vidu_q4", "reference"): "vidu-q4/reference-to-video",
+            # Cheapest-anywhere pass (2026-12-18): Wan 2.5
+            # at 720p/1080p, Wan 2.7 at every tier and
+            # LTX-2.5 Pro at 720p/1080p ride Kie (pricing.py).
+            ("wan25", "text"): "wan/2-5-text-to-video",
+            ("wan25", "image"): "wan/2-5-image-to-video",
+            ("wan27", "text"): "wan/2-7-text-to-video",
+            ("wan27", "image"): "wan/2-7-image-to-video",
+            ("wan27", "reference"): "wan/2-7-r2v",
+            ("ltx25", "text"): "ltx/2-5-pro-text-to-video",
+            ("ltx25", "image"): "ltx/2-5-pro-image-to-video",
         }
         slug = slugs.get((model, mode))
         if not slug:
@@ -20348,6 +20506,14 @@ document.getElementById('go').onclick = async () => {{
             # no audio switch, so nothing is sent for it.
             # Payload-unverified like the rest of this submit
             # until the funded pass.
+            inp["resolution"] = params["resolution"]
+        if model in ("wan25", "wan27"):
+            # Wan on Kie (2026-12-18): the tier rides in the
+            # input and native audio is generated in the
+            # same pass, per Kie's Wan model pages.
+            inp["resolution"] = params["resolution"]
+            inp["generate_audio"] = True
+        if model == "ltx25":
             inp["resolution"] = params["resolution"]
         if model == "vidu_q4":
             # Vidu Q4 Preview (route audit, 2026-11-26): Kie's
@@ -20564,6 +20730,66 @@ document.getElementById('go').onclick = async () => {{
         job["provider_task_id"] = task_id
         jobs[job["id"]] = job
 
+    def _submit_kie_kling45(job: dict, params: dict, prompt: str):
+        """Kling 4.5 Preview on Kie (lane rerouted
+        2026-12-18, cheapest-route pass): POST
+        /api/v1/jobs/createTask with
+        kling-4.5-preview/text-to-video or
+        kling-4.5-preview/image-to-video, polled by the
+        shared Kie mirror. Exactly Kie's documented fields
+        (Kie's Kling 4.5 page and endpoint docs, read
+        2026-12-18): prompt, duration (3 to 45 whole
+        seconds, always sent — an omitted duration bills
+        the prompt's stated length or 30 seconds) and
+        resolution (480p / 1080p) on both endpoints; text
+        alone carries aspect_ratio, and image mode carries
+        first_frame_url with an optional last_frame_url
+        (an end frame alone is not supported, and lane
+        validation already refuses one). Native stereo
+        audio is generated with every video and has no
+        switch, so no audio field is sent. Kie exposes no
+        reference endpoint for this preview and the lane
+        sells no references (caps (0, 0, 0)), so a
+        reference job fails here honestly rather than
+        riding a shape the supplier never published. The
+        displaced UnificAlly submit stays wired as the
+        spare. PAYLOAD-UNVERIFIED until the first real
+        job runs on the funded Kie balance."""
+        mode = params["mode"]
+        if mode not in ("text", "image"):
+            _submit_failed(
+                job, "no kie route for kling45_preview "
+                f"{mode} mode")
+        inp = {
+            "prompt": prompt,
+            "duration": int(params["duration"]),
+            "resolution": params["resolution"],
+        }
+        slug = "kling-4.5-preview/text-to-video"
+        try:
+            if mode == "image":
+                slug = "kling-4.5-preview/image-to-video"
+                inp["first_frame_url"] = _beatapi_media_url(
+                    params["start_image"], "first-frame")
+                if params["end_image"]:
+                    inp["last_frame_url"] = _beatapi_media_url(
+                        params["end_image"], "last-frame")
+            else:
+                inp["aspect_ratio"] = params["aspect_ratio"]
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(inp, job, params, "kie")
+        data = _submit_post(
+            job, f"{KIE_BASE}/api/v1/jobs/createTask",
+            _api_headers("kie"), {"model": slug, "input": inp})
+        payload = data.get("data") or {}
+        task_id = (payload.get("taskId") or payload.get("task_id")
+                   or payload.get("id"))
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
     def mirror_kie_status(job: dict) -> dict:
         if not _poll_gate(job):
             return job
@@ -20623,7 +20849,12 @@ document.getElementById('go').onclick = async () => {{
         follows its naming and is unconfirmed. No audio switch is
         sent: none is published for these endpoints."""
         ids = {"seedance": "seedance-2-5-260628",
-               "wan3_prime": "wan-3-0-prime"}
+               "wan3_prime": "wan-3-0-prime",
+               # Cheapest-anywhere pass (2026-12-18):
+               # Seedance 2.0 at 480p and MiniMax H3 Max at
+               # 720p ride CometAPI's own catalog ids.
+               "seedance2": "doubao-seedance-2-0",
+               "minimax_h3_max": "minimax-h3-max"}
         # CometAPI takes a pixel size. The 480p tier routes here
         # since pricing round 2 (2026-11-16); its catalog lists
         # that tier as 854x480 landscape, and the 9:16 raster is
@@ -21672,6 +21903,21 @@ document.getElementById('go').onclick = async () => {{
                 "bytedance/seedance-2.5-flash/image-to-video",
             ("seedance25_flash", "reference"):
                 "bytedance/seedance-2.5-flash/reference-to-video",
+            # Cheapest-anywhere pass (2026-12-18): Seedance
+            # 2.5 and Wan 3.0 Spicy moved from SpicyAPI to
+            # WaveSpeed's list rates (pricing.py).
+            ("seedance25_unc", "text"):
+                "bytedance/seedance-2.5/text-to-video",
+            ("seedance25_unc", "image"):
+                "bytedance/seedance-2.5/image-to-video",
+            ("seedance25_unc", "reference"):
+                "bytedance/seedance-2.5/reference-to-video",
+            ("wan3_unc", "text"):
+                "alibaba/wan-3.0/text-to-video-spicy",
+            ("wan3_unc", "image"):
+                "alibaba/wan-3.0/image-to-video-spicy",
+            ("wan3_unc", "reference"):
+                "alibaba/wan-3.0/reference-to-video-spicy",
             ("vidu_q4", "image"): "vidu/q4/image-to-video",
             ("vidu_q4", "reference"): "vidu/q4/reference-to-video",
             ("pixverse_v6", "text"): "pixverse/pixverse-v6/text-to-video",
@@ -21895,15 +22141,29 @@ document.getElementById('go').onclick = async () => {{
             endpoint = "start-end2video"
         else:
             endpoint = endpoints[mode]
+        # Cheapest-anywhere pass (2026-12-18): this direct
+        # route is now primary for Q3 Pro, Q3 Turbo, Q3 Mix
+        # at 720p and Q4 at 1080p, priced at Vidu's standard
+        # rates in pricing.py, so off-peak stays off.
+        # viduq3-pro takes no reference jobs; a Pro reference
+        # job rides the turbo model on the reference
+        # endpoint, the only Q3 build that takes them.
+        vidu_models = {"vidu_q3_pro": "viduq3-pro",
+                       "vidu_q3_turbo": "viduq3-turbo",
+                       "vidu_q3_mix": "viduq3",
+                       "vidu_q4": "viduq4-preview"}
+        vidu_model = vidu_models.get(job["model"], "viduq3-turbo")
+        if job["model"] == "vidu_q3_pro" and mode == "reference":
+            vidu_model = "viduq3-turbo"
         payload = {
-            "model": "viduq3-turbo",
+            "model": vidu_model,
             "prompt": prompt,
             "duration": params["duration"],
             "resolution": "540p" if params["resolution"] == "480p"
             else params["resolution"],
             "aspect_ratio": params["aspect_ratio"],
             "audio": True,
-            "off_peak": True,
+            "off_peak": False,
         }
         try:
             if mode == "image":
@@ -22181,9 +22441,20 @@ document.getElementById('go').onclick = async () => {{
                     "image_url": {"url": _data_uri(params["end_image"])},
                     "role": "last_frame",
                 })
-        payload = {"model": "MiniMax-H3", "content": content,
+        # Cheapest-anywhere pass (2026-12-18): h3_fast is
+        # primary on this direct route. Its model id is
+        # MiniMax's published highspeed build name as
+        # carried in ToAPIs' catalog; PAYLOAD-UNVERIFIED on
+        # MiniMax's own docs.
+        minimax_models = {"h3_fast": "MiniMax-H3-Highspeed"}
+        minimax_res = {"480p": "480P", "720p": "768P",
+                       "1080p": "1080P", "2K": "2K"}
+        payload = {"model": minimax_models.get(
+                       job["model"], "MiniMax-H3"),
+                   "content": content,
                    "duration": params["duration"],
-                   "resolution": "768P"}
+                   "resolution": minimax_res.get(
+                       params["resolution"], "768P")}
         data = _submit_post(job, f"{MINIMAX_BASE}/v2/video_generation",
                             _api_headers("minimax"), payload)
         task_id = (data.get("task_id")
@@ -22243,6 +22514,11 @@ document.getElementById('go').onclick = async () => {{
         "wan26_unc": "alibaba/wan-2.6-spicy/image-to-video",
         "wan27_unc": "alibaba/wan-2.7-spicy/image-to-video",
         "wan3prime_unc": "alibaba/wan-3.0-prime-spicy/image-to-video",
+        # Wan 3.0 Pro (uncensored build) moved from Wiro
+        # (cheapest-anywhere pass, 2026-12-18); the id
+        # follows the supplier's wan-3.0 spicy naming and
+        # is PAYLOAD-UNVERIFIED.
+        "wan3pro_unc": "alibaba/wan-3.0-pro-spicy/image-to-video",
         "wan22_lora_unc": "alibaba/wan-2.2-spicy-lora/image-to-video",
         "seedance2_unc": "bytedance/seedance-2.0-spicy/image-to-video",
         "seedance2fast_unc": "bytedance/seedance-2.0-fast-spicy/image-to-video",
@@ -22480,11 +22756,27 @@ document.getElementById('go').onclick = async () => {{
         references. The platform's 720p tier is the supplier's
         768p tier. Audio is always on for this build; there is
         no switch to send."""
+        # Cheapest-anywhere pass (2026-12-18): the Seedance
+        # 2.0 Fast and Mini spicy builds moved from SpicyAPI
+        # to HotAPI's per-mode endpoints; their tiers ride
+        # at the platform's own labels (no 768p mapping).
+        if job["model"] in ("seedance2fast_unc",
+                            "seedance2mini_unc"):
+            kind = ("fast" if job["model"] == "seedance2fast_unc"
+                    else "mini")
+            hot_path = (f"/v1/seedance-2.0-{kind}-spicy/" + {
+                "text": "text-to-video",
+                "image": "image-to-video",
+                "reference": "reference-to-video"}[params["mode"]])
+            hot_res = params["resolution"]
+        else:
+            hot_path = "/v1/minimax-h3-spicy"
+            hot_res = {"480p": "480p", "720p": "768p",
+                       "1080p": "1080p", "2K": "2k",
+                       "4K": "4k"}[params["resolution"]]
         inp = {"prompt": prompt,
                "duration_seconds": params["duration"],
-               "resolution": {"480p": "480p", "720p": "768p",
-                              "1080p": "1080p", "2K": "2k",
-                              "4K": "4k"}[params["resolution"]],
+               "resolution": hot_res,
                "ratio": params["aspect_ratio"]}
         try:
             if params["mode"] == "image":
@@ -22506,7 +22798,7 @@ document.getElementById('go').onclick = async () => {{
             _submit_failed(job, f"media upload failed: {exc}")
         apply_video_controls(inp, job, params, "hotapi")
         data = _submit_post(
-            job, f"{HOTAPI_BASE}/v1/minimax-h3-spicy",
+            job, f"{HOTAPI_BASE}{hot_path}",
             _api_headers("hotapi"), inp)
         payload = data.get("data") or data
         task_id = (payload.get("task_id") or payload.get("taskId")
@@ -22557,6 +22849,357 @@ document.getElementById('go').onclick = async () => {{
         except Exception:
             pass
         return job
+
+    # -- ToAPIs (cheapest-anywhere pass, 2026-12-18) --------------------------
+    TOAPIS_VIDEO_MODELS = {
+        "kling3": "kling-v3",
+        "kling3_omni": "kling-v3-omni",
+        "kling_o1": "kling-video-o1",
+        "kling3_turbo": "kling-3.0-turbo",
+        "kling26_std": "kling-v2-6",
+        "kling26_pro": "kling-v2-6",
+        "grok": "grok-video-1.0",
+        "grok15": "grok-video-1.5",
+        "hailuo20": "MiniMax-Hailuo-02",
+        "seedance15pro": "doubao-seedance-1-5-pro",
+        "seedance2_fast": "seedance-2-fast",
+        "wan26": "wan2.6",
+        "wan26_flash": "wan2.6-flash",
+        "veo3_fast": "veo3.1-fast",
+        "veo3_lite": "veo3.1-lite",
+    }
+
+    def submit_toapis_job(job: dict, body: dict, params: dict,
+                          prompt: str):
+        """ToAPIs unified video API: POST /v1/videos/generations,
+        poll GET /v1/videos/generations/{id}. Field shapes follow
+        ToAPIs' own model guides (read 2026-12-18); media rides
+        as public URLs because the API rejects base64 input.
+        PAYLOAD-UNVERIFIED until a funded job runs: the ToAPIs
+        balance is $0, so no live submit has been made. Two
+        billing shapes are recorded in pricing.py and flagged
+        for the funded proof: seedance-2-fast bills per token
+        (the wired rate is the published per-second conversion)
+        and MiniMax-Hailuo-02 bills per request by duration
+        bucket (the wired rate is the dearest bucket's
+        per-second figure, so no sold length under-recovers)."""
+        model = job["model"]
+        mode = params["mode"]
+        res = params["resolution"]
+        slug = TOAPIS_VIDEO_MODELS.get(model)
+        if not slug:
+            _submit_failed(job, f"no toapis model for {model}")
+        payload = {"model": slug, "prompt": prompt}
+        duration = int(params["duration"])
+        try:
+            first = (_beatapi_media_url(
+                params["start_image"], "first-frame")
+                if params.get("start_image") else None)
+            last = (_beatapi_media_url(
+                params["end_image"], "last-frame")
+                if params.get("end_image") else None)
+            ref_images = [
+                _beatapi_media_url(u, "reference-image")
+                for u in (params.get("reference_image_urls") or [])]
+            ref_videos = [
+                _beatapi_media_url(u, "reference-video")
+                for u in (params.get("reference_video_urls") or [])]
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        kling_mode = {"720p": "std", "1080p": "pro",
+                      "4K": "4k"}.get(res, "std")
+        if model in ("kling3", "kling3_omni"):
+            payload["mode"] = kling_mode
+            payload["duration"] = duration
+            frames = []
+            if first:
+                frames.append({"url": first, "role": "first_frame"})
+            if last:
+                frames.append({"url": last, "role": "last_frame"})
+            if frames:
+                payload["image_with_roles"] = frames
+            if mode == "reference" and ref_images:
+                payload["reference_images"] = ref_images
+            if mode == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if model == "kling3":
+                apply_video_controls(payload, job, params, "toapis")
+            else:
+                # Omni's sound record stays on the UnificAlly
+                # builder (its spare submit applies it there);
+                # the pick itself rides here directly.
+                payload["audio"] = (
+                    (params.get("controls") or {}).get("audio")
+                    is not False)
+            if (params.get("controls") or {}).get(
+                    "shot_type") == "multi":
+                payload["multi_shot"] = True
+                payload["shot_type"] = "intelligence"
+        elif model == "kling_o1":
+            payload["mode"] = "std" if res == "720p" else "pro"
+            payload["duration"] = duration
+            images = ([first] if first else []) + ref_images
+            if images:
+                payload["image_list"] = images
+            if ref_videos:
+                payload["video_list"] = ref_videos
+            # The current O1 protocol takes no audio field.
+        elif model == "kling3_turbo":
+            # Resolution field, not mode; first frame only,
+            # and the endpoint rejects a last frame and
+            # audio fields, so neither is sent.
+            payload["resolution"] = res
+            payload["duration"] = duration
+            if first:
+                payload["reference_images"] = [first]
+            if mode == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+        elif model in ("kling26_std", "kling26_pro"):
+            payload["mode"] = (
+                "std" if model == "kling26_std" else "pro")
+            payload["duration"] = duration
+            frames = []
+            if first:
+                frames.append({"url": first, "role": "first_frame"})
+            if last:
+                frames.append({"url": last, "role": "last_frame"})
+            if frames:
+                payload["image_with_roles"] = frames
+            if mode == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if model == "kling26_pro":
+                # Same spare-builder arrangement as Omni:
+                # the sound pick rides directly.
+                payload["audio"] = (
+                    (params.get("controls") or {}).get("audio")
+                    is not False)
+            else:
+                # The std lane is silent; audio on the v2-6
+                # endpoint forces pro billing, so it is
+                # never requested here.
+                payload["audio"] = False
+        elif model in ("grok", "grok15"):
+            payload["duration"] = duration
+            payload["resolution"] = res
+            payload["aspect_ratio"] = params["aspect_ratio"]
+            if model == "grok15":
+                if mode == "reference":
+                    payload["video_generation_mode"] = (
+                        "reference_images_to_video")
+                elif first and ref_images:
+                    payload["video_generation_mode"] = (
+                        "first_frame_reference_images_to_video")
+                elif first:
+                    payload["video_generation_mode"] = (
+                        "first_frame_image_to_video")
+                else:
+                    payload["video_generation_mode"] = (
+                        "text_to_video")
+            if first:
+                payload["image"] = first
+            if ref_images:
+                payload["reference_images"] = ref_images
+        elif model == "hailuo20":
+            payload["duration"] = duration
+            payload["resolution"] = {
+                "480p": "512P", "720p": "768P",
+                "1080p": "1080P"}.get(res, "768P")
+            if first:
+                payload["image_urls"] = [first]
+            if last:
+                payload.setdefault("metadata", {})[
+                    "last_frame_image"] = last
+        elif model == "seedance15pro":
+            payload["resolution"] = res
+            payload["duration"] = duration
+            payload["aspect_ratio"] = params["aspect_ratio"]
+            # The lane's product shape is silent with the
+            # platform voiceover, exactly as on VidLab; the
+            # endpoint's own audio stays off.
+            payload["generate_audio"] = False
+            frames = []
+            if first:
+                frames.append({"url": first, "role": "first_frame"})
+            if last:
+                frames.append({"url": last, "role": "last_frame"})
+            if frames:
+                payload["image_with_roles"] = frames
+        elif model == "seedance2_fast":
+            payload["resolution"] = res
+            payload["duration"] = duration
+            payload["aspect_ratio"] = params["aspect_ratio"]
+            urls = ([first] if first else []) + ref_images
+            if urls:
+                payload["image_urls"] = urls
+        elif model in ("wan26", "wan26_flash"):
+            payload["resolution"] = res
+            payload["duration"] = duration
+            payload["audio"] = (
+                (params.get("controls") or {}).get("audio")
+                is not False)
+            if first:
+                payload["image_urls"] = [first]
+            if mode == "reference":
+                refs = ref_images + ref_videos
+                if refs:
+                    payload.setdefault("metadata", {})[
+                        "reference_urls"] = refs
+            if model == "wan26" and mode == "text":
+                rasters = {
+                    "720p": {"16:9": "1280*720", "9:16": "720*1280",
+                             "1:1": "720*720"},
+                    "1080p": {"16:9": "1920*1080",
+                              "9:16": "1080*1920",
+                              "1:1": "1080*1080"}}
+                size = rasters.get(res, {}).get(
+                    params["aspect_ratio"])
+                if size:
+                    payload["size"] = size
+            negative = (params.get("controls") or {}).get(
+                "negative_prompt")
+            if negative:
+                payload.setdefault("metadata", {})[
+                    "negative_prompt"] = negative
+        elif model in ("veo3_fast", "veo3_lite"):
+            # The gateway fixes every generation at 8
+            # seconds; the duration shape for these tiers
+            # sells 8 second segments only (_duration_shape).
+            payload["duration"] = 8
+            payload["aspect_ratio"] = (
+                params["aspect_ratio"]
+                if params["aspect_ratio"] in ("16:9", "9:16")
+                else "16:9")
+            if first:
+                urls = [first] + ([last] if last else [])
+                payload["image_urls"] = urls
+                payload.setdefault("metadata", {})[
+                    "generation_type"] = "frame"
+            elif ref_images:
+                payload["image_urls"] = ref_images
+                payload.setdefault("metadata", {})[
+                    "generation_type"] = "reference"
+            payload.setdefault("metadata", {})["resolution"] = res
+        payload["client_business_id"] = (
+            f"{job['id']}-{int(job.get('chain_index') or 0)}")
+        data = _submit_post(
+            job, f"{TOAPIS_BASE}/v1/videos/generations",
+            _api_headers("toapis"), payload)
+        payload_data = data.get("data") or {}
+        task_id = (payload_data.get("id") or data.get("id")
+                   or payload_data.get("task_id"))
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
+    def mirror_toapis_status(job: dict) -> dict:
+        if not _poll_gate(job):
+            return job
+        try:
+            resp = requests.get(
+                f"{TOAPIS_BASE}/v1/videos/generations/"
+                f"{job['provider_task_id']}",
+                headers=_api_headers("toapis"), timeout=15)
+            if resp.status_code == 200:
+                data = (resp.json() or {}).get("data") or {}
+                status = str(data.get("status") or "").lower()
+                if status == "completed":
+                    url = None
+                    results = ((data.get("result") or {})
+                               .get("data") or [])
+                    if results and isinstance(results[0], dict):
+                        url = results[0].get("url")
+                    if url:
+                        _poll_done(job, url)
+                    else:
+                        _poll_retry_or_fail(job)
+                elif status in ("failed", "error", "cancelled",
+                                "canceled"):
+                    error = data.get("error")
+                    message = (
+                        error.get("message")
+                        if isinstance(error, dict) else error)
+                    _poll_fail(job, str(message or "")[:200])
+                elif status in ("queued", "in_progress",
+                                "processing", "running", "pending"):
+                    job["status"] = "running"
+                    jobs[job["id"]] = job
+                else:
+                    _note_unparsed(job, "toapis", status, data)
+        except Exception:
+            pass
+        return job
+
+    # -- Replicate (LTX-2.5 Fast, 2026-12-18) --------------------------------
+    def submit_replicate_job(job: dict, body: dict, params: dict,
+                             prompt: str):
+        """Replicate predictions for lightricks/ltx-2.5-fast:
+        POST /v1/models/lightricks/ltx-2.5-fast/predictions,
+        poll GET /v1/predictions/{id}. The input shape and the
+        per-second rates are from Replicate's own model page
+        (read 2026-12-18). The model's documented aspect enum
+        is 16:9 / 9:16; the lane's picked ratio rides as-is
+        and an unsupported pick fails clean at the provider.
+        PAYLOAD-UNVERIFIED until a funded job runs."""
+        inp = {"prompt": prompt,
+               "duration": int(params["duration"]),
+               "resolution": params["resolution"],
+               "aspect_ratio": params["aspect_ratio"],
+               "generate_audio": True}
+        if params.get("fps"):
+            inp["fps"] = params["fps"]
+        try:
+            if params.get("start_image"):
+                inp["image"] = _beatapi_media_url(
+                    params["start_image"], "first-frame")
+            if params.get("end_image"):
+                inp["last_frame_image"] = _beatapi_media_url(
+                    params["end_image"], "last-frame")
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        data = _submit_post(
+            job, f"{REPLICATE_BASE}/v1/models/"
+            "lightricks/ltx-2.5-fast/predictions",
+            _api_headers("replicate"), {"input": inp})
+        task_id = data.get("id") or (data.get("data") or {}).get("id")
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
+    def mirror_replicate_status(job: dict) -> dict:
+        if not _poll_gate(job):
+            return job
+        try:
+            resp = requests.get(
+                f"{REPLICATE_BASE}/v1/predictions/"
+                f"{job['provider_task_id']}",
+                headers=_api_headers("replicate"), timeout=15)
+            if resp.status_code == 200:
+                data = resp.json() or {}
+                status = str(data.get("status") or "").lower()
+                if status == "succeeded":
+                    output = data.get("output")
+                    url = output[0] if isinstance(
+                        output, list) and output else output
+                    if isinstance(url, dict):
+                        url = url.get("url")
+                    if url:
+                        _poll_done(job, url)
+                    else:
+                        _poll_retry_or_fail(job)
+                elif status in ("failed", "canceled", "cancelled",
+                                "error"):
+                    _poll_fail(job, str(data.get("error"))[:200])
+                elif status in ("starting", "processing"):
+                    job["status"] = "running"
+                    jobs[job["id"]] = job
+                else:
+                    _note_unparsed(job, "replicate", status, data)
+        except Exception:
+            pass
+        return job
+
 
     # -- Wiro (uncensored lanes) --------------------------------------------------
     WIRO_MODEL_SLUGS = {
@@ -22969,6 +23612,10 @@ document.getElementById('go').onclick = async () => {{
             submit_spicyapi_job(job, body, params, prompt)
         elif provider == "hotapi":
             submit_hotapi_job(job, body, params, prompt)
+        elif provider == "toapis":
+            submit_toapis_job(job, body, params, prompt)
+        elif provider == "replicate":
+            submit_replicate_job(job, body, params, prompt)
         elif provider == "wiro":
             submit_wiro_job(job, body, params, prompt)
         elif provider == "vidlab":
@@ -23011,6 +23658,10 @@ document.getElementById('go').onclick = async () => {{
             return mirror_spicyapi_status(job)
         if provider == "hotapi":
             return mirror_hotapi_status(job)
+        if provider == "toapis":
+            return mirror_toapis_status(job)
+        if provider == "replicate":
+            return mirror_replicate_status(job)
         if provider == "wiro":
             return mirror_wiro_status(job)
         if provider == "vidlab":

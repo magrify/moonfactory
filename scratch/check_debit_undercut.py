@@ -166,7 +166,11 @@ for model, res, want_sell in (("wan3_prime", "480p", 14.357),
           f"{pic['sell_cents_per_second']} from {want_sell}")
 
 # The branch change touched nothing else: exactly three
-# lanes catalog-wide sit on the debit-safe basis.
+# lanes catalog-wide sit on the debit-safe basis. A fourth
+# joined on 2026-12-18, deliberately: the corrected
+# Higgsfield Flash figure ($0.094/s, cheapest-anywhere
+# sweep) sits under Kling 4.0 Flash's 1.25x minimum, so
+# that lane now undercuts on the debit-safe basis too.
 on_basis = [
     (m, r)
     for m, tiers in pricing.PROVIDER_RATES_CENTS_PER_SECOND.items()
@@ -174,10 +178,12 @@ on_basis = [
     if pricing.frontier_lane(m, r)["pricing_basis"]
     == "debit_safe_undercut"
 ]
-check(sorted(on_basis) == [("wan3", "1080p"), ("wan3", "480p"),
+check(sorted(on_basis) == [("kling4_flash", "720p"),
+                           ("wan3", "1080p"), ("wan3", "480p"),
                            ("wan3", "720p")],
-      f"debit_safe_undercut lanes are {on_basis}, expected only "
-      f"Wan 3.0 480p, 720p and 1080p")
+      f"debit_safe_undercut lanes are {on_basis}, expected "
+      f"Wan 3.0 480p, 720p and 1080p plus Kling 4.0 Flash "
+      f"720p (2026-12-18)")
 
 # The debit pinned above is the one quote, create and settle
 # share: app.py routes its per-second quotes through

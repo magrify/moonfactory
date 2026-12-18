@@ -65,7 +65,10 @@ check(app.ref_caps_for("kling45_preview") == (0, 0, 0),
 check(app.LANE_AUDIO["kling45_preview"]["native_speech"] is True
       and app.LANE_AUDIO["kling45_preview"]["native_audio"] is True,
       "kling45_preview audio")
-check(RATES["kling45_preview"] == {"480p": 5.5, "1080p": 20.6},
+# Rates and route moved 2026-12-18 (cheapest-route pass):
+# Kie 4.4 / 17.7 is the wired route; the 2026-12-15
+# UnificAlly rates (5.5 / 20.6) sit in DISPLACED_RATES.
+check(RATES["kling45_preview"] == {"480p": 4.4, "1080p": 17.7},
       "kling45_preview standard rates")
 check(pricing.MODEL_RESOLUTIONS["kling45_preview"]
       == ("480p", "1080p"), "kling45_preview resolutions")
@@ -80,8 +83,8 @@ for total, segments in ((45, [45]), (60, [30, 30]),
 check("kling45_preview" not in pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND
       and "kling45_preview" not in pricing.HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP,
       "kling45_preview grew a Higgsfield figure")
-for res, sell, owner in (("480p", 7.0, 5.51),
-                         ("1080p", 25.876, 20.61)):
+for res, sell, owner in (("480p", 5.625, 4.41),
+                         ("1080p", 22.25, 17.71)):
     lane = pricing.frontier_lane("kling45_preview", res)
     check(lane["sell_cents_per_second"] == sell
           and lane["can_undercut"] is None,
@@ -89,23 +92,25 @@ for res, sell, owner in (("480p", 7.0, 5.51),
     check(pricing.frontier_lane("kling45_preview", res, owner=True)
           ["sell_cents_per_second"] == owner,
           f"kling45_preview {res} owner price")
-    check(app.provider_for("kling45_preview", res) == "unifically",
+    check(app.provider_for("kling45_preview", res) == "kie",
           f"kling45_preview {res} route")
 check(app.offered_resolutions("kling45_preview", RATES)
       == ["480p", "1080p"], "kling45_preview config size menu")
 
 # -- Vidu Q4 and Veo 3.1 Lite tiers -------------------------------
 
-check(RATES["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6,
+check(RATES["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 8.0,
                            "2K": 15.2, "4K": 31.2}, "vidu_q4 rates")
 check(app.offered_resolutions("vidu_q4", RATES)
       == ["480p", "720p", "1080p", "2K", "4K"], "vidu_q4 sizes")
 check(app.MODEL_DURATION_BOUNDS["vidu_q4"] == (1, 16)
       and app.ref_caps_for("vidu_q4") == (15, 0, 3),
       "vidu_q4 high tier lengths and caps, lower tiers guarded")
-for res in ("480p", "720p", "1080p"):
+for res in ("480p", "720p"):
     check(app.provider_for("vidu_q4", res) == "kie",
           f"vidu_q4 {res} route moved")
+check(app.provider_for("vidu_q4", "1080p") == "vidu",
+      "vidu_q4 1080p route moved (Vidu official, 2026-12-18)")
 for res, sell, owner in (("2K", 19.125, 15.21),
                          ("4K", 39.125, 31.21)):
     check(app.provider_for("vidu_q4", res) == "unifically",
@@ -119,15 +124,15 @@ check(app.offered_resolutions("vidu_q4", RATES)
       == ["480p", "720p", "1080p", "2K", "4K"],
       "vidu_q4 config size menu")
 
-check(RATES["veo3_lite"] == {"720p": 3.75, "1080p": 4.375,
+check(RATES["veo3_lite"] == {"720p": 0.875, "1080p": 0.875,
                              "4K": 18.75}, "veo3_lite ceilings")
 check(pricing.FLAT_CLIP_COST_CENTS["veo3_lite"]
-      == {"720p": 15.0, "1080p": 17.5, "4K": 75.0},
+      == {"720p": 7.0, "1080p": 7.0, "4K": 75.0},
       "veo3_lite flat costs")
 check(app.offered_resolutions("veo3_lite", RATES)
       == ["720p", "1080p", "4K"], "veo3_lite sizes")
 for res in ("720p", "1080p"):
-    check(app.provider_for("veo3_lite", res) == "kie",
+    check(app.provider_for("veo3_lite", res) == "toapis",
           f"veo3_lite {res} route moved")
 check(app.provider_for("veo3_lite", "4K") == "unifically",
       "veo3_lite 4K route")

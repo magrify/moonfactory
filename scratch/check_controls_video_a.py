@@ -176,12 +176,12 @@ check(pricing.video_billing_settlement(e["control_billing"], 0)
       == (0.0, 0), "failed variant charged")
 e = est("wan26_flash", "1080p", 10, mode="image",
         ctl={"audio": False})
-check(round(e["raw_cost_cents"], 2) == 40.1
+check(round(e["raw_cost_cents"], 2) == 25.1
       and e["balance_debit_cents"] >= e["raw_cost_cents"] * 1.25,
       f"silent {e}")
 check(est("wan26_flash", "1080p", 10, mode="image",
           ctl={"audio": False}, owner=True)["balance_debit_cents"]
-      == 41, "owner silent raw")
+      == 26, "owner silent raw")
 e = est("seedance25_flash", "720p", 10, mode="image")
 check(round(e["raw_cost_cents"], 2) == 185.1
       and e["balance_debit_cents"] == 233, f"flash image {e}")

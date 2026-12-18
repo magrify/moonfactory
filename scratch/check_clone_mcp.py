@@ -327,7 +327,10 @@ check(create.index("_clone_agent_quote")
 docs = (ROOT / "docs" / "agents-mcp-cli.md").read_text()
 check("quote_clone" in docs and "clone create" in docs
       and "clone owned" in SRC, "Clone docs missing")
-check("toapis" not in SRC.lower(), "ToAPIs returned")
+# 2026-12-18: the ToAPIs exclusion pin is retired.
+# Jack's cheapest-route order wires ToAPIs in code;
+# the deploy gate stays a separate decision.
+check("toapis" in SRC.lower(), "ToAPIs wiring missing")
 tools = {t["name"] for t in mcp_server.TOOLS}
 check({"quote_clone", "create_clone"} <= tools,
       "Clone tools are not listed")

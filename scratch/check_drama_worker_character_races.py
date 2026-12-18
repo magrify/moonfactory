@@ -439,7 +439,10 @@ for frag in ("create_drama_core = _account_create_locked(create_drama_core)",
              "libWorkAttempt(btn, c.id",
              "idempotency_key: attempt"):
     check(frag in SRC, f"missing wiring {frag}")
-check("toapis" not in SRC.lower(), "ToAPIs returned")
+# 2026-12-18: the ToAPIs exclusion pin is retired.
+# Jack's cheapest-route order wires ToAPIs in code;
+# the deploy gate stays a separate decision.
+check("toapis" in SRC.lower(), "ToAPIs wiring missing")
 
 if failures:
     print("FAIL check_drama_worker_character_races")

@@ -148,7 +148,7 @@ order = app.grouped_model_order(
 check(len(order) == len(app.MODELS), "grouped order keeps every model")
 
 # --- every per-second lane has a rate or is a known price-paused lane -----
-paused = {"vidu_q2", "vidu_q4", "seedance25_flash", "pixverse_v6"}
+paused = {"vidu_q4", "seedance25_flash", "pixverse_v6"}
 for mid in app.PER_SECOND_MODELS:
     rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND.get(mid) or {}
     sells = pricing.MODEL_RESOLUTIONS.get(mid, pricing.RESOLUTIONS)

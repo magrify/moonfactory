@@ -93,15 +93,15 @@ def func_src(name):
 # -- the lane and its route ----------------------------------------------
 
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND.get("kling26_pro")
-      == {"1080p": 12.6},
-      "kling26_pro seeded rate is not UnificAlly's $0.126/s "
-      "pro-with-native-audio rate")
+      == {"1080p": 10.94},
+      "kling26_pro seeded rate is not ToAPIs' $0.1094/s "
+      "pro-with-audio rate (cheapest-anywhere pass, 2026-12-18)")
 check(pricing.MODEL_RESOLUTIONS.get("kling26_pro") == ("1080p",),
       "kling26_pro resolutions drifted (pro is 1080p only)")
-check(app.MODEL_PROVIDER.get("kling26_pro") == "unifically",
-      "kling26_pro does not route to unifically")
-check(app.provider_for("kling26_pro", "1080p") == "unifically",
-      "kling26_pro 1080p does not resolve to unifically")
+check(app.MODEL_PROVIDER.get("kling26_pro") == "toapis",
+      "kling26_pro does not route to toapis")
+check(app.provider_for("kling26_pro", "1080p") == "toapis",
+      "kling26_pro 1080p does not resolve to toapis")
 rates = {"kling26_pro":
          pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling26_pro"]}
 check(app.offered_resolutions("kling26_pro", rates) == ["1080p"],
@@ -132,25 +132,22 @@ check(audio.get("native_speech") is True
 
 # -- the submit sends pro mode with native audio ---------------------------
 
-check('"kling26_pro": ("kuaishou/kling-2.6-video", "kling_mode")'
-      in SRC,
-      "kling26_pro lost its UnificAlly model id / kling_mode style")
-submit = func_src("submit_unifically_job")
+check('"kling26_pro": "kling-v2-6"' in SRC,
+      "kling26_pro lost its ToAPIs model id")
+submit = func_src("submit_toapis_job")
 check('"kling26_pro"' in submit
-      and 'inp["aspect_ratio"] = params["aspect_ratio"]' in submit
-      and "apply_video_controls" in submit,
-      "the UnificAlly submit lost the kling26_pro priced "
-      "settings")
+      and 'payload["audio"]' in submit,
+      "the ToAPIs submit lost the kling26_pro audio pick")
 check('model == "kling26_pro" and end_image' in SRC,
       "create validation lost the kling26_pro end-frame rule")
 
 # -- pricing picture ---------------------------------------------------------
 
 lane = pricing.frontier_lane("kling26_pro", "1080p", rates)
-check(lane["cost_cents_per_second"] == 12.61,
-      "kling26_pro cost is not the UnificAlly rate plus the "
+check(lane["cost_cents_per_second"] == 10.95,
+      "kling26_pro cost is not the ToAPIs rate plus the "
       "cut post figure")
-check(lane["sell_cents_per_second"] == 15.875,
+check(lane["sell_cents_per_second"] == 13.8,
       "kling26_pro customer sell is not the 1.25x minimum")
 check(lane["pricing_basis"] == "standard",
       "kling26_pro does not resolve on the standard basis")
@@ -159,19 +156,19 @@ check(lane["can_undercut"] is None
       "kling26_pro carries an invented Higgsfield figure")
 owner_lane = pricing.frontier_lane("kling26_pro", "1080p",
                                    rates, owner=True)
-check(owner_lane["sell_cents_per_second"] == 12.61,
-      "kling26_pro owner rate is not the raw UnificAlly cost")
+check(owner_lane["sell_cents_per_second"] == 10.95,
+      "kling26_pro owner rate is not the raw ToAPIs cost")
 est = pricing.per_second_estimate("kling26_pro", "1080p", 10,
                                   0.0, rates)
-check(est["raw_cost_cents"] == 126.1
-      and est["balance_debit_cents"] == 159,
-      "kling26_pro 10s estimate drifted (raw 126.1 / debit 159)")
+check(est["raw_cost_cents"] == 109.5
+      and est["balance_debit_cents"] == 138,
+      "kling26_pro 10s estimate drifted (raw 109.5 / debit 138)")
 
 # -- the std lane is untouched ----------------------------------------------
 
 check(pricing.PROVIDER_RATES_CENTS_PER_SECOND.get("kling26_std")
-      == {"720p": 3.78},
-      "kling26_std rate moved")
+      == {"720p": 3.22},
+      "kling26_std rate moved (ToAPIs std silent, 2026-12-18)")
 std_audio = app.LANE_AUDIO.get("kling26_std") or {}
 check(std_audio.get("native_speech") is False
       and std_audio.get("native_audio") is False,
