@@ -56,8 +56,8 @@ check(app.ref_caps_for(IMAGE) == (3, 0, 0), "image lane caps")
 # The edit lane: its reference video is the video changed.
 EDIT = "omni11"
 check(controls.VIDEO_CONTROLS[EDIT]["inputs"]["references"]
-      == ("images", "videos"), "edit lane inputs moved")
-check(app.ref_caps_for(EDIT) == (10, 3, 0), "edit lane caps")
+      == ("videos",), "edit lane inputs moved")
+check(app.ref_caps_for(EDIT) == (0, 1, 0), "edit lane caps")
 
 # -- the tray markup ---------------------------------------------
 for want in ('id="lane-refs"', 'id="lane-ref-video-zone"',
