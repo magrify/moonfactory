@@ -505,7 +505,15 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # (model_not_found); MAGI-2 is flat 23c per video,
     # 4-12s. Row is worst case 23/4 = 5.75c/s, never
     # below cost; shelf frozen at 8.0.
-    "magi2": {"1080p": 5.75},
+    # FrameHush 2026-12-18 (all-providers sweep, logged in
+    # on the platform's own account): the MAGI-2 id itself
+    # is now dead too (estimates return 503). The account's
+    # live MAGI-2 id is dmc-magi-2 at a flat $0.07 per
+    # second, fixed 1080p, so the true rate is 7.0c/s. The
+    # customer shelf stays frozen at 8.0 below and the
+    # public sell cap still governs the customer rate; only
+    # the true cost (owner price, cost accounting) moves.
+    "magi2": {"1080p": 7.0},
     # Kling 3.0 Omni via Kie (follow-up pass, 2026-11-16): from
     # $0.0755/s (the from-price does not split standard/pro;
     # carried flat pending console confirmation). fal's with-audio
@@ -911,7 +919,13 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # Silent. Its page also publishes a video-extend task at
     # $0.038 / $0.076 per second; the platform's chaining
     # covers longer lengths, so extend is not wired.
-    "wan22_lora_unc": {"480p": 2.4, "720p": 4.8},
+    # 2026-12-18 (all-providers sweep, logged in): the
+    # account's own catalog prices this build at $0.0204/s
+    # at 480p and $0.0408/s at 720p, 15% under the public
+    # page figures above; the logged-in figures are the
+    # true rates. No shelf entry exists for this lane, so
+    # the customer price follows the cost down.
+    "wan22_lora_unc": {"480p": 2.04, "720p": 4.08},
     # Seedance 2.0 (uncensored build) via SpicyAPI: $0.114 /
     # $0.228 / $0.57 per second. A 4K tier is published at
     # $1.14/s with no native/upscaled label on its page, so

@@ -7,6 +7,12 @@ Kling 4.5 Preview stays put because the public figures sit
 below existing raw cost. Gemini Omni 1.1 Flash moved to
 YouArt's flat per-run prices on 2026-12-18; its ceiling sell
 is the flat run price grossed up at the shortest sold length.
+MAGI-2 left the table 2026-12-18: the FrameHush id the lane
+ran on is dead on the account, and the account's live
+MAGI-2 route (dmc-magi-2, $0.07/s logged in) puts raw cost
+at 7.01c/s, so the 7.5c/s public figure sits below raw x
+1.25 and the lane cannot beat it at the required margin;
+it is pinned below as a named no-profit exception instead.
 """
 import sys
 from pathlib import Path
@@ -31,8 +37,6 @@ CELLS = [
      list(range(4, 31)) + [45, 60, 90, 120]),
     ("seedance", "1080p", 76.307, 44.523, 45.9, 8.01,
      list(range(4, 31)) + [45, 60, 90, 120]),
-    ("magi2", "1080p", 10.125, 7.2, 7.5, 5.76,
-     list(range(4, 13))),
     ("happywan", "480p", 4.538, 4.5, 4.7, 3.01,
      list(range(4, 46)) + [60, 90, 120]),
 ]
@@ -73,6 +77,18 @@ for model, res, sell in [
 # and the ceiling sell is that price (plus the shelf post
 # figure) grossed up by the standard markup at the
 # shortest sold length (3 s).
+
+# MAGI-2 no-profit exception (2026-12-18): raw on the only
+# live FrameHush route is 7.01c/s; the 7.5c/s public figure
+# is below raw x 1.25, so no sell rate can both beat it and
+# keep the margin. The lane sells at the true-cost floor.
+check(pricing.frontier_lane("magi2", "1080p")
+      ["cost_cents_per_second"] == 7.01, "magi2 raw")
+check(7.5 < 7.01 * 1.25, "magi2 public figure above floor")
+check(pricing.frontier_lane("magi2", "1080p")
+      ["sell_cents_per_second"] == 8.763, "magi2 sell")
+check(pricing.frontier_lane("magi2", "1080p", owner=True)
+      ["sell_cents_per_second"] == 7.01, "magi2 owner raw")
 check(pricing.frontier_lane("kling45_preview", "480p")
       ["cost_cents_per_second"] == 4.41 < 4.48, "Kling draft raw")
 check(pricing.frontier_lane("kling45_preview", "1080p")
