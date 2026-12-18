@@ -19406,7 +19406,10 @@ document.getElementById('go').onclick = async () => {{
     # only the id differs per lane.
     FRAMEHUSH_VIDEO_MODELS = {
         "seedance": "seedance-2-5",
-        "magi2": "MAGI-2",  # renamed 2026-12-10; old id dead
+        "magi2": "dmc-magi-2",  # 2026-12-18: the MAGI-2 id is
+        # dead on the account (estimates return 503, logged-in
+        # sweep 2026-12-18); dmc-magi-2 is the account's live
+        # MAGI-2 id at $0.07/s, fixed 1080p
         # Route audit (2026-11-26): Wan 3.0 and MiniMax H3
         # moved here from BeatAPI on FrameHush's own estimate
         # prices, read on the platform's account (Wan 3.0
@@ -19417,7 +19420,11 @@ document.getElementById('go').onclick = async () => {{
         "wan3": "wan-3.0",
         "minimax_h3": "MiniMax-H3",
         "kling4": "kling-4.0",
-        "happywan": "happywan-wan4",
+        "happywan": "happywan-wan4",  # 2026-12-18 logged-in
+        # sweep: this id no longer appears in the account's
+        # model list (the studio replacements bill on
+        # different rules); flagged for a route decision,
+        # not silently re-pointed
     }
     PIAPI_BASE = "https://api.piapi.ai"
     OPENROUTER_BASE = "https://openrouter.ai"

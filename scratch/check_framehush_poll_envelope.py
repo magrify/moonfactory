@@ -198,7 +198,7 @@ import app as _app  # noqa: E402
 
 check(_app.MODEL_PROVIDER.get("magi2") == "framehush",
       "magi2 no longer routes to the shared framehush client")
-check('"magi2": "MAGI-2"' in SRC,
+check('"magi2": "dmc-magi-2"' in SRC,
       "FRAMEHUSH_VIDEO_MODELS lost the magi2 model id")
 submit_src = func_src("submit_framehush_job")
 check('FRAMEHUSH_VIDEO_MODELS[job["model"]]' in submit_src,
