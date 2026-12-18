@@ -50,13 +50,13 @@ models = [m["id"] for m in app.MODELS]
 strict = set(controls.VIDEO_CONTROLS)
 hard = {"kling4", "pixverse_v7"}
 house = set(app.HOUSE_MODEL_PRICING_LANE)
-check(len(models) == 98 and len(set(models)) == 98, "video lane count")
-check(len(strict) == 92 and len(hard) == 2 and len(house) == 4,
+check(len(models) == 100 and len(set(models)) == 100, "video lane count")
+check(len(strict) == 94 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
       and not (hard & house), "a video lane is missed or counted twice")
-check(len(app.PER_SECOND_MODELS) == 94
+check(len(app.PER_SECOND_MODELS) == 96
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 72

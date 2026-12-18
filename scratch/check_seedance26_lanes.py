@@ -200,9 +200,9 @@ for mid, exp in EXPECT.items():
               == exp["costs"][res],
               f"{mid} {res} owner rate is not the raw cost")
 
-check(len(app.MODELS) == 98,
-      "the picker shelf holds 98 video models (Seedance 2.6 "
-      "pair added 2026-12-18)")
+check(len(app.MODELS) == 100,
+      "the picker shelf holds 100 video models (Seedance 2.6 "
+      "pair and Kling O3 pair added 2026-12-18)")
 
 est = pricing.per_second_estimate("seedance26", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 196.4

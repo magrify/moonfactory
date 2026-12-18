@@ -148,7 +148,7 @@ SELLS = [
     ("ltx25_fast", "720p", 3.875),
     ("seedance2fast_unc", "480p", 6.75),
     ("seedance2mini_unc", "480p", 3.875),
-    ("seedance25_unc", "720p", 45.125),
+    ("seedance25_unc", "720p", 54.126),
     ("vidu_q3_pro", "720p", 12.625),
     ("vidu_q3_turbo", "480p", 4.5), ("vidu_q3_mix", "720p", 15.125),
     ("vidu_q4", "1080p", 10.125), ("wan25", "720p", 7.625),
