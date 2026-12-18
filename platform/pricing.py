@@ -1628,7 +1628,9 @@ LIPSYNC_MODEL = "fal-ai/sync-lipsync/v2"
 # 2,500 steps (fal model page, read 2026-11-17). One-time per
 # character; the customer charge is the raw cost at the standard
 # frontier minimum markup, the owner pays raw cost. Trained
-# stills generate on fal-ai/flux-lora at $0.035 per megapixel.
+# stills generate on the flux_lora lane above (fal-ai/flux-lora,
+# $0.035 per megapixel), which takes the trainer's weights file
+# as its loras input (wired 2026-12-18).
 CHARACTER_TRAIN_MODEL = "fal-ai/flux-lora-portrait-trainer"
 CHARACTER_TRAIN_RAW_CENTS = 600.0
 CHARACTER_TRAIN_STEPS = 2500
@@ -2833,6 +2835,28 @@ IMAGE_LANES = {
         "label": "GPT Image 2.6 Sunburst · $$$", "provider": "fal",
         "endpoint": "openai/gpt-image-2.6/sunburst/text-to-image",
         "raw_cents": {"1024x1024": 5.3},
+    },
+    "flux_lora": {
+        # Soul ID stills (2026-12-18): fal's FLUX.1 [dev] with
+        # LoRAs endpoint (fal-ai/flux-lora), the inference half
+        # of the character portrait trainer below. The trainer's
+        # output (diffusers_lora_file, a .safetensors URL) is
+        # exactly this endpoint's loras input, one entry of
+        # {path, scale}; until this lane existed no Moonfactory
+        # lane consumed the trained weights, which is why
+        # training stayed paused. fal bills $0.035 per output
+        # megapixel, rounded up to the next whole megapixel
+        # (fal model page, read 2026-12-18): the two sub
+        # megapixel sizes bill one megapixel, the 1024x1024
+        # square bills two. A job that picks a trained
+        # character sends that character's weights; a job with
+        # no character picked is a plain FLUX.1 [dev] still.
+        # PAYLOAD-UNVERIFIED like the other fal image lanes
+        # until a funded job proves it.
+        "label": "FLUX LoRA · $$", "provider": "fal",
+        "endpoint": "fal-ai/flux-lora",
+        "raw_cents": {"1024x1024": 7.0, "1024x768": 3.5,
+                      "768x1024": 3.5},
     },
     "soul2": {
         # Soul 2.0 (wired 2026-11-28, Jack's order): Higgsfield's

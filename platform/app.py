@@ -11343,10 +11343,31 @@ def character_references_allowed(model: str, end_image=None) -> bool:
 # Start image lanes get the first picture. Prompt only lanes get
 # no picture claim. No facial recognition template is made.
 CHARACTER_ELEMENT_KINDS = ("outfit", "prop", "location")
-# The old trainer can store weights, but no Moonfactory lane
-# consumes them today. Selling that would fake the result, so
-# training stays paused until a real lane uses the weights.
-CHARACTER_TRAINING_READY = False
+# Soul ID training (2026-12-18): the trainer was never the
+# broken half. fal's portrait trainer returns a FLUX.1 LoRA
+# weights file, and fal's FLUX LoRA image lane (the flux_lora
+# lane in pricing) takes exactly that file as its loras input.
+# What was missing was the lane; with it wired, a trained
+# character is usable in Create and training is on. The one
+# training run costs the flat trainer price in pricing
+# (CHARACTER_TRAIN_RAW_CENTS): the owner pays it raw, customers
+# pay it at the standard frontier minimum markup.
+CHARACTER_TRAINING_READY = True
+SOUL_ID_IMAGE_LANE = "flux_lora"
+
+
+def character_trigger_word(character: dict) -> str:
+    """The one trigger word a character's training binds.
+
+    Stored on the record at submit; records trained before it
+    was stored derive it from the character id, the same word
+    the submit has always sent, so old and new records read
+    one way everywhere (submit, status, and the Create prompt).
+    """
+    stored = (character or {}).get("train_trigger_word")
+    if stored:
+        return str(stored)
+    return f"mfchar_{str((character or {}).get('id') or '')[:8]}"
 
 
 def adapt_character_references(model, urls, existing_images=0,
@@ -15743,6 +15764,8 @@ document.getElementById('go').onclick = async () => {{
             fresh_character["train_charge_cents"] = charge
             fresh_character["train_status"] = "training"
             fresh_character["train_started_at"] = _now()
+            fresh_character["train_trigger_word"] = \
+                character_trigger_word(fresh_character)
             save_user(fresh)
             user = fresh
             character = fresh_character
@@ -15753,7 +15776,7 @@ document.getElementById('go').onclick = async () => {{
                 headers=_fal_headers(),
                 json={
                     "images_data_url": zip_url,
-                    "trigger_word": f"mfchar_{character['id'][:8]}",
+                    "trigger_word": character_trigger_word(character),
                     "steps": pricing.CHARACTER_TRAIN_STEPS,
                 },
                 timeout=30,
@@ -16684,6 +16707,15 @@ document.getElementById('go').onclick = async () => {{
             controls.apply_controls(
                 payload, "image", job["image_model"],
                 job.get("controls") or {}, "fal")
+            if job.get("character_lora_url"):
+                # Soul ID (2026-12-18): the trained character's
+                # weights ride as the endpoint's loras input,
+                # the documented {path, scale} shape. Only a
+                # job stamped at creation carries the field, so
+                # no other fal lane can send it.
+                payload["loras"] = [{
+                    "path": job["character_lora_url"],
+                    "scale": 1.0}]
             resp = requests.post(
                 f"https://queue.fal.run/{endpoint}",
                 headers=_fal_headers(),
@@ -25279,6 +25311,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not character:
             raise HTTPException(
                 status_code=404, detail="unknown character")
+        if lane_id == SOUL_ID_IMAGE_LANE:
+            # The Soul ID lane takes no reference pictures: the
+            # character rides as its trained weights instead.
+            # Only a finished training can ride, and an
+            # untrained pick refuses here in plain words,
+            # before any quote or charge, never silently
+            # dropping the character.
+            if character.get("train_status") != "ready" \
+                    or not character.get("lora_url"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="train this character first. This model uses the trained version of a character")
+            try:
+                elements = picked_character_elements(character, ids)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            return character, elements
         if not _image_reference_cap(lane_id):
             raise HTTPException(
                 status_code=422,
@@ -25294,6 +25343,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
         character, elements = _image_character(
             body, lane_id, account)
         composed = character_element_prompt(prompt, elements)
+        if lane_id == SOUL_ID_IMAGE_LANE and character:
+            # The trained weights answer to their trigger word:
+            # it leads the prompt the lane receives, once, the
+            # same composed prompt the quote priced.
+            trigger = character_trigger_word(character)
+            if trigger not in composed:
+                composed = f"{trigger} {composed}"
         cap = image_prompt_cap(body)
         if len(composed) > cap:
             raise HTTPException(
@@ -25877,7 +25933,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             reference_images = []
             reference_b64 = []
             extra_refs = []
-            if body.get("character_id") or body.get("reference_images"):
+            if body.get("reference_images") or (
+                    body.get("character_id")
+                    and lane_id != SOUL_ID_IMAGE_LANE):
                 # Reference pictures (2026-11-27): a lane that
                 # declares them (Nano Banana Pro) takes pictures
                 # alongside the prompt: the picked character's
@@ -26059,6 +26117,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 # bar reads this (job_has_image_input).
                 "has_source_image": bool(
                     source_image or reference_images),
+                # A Soul ID job carries the trained weights it
+                # runs with: the submit reads them off the
+                # record, so a retry never has to resolve the
+                # character again. The public job shape is an
+                # allowlist and carries none of this.
+                **({"character_id": image_character["id"],
+                    "character_lora_url":
+                        image_character.get("lora_url"),
+                    "character_trigger_word":
+                        character_trigger_word(image_character)}
+                   if lane_id == SOUL_ID_IMAGE_LANE
+                   and image_character else {}),
             }
             stamp_input_verdict(job, input_verdict)
             pricing.debit_balance_exact(user, charge)
@@ -39163,8 +39233,9 @@ refunded. Short jobs cost only what was made.</p>
 <p>Generation cost cannot pass what you paid in. Jobs over that
 need a top up first.</p>
 <h2>Images and characters</h2>
-<p>Images price per image. Character training is paused.
-We do not charge for it.</p>
+<p>Images price per image. Training a character costs $7.50
+once per character. A trained character makes pictures on the
+FLUX LoRA model.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
@@ -39225,8 +39296,9 @@ happened.</p>
 <p>Make or pick one in Create or Clone. Each model gets the
 photos it can really use. Add outfits, props, and locations.</p>
 <h2>Training</h2>
-<p>References work now. Training is paused until a model can
-use it. We do not charge for it.</p>
+<p>References work now. Training makes a version of the
+character that the FLUX LoRA image model uses. Training costs
+$7.50 once per character and needs 10 images.</p>
 <h2>Limits</h2>
 <p>Up to 5 characters per account, up to 10 images each. Use
 images you have the right to use.</p>
@@ -47512,7 +47584,7 @@ function updateCharacterUI() {
   if (!c) { note.textContent = characterData.length ? 'A saved character can start the video and ride as references.' : 'No character yet. Make one here.'; if (!characterData.length) $('character-new').style.display = ''; magi2CharacterSheetLine(note); return; }
   if (c.voice && $('speech-voice')) $('speech-voice').value = c.voice;
   if (c.train_status === 'training') note.textContent = c.name + ' is training. It will appear here when ready.';
-  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready.';
+  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready. Pick FLUX LoRA when you make an image to use it.';
   else if (c.train_status === 'failed') note.textContent = 'Training failed for ' + c.name + '. The charge was refunded.';
   else note.textContent = c.name + ' is saved and ready to use.';
   if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) train.style.display = '';
@@ -47680,11 +47752,14 @@ function buildImageSizes() {
   const refCap = lane && lane.inputs ? lane.inputs.references : null;
   $('image-ref-wrap').style.display =
     (lane && (lane.references_required || refCap)) ? '' : 'none';
-  $('image-character-wrap').style.display = refCap ? '' : 'none';
+  $('image-character-wrap').style.display =
+    (refCap || (lane && lane.id === 'flux_lora')) ? '' : 'none';
   $('image-ref-file').multiple = !!refCap;
   imageRefDataUrls = imageRefDataUrls.slice(0, refCap || 1);
   imageRefDataUrl = imageRefDataUrls[0] || null;
-  $('image-ref-note').textContent = refCap
+  $('image-ref-note').textContent = (lane && lane.id === 'flux_lora')
+    ? 'Pick a trained character below, or leave it empty for a plain picture.'
+    : refCap
     ? 'Add up to ' + refCap + ' pictures if you want the model to work from them.'
     : 'This model works from your reference picture, following the prompt.';
   syncImagePromptCap();
@@ -48229,7 +48304,9 @@ _CHARACTERS_LIBRARY_HTML = """
 <button class="btn secondary" id="lib-sheet-make" type="button" disabled>Make sheet</button></p>
 <label>Video sheet from your library</label><select id="lib-video-sheet"></select>
 <p><button class="btn secondary" id="lib-video-link" type="button">Link video sheet</button></p>
-<p class="muted">References work now. Training is paused until a model can use it.</p>
+<h3>Training</h3>
+<p class="muted" id="lib-train-note">Trains this character for the FLUX LoRA image model. It costs $7.50 once and needs 10 photos.</p>
+<p><button class="btn secondary" id="lib-char-train" type="button" style="display:none">Train this character ($7.50)</button></p>
 <p><button class="btn secondary" id="lib-char-delete" type="button">Delete character</button></p>
 </div>
 <p id="lib-char-msg"></p>
@@ -48281,6 +48358,13 @@ async function selectLibCharacter(id, data) {
   $('character-editor').style.display = '';
   $('lib-char-title').textContent = c.name;
   $('lib-edit-desc').value = c.description || ''; $('lib-char-voice').value = c.voice || '';
+  const trainBtn = $('lib-char-train'), trainNote = $('lib-train-note');
+  trainBtn.style.display = 'none';
+  if (c.train_status === 'training') trainNote.textContent = c.name + ' is training. The trained version shows here when it is ready.';
+  else if (c.train_status === 'ready' || c.has_lora) trainNote.textContent = c.name + ' is trained and ready. Pick FLUX LoRA when you make an image to use it.';
+  else if (c.train_status === 'failed') trainNote.textContent = 'Training failed for ' + c.name + '. The charge was refunded. You can train again.';
+  else trainNote.textContent = 'Trains this character for the FLUX LoRA image model. It costs $7.50 once and needs 10 photos.';
+  if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) trainBtn.style.display = '';
   const box = $('lib-elements'); box.innerHTML = '';
   for (const e of c.elements) {
     const row = document.createElement('p'); row.textContent = e.kind + ': ' + e.name + ' ';
@@ -48391,6 +48475,11 @@ $('lib-sheet-make').onclick = async () => {
 $('lib-video-link').onclick = async () => {
   const c = libSelected(); if (!c || !$('lib-video-sheet').value) return;
   try { await api('/api/characters/' + c.id + '/sheets', charJson('POST', {kind: 'video', job_id: $('lib-video-sheet').value})); charMsg('Video sheet linked.'); loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+$('lib-char-train').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  try { await api('/api/characters/' + c.id + '/train', {method: 'POST'}); charMsg('Training started for ' + c.name + '. It runs in the background.'); loadLibCharacters(); }
   catch (e) { charMsg(errText(e)); }
 };
 $('lib-char-delete').onclick = async () => {

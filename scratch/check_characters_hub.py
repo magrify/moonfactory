@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).parent.parent; sys.path.insert(0,str(ROOT/"platform"))
 import app as m
 S=(ROOT/"platform/app.py").read_text()
-assert m.CHARACTER_TRAINING_READY is False
+assert m.CHARACTER_TRAINING_READY is True
 assert m.clean_character_profile({"name":"Nova","description":"Host","voice":"af_heart"})["voice"]=="af_heart"
 for bad in ({"name":""},{"name":"x","voice":"clone"},{"name":"x","description":"x"*501}):
     try: m.clean_character_profile(bad); raise AssertionError(bad)
