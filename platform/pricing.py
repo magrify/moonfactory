@@ -843,19 +843,28 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # (no text endpoint is published for the build); silent,
     # like the base model.
     "wan22_unc": {"480p": 1.9, "720p": 3.8},
-    # Wan 3.0 (uncensored build) via SpicyAPI, same catalog
-    # read: $0.057 / $0.114 / $0.228 per second. Image mode
-    # only, same basis as above. HotAPI's route for the same
-    # build is in DISPLACED_RATES below.
+    # Wan 3.0 (uncensored build) via WaveSpeed (route moved
+    # from SpicyAPI 2026-12-18, WaveSpeed catalog sweep):
+    # WaveSpeed's own model page for alibaba/wan-3.0/
+    # image-to-video-spicy lists $0.05 / $0.10 / $0.20 per
+    # second (a 10% promo currently shows $0.045 / $0.09 /
+    # $0.18; the lane prices on list like every other lane).
+    # SpicyAPI's $0.057 / $0.114 / $0.228 is displaced to
+    # DISPLACED_RATES as wan3_unc_spicyapi. Image mode only,
+    # same basis as above.
     "wan3_unc": {"480p": 5.0, "720p": 10.0, "1080p": 20.0},
-    # Seedance 2.5 (uncensored build) via SpicyAPI, same
-    # catalog read: $0.216 / $0.432 / $1.08 per second, the
-    # same with generate_audio on or off (the lane ships
-    # audio on). A 4K tier exists at $2.16/s and is not sold:
-    # SpicyAPI's own pricing pages label that tier "(4K,
-    # upscaled)", and upscaled tiers are never sold as 4K
-    # (checked again 2026-11-17, 4K expansion).
-    # Image mode only, same basis as above.
+    # Seedance 2.5 (uncensored build) via WaveSpeed (route
+    # moved from SpicyAPI 2026-12-18, WaveSpeed catalog
+    # sweep): WaveSpeed's own model page for bytedance/
+    # seedance-2.5/image-to-video-spicy lists $0.18 / $0.36
+    # / $0.90 per second, the same with generate_audio on
+    # or off (the lane ships audio on); a 10% promo
+    # currently shows $0.162 / $0.324 / $0.81 and the lane
+    # prices on list. SpicyAPI's $0.216 / $0.432 / $1.08 is
+    # displaced to DISPLACED_RATES as
+    # seedance25_unc_spicyapi. A 4K tier exists on the new
+    # route at $1.44/s and is not sold. Image mode only,
+    # same basis as above.
     "seedance25_unc": {"480p": 18.0, "720p": 36.0, "1080p": 90.0},
     # Vidu Q3 (uncensored build) via SpicyAPI, same catalog
     # read: $0.0665/s at its 540p tier, $0.1425 at 720p,
@@ -1051,6 +1060,28 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # Kling O1 via UnificAlly (2026-11-27 route audit).
     # Displaced VidLab rates in DISPLACED below.
     "kling_o1": {"720p": 6.0, "1080p": 8.0},
+    # Kling O3 Standard and Pro via WaveSpeed (wired
+    # 2026-12-18, WaveSpeed catalog sweep): a frontier model
+    # Moonfactory did not carry. WaveSpeed's own model pages
+    # (read 2026-12-18) price the Standard tier at $0.084/s
+    # silent and $0.112/s with sound, and the Pro tier at
+    # $0.112/s silent and $0.14/s with sound; the endpoints
+    # take no resolution field, and Kling's O3 tiering is
+    # Standard 720p and Pro 1080p (a separate 4K endpoint
+    # exists on WaveSpeed and is not sold). The rows carry
+    # the with-sound rates because the lane's sound control
+    # is an included toggle priced on that basis, the same
+    # convention as the Kling 3.0 lane. No cheaper route
+    # for O3 was verified on any supplier Moonfactory
+    # already uses (the anywhere sweep read Higgsfield's
+    # O3 retail at $0.0945 / $0.1263 per second, above
+    # these raw rates at both tiers). No Higgsfield figure
+    # is recorded in the policy tables for O3 as a
+    # Moonfactory lane, so the lanes sell at the x1.25
+    # minimum. PAYLOAD-UNVERIFIED until a funded job proves
+    # the submit.
+    "kling_o3": {"720p": 11.2},
+    "kling_o3_pro": {"1080p": 14.0},
     # Hailuo 2.3 Fast via VidLab: $0.04/s at its 768p tier
     # (the platform's 720p tier maps to it in the submit),
     # $0.06/s at 1080p.
@@ -1233,6 +1264,16 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     # 480p from its published guide (its higher tiers were not
     # read; SpicyAPI is cheaper at the tier that was).
     "wan3_unc": {"480p": 7.5},
+    # SpicyAPI rates displaced by the 2026-12-18 WaveSpeed
+    # move for the two uncensored lanes below (the SpicyAPI
+    # submit path and its model ids stay wired in app.py as
+    # the spare route): Wan 3.0 spicy at $0.057 / $0.114 /
+    # $0.228 per second and Seedance 2.5 spicy at $0.216 /
+    # $0.432 / $1.08 per second.
+    "wan3_unc_spicyapi": {"480p": 5.7, "720p": 11.4,
+                          "1080p": 22.8},
+    "seedance25_unc_spicyapi": {"480p": 21.6, "720p": 43.2,
+                                "1080p": 108.0},
     # HotAPI's Wan 2.7 (uncensored build) route: $0.26/s at
     # 720p and $0.40/s at 1080p from its published guide.
     "wan27_unc": {"720p": 26.0, "1080p": 40.0},
@@ -1447,6 +1488,11 @@ MODEL_RESOLUTIONS = {
     "flux31_video": ("720p", "1080p", "2K", "4K"),
     "flux31_video_fast": ("720p", "1080p", "2K", "4K"),
     "kling_o1": ("720p", "1080p"),
+    # Kling O3 (2026-12-18): the WaveSpeed endpoints take
+    # no resolution field; Standard renders 720p and Pro
+    # renders 1080p on Kling's own O3 tiering.
+    "kling_o3": ("720p",),
+    "kling_o3_pro": ("1080p",),
     "hailuo23_fast": ("720p", "1080p"),
     "minimax_h3_max": ("480p", "720p", "1080p"),
     "vidu_q3_pro": ("480p", "720p", "1080p"),
@@ -1752,6 +1798,16 @@ SHELF_PROVIDER_RATES_CENTS_PER_SECOND = {
     # UnificAlly at the lower true rates (2026-11-27 route
     # check), so no customer price moves.
     "seedance25_flash": {"480p": 8.5, "720p": 18.5},
+    # WaveSpeed catalog sweep (2026-12-18): Wan 3.0 spicy
+    # and Seedance 2.5 spicy moved from SpicyAPI to cheaper
+    # WaveSpeed rates (PROVIDER_RATES carries the true
+    # rates, and the owner pays them); their shelves were
+    # built on the SpicyAPI rates and stay frozen there,
+    # so no customer price moves on the swap and the route
+    # saving lands as margin, like every reroute above.
+    "wan3_unc": {"480p": 5.7, "720p": 11.4, "1080p": 22.8},
+    "seedance25_unc": {"480p": 21.6, "720p": 43.2,
+                       "1080p": 108.0},
     # UnificAlly route audit (2026-11-27): shelves built
     # on the displaced routes' rates, frozen so no
     # customer price moves on the swaps. Lanes whose swap

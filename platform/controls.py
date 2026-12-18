@@ -118,12 +118,12 @@ def _expansion(resolutions=None):
     return record
 
 
-def _expand_toggle():
+def _expand_toggle(builder="spicyapi"):
     return {"id": "prompt_expansion", "type": "toggle",
             "label": "Let the model expand the prompt",
             "default": False, "send_default": True,
             "billing": {"kind": "included"},
-            "submit": {"builder": "spicyapi",
+            "submit": {"builder": builder,
                        "field": "enable_prompt_expansion"}}
 
 
@@ -390,6 +390,19 @@ VIDEO_CONTROLS = {
     "kling_o1": {"controls": (),
                  "inputs": {"end_frame": True,
                             "references": ("images",)}},
+    # Kling O3 Standard and Pro (2026-12-18, WaveSpeed):
+    # the endpoints document one control, the sound toggle
+    # (their field is "sound", not "generate_audio"); no
+    # seed field is published, so none is sold. Sound is
+    # priced into the lane's rate row (the with-sound
+    # basis), so the toggle bills as included.
+    "kling_o3": {"controls": (_sound("wavespeed", field="sound"),),
+                 "inputs": {"end_frame": True,
+                            "references": ("images",)}},
+    "kling_o3_pro": {"controls": (_sound("wavespeed",
+                                         field="sound"),),
+                     "inputs": {"end_frame": True,
+                                "references": ("images",)}},
     "kling21": {"controls": (), "inputs": {"end_frame": True}},
     "kling21_master": {"controls": (), "inputs": {}},
     "kling25_turbo": {"controls": (),
@@ -536,14 +549,18 @@ VIDEO_CONTROLS = {
     "wan22_unc": {"controls": (_expand_toggle(),
                                _seed("spicyapi", 2147483647)),
                   "inputs": {"end_frame": True}},
-    "wan3_unc": {"controls": (_sound("spicyapi"), _expand_toggle(),
-                              _seed("spicyapi", 2147483647)),
+    "wan3_unc": {"controls": (_sound(("wavespeed", "spicyapi")),
+                              _expand_toggle(("wavespeed",
+                                              "spicyapi")),
+                              _seed(("wavespeed", "spicyapi"),
+                                    2147483647)),
                  "inputs": {"end_frame": True}},
     "minimax_h3_unc": {"controls": (_seed("hotapi"),),
                        "inputs": {"end_frame": True,
                                   "references": ("images", "videos")}},
-    "seedance25_unc": {"controls": (_sound("spicyapi"),
-                                    _seed("spicyapi", 2147483647)),
+    "seedance25_unc": {"controls": (
+        _sound(("wavespeed", "spicyapi")),
+        _seed(("wavespeed", "spicyapi"), 2147483647)),
                        "inputs": {"end_frame": True}},
     "vidu_q3_unc": {"controls": (
         _sound("spicyapi"),

@@ -129,7 +129,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 98 and len(config["image_models"]) == 73,
+check(len(config["models"]) == 100 and len(config["image_models"]) == 73,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

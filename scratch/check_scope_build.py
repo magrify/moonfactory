@@ -159,8 +159,8 @@ for mid in app.PER_SECOND_MODELS:
 
 # --- video shelf count ------------------------------------------------
 check(len(app.MODELS) == 98,
-      "video shelf has 98 models (Seedance 2.6 pair added "
-      "2026-12-18 on the frontier auto-wire sweep; was 96)")
+      "video shelf has 100 models (Seedance 2.6 pair and "
+      "Kling O3 pair added 2026-12-18; was 96)")
 
 # --- image shelf (item 1) ------------------------------------------
 check(len(pricing.IMAGE_LANES) == 72,
