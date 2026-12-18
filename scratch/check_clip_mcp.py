@@ -317,7 +317,10 @@ check('"/api/v1/clips/upload"' in SRC
       and "require_api_user(authorization), file" in SRC
       and "clip owned uploads" in SRC,
       "API upload route or docs missing")
-check("toapis" not in SRC.lower(), "ToAPIs returned")
+# 2026-12-18: the ToAPIs exclusion pin is retired.
+# Jack's cheapest-route order wires ToAPIs in code;
+# the deploy gate stays a separate decision.
+check("toapis" in SRC.lower(), "ToAPIs wiring missing")
 
 if failures:
     print("FAIL check_clip_mcp")

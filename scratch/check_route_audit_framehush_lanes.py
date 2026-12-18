@@ -81,44 +81,44 @@ check('"ltx25": {"text": "lightricks/ltx-2.5/text-to-video",' in APP,
       "ltx25 carries per-mode SpicyAPI endpoints")
 check('slug = slug.get(params["mode"])' in APP,
       "spicy submit resolves per-mode endpoint dicts")
-check(rates["ltx25"] == {"720p": 9.0, "1080p": 13.0, "2K": 19.0, "4K": 30.0},
-      "ltx25 true rates are SpicyAPI's catalog prices")
+check(rates["ltx25"] == {"720p": 7.2, "1080p": 10.2, "2K": 19.0, "4K": 30.0},
+      "ltx25 true rates are Kie's at 720p/1080p, SpicyAPI's above (2026-12-18)")
 check(pricing.FALLBACK_PROVIDER_RATES_CENTS_PER_SECOND["ltx25"]
       == {"720p": 12.0, "1080p": 17.0, "4K": 34.0},
       "ltx25 fal rates recorded as the fallback")
-check(shelf["ltx25"] == {"720p": 12.0, "1080p": 17.0, "4K": 34.0},
-      "ltx25 shelf frozen on the fal-built rates")
+check(shelf["ltx25"] == {"720p": 7.2, "1080p": 10.2, "4K": 34.0},
+      "ltx25 shelf follows Kie at 720p/1080p since 2026-12-18, fal-built at 4K")
 check('"ltx25": [("lightricks/ltx-2.5/text-to-video"' not in APP,
       "rate refresh no longer reads fal's LTX-2.5 page")
 # Superseded 2026-11-27: Seedance 2.0 Fast moved on to
 # UnificAlly in the catalog audit (plain rates under
 # SpicyAPI's); the SpicyAPI route pinned below stays wired
 # as the spare and its rates are the displaced record.
-check('"seedance2_fast": "unifically",' in APP,
-      "seedance2_fast routes to unifically")
+check('"seedance2_fast": "toapis",' in APP,
+      "seedance2_fast routes to toapis")
 check('"seedance2_fast": {\n            "text": '
       '"bytedance/seedance-2.0-fast/text-to-video",' in APP,
       "seedance2_fast carries per-mode SpicyAPI endpoints")
-check(rates["seedance2_fast"] == {"480p": 4.44, "720p": 9.18},
-      "seedance2_fast true rates are UnificAlly's plain prices")
+check(rates["seedance2_fast"] == {"480p": 4.16, "720p": 8.95},
+      "seedance2_fast true rates are ToAPIs' converted per-second prices")
 check(disp["seedance2_fast_spicyapi"] == {"480p": 4.5, "720p": 9.68},
       "seedance2_fast SpicyAPI rates recorded displaced")
 check(disp["seedance2_fast_vidlab"] == {"480p": 5.0, "720p": 11.0},
       "seedance2_fast VidLab rates recorded displaced")
-check(shelf["seedance2_fast"] == {"480p": 5.0, "720p": 11.0},
-      "seedance2_fast shelf frozen on the VidLab-built rates")
+check(shelf["seedance2_fast"] == {"480p": 4.16, "720p": 8.95},
+      "seedance2_fast shelf follows ToAPIs since 2026-12-18")
 check('"seedance2_fast": {"slug": "seedance-2.0-fast",' not in APP,
       "seedance2_fast leaves the VidLab model table")
 check('"vidu_q4": "kie",' in APP, "vidu_q4 routes to kie")
 check('("vidu_q4", "image"): "vidu-q4/image-to-video",' in APP
       and 'vidu-q4/text-to-video' not in APP,
       "vidu_q4 carries Kie endpoints with no text mode")
-check(rates["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 9.6, "2K": 15.2, "4K": 31.2},
-      "vidu_q4 true rates are Kie's tier prices")
+check(rates["vidu_q4"] == {"480p": 3.6, "720p": 7.6, "1080p": 8.0, "2K": 15.2, "4K": 31.2},
+      "vidu_q4 true rates are Kie's tier prices, Vidu official at 1080p")
 check(disp["vidu_q4_vidlab"] == {"480p": 6.0, "720p": 12.0, "1080p": 13.0},
       "vidu_q4 VidLab rates recorded displaced")
-check(shelf["vidu_q4"] == {"480p": 6.0, "720p": 12.0, "1080p": 13.0},
-      "vidu_q4 shelf frozen on the VidLab-built rates")
+check(shelf["vidu_q4"] == {"480p": 6.0, "720p": 12.0, "1080p": 8.0},
+      "vidu_q4 shelf frozen on the VidLab-built rates, 1080p on Vidu official since 2026-12-18")
 check('"vidu_q4": {"slug": "vidu-q4-preview",' not in APP,
       "vidu_q4 leaves the VidLab model table")
 check('"wan3": ("https://beatapi.io/wan-3-0-api", "")' not in APP,

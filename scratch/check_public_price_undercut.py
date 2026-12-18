@@ -57,8 +57,8 @@ for model, res, sell in [
         ("seedance", "4K", 133.537),
         ("happywan", "720p", 8.95),
         ("happywan", "1080p", 17.775),
-        ("kling45_preview", "480p", 7.0),
-        ("kling45_preview", "1080p", 25.876),
+        ("kling45_preview", "480p", 5.625),
+        ("kling45_preview", "1080p", 22.25),
         ("omni11", "720p", 7.625),
         ("omni11", "1080p", 11.375),
         ("omni11", "4K", 22.625)]:
@@ -66,12 +66,14 @@ for model, res, sell in [
           ["sell_cents_per_second"] == sell,
           f"{model} {res} moved")
 
-# Public Kling figures are below raw. Omni public run prices
-# are below even three seconds of raw.
+# Kling 4.5 Preview moved to Kie in the cheapest-routes
+# pass (folded in 2026-12-18): its raw now sits below the
+# public figures the UnificAlly row used to exceed. Omni
+# public run prices are below even three seconds of raw.
 check(pricing.frontier_lane("kling45_preview", "480p")
-      ["cost_cents_per_second"] == 5.51 > 4.48, "Kling draft raw")
+      ["cost_cents_per_second"] == 4.41 < 4.48, "Kling draft raw")
 check(pricing.frontier_lane("kling45_preview", "1080p")
-      ["cost_cents_per_second"] == 20.61 > 17.91, "Kling raw")
+      ["cost_cents_per_second"] == 17.71 < 17.91, "Kling raw")
 for res, public_run in [("720p", 10), ("1080p", 15), ("4K", 30)]:
     raw = pricing.frontier_lane("omni11", res)[
         "cost_cents_per_second"]

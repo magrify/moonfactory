@@ -14,17 +14,21 @@ What is pinned:
   44.1; the VidLab row stands as the displaced
   kling4_vidlab record and the shelf freeze is removed).
 - kling3 720p keeps its at-cost residual treatment against
-  Higgsfield's policy figure (sells 11.792 against 9.833):
-  even the cheapest route's raw cost exceeds Higgsfield's
-  retail, so no compliant undercut exists and none is
-  faked here. Kling4 is no longer such a case: at the
+  Higgsfield's policy figure (sells 11.792 against the
+  corrected 10.71 figure, 2026-12-18; the 9.833 figure was
+  stale): even the cheapest route's raw cost at the full
+  margin exceeds Higgsfield's retail, so no compliant
+  undercut exists and none is faked here. Kling4 is no longer such a case: at the
   FrameHush rates it sells standard 4.625 / 5.5, under
   Higgsfield's 11.063 / 15.979.
 - The mode split is wired: text and image jobs on kling3
-  dispatch to SpicyAPI (MODEL_PROVIDER_MODE_OVERRIDES),
-  reference jobs stay on Kie, and provider_for answers the
-  base provider when no mode is given (the rate sweep and
-  the shorts path rely on that).
+  dispatched to SpicyAPI at the hunt, and to ToAPIs in the
+  cheapest-anywhere pass (2026-12-18;
+  MODEL_PROVIDER_MODE_OVERRIDES), reference jobs stay on
+  Kie, and provider_for answers the base provider when no
+  mode is given (the rate sweep and the shorts path rely
+  on that). The SpicyAPI endpoints below stay wired as the
+  spare.
 - The SpicyAPI submit carries kling3's per-mode endpoints
   and the fields its schema lists (generate_audio,
   aspect_ratio, last_image_url), spells the 4K tier 4k, and
@@ -79,7 +83,7 @@ check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling3"] == {
 
 # --- the no-profit cells keep their honest treatment ----------------
 for model, tier, sell, higgs in (
-        ("kling3", "720p", 11.792, 9.833),):
+        ("kling3", "720p", 11.792, 10.71),):
     lane = pricing.frontier_lane(model, tier)
     check(close(lane["sell_cents_per_second"], sell, 1e-3),
           f"{model} {tier} sell moved: {lane['sell_cents_per_second']}")
@@ -116,11 +120,15 @@ lane = pricing.frontier_lane("kling3", "1080p")
 check(close(lane["sell_cents_per_second"], 19.0, 1e-3),
       f"kling3 1080p sell moved: {lane['sell_cents_per_second']}")
 
-# Even the cheapest route cannot undercut at 720p: SpicyAPI's
-# raw rate alone exceeds Higgsfield's retail.
-check(pricing.DISPLACED_RATES_CENTS_PER_SECOND[
-    "kling3_spicyapi"]["720p"]
-    > pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND["kling3"]["720p"],
+# Even the cheapest route cannot undercut at 720p at the
+# full margin: ToAPIs' with-audio raw (9.0c) plus the shelf
+# post figure at x1.25 lands over Higgsfield's corrected
+# retail (10.71c), and the lane basis (the Kie reference
+# row) sits higher still.
+check((pricing._TOAPIS_KLING3_CENTS_PER_SECOND["720p"][1]
+       + pricing.SHELF_POST_COST_CENTS_PER_SECOND)
+      * pricing.FRONTIER_MIN_MARKUP
+      > pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND["kling3"]["720p"],
     "kling3 720p no-profit premise changed; re-derive the cell")
 
 # --- app.py wiring (source-level; app.py is not imported) -----------
@@ -138,12 +146,16 @@ def literal_assign(name):
 
 
 overrides = literal_assign("MODEL_PROVIDER_MODE_OVERRIDES")
-check(overrides == {"kling3": {"text": "spicyapi",
-                               "image": "spicyapi"},
+check(overrides == {"kling3": {"text": "toapis",
+                               "image": "toapis"},
                     "seedance25_flash": {
                         "text": "unifically",
                         "reference": "unifically",
-                        "image": "vidlab"}},
+                        "image": "vidlab"},
+                    "seedance2_fast": {"reference": "unifically"},
+                    "wan26_flash": {"image": "toapis",
+                                    "reference": "toapis"},
+                    "ltx25": {"reference": "spicyapi"}},
       f"mode override table wrong: {overrides}")
 
 model_ids = literal_assign("SPICYAPI_MODEL_IDS")

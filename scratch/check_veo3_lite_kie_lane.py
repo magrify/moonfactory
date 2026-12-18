@@ -1,4 +1,6 @@
-"""Local checks for the 2026-11-25 Veo 3.1 Lite reroute to Kie.
+"""Local checks for the Veo 3.1 Lite lane: Kie from
+2026-11-25, ToAPIs gateway at 720p/1080p since 2026-12-18
+(cheapest-anywhere pass; Kie keeps the 4K tier).
 
 Pins the lane's shape so a later edit cannot quietly break it:
 
@@ -80,34 +82,34 @@ check("veo3_lite" not in app.TEXT_IMAGE_ONLY_MODELS
       "veo3_lite 4K references are not in the caps")
 check(app.MODEL_PROVIDER.get("veo3_lite") == "kie",
       "veo3_lite does not route to kie")
-check(app.provider_for("veo3_lite", "720p") == "kie",
-      "provider_for does not resolve veo3_lite 720p to kie")
-check(app.provider_for("veo3_lite", "1080p") == "kie",
-      "provider_for does not resolve veo3_lite 1080p to kie")
+check(app.provider_for("veo3_lite", "720p") == "toapis",
+      "provider_for does not resolve veo3_lite 720p to toapis")
+check(app.provider_for("veo3_lite", "1080p") == "toapis",
+      "provider_for does not resolve veo3_lite 1080p to toapis")
 check(app.PROVIDER_KEY_ENV.get("kie") == "KIE_API_KEY",
       "kie key env missing")
 
 # -- pricing: flat per clip, honestly carried ---------------------------
 
 check(pricing.FLAT_CLIP_COST_CENTS.get("veo3_lite")
-      == {"720p": 15.0, "1080p": 17.5, "4K": 75.0},
-      "veo3_lite flat clip costs drifted from $0.15 / $0.175")
-check(rates.get("veo3_lite") == {"720p": 3.75, "1080p": 4.375, "4K": 18.75},
-      "veo3_lite rate-table ceiling is not the flat cost at 4 s")
+      == {"720p": 7.0, "1080p": 7.0, "4K": 75.0},
+      "veo3_lite flat clip costs drifted from $0.07 / $0.07")
+check(rates.get("veo3_lite") == {"720p": 0.875, "1080p": 0.875, "4K": 18.75},
+      "veo3_lite rate-table ceiling is not the flat cost at 8 s")
 check(pricing.DISPLACED_RATES_CENTS_PER_SECOND.get("veo3_lite_eachlabs")
       == {"720p": 3.0, "1080p": 8.0},
       "displaced Eachlabs rates for veo3_lite are not recorded")
-check(pricing.flat_clip_cost_cents("veo3_lite", "720p") == 15.0,
+check(pricing.flat_clip_cost_cents("veo3_lite", "720p") == 7.0,
       "flat_clip_cost_cents does not resolve veo3_lite 720p")
 
 lane = pricing.frontier_lane("veo3_lite", "720p", rates)
 check(lane["pricing_basis"] == "standard",
       "veo3_lite 720p does not resolve on the standard basis")
-check(lane["sell_cents_per_second"] == 4.813,
-      "veo3_lite 720p ceiling sell is not (3.75 + 0.1) x 1.25")
+check(lane["sell_cents_per_second"] == 1.219,
+      "veo3_lite 720p ceiling sell is not (0.875 + 0.1) x 1.25")
 check(lane["can_undercut"] is True,
       "veo3_lite 720p no longer undercuts Higgsfield's figure")
-check(lane.get("flat_clip_cost_cents") == 15.0
+check(lane.get("flat_clip_cost_cents") == 7.0
       and lane.get("cost_basis") == "flat_per_clip",
       "veo3_lite frontier picture lost its flat fields")
 
@@ -115,27 +117,27 @@ check(lane.get("flat_clip_cost_cents") == 15.0
 # debit is the flat cost (plus post) x 1.25 rounded up, the
 # same at every sold length.
 for seconds, raw_want, debit_want, owner_want in (
-        (4, 15.04, 20, 16), (6, 15.06, 20, 16), (8, 15.08, 20, 16)):
+        (4, 7.04, 10, 8), (6, 7.06, 10, 8), (8, 7.08, 10, 8)):
     est = pricing.per_second_estimate(
         "veo3_lite", "720p", seconds, 0.0, rates)
     check(est["raw_cost_cents"] == raw_want,
           f"veo3_lite 720p {seconds}s raw is not the flat cost")
     check(est["balance_debit_cents"] == debit_want,
-          f"veo3_lite 720p {seconds}s customer debit is not 20")
+          f"veo3_lite 720p {seconds}s customer debit is not 10")
     owner_est = pricing.per_second_estimate(
         "veo3_lite", "720p", seconds, 0.0, rates, owner=True)
     check(owner_est["balance_debit_cents"] == owner_want,
           f"veo3_lite 720p {seconds}s owner debit is not raw cost")
 est = pricing.per_second_estimate("veo3_lite", "1080p", 8, 0.0, rates)
-check(est["raw_cost_cents"] == 17.58,
+check(est["raw_cost_cents"] == 7.08,
       "veo3_lite 1080p 8s raw is not the flat cost plus cut post")
-check(est["balance_debit_cents"] == 23,
-      "veo3_lite 1080p customer debit is not ceil(18.3 x 1.25)")
+check(est["balance_debit_cents"] == 10,
+      "veo3_lite 1080p customer debit is not ceil(7.8 x 1.25)")
 check(pricing.per_second_balance_debit_cents(
-    "veo3_lite", "720p", 8, rates) == 20,
+    "veo3_lite", "720p", 8, rates) == 10,
     "settle-path debit for veo3_lite 720p 8s is not the flat price")
 check(pricing.per_second_balance_debit_cents(
-    "veo3_lite", "720p", 8, rates, owner=True) == 16,
+    "veo3_lite", "720p", 8, rates, owner=True) == 8,
     "settle-path owner debit for veo3_lite is not raw cost")
 
 # A chained length is that many separately billed clips: the
@@ -150,13 +152,13 @@ check(pricing.flat_clip_segments("veo3_lite", 60) == 8,
 check(pricing.flat_clip_segments("veo3_lite", 120) == 15,
       "120s does not compose to 15 flat generations (15x8)")
 est = pricing.per_second_estimate("veo3_lite", "720p", 60, 0.0, rates)
-check(est["raw_cost_cents"] == 120.6,
+check(est["raw_cost_cents"] == 56.6,
       "veo3_lite 720p 60s raw is not 8 clips plus cut post")
-check(est["balance_debit_cents"] == 158,
-      "veo3_lite 720p 60s customer debit is not ceil(126 x 1.25)")
+check(est["balance_debit_cents"] == 78,
+      "veo3_lite 720p 60s customer debit is not ceil(62 x 1.25)")
 owner_est = pricing.per_second_estimate(
     "veo3_lite", "720p", 60, 0.0, rates, owner=True)
-check(owner_est["balance_debit_cents"] == 121,
+check(owner_est["balance_debit_cents"] == 57,
       "veo3_lite 720p 60s owner debit is not the raw cost")
 
 # -- lengths, sizes, audio ------------------------------------------------

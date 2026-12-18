@@ -73,7 +73,14 @@ def source_of(name):
 
 posts, done, failed = [], [], []
 ns = dict(vars(app))
+_TOAPIS_MODELS = None
+for _node in ast.walk(TREE):
+    if isinstance(_node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "TOAPIS_VIDEO_MODELS"
+            for t in _node.targets):
+        _TOAPIS_MODELS = ast.literal_eval(_node.value)
 ns.update({
+    "TOAPIS_VIDEO_MODELS": _TOAPIS_MODELS,
     "jobs": {}, "TOAPIS_BASE": "https://api.toapis.com",
     "_api_headers": lambda p: {},
     "_beatapi_media_url": lambda v, k: f"https://media/{k}.png",
@@ -111,13 +118,13 @@ params.update({"mode": "text", "resolution": "4K", "aspect_ratio": "1:1",
 ns["submit_toapis_job"]({"id": "j2", "model": "kling3"}, {}, params, "p")
 out = posts[-1][1]
 check(out["mode"] == "4k" and out["aspect_ratio"] == "1:1"
-      and out["multi_shot"] is False, f"text payload {out}")
+      and "multi_shot" not in out, f"text payload {out}")
 
 class Resp:
     status_code = 200
     def json(self):
-        return {"status": "completed",
-                "result": {"data": [{"url": "https://files/x.mp4"}]}}
+        return {"data": {"status": "completed",
+                "result": {"data": [{"url": "https://files/x.mp4"}]}}}
 ns["requests"] = SimpleNamespace(get=lambda *a, **k: Resp())
 ns["mirror_toapis_status"]({"id": "j", "provider_task_id": "t1",
                             "status": "running"})

@@ -74,8 +74,8 @@ rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 
 for model, label, flat, ceiling in (
         ("veo3_fast", "Veo 3.1 Fast",
-         {"720p": 30.0, "1080p": 32.5, "4K": 90.0},
-         {"720p": 7.5, "1080p": 8.125, "4K": 22.5})),:
+         {"720p": 14.0, "1080p": 32.5, "4K": 90.0},
+         {"720p": 1.75, "1080p": 8.125, "4K": 22.5})),:
     entry = next(m for m in app.MODELS if m["id"] == model)
     check(entry.get("label") == label,
           f"{model} label is not its own name {label}")
@@ -84,12 +84,14 @@ for model, label, flat, ceiling in (
     check(app.MODEL_PROVIDER.get(model) == "kie",
           f"{model} does not route to kie")
     for res in flat:
-        check(app.provider_for(model, res) == "kie",
-              f"provider_for does not resolve {model} {res} to kie")
+        want = "toapis" if res == "720p" else "kie"
+        check(app.provider_for(model, res) == want,
+              f"provider_for does not resolve {model} {res} to {want}")
     check(pricing.FLAT_CLIP_COST_CENTS.get(model) == flat,
           f"{model} flat clip costs drifted from Kie's published card")
     check(rates.get(model) == ceiling,
-          f"{model} rate-table ceiling is not the flat cost at 4 s")
+          f"{model} rate-table ceiling is not the flat cost at "
+          f"the shortest segment (8 s at the ToAPIs 720p tier)")
     check(pricing.FLAT_CLIP_STEPS.get(model) == (4, 6, 8),
           f"{model} flat clip steps drifted from (4, 6, 8)")
     check(pricing.flat_clip_segments(model, 60) == 8,
@@ -155,13 +157,13 @@ check(est["raw_cost_cents"] == 120.08,
 check(est["balance_debit_cents"] == 151,
       "veo3 720p 8s customer debit is not ceil(120.8 x 1.25)")
 est = pricing.per_second_estimate("veo3_fast", "720p", 8, 0.0, rates)
-check(est["raw_cost_cents"] == 30.08,
+check(est["raw_cost_cents"] == 14.08,
       "veo3_fast 720p 8s raw is not the flat cost plus cut post")
-check(est["balance_debit_cents"] == 39,
-      "veo3_fast 720p 8s customer debit is not ceil(30.8 x 1.25)")
+check(est["balance_debit_cents"] == 19,
+      "veo3_fast 720p 8s customer debit is not ceil(14.8 x 1.25)")
 owner_est = pricing.per_second_estimate(
     "veo3_fast", "720p", 8, 0.0, rates, owner=True)
-check(owner_est["balance_debit_cents"] == 31,
+check(owner_est["balance_debit_cents"] == 15,
       "veo3_fast 720p 8s owner debit is not the raw cost path")
 
 audio = app.LANE_AUDIO.get("veo3") or {}

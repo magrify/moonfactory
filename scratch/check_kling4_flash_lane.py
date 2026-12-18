@@ -87,28 +87,31 @@ check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get(
       "kling4_flash") == {"720p": 8.5},
       "kling4_flash shelf must stay the frozen Kie-rate row")
 check(pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND.get("kling4_flash")
-      == {"720p": 14.75},
-      "kling4_flash Higgsfield figure drifted from $0.1475/s")
+      == {"720p": 9.4},
+      "kling4_flash Higgsfield figure drifted from $0.094/s "
+      "(corrected 2026-12-18; the $0.1475/s figure was stale)")
 check(pricing.MODEL_RESOLUTIONS.get("kling4_flash") == ("720p",),
       "kling4_flash resolutions drifted (720p is the only tier)")
 rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 lane = pricing.frontier_lane("kling4_flash", "720p", rates)
-check(lane["pricing_basis"] == "standard",
-      "kling4_flash does not resolve on the standard basis")
+check(lane["pricing_basis"] == "debit_safe_undercut",
+      "kling4_flash does not resolve on the debit-safe basis "
+      "the corrected Higgsfield figure forces")
 check(lane["cost_cents_per_second"] == 7.57,
       "kling4_flash cost is not the UnificAlly rate plus the "
       "cut post figure")
-check(lane["sell_cents_per_second"] == 10.75,
-      "kling4_flash customer sell is not the 1.25x minimum "
-      "(8.6 shelf cost x 1.25)")
+check(lane["sell_cents_per_second"] == 9.0,
+      "kling4_flash customer sell is not the debit-safe rate "
+      "under the corrected 9.4c figure")
 check(lane["can_undercut"] is True,
-      "kling4_flash no longer undercuts Higgsfield's $0.1475/s")
-check(lane["higgsfield_effective_cents_per_second"] == 14.75,
+      "kling4_flash no longer undercuts Higgsfield's $0.094/s")
+check(lane["higgsfield_effective_cents_per_second"] == 9.4,
       "kling4_flash Higgsfield comparison figure drifted")
-check(lane["sell_cents_per_second"]
-      >= lane["cost_cents_per_second"] * 1.25,
-      "kling4_flash sell fell below the owner's 25 percent "
-      "profit target over true cost")
+check(lane["cost_cents_per_second"]
+      < lane["sell_cents_per_second"] < 9.4,
+      "kling4_flash sell must sit above true cost and under "
+      "Higgsfield (the 1.25x target yields where it would "
+      "cross Higgsfield's price, the round-2 rule)")
 owner_lane = pricing.frontier_lane("kling4_flash", "720p", rates,
                                    owner=True)
 check(owner_lane["sell_cents_per_second"] == 7.57,
@@ -118,7 +121,7 @@ est = pricing.per_second_estimate("kling4_flash", "720p", 5, 0.0,
 check(round(est["raw_cost_cents"], 2) == 37.85,
       "kling4_flash 5s raw cost drifted")
 check(est["balance_debit_cents"]
-      == pricing.customer_debit_cents(10.75 * 5),
+      == pricing.customer_debit_cents(9.0 * 5),
       "kling4_flash 5s debit is not the sell rate rounded up")
 owner_est = pricing.per_second_estimate(
     "kling4_flash", "720p", 5, 0.0, rates, owner=True)

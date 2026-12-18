@@ -45,7 +45,7 @@ check(ok("kling4_flash",aspect_ratio="21:9",reference_image_urls=["https://x/a.p
 check(bad("kling4_flash",reference_video_urls=["https://x/a.mp4"],reference_video_seconds=5),"flash source held")
 check(ok("kling45_preview",resolution="480p",aspect_ratio="auto")["aspect_ratio"]=="auto","45 auto")
 check(bad("kling45_preview",resolution="480p",seed=1),"45 seed")
-check(app.provider_for("kling3_omni","720p")=="unifically" and app.ref_caps_for("kling3_omni")==(7,0,0),"omni route")
+check(app.provider_for("kling3_omni","720p")=="toapis" and app.ref_caps_for("kling3_omni")==(7,0,0),"omni route")
 check(bad("kling3_omni",resolution="4K",controls={"audio":False}),"omni 4K sound cell held")
 check(bad("kling26_pro",resolution="1080p",start_image_png_b64="a",end_image_png_b64="b"),"pro end with sound")
 check(ok("kling26_pro",resolution="1080p",start_image_png_b64="a",end_image_png_b64="b",controls={"audio":False})["controls"]=={"audio":False},"pro silent end")
@@ -72,12 +72,12 @@ check(bad("grok15_lite",duration_seconds=45),"unpriced grok lite chain")
 # billing
 def est(m,r,out,ref=0,mode="text",ctl=None,owner=False):
     return pricing.per_second_estimate(m,r,out,ref,mode=mode,controls=ctl or {},segments=[out],owner=owner)
-for m,r,ctl,raw in [("kling3","720p",{"audio":True},50.45),("kling3","720p",{"audio":False},33.65),("kling3","4K",{"audio":False},168.05),("kling3_omni","1080p",{"audio":False},50.45),("kling3_omni","4K",{},189.05),("kling26_pro","1080p",{"audio":False},31.55)]:
+for m,r,ctl,raw in [("kling3","720p",{"audio":True},45.05),("kling3","720p",{"audio":False},30.05),("kling3","4K",{"audio":False},150.05),("kling3_omni","1080p",{"audio":False},40.05),("kling3_omni","4K",{},150.05),("kling26_pro","1080p",{"audio":False},27.4)]:
     e=est(m,r,5,ctl=ctl); check(round(e["raw_cost_cents"],2)==raw and e["balance_debit_cents"]>e["raw_cost_cents"],f"billing {m} {r} {e}")
     if ctl.get("audio") is False and r!="4K": check(e["sell_cents_per_second"]>=(e["raw_cost_cents"]/5)*1.25,f"silent profit {m}")
-check(est("kling3","720p",5,ctl={"audio":True})["sell_cents_per_second"]==10.485,"kling3 720 sound cheapest non-losing 2026-12-15")
+check(est("kling3","720p",5,ctl={"audio":True})["sell_cents_per_second"]==9.666,"kling3 720 sound on ToAPIs since 2026-12-18")
 e=est("omni11","4K",5,15,"reference"); check(e["billed_seconds"]==5 and round(e["raw_cost_cents"],2)==90.05 and e["sell_cents_per_second"]==22.625,f"omni11 input {e}")
-check(est("kling26_pro","1080p",5,ctl={"audio":False},owner=True)["balance_debit_cents"]==32,"owner raw")
+check(est("kling26_pro","1080p",5,ctl={"audio":False},owner=True)["balance_debit_cents"]==28,"owner raw")
 check(pricing.video_billing_settlement(e["control_billing"],0)==(0.0,0),"failed variant")
 # builders
 posts=[]
@@ -89,12 +89,13 @@ ns.update({"jobs":{},"_submit_post":fake_post,"_api_headers":lambda p:{},"_beata
  "_beatapi_media_url":lambda v,k: v if v.startswith("https://") else f"https://m/{k}",
  "_submit_failed":lambda j,d:(_ for _ in ()).throw(AssertionError(d)),
  "requests":SimpleNamespace(post=lambda *a,**k:(posts.append(k["json"]),Resp())[1]),
- "UNIFICALLY_BASE":"https://u","SPICYAPI_BASE":"https://s"})
-for n in ("submit_unifically_job","submit_spicyapi_job","submit_beatapi_job"): exec(source_of(n),ns)
+ "UNIFICALLY_BASE":"https://u","SPICYAPI_BASE":"https://s","TOAPIS_BASE":"https://t",
+ "TOAPIS_VIDEO_MODELS":{"kling3":"kling-v3"}})
+for n in ("submit_unifically_job","submit_spicyapi_job","submit_beatapi_job","submit_toapis_job"): exec(source_of(n),ns)
 def run(b,m,p):
     posts.clear(); ns[b]({"id":"j","model":m,"chain_index":0},{},p,"prompt"); return posts[-1]
-out=run("submit_spicyapi_job","kling3",ok("kling3",start_image_png_b64="a",end_image_png_b64="b",controls={"audio":False,"guidance_scale":0.7,"shot_type":"multi"}))["input"]
-check("aspect_ratio" not in out and out["generate_audio"] is False and out["last_image_url"] and out["shot_type"]=="multi",f"spicy {out}")
+out=run("submit_toapis_job","kling3",ok("kling3",start_image_png_b64="a",end_image_png_b64="b",controls={"audio":False,"guidance_scale":0.7,"shot_type":"multi"}))
+check(out["model"]=="kling-v3" and out["audio"] is False and out["metadata"]["cfg_scale"]==0.7 and out["multi_shot"] is True and [f["role"] for f in out["image_with_roles"]]==["first_frame","last_frame"],f"toapis {out}")
 out=run("submit_unifically_job","kling26_pro",ok("kling26_pro",resolution="1080p",start_image_png_b64="a",end_image_png_b64="b",controls={"audio":False}))["input"]
 check(out["start_frame_url"] and out["end_frame_url"] and out["native_audio"] is False and "aspect_ratio" not in out,f"pro {out}")
 out=run("submit_unifically_job","kling25_turbo",ok("kling25_turbo",aspect_ratio="1:1"))["input"]
