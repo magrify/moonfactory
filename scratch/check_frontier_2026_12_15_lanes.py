@@ -65,7 +65,10 @@ check(app.ref_caps_for("kling45_preview") == (0, 0, 0),
 check(app.LANE_AUDIO["kling45_preview"]["native_speech"] is True
       and app.LANE_AUDIO["kling45_preview"]["native_audio"] is True,
       "kling45_preview audio")
-check(RATES["kling45_preview"] == {"480p": 5.5, "1080p": 20.6},
+# Rates and route moved 2026-12-18 (cheapest-route pass):
+# Kie 4.4 / 17.7 is the wired route; the 2026-12-15
+# UnificAlly rates (5.5 / 20.6) sit in DISPLACED_RATES.
+check(RATES["kling45_preview"] == {"480p": 4.4, "1080p": 17.7},
       "kling45_preview standard rates")
 check(pricing.MODEL_RESOLUTIONS["kling45_preview"]
       == ("480p", "1080p"), "kling45_preview resolutions")
@@ -80,8 +83,8 @@ for total, segments in ((45, [45]), (60, [30, 30]),
 check("kling45_preview" not in pricing.HIGGSFIELD_POLICY_CENTS_PER_SECOND
       and "kling45_preview" not in pricing.HIGGSFIELD_EFFECTIVE_CENTS_PER_CLIP,
       "kling45_preview grew a Higgsfield figure")
-for res, sell, owner in (("480p", 7.0, 5.51),
-                         ("1080p", 25.876, 20.61)):
+for res, sell, owner in (("480p", 5.625, 4.41),
+                         ("1080p", 22.25, 17.71)):
     lane = pricing.frontier_lane("kling45_preview", res)
     check(lane["sell_cents_per_second"] == sell
           and lane["can_undercut"] is None,
@@ -89,7 +92,7 @@ for res, sell, owner in (("480p", 7.0, 5.51),
     check(pricing.frontier_lane("kling45_preview", res, owner=True)
           ["sell_cents_per_second"] == owner,
           f"kling45_preview {res} owner price")
-    check(app.provider_for("kling45_preview", res) == "unifically",
+    check(app.provider_for("kling45_preview", res) == "kie",
           f"kling45_preview {res} route")
 check(app.offered_resolutions("kling45_preview", RATES)
       == ["480p", "1080p"], "kling45_preview config size menu")

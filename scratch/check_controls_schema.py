@@ -259,7 +259,7 @@ rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 empty = [m for m in sorted(set(app.PER_SECOND_MODELS))
          if not app.offered_lengths(m)
          or not app.offered_resolutions(m, rates)]
-check(empty == ["vidu_q2"],
+check(empty == [],
       f"config menu gaps moved {empty}")
 check("MODEL_OPTS" not in SRC, "stale studio menu table returned")
 update = SRC.split("function updateModelUI() {", 1)[1].split(

@@ -6729,7 +6729,12 @@ MODEL_PROVIDER = {
     # Kie's flash endpoints price at a flat $0.085/s at 720p,
     # under Higgsfield's $0.1475/s at the standard markup.
     "kling4_flash": "unifically",
-    "kling45_preview": "unifically",
+    # Kling 4.5 Preview rerouted to Kie 2026-12-18
+    # (cheapest-route pass): Kie's text-to-video and
+    # image-to-video endpoints undercut UnificAlly at
+    # both tiers (pricing.py). The UnificAlly submit
+    # stays wired below as the spare.
+    "kling45_preview": "kie",
     "seedance2": "beatapi",
     # Seedance 2.0 Fast rerouted to VidLab 2026-11-23 the
     # same way ($0.05 / $0.11 vs Kie's $0.059 / $0.124); the
@@ -7066,7 +7071,7 @@ LANE_AUDIO = {
     "pika22": {"native_speech": False, "native_audio": False,
                "note": "silent"},
     "vidu_q2": {"native_speech": False, "native_audio": True,
-                "note": "Vidu native audio; speech unconfirmed; lane price-paused"},
+                "note": "Vidu native audio; speech unconfirmed; priced per finished video on the fal route (2026-12-18)"},
     "vidu_q3": {"native_speech": True, "native_audio": True,
                 "note": "Vidu Q3 native audio incl. speech; audio on in the wired payload"},
     "vidu_q4": {"native_speech": True, "native_audio": True,
@@ -11767,9 +11772,11 @@ FAL_ENDPOINTS = {
     ("ltx25_fast", "image"): "lightricks/ltx-2.5/image-to-video/fast",
     ("pika22", "text"): "fal-ai/pika/v2.2/text-to-video",
     ("pika22", "image"): "fal-ai/pika/v2.2/image-to-video",
-    # Vidu Q2: wired but price-paused (no published per-second
-    # rate in the 2026-11-16 audit, so pricing.py carries no rate
-    # for it and the lane stays paused until one is recorded).
+    # Vidu Q2: priced per finished video on this route
+    # (fal's published per-video prices, recorded in
+    # pricing.py 2026-12-18; the lane was price-paused
+    # from its 2026-11-16 wiring until then, because fal
+    # published no per-second rate for it).
     ("vidu_q2", "text"): "fal-ai/vidu/q2/text-to-video",
     ("vidu_q2", "image"): "fal-ai/vidu/q2/image-to-video",
 }
@@ -19974,6 +19981,12 @@ document.getElementById('go').onclick = async () => {{
             # published.
             _submit_kie_pixverse_v7(job, params, prompt)
             return
+        if model == "kling45_preview":
+            # Its own documented input shapes (Kie's two
+            # preview endpoints); the generic branches
+            # below would send fields they never published.
+            _submit_kie_kling45(job, params, prompt)
+            return
         if model in ("veo3", "veo3_fast"):
             # The Quality and Fast tiers ride the same unified
             # veo-3-1 endpoint since the 2026-11-25 reroute,
@@ -20336,6 +20349,66 @@ document.getElementById('go').onclick = async () => {{
                                 for i, url in enumerate(urls, 1)]
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        data = _submit_post(
+            job, f"{KIE_BASE}/api/v1/jobs/createTask",
+            _api_headers("kie"), {"model": slug, "input": inp})
+        payload = data.get("data") or {}
+        task_id = (payload.get("taskId") or payload.get("task_id")
+                   or payload.get("id"))
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
+    def _submit_kie_kling45(job: dict, params: dict, prompt: str):
+        """Kling 4.5 Preview on Kie (lane rerouted
+        2026-12-18, cheapest-route pass): POST
+        /api/v1/jobs/createTask with
+        kling-4.5-preview/text-to-video or
+        kling-4.5-preview/image-to-video, polled by the
+        shared Kie mirror. Exactly Kie's documented fields
+        (Kie's Kling 4.5 page and endpoint docs, read
+        2026-12-18): prompt, duration (3 to 45 whole
+        seconds, always sent — an omitted duration bills
+        the prompt's stated length or 30 seconds) and
+        resolution (480p / 1080p) on both endpoints; text
+        alone carries aspect_ratio, and image mode carries
+        first_frame_url with an optional last_frame_url
+        (an end frame alone is not supported, and lane
+        validation already refuses one). Native stereo
+        audio is generated with every video and has no
+        switch, so no audio field is sent. Kie exposes no
+        reference endpoint for this preview and the lane
+        sells no references (caps (0, 0, 0)), so a
+        reference job fails here honestly rather than
+        riding a shape the supplier never published. The
+        displaced UnificAlly submit stays wired as the
+        spare. PAYLOAD-UNVERIFIED until the first real
+        job runs on the funded Kie balance."""
+        mode = params["mode"]
+        if mode not in ("text", "image"):
+            _submit_failed(
+                job, "no kie route for kling45_preview "
+                f"{mode} mode")
+        inp = {
+            "prompt": prompt,
+            "duration": int(params["duration"]),
+            "resolution": params["resolution"],
+        }
+        slug = "kling-4.5-preview/text-to-video"
+        try:
+            if mode == "image":
+                slug = "kling-4.5-preview/image-to-video"
+                inp["first_frame_url"] = _beatapi_media_url(
+                    params["start_image"], "first-frame")
+                if params["end_image"]:
+                    inp["last_frame_url"] = _beatapi_media_url(
+                        params["end_image"], "last-frame")
+            else:
+                inp["aspect_ratio"] = params["aspect_ratio"]
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(inp, job, params, "kie")
         data = _submit_post(
             job, f"{KIE_BASE}/api/v1/jobs/createTask",
             _api_headers("kie"), {"model": slug, "input": inp})

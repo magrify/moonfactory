@@ -459,11 +459,23 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # Kling 4.0 Flash via UnificAlly (2026-11-27): plain
     # 720p rate (the lane's only tier).
     "kling4_flash": {"720p": 7.56},
-    # Kling 4.5 Preview via UnificAlly (2026-12-15):
-    # standard rates, not the launch promotion; draft
-    # 480p and pro 1080p only, native audio always on.
+    # Kling 4.5 Preview via Kie (rerouted 2026-12-18,
+    # cheapest-route pass): Kie's own pricing page prices
+    # its two live endpoints (kling-4.5-preview/text-to-video
+    # and kling-4.5-preview/image-to-video) at 8.8 credits
+    # ($0.044) a second at 480p and 35.4 credits ($0.177)
+    # at 1080p, text and image alike, native stereo audio
+    # always on; Kie credits are pay as you go and never
+    # expire (kie.ai/pricing and Kie's Kling 4.5 page, read
+    # 2026-12-18). That beats the UnificAlly route the lane
+    # ran on from 2026-12-15 (5.5 / 20.6, recorded in
+    # DISPLACED_RATES below as kling45_preview_unifically;
+    # its submit stays wired in app.py as the spare).
+    # BeatAPI is cheaper still at 1080p ($0.1576/s, its
+    # own platform comparison, read 2026-12-18) but its
+    # account balance is $0, so Kie is the wired route.
     # No Higgsfield figure is recorded; x1.25, owner raw.
-    "kling45_preview": {"480p": 5.5, "1080p": 20.6},
+    "kling45_preview": {"480p": 4.4, "1080p": 17.7},
     # MAGI-2 by Sand.ai via FrameHush (rerouted 2026-11-26,
     # route rule: the cheapest verified route is primary):
     # FrameHush's catalog carries the model as magi-2-1080P at
@@ -704,11 +716,22 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # approximations ($0.20 / $0.45 per 5-second clip, doubling
     # at 10 s) convert to these per-second rates.
     "pika22": {"720p": 4.0, "1080p": 9.0},
-    # Vidu Q2 deliberately carries NO rate: the audit found no
-    # published per-second price, and an invented one would sell
-    # the lane at a guessed cost. The lane stays paused (the
-    # platform pauses any model with no rates) until a published
-    # rate is recorded here.
+    # Vidu Q2 via fal (priced 2026-12-18, cheapest-route
+    # pass): fal bills Q2 per finished video, not per
+    # second — $0.30 for every 720p video, and at 1080p
+    # $0.20 per video plus $0.10 per video second (fal's
+    # own model-page wording, read 2026-12-18). The
+    # governing costs live in FLAT_CLIP_COST_CENTS and
+    # FLAT_CLIP_PER_SECOND_CENTS below; this row carries
+    # only the worst-case per-second ceiling (the full
+    # first-second cost at the lane's 1 s shortest length)
+    # for the displays and pause logic that need a
+    # per-second figure. The lane carried NO rate from its
+    # 2026-11-16 wiring until this pass: the audit found
+    # no published per-second price, an invented one would
+    # sell the lane at a guessed cost, and the platform
+    # pauses any model with no rates.
+    "vidu_q2": {"720p": 30.0, "1080p": 30.0},
     # Vidu Q3 via Novita (follow-up pass, 2026-11-16): the first
     # published per-second route for Q3. Novita's Turbo endpoints
     # publish off-peak $0.0179/s at 540p and $0.0268/s at 720p
@@ -1032,9 +1055,11 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # route audit): $0.007 / $0.015 / $0.037 per second.
     # Displaced VidLab rates in DISPLACED below.
     "seedance10pro_fast": {"480p": 0.7, "720p": 1.5, "1080p": 3.7},
-    # Vidu Q2 still deliberately carries NO rate (see its note
-    # above the VidLab block): no published per-second price
-    # anywhere, VidLab included (it lists no Vidu Q2).
+    # Vidu Q2 carries no fallback: its only route is the
+    # fal per-video pricing recorded in the main table
+    # (2026-12-18; before that pass the lane carried no
+    # rate at all — no published per-second price anywhere,
+    # VidLab included, as it lists no Vidu Q2).
     # UnificAlly catalog wiring (2026-11-27): lanes the
     # platform did not carry, each on its cheapest (and
     # only) route. Kling mode tiers: std bills as 720p,
@@ -1246,6 +1271,10 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     "veo3_kie": {"720p": 31.25, "1080p": 31.875, "4K": 46.25},
     "kling4_vidlab": {"720p": 13.5, "1080p": 20.0},
     "kling4_flash_kie": {"720p": 8.5},
+    # UnificAlly rates displaced 2026-12-18 when Kling 4.5
+    # Preview moved to Kie's cheaper endpoints (the
+    # UnificAlly submit stays wired in app.py as the spare).
+    "kling45_preview_unifically": {"480p": 5.5, "1080p": 20.6},
     "kling_o1_vidlab": {"720p": 9.0, "1080p": 12.0},
     "kling26_std_vidlab": {"720p": 5.0},
     "wan27_vidlab": {"720p": 9.0, "1080p": 14.0},
@@ -1262,6 +1291,13 @@ MODEL_RESOLUTIONS = {
     "kling4": ("720p", "1080p", "4K"),
     "kling4_flash": ("720p",),
     "kling45_preview": ("480p", "1080p"),
+    # Vidu Q2 sells only the tiers fal prices per video
+    # (2026-12-18): the flat 720p tier and the 1080p
+    # flat-plus-per-second tier. fal's Q2 tiers are 360p /
+    # 520p / 720p / 1080p, so the shelf's 480p tier has no
+    # fal per-video price and is not offered on this lane
+    # rather than priced by invention.
+    "vidu_q2": ("720p", "1080p"),
     "kling3_omni": ("720p", "1080p", "4K"),
     "seedance2_fast": ("480p", "720p"),
     "seedance2_mini": ("480p", "720p"),
@@ -1404,7 +1440,38 @@ FLAT_CLIP_COST_CENTS = {
     # 180 credits ($0.90) per 4K video, native audio included
     # (same published Kie pricing, read 2026-11-25).
     "veo3_fast": {"720p": 30.0, "1080p": 32.5, "4K": 90.0},
+    # Vidu Q2 via fal (priced 2026-12-18, cheapest-route
+    # pass): $0.30 for every 720p video, flat. The 1080p
+    # figure here is only the flat part of fal's hybrid
+    # price ($0.20 per video plus $0.10 per video second);
+    # the per-second part rides in
+    # FLAT_CLIP_PER_SECOND_CENTS below and folds into the
+    # raw cost in flat_clip_raw_cents, so no surface ever
+    # prices a 1080p Q2 job from this figure alone.
+    "vidu_q2": {"720p": 30.0, "1080p": 20.0},
 }
+
+# Per-second companions to a flat per-clip cost, in cents
+# per finished second, for a lane whose supplier bills a
+# flat fee plus a per-second rate on the same job. Only
+# lanes named here pay one; it folds into the raw cost in
+# flat_clip_raw_cents (billed once on the finished
+# seconds, never per chained segment), so the quote, the
+# hold and the settle all carry it.
+FLAT_CLIP_PER_SECOND_CENTS = {
+    # Vidu Q2 at 1080p on fal (2026-12-18): $0.10 for
+    # every video second, on top of the $0.20 per video
+    # in FLAT_CLIP_COST_CENTS above (fal's own model-page
+    # wording, read 2026-12-18).
+    "vidu_q2": {"1080p": 10.0},
+}
+
+
+def flat_clip_per_second_cents(model: str, resolution: str):
+    """The per-second companion to a lane's flat per-clip
+    cost, or None where the lane bills flat only."""
+    return (FLAT_CLIP_PER_SECOND_CENTS.get(model) or {}).get(
+        resolution)
 
 # The native segment lengths a flat-per-clip lane's price
 # buys, per model: the lengths one flat-priced generation
@@ -1416,6 +1483,11 @@ FLAT_CLIP_STEPS = {
     "veo3": (4, 6, 8),
     "veo3_lite_relaxed": (4, 6, 8),
     "veo3_fast": (4, 6, 8),
+    # Vidu Q2 (2026-12-18): one generation is any whole
+    # length from 1 to 10 seconds, so every sold native
+    # length is a step and a longer chained job is that
+    # many separately billed videos.
+    "vidu_q2": (1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
 }
 
 
@@ -1464,8 +1536,15 @@ def flat_clip_raw_cents(model: str, resolution: str,
     if flat is None:
         raise ValueError(
             f"no flat clip cost for {model} at {resolution}")
-    return flat * flat_clip_segments(model, seconds) \
+    raw = flat * flat_clip_segments(model, seconds) \
         + POST_COST_CENTS_PER_SECOND * float(seconds)
+    per_second = flat_clip_per_second_cents(model, resolution)
+    if per_second is not None:
+        # A flat-plus-per-second lane (Vidu Q2 at 1080p):
+        # the per-second part bills on the finished
+        # seconds, once, not per chained segment.
+        raw += per_second * float(seconds)
+    return raw
 
 
 def _flat_clip_picture(model: str, resolution: str,
@@ -2311,29 +2390,48 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         cells = (_KLING3_CENTS_PER_SECOND if model == "kling3"
                  else _KLING3_OMNI_CENTS_PER_SECOND)
         silent, sounding = cells[resolution]
+        shelf_raw = silent if controls.get("audio") is False else sounding
+        toapis = model == "kling3" and mode in ("text", "image")
+        if toapis:
+            silent, sounding = _TOAPIS_KLING3_CENTS_PER_SECOND[resolution]
         is_silent = controls.get("audio") is False
         raw_first = raw_rest = silent if is_silent else sounding
         raw_input = 0.0
         customer_input = False
         if is_silent and resolution != "4K":
-            sell = _ceil3(
-                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
-                * FRONTIER_MIN_MARKUP)
-        elif (model == "kling3" and resolution == "720p"
-              and not is_silent and mode in ("text", "image")):
-            # Losing cell (Jack, 2026-12-15). Text and image
-            # jobs really run the 10.08c/s route, not the
-            # 11.35c/s reference route the shelf row carries.
-            # Current public pay as you go checks found no
-            # verified sound route under Higgsfield's 9.833c/s
-            # monthly figure, so this sells at the cheapest
-            # non-losing figure, cost grossed up by the Stripe
-            # percentage fee only. Reference jobs keep the
-            # shelf rate their route really costs. Silent and
-            # every winning cell stay exactly as they were.
-            sell = _ceil3(
-                (raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
-                / (1 - STRIPE_PCT))
+            if toapis:
+                # Cheapest-route pass (2026-12-18): the
+                # silent tier sells on the active ToAPIs
+                # basis, the route's true cost (raw plus
+                # the true post figure) at the standard
+                # markup — 7.513c at 720p, 10.013c at
+                # 1080p — so the 720p silent tier beats
+                # Higgsfield's 9.833c with the full margin
+                # instead of riding the frozen Kie shelf
+                # basis (8.525 / 11.326) the route
+                # displaced. (The route hunt's shorthand
+                # was raw x 1.25, 7.5c; the sell carries
+                # the post figure like every other sell,
+                # so it lands a hair over.) Reference
+                # jobs still run on Kie and keep the
+                # frozen shelf treatment below.
+                sell = _ceil3(
+                    (silent + POST_COST_CENTS_PER_SECOND)
+                    * FRONTIER_MIN_MARKUP)
+            else:
+                # A cheaper route never cuts a frozen video shelf.
+                sell = _ceil3(
+                    (shelf_raw + SHELF_POST_COST_CENTS_PER_SECOND)
+                    * FRONTIER_MIN_MARKUP)
+        elif (toapis and resolution == "720p" and not is_silent):
+            # 9.80c a second reads under Higgsfield's 9.833c,
+            # but whole cent debits cross it at 3, 4, 6, 7, 8,
+            # 9, 12, 13 and 14 seconds. 9.666c is the highest
+            # three decimal rate whose actual debit stays under
+            # it at every whole length. True finishing is
+            # 0.01c a second, so 9.666 x 0.971 - 9.01 leaves
+            # 0.376c a second before debit rounding.
+            sell = 9.666
     elif model == "kling26_pro" and controls.get("audio") is False:
         raw_first = raw_rest = 6.3
         raw_input = 0.0

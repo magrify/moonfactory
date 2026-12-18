@@ -88,7 +88,7 @@ rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND
 empty = [m for m in app.PER_SECOND_MODELS
          if not app.offered_lengths(m)
          or not app.offered_resolutions(m, rates)]
-check(empty == ["vidu_q2"], f"unpriced menus {empty}")
+check(empty == [], f"unpriced menus {empty}")
 check(all(lane["raw_cents"] for lane in pricing.IMAGE_LANES.values()),
       "image sizes")
 
