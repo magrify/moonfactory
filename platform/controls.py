@@ -597,6 +597,7 @@ IMAGE_CONTROLS = {
     "gpt_image_26_sunburst": {"controls": _gpt_image_26_controls(),
                               "inputs": {}},
     "flux_lora": {"controls": (_seed("fal"),), "inputs": {}},
+    "soul_id": {"controls": (_seed("wavespeed"),), "inputs": {}},
     "soul2": {"controls": (
         {"id": "seed", "type": "int", "label": "Seed",
          "help": "Leave it empty for a fresh result.",
