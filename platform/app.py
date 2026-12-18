@@ -38526,6 +38526,9 @@ _CSS = """
   .drop .thumb{max-width:52px;max-height:70px;border-radius:9px;flex:none}
   .drop .fname{font-weight:600;color:var(--ink);font-size:14.5px}
   .drop .fmeta{color:var(--faint);font-size:13px}
+  .drop.slim{padding:18px 16px}
+  .ref-list{margin-top:10px}
+  .ref-list .row{margin-top:6px}
   .drop .remove{margin-left:auto;border:0;background:none;color:var(--faint);font-size:20px;cursor:pointer;line-height:1;padding:6px}
   .drop .remove:hover{color:var(--ink)}
   details.more{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
@@ -40046,6 +40049,43 @@ APP_HTML = (
     </div>
     <input id="startimg" type="file" accept="image/png,image/jpeg" style="display:none">
 
+    <div id="lane-refs" style="display:none">
+      <div class="drop" id="lane-ref-video-zone" tabindex="0" role="button" aria-label="Add a reference video" style="display:none;margin-top:14px">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>
+        <div class="big" id="lane-ref-video-title">Add a reference video</div>
+        <div class="small" id="lane-ref-video-note"></div>
+        <div class="small" id="lane-ref-video-limits"></div>
+      </div>
+      <div class="ref-list" id="lane-ref-video-list"></div>
+      <div id="lane-ref-tray" style="display:none">
+        <label class="flabel" style="margin-top:14px">Attachments</label>
+        <p class="muted">Add them in order. The model reads them in that order.</p>
+        <div class="drop" id="lane-ref-image-zone" tabindex="0" role="button" aria-label="Add reference pictures" style="display:none">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
+          <div class="big">Add your characters, products or clothes</div>
+          <div class="small" id="lane-ref-image-limits"></div>
+        </div>
+        <div class="ref-list" id="lane-ref-image-list"></div>
+        <div class="drop slim" id="lane-ref-audio-zone" tabindex="0" role="button" aria-label="Add an audio clip" style="display:none;margin-top:10px">
+          <div class="big">Add an audio clip</div>
+          <div class="small" id="lane-ref-audio-limits"></div>
+        </div>
+        <div class="ref-list" id="lane-ref-audio-list"></div>
+        <p class="muted" id="lane-ref-total-note" style="display:none"></p>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div class="grow"><input id="lane-ref-url" type="text" placeholder="or paste a reference link"></div>
+        <select id="lane-ref-url-kind">
+          <option value="image">Image</option>
+          <option value="video">Video</option>
+          <option value="audio">Audio</option>
+        </select>
+        <button class="btn secondary" id="lane-add-url" type="button">Add the link</button>
+      </div>
+      <p class="muted" id="lane-ref-msg"></p>
+      <input id="lane-ref-file" type="file" style="display:none">
+    </div>
+
     <label class="flabel" for="prompt" style="margin-top:6px">Prompt</label>
     <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
     <p class="muted" id="prompt-count"></p>
@@ -40143,28 +40183,6 @@ APP_HTML = (
       </div>
       <p class="muted" id="magi2-ref-msg"></p>
       <input id="magi2-ref-file" type="file" style="display:none">
-    </div>
-
-    <div id="lane-refs" style="display:none">
-      <label class="flabel">References</label>
-      <p class="muted">Add references in order. They ride the first clip of a longer video.</p>
-      <div id="lane-ref-list"></div>
-      <p>
-        <button class="btn secondary" id="lane-add-image" type="button">Add an image</button>
-        <button class="btn secondary" id="lane-add-video" type="button">Add a video</button>
-        <button class="btn secondary" id="lane-add-audio" type="button">Add an audio clip</button>
-      </p>
-      <div class="row">
-        <div class="grow"><input id="lane-ref-url" type="text" placeholder="or paste a reference link"></div>
-        <select id="lane-ref-url-kind">
-          <option value="image">Image</option>
-          <option value="video">Video</option>
-          <option value="audio">Audio</option>
-        </select>
-        <button class="btn secondary" id="lane-add-url" type="button">Add the link</button>
-      </div>
-      <p class="muted" id="lane-ref-msg"></p>
-      <input id="lane-ref-file" type="file" style="display:none">
     </div>
 
     <div id="image-opts" style="display:none">
@@ -43574,6 +43592,94 @@ function laneInputs(entry) {
   }
   return {};
 }
+// Reference tray (2026-12-18, the shape Jack picked from
+// the Genjutsu sheet): one big drop zone for
+// the reference video at the top of the panel, one
+// Attachments tray under it for pictures and audio. The
+// tray is presentation only. It fills the same laneRefs
+// state the lanes already consume, so a job built from the
+// tray is the job the old buttons built. The words on the
+// video zone say what a reference video does on that lane,
+// read from the lane's documented behaviour, and the
+// limits under each zone are the lane's own config caps.
+// Moonfactory stocks no preset reference clips, so the
+// sheet carries no presets button.
+const LANE_REF_VIDEO_LINES = {
+  omni11: ['Add the video you want to change',
+    'Your prompt and your pictures say what changes.'],
+  flux31_video: ['Add a reference video',
+    'It uses the first 20 seconds of each video.'],
+  flux31_video_fast: ['Add a reference video',
+    'It uses the first 20 seconds of each video.'],
+  seedance2: ['Add a reference video',
+    'The model follows the motion and camera work in your video.'],
+  seedance2_fast: ['Add a reference video',
+    'The model follows the motion and camera work in your video.'],
+  seedance2_mini: ['Add a reference video',
+    'The model follows the motion and camera work in your video.'],
+  seedance25_flash: ['Add a reference video',
+    'The model follows the motion and camera work in your video.'],
+  seedance25_boost: ['Add a reference video',
+    'The model follows the motion and camera work in your video.'],
+  minimax_h3: ['Add a reference video',
+    'The model follows the motion in your video.'],
+  minimax_h3_max: ['Add a reference video',
+    'The model follows the motion in your video.'],
+  minimax_h3_unc: ['Add a reference video',
+    'The model follows the motion in your video.'],
+  h3_lite: ['Add a reference video',
+    'The model follows the motion in your video.'],
+  h3_fast: ['Add a reference video',
+    'The model follows the motion in your video.'],
+  happywan: ['Add a reference video',
+    'The model builds from the look and motion in your video.'],
+  happywan_prime: ['Add a reference video',
+    'The model builds from the look and motion in your video.'],
+  vidra3: ['Add a reference video',
+    'The model builds from your video and your prompt.'],
+  pixverse_v7: ['Add a reference video',
+    'The model builds your clip from your video and your other references.'],
+};
+function laneRefVideoLines(id) {
+  return LANE_REF_VIDEO_LINES[id]
+    || ['Add a reference video',
+        'The model builds from your video and your prompt.'];
+}
+function laneRefVideoLimits(videos, secs) {
+  const head = videos > 1
+    ? 'Up to ' + videos + ' videos in total.'
+    : 'One video in total.';
+  if (!secs) return head;
+  return head + ' Up to ' + String(secs) + ' seconds of video in total.';
+}
+function syncLaneRefTrayText(entry, inputs) {
+  if (!entry) return;
+  const refs = inputs.references || [];
+  const caps = entry.ref_caps || {};
+  if (refs.includes('videos')) {
+    const lines = laneRefVideoLines(entry.id);
+    $('lane-ref-video-title').textContent = lines[0];
+    $('lane-ref-video-note').textContent = lines[1];
+    $('lane-ref-video-limits').textContent = laneRefVideoLimits(
+      caps.videos || 0, entry.ref_video_seconds_cap);
+  }
+  if (refs.includes('images')) {
+    $('lane-ref-image-limits').textContent =
+      'Drop pictures here, or click to browse. Up to '
+      + (caps.images || 0) + ' images.';
+  }
+  if (refs.includes('audios')) {
+    $('lane-ref-audio-limits').textContent =
+      'Drop a clip here, or click to browse. Up to '
+      + (caps.audios || 0) + ' audio files.';
+  }
+  const total = inputs.reference_total;
+  $('lane-ref-total-note').style.display = total ? '' : 'none';
+  if (total) {
+    $('lane-ref-total-note').textContent =
+      'Up to ' + total + ' references in total.';
+  }
+}
 function syncLaneControlsUI() {
   const m = $('model').value;
   const four = !imageMode && m === 'kling4' && $('resolution').value === '4K';
@@ -43592,11 +43698,14 @@ function syncLaneControlsUI() {
   $('lane-refs').style.display = (!imageMode && m !== 'magi2' && inputs.references) ? '' : 'none';
   for (const kind of ['image', 'video', 'audio']) {
     const on = (inputs.references || []).includes(kind + 's');
-    $('lane-add-' + kind).style.display = on ? '' : 'none';
+    $('lane-ref-' + kind + '-zone').style.display = on ? '' : 'none';
     const option = document.querySelector(
       '#lane-ref-url-kind option[value="' + kind + '"]');
     if (option) option.hidden = !on;
   }
+  $('lane-ref-tray').style.display =
+    (inputs.references || []).some(k => k !== 'videos') ? '' : 'none';
+  syncLaneRefTrayText(entry, inputs);
   if (inputs.references && !inputs.references.includes(
       $('lane-ref-url-kind').value + 's')) {
     $('lane-ref-url-kind').value = inputs.references[0].slice(0, -1);
@@ -43674,9 +43783,10 @@ function laneControlFields() {
 // and prices reference video from the total seconds.
 function laneRefMsg(text) { $('lane-ref-msg').textContent = text || ''; }
 function renderLaneRefs() {
-  const list = $('lane-ref-list');
-  if (!list) return;
-  list.innerHTML = '';
+  const lists = { image: $('lane-ref-image-list'),
+    video: $('lane-ref-video-list'), audio: $('lane-ref-audio-list') };
+  if (!lists.image || !lists.video || !lists.audio) return;
+  for (const list of Object.values(lists)) list.innerHTML = '';
   const seen = { image: 0, video: 0, audio: 0 };
   laneRefs.forEach((r, idx) => {
     seen[r.kind] += 1;
@@ -43717,7 +43827,7 @@ function renderLaneRefs() {
       refreshLaneUI(); fetchQuote();
     };
     row.appendChild(del);
-    list.appendChild(row);
+    lists[r.kind].appendChild(row);
   });
 }
 function addLaneRef(kind, value, name, seconds) {
@@ -43754,13 +43864,12 @@ function pickLaneRefFile(kind) {
     : 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg';
   input.value = ''; input.click();
 }
-$('lane-add-image').onclick = () => pickLaneRefFile('image');
-$('lane-add-video').onclick = () => pickLaneRefFile('video');
-$('lane-add-audio').onclick = () => pickLaneRefFile('audio');
-$('lane-ref-file').addEventListener('change', async () => {
-  const f = $('lane-ref-file').files[0];
+async function readLaneRefFile(kind, f) {
   if (!f) return;
-  const kind = laneRefFileKind;
+  if (!String(f.type || '').startsWith(kind + '/')) {
+    laneRefMsg('That file is not a ' + kind + ' file.');
+    return;
+  }
   if (f.size > (kind === 'video' ? 25 : 10) * 1024 * 1024) {
     laneRefMsg('That file is too large for a reference here. Paste a link instead.');
     return;
@@ -43773,7 +43882,30 @@ $('lane-ref-file').addEventListener('change', async () => {
   let seconds = '';
   if (kind === 'video') seconds = await magi2VideoSeconds(dataUrl);
   addLaneRef(kind, String(dataUrl), f.name, seconds);
+}
+$('lane-ref-file').addEventListener('change', () => {
+  const f = $('lane-ref-file').files[0];
+  if (f) readLaneRefFile(laneRefFileKind, f);
 });
+for (const kind of ['image', 'video', 'audio']) {
+  const zone = $('lane-ref-' + kind + '-zone');
+  zone.addEventListener('click', () => pickLaneRefFile(kind));
+  zone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); pickLaneRefFile(kind);
+    }
+  });
+  zone.addEventListener('dragover', e => {
+    e.preventDefault(); zone.classList.add('over');
+  });
+  zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('over');
+    if (e.dataTransfer.files[0]) {
+      readLaneRefFile(kind, e.dataTransfer.files[0]);
+    }
+  });
+}
 $('lane-add-url').onclick = () => {
   const url = $('lane-ref-url').value.trim();
   if (!/^https:[/]{2}/i.test(url)) {
