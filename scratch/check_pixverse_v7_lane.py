@@ -48,7 +48,7 @@ def fn_source(name):
 entry = next(m for m in app.MODELS if m["id"] == MID)
 check(entry == {"id": MID, "label": "PixVerse V7",
                 "paid_only": True}, "picker entry")
-check(len(app.MODELS) == 96, "shelf 96")
+check(len(app.MODELS) == 98, "shelf 98")
 check(MID in app.PER_SECOND_MODELS
       and MID in app.CHAIN_CONTINUATION_MODELS
       and MID not in app.TEXT_IMAGE_ONLY_MODELS
