@@ -431,6 +431,33 @@ VIDEO_CONTROLS = {
     "omni11": {"controls": (_seed("youart"),),
                "inputs": {"end_frame": True,
                           "references": ("videos",)}},
+    # YouArt gap fill (2026-12-18): the models YouArt
+    # carries that the catalog lacked, each on its cheapest
+    # verified route (the route notes live in pricing.py).
+    "seedance25_omni": {
+        "controls": (_seed("youart"),),
+        "inputs": {"references": ("images", "videos", "audios")}},
+    "seedance25_flash_omni": {
+        "controls": (_seed("youart"),),
+        "inputs": {"references": ("images", "videos", "audios")}},
+    "omni10": {"controls": (_seed("youart"),),
+               "inputs": {"end_frame": True,
+                          "references": ("videos",)}},
+    "flux3_video": {"controls": (_sound("fal"),), "inputs": {}},
+    "wan3_omni_ref": {
+        "controls": (_seed("fal"),),
+        "inputs": {"references": ("images", "videos", "audios")}},
+    "kling_o3_vref": {
+        "controls": (_seed("wavespeed"),),
+        "inputs": {"references": ("images", "videos")}},
+    "happyhorse_ref": {
+        "controls": (_seed("wavespeed"),),
+        "inputs": {"references": ("images",)}},
+    "happyhorse_edit": {
+        "controls": (_seed("wavespeed"),),
+        "inputs": {"references": ("images", "videos")}},
+    "vidu_20": {"controls": (), "inputs": {"end_frame": True,
+                                           "references": ("images",)}},
     "grok": {"controls": (), "inputs": {}},
     "grok15": {"controls": (),
                "inputs": {"references": ("images",)}},
@@ -643,6 +670,13 @@ IMAGE_CONTROLS = {
     "nano_banana2_lite": {"controls": (), "inputs": {}},
     "seedream55": {"controls": (), "inputs": {"references": 10},
                    "prompt_max": 5000},
+    # MiniMax H3 Image pair on WaveSpeed (2026-12-18): the
+    # text lane takes no pictures; the edit lane takes up
+    # to 9 reference images (WaveSpeed's own H3 image
+    # announcement, read 2026-12-18).
+    "minimax_h3_image": {"controls": (), "inputs": {}},
+    "minimax_h3_edit": {"controls": (),
+                        "inputs": {"references": 9}},
     "seedream5pro": {"controls": (), "inputs": {"references": 8},
                      "prompt_max": 20000},
     "seedream50_lite": {"controls": (), "inputs": {}},

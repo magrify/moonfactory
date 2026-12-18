@@ -277,7 +277,7 @@ for lane in ("gpt_image_26", "gpt_image_26_sunburst"):
           f"static controls {lane}")
     check(controls.validate_image(lane, {}, {"size": "2K-1:1"})
           == {"quality": "medium"}, f"medium default {lane}")
-check(len(pricing.IMAGE_LANES) == 72, "no duplicate model lane")
+check(len(pricing.IMAGE_LANES) == 74, "no duplicate model lane")
 check(pricing.dynamic_image_charge_cents("0.073000") == 10, "ceil 125")
 check(pricing.dynamic_image_charge_cents("0.080000") == 10, "exact 125")
 check(pricing.dynamic_image_charge_cents("0.071234") == 9

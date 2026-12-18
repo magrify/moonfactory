@@ -50,16 +50,16 @@ models = [m["id"] for m in app.MODELS]
 strict = set(controls.VIDEO_CONTROLS)
 hard = {"kling4", "pixverse_v7"}
 house = set(app.HOUSE_MODEL_PRICING_LANE)
-check(len(models) == 100 and len(set(models)) == 100, "video lane count")
-check(len(strict) == 94 and len(hard) == 2 and len(house) == 4,
+check(len(models) == 109 and len(set(models)) == 109, "video lane count")
+check(len(strict) == 103 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
       and not (hard & house), "a video lane is missed or counted twice")
-check(len(app.PER_SECOND_MODELS) == 96
+check(len(app.PER_SECOND_MODELS) == 105
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
-check(len(pricing.IMAGE_LANES) == 72
+check(len(pricing.IMAGE_LANES) == 74
       and set(controls.IMAGE_CONTROLS)
       == set(pricing.IMAGE_LANES) | {"house"}, "image coverage")
 check(controls.validate_schema() is True, "schema and plain copy")
@@ -129,7 +129,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 100 and len(config["image_models"]) == 73,
+check(len(config["models"]) == 109 and len(config["image_models"]) == 75,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}
