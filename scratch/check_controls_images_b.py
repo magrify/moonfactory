@@ -47,7 +47,7 @@ LANES=("seedream55_unc seedream5pro_unc zimage_unc zimage_pro_unc "
 check(controls.validate_schema() and len(LANES)==37
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
 check(len(controls.VIDEO_CONTROLS)==90
-      and len(controls.IMAGE_CONTROLS)==72,"prior lanes preserved")
+      and len(controls.IMAGE_CONTROLS)==73,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:
     flat=repr(controls.public_image(lane))

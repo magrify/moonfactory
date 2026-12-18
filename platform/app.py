@@ -4202,6 +4202,82 @@ def retained_upload_reaper():
     return removed
 
 
+def _find_lora_url(node):
+    """The first .safetensors URL anywhere in a provider
+    payload: the trained weights file, wherever the
+    provider's result shape nests it."""
+    stack = [node]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+        elif isinstance(item, str) and \
+                item.endswith(".safetensors"):
+            return item
+    return None
+
+
+def _poll_character_training(character):
+    """One poll of a running character training, on the
+    provider the record names. Returns (state, lora_url):
+    state is "completed", "failed", or "running"; lora_url
+    is the trained weights file when the state is completed
+    (None when a completed answer carried none, which each
+    caller settles in its own way). A poll that cannot be
+    read answers "running", so a transient provider error
+    never fails or refunds a live training.
+
+    WaveSpeed (the current route): the result endpoint is
+    the record's status URL, Bearer auth, lowercase states,
+    and the weights file rides the outputs. Records trained
+    before the swap carry no provider stamp and poll the
+    fal queue exactly as they always did."""
+    import requests
+
+    if character.get("train_provider") == "wavespeed":
+        try:
+            resp = requests.get(
+                character.get("train_status_url") or "",
+                headers={"Authorization": "Bearer " + os.environ.get(
+                    "WAVESPEED_API_KEY", "")},
+                timeout=20)
+            if resp.status_code != 200:
+                return "running", None
+            data = (resp.json() or {}).get("data") or {}
+            status = str(data.get("status") or "").lower()
+            if status in ("failed", "cancelled", "timeout",
+                          "deleted"):
+                return "failed", None
+            if status != "completed":
+                return "running", None
+            return "completed", _find_lora_url(data.get("outputs"))
+        except Exception:
+            return "running", None
+    headers = {"Authorization":
+               f"Key {os.environ.get('FAL_KEY', '')}"}
+    try:
+        resp = requests.get(
+            character.get("train_status_url") or "",
+            headers=headers, timeout=20)
+        if resp.status_code != 200:
+            return "running", None
+        state = (resp.json() or {}).get("status")
+        if state in ("FAILED", "ERROR"):
+            return "failed", None
+        if state != "COMPLETED":
+            return "running", None
+        got = requests.get(
+            character.get("train_response_url") or "",
+            headers=headers, timeout=30)
+        payload = got.json() or {}
+        payload = payload.get("data") or payload
+        return "completed", _find_lora_url(payload)
+    except Exception:
+        return "running", None
+
+
 def reconcile_training_characters():
     """The eager training reconciler (security fix,
     2026-11-27, train-character-limbo-reconciled-only-on-list):
@@ -4217,8 +4293,6 @@ def reconcile_training_characters():
     can never settle the same record twice: both move the
     status out of training in the same write."""
     settled = []
-    headers = {"Authorization":
-               f"Key {os.environ.get('FAL_KEY', '')}"}
     for key in list(users.keys()):
         if not key.startswith("id:"):
             continue
@@ -4234,30 +4308,24 @@ def reconcile_training_characters():
                 age = _now() - float(started or 0)
                 status_url = character.get("train_status_url")
                 verdict = None
+                lora = None
                 if not status_url:
                     if age > 600:
                         verdict = "failed"
                 elif age > TRAINING_POLL_LIMIT_SECONDS:
+                    # Past the bound the record settles on
+                    # this one poll: completed finishes it,
+                    # anything else fails it.
                     verdict = "failed"
-                    try:
-                        resp = requests.get(
-                            status_url, headers=headers, timeout=20)
-                        state = (resp.json() or {}).get("status")
-                        if state == "COMPLETED":
-                            verdict = "completed"
-                    except Exception:
-                        pass
+                    state, lora = _poll_character_training(
+                        character)
+                    if state == "completed":
+                        verdict = "completed"
                 else:
-                    try:
-                        resp = requests.get(
-                            status_url, headers=headers, timeout=20)
-                        state = (resp.json() or {}).get("status")
-                        if state in ("FAILED", "ERROR"):
-                            verdict = "failed"
-                        elif state == "COMPLETED":
-                            verdict = "completed"
-                    except Exception:
-                        continue
+                    state, lora = _poll_character_training(
+                        character)
+                    if state in ("failed", "completed"):
+                        verdict = state
                 if verdict == "failed":
                     charge = int(
                         character.get("train_charge_cents") or 0)
@@ -4269,15 +4337,6 @@ def reconcile_training_characters():
                     changed = True
                     settled.append(character.get("id"))
                 elif verdict == "completed":
-                    try:
-                        resp = requests.get(
-                            character.get("train_response_url") or "",
-                            headers=headers, timeout=30)
-                        payload = resp.json() or {}
-                    except Exception:
-                        continue
-                    lora = ((payload.get("diffusers_lora_file")
-                             or {}).get("url"))
                     if not lora:
                         continue
                     character["lora_url"] = lora
@@ -11347,16 +11406,22 @@ def character_references_allowed(model: str, end_image=None) -> bool:
 # no picture claim. No facial recognition template is made.
 CHARACTER_ELEMENT_KINDS = ("outfit", "prop", "location")
 # Soul ID training (2026-12-18): the trainer was never the
-# broken half. fal's portrait trainer returns a FLUX.1 LoRA
-# weights file, and fal's FLUX LoRA image lane (the flux_lora
-# lane in pricing) takes exactly that file as its loras input.
-# What was missing was the lane; with it wired, a trained
-# character is usable in Create and training is on. The one
-# training run costs the flat trainer price in pricing
-# (CHARACTER_TRAIN_RAW_CENTS): the owner pays it raw, customers
-# pay it at the standard frontier minimum markup.
+# broken half. A trainer returns a FLUX.1 LoRA weights file,
+# and the soul_id lane in pricing takes exactly that file as
+# its loras input. Training first ran on fal's portrait
+# trainer with stills on fal's FLUX LoRA lane; the route
+# swapped the same day to WaveSpeed's FLUX dev LoRA trainer
+# and its flux-dev-lora inference endpoint (cheaper at the
+# shipped setting, and inference is one flat price at any
+# size). New trainings submit to WaveSpeed, and each record
+# carries its provider (train_provider) so the pollers read
+# the right queue; records trained on fal keep the fal poll.
+# The one training run costs the flat trainer price in
+# pricing (CHARACTER_TRAIN_RAW_CENTS): the owner pays it
+# raw, customers pay it at the standard frontier minimum
+# markup.
 CHARACTER_TRAINING_READY = True
-SOUL_ID_IMAGE_LANE = "flux_lora"
+SOUL_ID_IMAGE_LANE = "soul_id"
 
 
 def character_trigger_word(character: dict) -> str:
@@ -15010,61 +15075,37 @@ document.getElementById('go').onclick = async () => {{
             save_user(user)
             started = character["train_started_at"]
         if _now() - float(started) > TRAINING_POLL_LIMIT_SECONDS:
-            # fal training takes minutes, not hours: a job still
+            # Training takes minutes, not hours: a job still
             # "training" past the bound is orphaned (its queue
             # answer never parsed, or the job died supplier
             # side). Fail it and refund the charge in full, the
-            # same shape as the FAILED branch below.
+            # same shape as the failed branch below.
             character["train_status"] = "failed"
             user["balance_cents"] = int(
                 user.get("balance_cents", 0)) + int(
                 character.get("train_charge_cents") or 0)
             save_user(user)
             return
-        try:
-            resp = requests.get(
-                character["train_status_url"],
-                headers=_fal_headers(), timeout=15)
-            if resp.status_code != 200:
-                return
-            status = (resp.json() or {}).get("status")
-            if status == "COMPLETED":
-                got = requests.get(
-                    character["train_response_url"],
-                    headers=_fal_headers(), timeout=30)
-                payload = got.json() or {}
-                payload = payload.get("data") or payload
-                lora_url = None
-                stack = [payload]
-                while stack and not lora_url:
-                    node = stack.pop()
-                    if isinstance(node, dict):
-                        stack.extend(node.values())
-                    elif isinstance(node, list):
-                        stack.extend(node)
-                    elif isinstance(node, str) and \
-                            node.endswith(".safetensors"):
-                        lora_url = node
-                if lora_url:
-                    character["lora_url"] = lora_url
-                    character["train_status"] = "ready"
-                    user["cost_settled_cents"] = (
-                        float(user.get("cost_settled_cents") or 0.0)
-                        + pricing.CHARACTER_TRAIN_RAW_CENTS)
-                else:
-                    character["train_status"] = "failed"
-                    user["balance_cents"] = int(
-                        user.get("balance_cents", 0)) + int(
-                        character.get("train_charge_cents") or 0)
-                save_user(user)
-            elif status in ("FAILED", "ERROR"):
+        state, lora_url = _poll_character_training(character)
+        if state == "completed":
+            if lora_url:
+                character["lora_url"] = lora_url
+                character["train_status"] = "ready"
+                user["cost_settled_cents"] = (
+                    float(user.get("cost_settled_cents") or 0.0)
+                    + pricing.CHARACTER_TRAIN_RAW_CENTS)
+            else:
                 character["train_status"] = "failed"
                 user["balance_cents"] = int(
                     user.get("balance_cents", 0)) + int(
                     character.get("train_charge_cents") or 0)
-                save_user(user)
-        except Exception:
-            pass
+            save_user(user)
+        elif state == "failed":
+            character["train_status"] = "failed"
+            user["balance_cents"] = int(
+                user.get("balance_cents", 0)) + int(
+                character.get("train_charge_cents") or 0)
+            save_user(user)
 
     def _characters_core(user: dict) -> dict:
         """The account's saved characters in the public shape.
@@ -15736,7 +15777,7 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail=f"training needs at least {MIN_TRAIN_IMAGES} reference images (this character has {len(images)})")
-        if not os.environ.get("FAL_KEY"):
+        if not os.environ.get("WAVESPEED_API_KEY"):
             raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
         charge = int(pricing.CHARACTER_TRAIN_RAW_CENTS) if is_owner(user) \
             else int(pricing.CHARACTER_TRAIN_RAW_CENTS
@@ -15771,7 +15812,7 @@ document.getElementById('go').onclick = async () => {{
                 data = base64.b64decode(im["b64"])
                 ext = "png" if data.startswith(b"\x89PNG") else "jpg"
                 zf.writestr(f"image_{i + 1:02d}.{ext}", data)
-        zip_url = _fal_upload_bytes(
+        zip_url = _wavespeed_upload_bytes(
             buffer.getvalue(), "application/zip",
             f"character-{character['id']}.zip")
         if not zip_url:
@@ -15806,10 +15847,10 @@ document.getElementById('go').onclick = async () => {{
         sub = None
         try:
             resp = requests.post(
-                f"https://queue.fal.run/{pricing.CHARACTER_TRAIN_MODEL}",
-                headers=_fal_headers(),
+                f"{WAVESPEED_BASE}/api/v3/{pricing.CHARACTER_TRAIN_MODEL}",
+                headers=_api_headers("wavespeed"),
                 json={
-                    "images_data_url": zip_url,
+                    "data": zip_url,
                     "trigger_word": character_trigger_word(character),
                     "steps": pricing.CHARACTER_TRAIN_STEPS,
                 },
@@ -15817,7 +15858,7 @@ document.getElementById('go').onclick = async () => {{
             )
             if resp.status_code != 200:
                 raise RuntimeError(f"train submit {resp.status_code}")
-            sub = resp.json() or {}
+            sub = (resp.json() or {}).get("data") or {}
         except Exception:
             # Nothing was accepted: refund in full, back to none.
             user = users.get(f"id:{user['id']}") or user
@@ -15827,19 +15868,27 @@ document.getElementById('go').onclick = async () => {{
             character["train_charge_cents"] = 0
             save_user(user)
             raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
-        # fal has accepted the training (security fix,
+        # WaveSpeed has accepted the training (security fix,
         # 2026-11-27,
         # train-character-refund-after-fal-accept-orphans-job):
-        # from here the refund path is closed. The queue URLs
-        # are persisted; if the submit answer carried none,
-        # the record keeps the request id and the reconciler
+        # from here the refund path is closed. The result URL
+        # is persisted (WaveSpeed polls status and result on
+        # the one predictions URL, so both record fields carry
+        # it); if the submit answer carried no task id, the
+        # record keeps the recovery marker and the reconciler
         # (reconcile_training_characters) owns the record
         # from here, never a silent refund of a running job.
         user = users.get(f"id:{user['id']}") or user
         character = _find_character(user, character_id) or character
-        character["train_status_url"] = sub.get("status_url")
-        character["train_response_url"] = sub.get("response_url")
-        character["train_request_id"] = sub.get("request_id")
+        result_url = None
+        if sub.get("id"):
+            result_url = (
+                f"{WAVESPEED_BASE}/api/v3/predictions/"
+                f"{sub['id']}/result")
+        character["train_status_url"] = result_url
+        character["train_response_url"] = result_url
+        character["train_request_id"] = sub.get("id")
+        character["train_provider"] = "wavespeed"
         if not character["train_status_url"]:
             character["train_recovery"] = True
         save_user(user)
@@ -16763,6 +16812,40 @@ document.getElementById('go').onclick = async () => {{
                 raise RuntimeError("image submit returned no queue urls")
             job["fal_status_url"] = sub["status_url"]
             job["fal_response_url"] = sub["response_url"]
+        elif provider == "wavespeed":
+            # Soul ID stills ride WaveSpeed's predictions
+            # shape, the transport the video lanes already
+            # use: POST /api/v3/{model-path}, poll the
+            # prediction result. The size goes out as the
+            # endpoint's documented "1024*1024" string, and
+            # a trained character's weights ride as the
+            # loras input, the documented {path, scale}
+            # shape. Only a job stamped at creation carries
+            # the weights, so no other WaveSpeed lane can
+            # send them.
+            payload = {"prompt": prompt, "num_images": 1}
+            if "x" in size:
+                payload["size"] = size.replace("x", "*")
+            if job.get("character_lora_url"):
+                payload["loras"] = [{
+                    "path": job["character_lora_url"],
+                    "scale": 1.0}]
+            controls.apply_controls(
+                payload, "image", job["image_model"],
+                job.get("controls") or {}, "wavespeed")
+            resp = requests.post(
+                f"{WAVESPEED_BASE}/api/v3/{endpoint}",
+                headers=_api_headers("wavespeed"),
+                json=payload,
+                timeout=30)
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"image submit http {resp.status_code}")
+            data = (resp.json() or {}).get("data") or {}
+            task_id = data.get("id")
+            if not task_id:
+                raise RuntimeError("image submit returned no task id")
+            job["provider_task_id"] = task_id
         elif provider == "beatapi":
             headers = dict(_beatapi_headers())
             headers["Idempotency-Key"] = job["id"]
@@ -17320,6 +17403,31 @@ document.getElementById('go').onclick = async () => {{
                             _fail_provider_image(
                                 job, "the image came back empty, nothing was charged")
                     elif status in ("FAILED", "ERROR"):
+                        _fail_provider_image(
+                            job, "the image could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "wavespeed":
+                resp = requests.get(
+                    f"{WAVESPEED_BASE}/api/v3/predictions/"
+                    f"{job['provider_task_id']}/result",
+                    headers=_api_headers("wavespeed"), timeout=15)
+                if resp.status_code == 200:
+                    data = (resp.json() or {}).get("data") or {}
+                    status = str(data.get("status") or "").lower()
+                    if status == "completed":
+                        outputs = data.get("outputs") or []
+                        url = outputs[0] if outputs else None
+                        if isinstance(url, dict):
+                            url = url.get("url")
+                        if url:
+                            _settle_provider_image(job, url)
+                        else:
+                            _fail_provider_image(
+                                job, "the image came back empty, nothing was charged")
+                    elif status in ("failed", "cancelled",
+                                    "timeout", "deleted"):
                         _fail_provider_image(
                             job, "the image could not be made, nothing was charged")
                     else:
@@ -27550,10 +27658,42 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # nothing and is gone (2026-11-27).
         return await regenerate(job_id, request, mf_session)
 
+    def _wavespeed_upload_bytes(data: bytes, content_type: str,
+                                file_name: str):
+        """Upload bytes to WaveSpeed storage and return the
+        hosted file URL. The character trainer takes its
+        dataset as a URL, not bytes. The documented ticket
+        flow: one small request opens the upload, the bytes
+        go to the returned URL with its own headers (never
+        the API key), and the answer's download_url is the
+        hosted file. Returns None on any failure."""
+        try:
+            resp = requests.post(
+                f"{WAVESPEED_BASE}/api/v3/media/uploads",
+                headers=_api_headers("wavespeed"),
+                json={"filename": file_name, "size": len(data),
+                      "content_type": content_type},
+                timeout=30,
+            )
+            if resp.status_code != 200:
+                return None
+            ticket = (resp.json() or {}).get("data") or {}
+            upload = ticket.get("upload") or {}
+            if not upload.get("url") or not ticket.get("download_url"):
+                return None
+            put = requests.put(
+                upload["url"], data=data,
+                headers=upload.get("headers") or {}, timeout=300)
+            if put.status_code not in (200, 201, 204):
+                return None
+            return ticket["download_url"]
+        except Exception:
+            return None
+
     def _fal_upload_bytes(data: bytes, content_type: str, file_name: str):
         """Upload bytes to fal storage and return the hosted file
-        URL. The lip sync endpoint and the character trainer take
-        URLs, not bytes. Returns None on any failure."""
+        URL. The lip sync endpoint takes URLs, not bytes.
+        Returns None on any failure."""
         try:
             resp = requests.post(
                 "https://rest.alpha.fal.ai/storage/upload/initiate",
@@ -39783,9 +39923,9 @@ refunded. Short jobs cost only what was made.</p>
 <p>Generation cost cannot pass what you paid in. Jobs over that
 need a top up first.</p>
 <h2>Images and characters</h2>
-<p>Images price per image. Training a character costs $7.50
+<p>Images price per image. Training a character costs $2.50
 once per character. A trained character makes pictures on the
-FLUX LoRA model.</p>
+Soul ID model.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
@@ -39847,8 +39987,8 @@ happened.</p>
 photos it can really use. Add outfits, props, and locations.</p>
 <h2>Training</h2>
 <p>References work now. Training makes a version of the
-character that the FLUX LoRA image model uses. Training costs
-$7.50 once per character and needs 10 images.</p>
+character that the Soul ID image model uses. Training costs
+$2.50 once per character and needs 10 images.</p>
 <h2>Limits</h2>
 <p>Up to 5 characters per account, up to 10 images each. Use
 images you have the right to use.</p>
@@ -41135,7 +41275,7 @@ APP_HTML = (
       </div>
       <p>
         <button class="btn secondary" id="character-toggle" type="button">New character</button>
-        <button class="btn secondary" id="character-train" type="button" style="display:none">Train this character ($7.50)</button>
+        <button class="btn secondary" id="character-train" type="button" style="display:none">Train this character ($2.50)</button>
       </p>
       </div>
 
@@ -48161,7 +48301,7 @@ function updateCharacterUI() {
   if (!c) { note.textContent = characterData.length ? 'A saved character can start the video and ride as references.' : 'No character yet. Make one here.'; if (!characterData.length) $('character-new').style.display = ''; magi2CharacterSheetLine(note); return; }
   if (c.voice && $('speech-voice')) $('speech-voice').value = c.voice;
   if (c.train_status === 'training') note.textContent = c.name + ' is training. It will appear here when ready.';
-  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready. Pick FLUX LoRA when you make an image to use it.';
+  else if (c.train_status === 'ready' || c.has_lora) note.textContent = c.name + ' is trained and ready. Pick Soul ID when you make an image to use it.';
   else if (c.train_status === 'failed') note.textContent = 'Training failed for ' + c.name + '. The charge was refunded.';
   else note.textContent = c.name + ' is saved and ready to use.';
   if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) train.style.display = '';
@@ -48331,11 +48471,11 @@ function buildImageSizes() {
   $('image-ref-wrap').style.display =
     (lane && (lane.references_required || refCap)) ? '' : 'none';
   $('image-character-wrap').style.display =
-    (refCap || (lane && lane.id === 'flux_lora')) ? '' : 'none';
+    (refCap || (lane && lane.id === 'soul_id')) ? '' : 'none';
   $('image-ref-file').multiple = !!refCap;
   imageRefDataUrls = imageRefDataUrls.slice(0, refCap || 1);
   imageRefDataUrl = imageRefDataUrls[0] || null;
-  $('image-ref-note').textContent = (lane && lane.id === 'flux_lora')
+  $('image-ref-note').textContent = (lane && lane.id === 'soul_id')
     ? 'Pick a trained character below, or leave it empty for a plain picture.'
     : refCap
     ? 'Add up to ' + refCap + ' pictures if you want the model to work from them.'
@@ -49024,8 +49164,8 @@ _CHARACTERS_LIBRARY_HTML = """
 <label>Video sheet from your library</label><select id="lib-video-sheet"></select>
 <p><button class="btn secondary" id="lib-video-link" type="button">Link video sheet</button></p>
 <h3>Training</h3>
-<p class="muted" id="lib-train-note">Trains this character for the FLUX LoRA image model. It costs $7.50 once and needs 10 photos.</p>
-<p><button class="btn secondary" id="lib-char-train" type="button" style="display:none">Train this character ($7.50)</button></p>
+<p class="muted" id="lib-train-note">Trains this character for the Soul ID image model. It costs $2.50 once and needs 10 photos.</p>
+<p><button class="btn secondary" id="lib-char-train" type="button" style="display:none">Train this character ($2.50)</button></p>
 <p><button class="btn secondary" id="lib-char-delete" type="button">Delete character</button></p>
 </div>
 <p id="lib-char-msg"></p>
@@ -49080,9 +49220,9 @@ async function selectLibCharacter(id, data) {
   const trainBtn = $('lib-char-train'), trainNote = $('lib-train-note');
   trainBtn.style.display = 'none';
   if (c.train_status === 'training') trainNote.textContent = c.name + ' is training. The trained version shows here when it is ready.';
-  else if (c.train_status === 'ready' || c.has_lora) trainNote.textContent = c.name + ' is trained and ready. Pick FLUX LoRA when you make an image to use it.';
+  else if (c.train_status === 'ready' || c.has_lora) trainNote.textContent = c.name + ' is trained and ready. Pick Soul ID when you make an image to use it.';
   else if (c.train_status === 'failed') trainNote.textContent = 'Training failed for ' + c.name + '. The charge was refunded. You can train again.';
-  else trainNote.textContent = 'Trains this character for the FLUX LoRA image model. It costs $7.50 once and needs 10 photos.';
+  else trainNote.textContent = 'Trains this character for the Soul ID image model. It costs $2.50 once and needs 10 photos.';
   if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) trainBtn.style.display = '';
   const box = $('lib-elements'); box.innerHTML = '';
   for (const e of c.elements) {
