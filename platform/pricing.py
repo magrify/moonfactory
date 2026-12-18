@@ -1634,6 +1634,16 @@ SHELF_PROVIDER_RATES_CENTS_PER_SECOND = {
     # UnificAlly at the lower true rates (2026-11-27 route
     # check), so no customer price moves.
     "seedance25_flash": {"480p": 8.5, "720p": 18.5},
+    # WaveSpeed catalog sweep (2026-12-18): Wan 3.0 spicy
+    # and Seedance 2.5 spicy moved from SpicyAPI to cheaper
+    # WaveSpeed rates (PROVIDER_RATES carries the true
+    # rates, and the owner pays them); their shelves were
+    # built on the SpicyAPI rates and stay frozen there,
+    # so no customer price moves on the swap and the route
+    # saving lands as margin, like every reroute above.
+    "wan3_unc": {"480p": 5.7, "720p": 11.4, "1080p": 22.8},
+    "seedance25_unc": {"480p": 21.6, "720p": 43.2,
+                       "1080p": 108.0},
     # UnificAlly route audit (2026-11-27): shelves built
     # on the displaced routes' rates, frozen so no
     # customer price moves on the swaps. Lanes whose swap

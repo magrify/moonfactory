@@ -26,8 +26,13 @@ Pinned facts:
   the SpicyAPI submit path and model ids stay wired as
   the spare, and the lanes' controls (sound, prompt
   expansion, seed -- the WaveSpeed spicy schemas document
-  the same field names) rebind to the wavespeed builder.
-  wan3prime_unc stays on SpicyAPI untouched.
+  the same field names) bind to the wavespeed builder
+  with spicyapi kept in the builder pair so the spare
+  submit still applies them. Customer prices do not
+  move: both shelves stay frozen on the SpicyAPI basis
+  in SHELF_PROVIDER_RATES and the saving lands as
+  margin (the house reroute rule). wan3prime_unc stays
+  on SpicyAPI untouched.
 - Kling O3 Standard and Pro are new lanes on WaveSpeed
   (Moonfactory carried O1 and 2.6, not O3): $0.084/s
   silent and $0.112/s with sound (Standard, sold as the
@@ -132,8 +137,41 @@ for mid, fields in (
                 for c in entry.get("controls") or ())
     check(got == fields, f"{mid} controls drifted: {got}")
     for c in entry.get("controls") or ():
-        check(c["submit"]["builder"] == "wavespeed",
-              f"{mid} control {c['id']} is not bound to wavespeed")
+        check(c["submit"]["builder"] == ("wavespeed", "spicyapi"),
+              f"{mid} control {c['id']} is not bound to the "
+              "wavespeed primary / spicyapi spare builder pair")
+
+# Customer prices on the switched lanes do not move: their
+# shelves stay frozen on the SpicyAPI basis in
+# SHELF_PROVIDER_RATES (the house reroute rule), the route
+# saving lands as margin, and the owner pays the new true
+# WaveSpeed rate. check_post_cost_cut.py pins the debits.
+SHELF = pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND
+check(SHELF.get("wan3_unc")
+      == {"480p": 5.7, "720p": 11.4, "1080p": 22.8},
+      "wan3_unc shelf is not frozen on the SpicyAPI basis")
+check(SHELF.get("seedance25_unc")
+      == {"480p": 21.6, "720p": 43.2, "1080p": 108.0},
+      "seedance25_unc shelf is not frozen on the SpicyAPI basis")
+for mid, sells, owners in (
+        ("wan3_unc", {"480p": 7.25, "720p": 14.375,
+                      "1080p": 28.626},
+         {"480p": 5.01, "720p": 10.01, "1080p": 20.01}),
+        ("seedance25_unc", {"480p": 27.126, "720p": 54.126,
+                            "1080p": 135.125},
+         {"480p": 18.01, "720p": 36.01, "1080p": 90.01})):
+    rates = {mid: RATES[mid]}
+    for res, want in sells.items():
+        lane = pricing.frontier_lane(mid, res, rates)
+        check(lane["sell_cents_per_second"] == want,
+              f"{mid} {res} customer sell moved off the "
+              f"frozen shelf: {lane['sell_cents_per_second']}")
+        owner_lane = pricing.frontier_lane(mid, res, rates,
+                                           owner=True)
+        check(owner_lane["sell_cents_per_second"]
+              == owners[res],
+              f"{mid} {res} owner rate is not the new "
+              "WaveSpeed raw plus the post figure")
 prime = controls.VIDEO_CONTROLS.get("wan3prime_unc") or {}
 check(all(c["submit"]["builder"] == "spicyapi"
           for c in prime.get("controls") or ()),
