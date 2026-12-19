@@ -45,7 +45,17 @@ _helper=S[_at:S.index("function mfDeadUpload", _at)]
 _helper_local=[x for x in _helper.splitlines() if "localStorage" in x]
 assert _helper_local and all(re.search(r"localStorage\.(getItem|setItem|removeItem)\(store[,)]", x) for x in _helper_local), _helper_local
 _local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x]
-assert _local and all("mf-create-attempts" in x for x in _local), _local
+# Perf round 3 exception (2026-12-18): 'mf-config' lines are
+# also allowed. The exception is narrow by construction: the
+# stored value is the anonymous /api/config payload, identical
+# for every visitor, holding no model pick, no default and no
+# account data, read once at boot when under five minutes old
+# and overwritten by the fresh fetch on every load. The guard
+# above still bars every other key, and the two call sites are
+# counted exactly so a third cannot slip in under the key.
+assert _local and all("mf-create-attempts" in x or "mf-config" in x for x in _local), _local
+assert S.count("localStorage.getItem('mf-config')") == 1
+assert S.count("localStorage.setItem('mf-config'") == 1
 assert S.count("const EC_UPLOAD_HOME = { store: 'mf-clone-upload' };") == 1
 # No caller names a key of its own: home is the one slot
 # lookup, Clone reads its one named home, and the two

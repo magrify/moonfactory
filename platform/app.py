@@ -51215,7 +51215,7 @@ async function fireAudio(d) {
 // two lands second must complete the gate, so the
 // config handler calls it too.
 // Perf round 3 (2026-12-18): the last fetched config is
-// kept in localStorage and applied on sight when it is
+// kept under 'mf-config' in localStorage, applied on sight
 // under five minutes old, so arriving from the gallery
 // (a full page load) no longer waits on the network
 // before the picker, chips and catalog exist. The
