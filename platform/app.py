@@ -13498,13 +13498,14 @@ def api():
         refresh just stops re-downloading 230KB to learn the
         page did not change."""
         if html_text is APP_HTML:
-            # Redesign round 2 (2026-12-18): the studio shell
-            # goes out with its showcase rail already rendered
-            # from the last built gallery feed, so the imagery
-            # is part of the first paint instead of waiting on
-            # the client-side gallery fetch. The ETag follows
-            # the feed, so a changed feed is a fresh page and
-            # an unchanged one still answers 304.
+            # Redesign round 2 (2026-12-18), curated in
+            # round 3 the same day: the studio shell goes
+            # out with its model rail already rendered, so
+            # the imagery is part of the first paint instead
+            # of waiting on the client-side gallery fetch.
+            # The ETag follows the tiles, so a changed rail
+            # is a fresh page and an unchanged one still
+            # answers 304.
             html_text, etag = _seeded_studio_shell(
                 html_text, etag)
         headers = {"ETag": etag, "Cache-Control": cache_control}
@@ -37138,87 +37139,193 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _gallery_persist(items)
         return {"items": _gallery_visible_items(items)}
 
-    def _showcase_tile_html(item):
-        """One showcase tile rendered on the server (redesign
-        round 2, 2026-12-18), shaped exactly like the tile
-        mfBuildShowcase builds in the page script, so the
-        rail reads the same whether the server or the script
-        filled it."""
+    # Studio redesign round 3 (2026-12-18): the rail under
+    # the composer is a curated set of model tiles, one per
+    # featured model, not the raw gallery feed. These lists
+    # mirror the MF_FEATURED_* and MF_NEW_* lists in the
+    # studio script at the bottom of this file; keep the
+    # two in step.
+    _MF_FEATURED_VIDEO = [
+        "seedance", "kling45_preview", "pixverse_v7", "omni11",
+        "veo3_fast", "kling3", "flux31_video_fast", "seedance2",
+        "wan2.2"]
+    _MF_FEATURED_IMAGE = [
+        "nano_banana_pro", "soul_id", "soul2", "flux_lora",
+        "house"]
+    _MF_NEW_VIDEO = {
+        "kling45_preview", "pixverse_v7", "flux31_video",
+        "flux31_video_fast"}
+    _MF_NEW_IMAGE = {"soul_id", "flux_lora"}
+
+    def _mf_hue(model_id):
+        """The picker cards' hue for a model id, mirrored
+        from mfHue in the page script so a server tile and a
+        script tile wear the same gradient."""
+        h = 0
+        for ch in str(model_id):
+            h = (h * 31 + ord(ch)) % 360
+        return 214 + (h % 44)
+
+    def _model_tile_html(tile):
+        """One curated model tile rendered on the server
+        (redesign round 3, 2026-12-18), shaped exactly like
+        the tile mfModelTile builds in the page script, so
+        the rail reads the same whether the server or the
+        script filled it. The label is the model's plain
+        name only: the pricing labels carry a tier mark
+        after a middle dot (the "Soul ID · $" tile Jack
+        screenshotted), and a tile never prints it. A model
+        with no usable output wears its letter tile, never
+        a black or blank box."""
         import html as _html
-        src = item.get("thumb_url") or item.get("file_url") or ""
-        if not src:
-            return ""
-        play = "" if item.get("kind") == "image" else (
-            '<span class="playbadge">▶</span>')
-        return (
-            '<a class="scard" href="/gallery">'
-            f'<img src="{_html.escape(str(src), quote=True)}"'
-            ' alt="" loading="lazy" decoding="async">'
-            f"{play}"
+        hue = _mf_hue(tile["id"])
+        grad = (f"linear-gradient(135deg,hsl({hue},52%,27%),"
+                f"hsl({hue + 34},58%,13%))")
+        parts = [
+            '<button type="button" class="scard mtile" '
+            f'data-mf-model="{_html.escape(tile["id"], quote=True)}" '
+            f'data-mf-kind="{tile["kind"]}" '
+            f'data-mf-label="{_html.escape(tile["label"], quote=True)}" '
+            f'style="background:{grad}">']
+        if tile.get("thumb"):
+            parts.append(
+                f'<img src="{_html.escape(str(tile["thumb"]), quote=True)}"'
+                ' alt="" loading="lazy" decoding="async">')
+            if tile.get("media") != "image":
+                parts.append('<span class="playbadge">▶</span>')
+        else:
+            letter = (tile["label"] or "?").strip()[:1].upper()
+            parts.append(
+                '<span class="mtile-letter">'
+                f"{_html.escape(letter)}</span>")
+        if tile.get("badges"):
+            bb = "".join(
+                f'<span class="mbadge {cls}">'
+                f"{_html.escape(str(text))}</span>"
+                for text, cls in tile["badges"])
+            parts.append(f'<span class="mbadges">{bb}</span>')
+        parts.append(
             '<span class="scard-label">'
-            f"{_html.escape(str(item.get('model') or ''))}"
-            "</span></a>")
+            f'{_html.escape(tile["label"])}</span></button>')
+        return "".join(parts)
 
     def _seeded_studio_shell(html_text, etag):
-        """The studio shell with the showcase rail rendered
-        from the last built gallery feed and that feed inlined
-        as window.MF_GALLERY_SEED (redesign round 2,
-        2026-12-18).
+        """The studio shell with the curated model rail
+        rendered into it and the tile data inlined as
+        window.MF_MODEL_SEED (redesign round 3, 2026-12-18;
+        the first-paint seeding itself is round 2's).
 
-        Round 1's rail waited on the client fetching
-        /api/gallery and hid itself until items landed, so on
-        a real phone load the first screen carried no imagery
-        at all. The feed is already kept persisted for exactly
-        this cold start (the gallery route serves it the same
-        way), so the shell now takes its first tiles from it:
-        the newest 24 items, each re-checked against its live
-        job record with the same gallery_visible verdict the
+        Round 2 seeded the rail with the newest raw gallery
+        outputs. Jack's side by side against YouArt,
+        BeatAPI and Higgsfield showed why that reads wrong:
+        their rails are curated model cards, ours was
+        whatever the feed held, one tile black, one label
+        carrying a price fragment. The rail is now one tile
+        per featured model. Each tile takes the newest
+        visible gallery output made on that model, matched
+        by the plain model name the gallery label and the
+        catalog label share ahead of the tier mark, and a
+        model with no output yet wears its letter tile, so
+        the rail renders whole even on a cold platform.
+        Every feed item is re-checked against its live job
+        record with the same gallery_visible verdict the
         feed itself applies on the way out, fetched in one
-        batch. Any failure at all serves the plain shell,
-        which is the page as it shipped before this pass."""
+        batch. The visible feed still rides inline as
+        window.MF_GALLERY_SEED for the picker cards'
+        thumbnail index. Any failure at all serves the
+        plain shell, which is the page as it shipped before
+        this pass."""
         try:
             items = _gallery_cache["items"]
             if items is None:
                 stored = meta.get(GALLERY_FEED_META_KEY) or {}
                 items = stored.get("items")
-            if not items:
-                return html_text, etag
-            head = [it for it in list(items)[:24]
+            items = list(items or [])
+            head = [it for it in items[:100]
                     if it.get("thumb_url") or it.get("file_url")]
-            if not head:
-                return html_text, etag
-            records = _dict_get_many(
-                jobs, [it.get("id") or "" for it in head])
             visible = []
-            for it, job in zip(head, records):
-                if job and gallery_visible(job):
-                    visible.append({
-                        "id": it.get("id"),
-                        "kind": it.get("kind"),
-                        "model": it.get("model"),
-                        "thumb_url": it.get("thumb_url"),
-                        "file_url": it.get("file_url"),
-                    })
-            cards = "".join(
-                _showcase_tile_html(it) for it in visible[:12])
-            if not cards:
+            if head:
+                records = _dict_get_many(
+                    jobs, [it.get("id") or "" for it in head])
+                for it, job in zip(head, records):
+                    if job and gallery_visible(job):
+                        visible.append({
+                            "id": it.get("id"),
+                            "kind": it.get("kind"),
+                            "model": it.get("model"),
+                            "thumb_url": it.get("thumb_url"),
+                            "file_url": it.get("file_url"),
+                        })
+            by_label = {}
+            for it in visible:
+                name = str(it.get("model") or "").split(" · ")[0]
+                if name and name not in by_label:
+                    by_label[name] = it
+
+            def add_tile(mid, kind, label, free_badge):
+                if not label:
+                    return
+                name = str(label).split(" · ")[0]
+                item = by_label.get(name)
+                badges = []
+                if kind == "video" and mid in _MF_NEW_VIDEO:
+                    badges.append(["New", "new"])
+                if kind == "image" and mid in _MF_NEW_IMAGE:
+                    badges.append(["New", "new"])
+                if free_badge:
+                    badges.append(free_badge)
+                tiles.append({
+                    "id": mid,
+                    "kind": kind,
+                    "label": name,
+                    "thumb": (
+                        (item.get("thumb_url")
+                         or item.get("file_url"))
+                        if item else None),
+                    "media": (
+                        item.get("kind") if item else
+                        "image" if kind == "image" else "video"),
+                    "badges": badges,
+                })
+
+            tiles = []
+            for mid in _MF_FEATURED_VIDEO:
+                add_tile(
+                    mid, "video", MODEL_LABELS.get(mid),
+                    ["Free clips", "free"] if mid == "wan2.2"
+                    else None)
+            for mid in _MF_FEATURED_IMAGE:
+                if mid == "house":
+                    add_tile(mid, "image", HOUSE_IMAGE_NAME,
+                             ["Free", "free"])
+                elif mid in pricing.IMAGE_LANES:
+                    lane = pricing.IMAGE_LANES[mid]
+                    add_tile(
+                        mid, "image", image_lane_name(mid),
+                        ["Free", "free"] if lane.get("free")
+                        else None)
+            if not tiles:
                 return html_text, etag
+            cards = "".join(_model_tile_html(t) for t in tiles)
+            model_seed = json.dumps(tiles).replace("</", "<\\/")
+            gallery_seed = json.dumps(visible).replace(
+                "</", "<\\/")
             seeded = html_text.replace(
                 'showcase-rail" style="display:none"></div>',
-                'showcase-rail">' + cards + "</div>", 1)
-            seeded = seeded.replace(
-                'showcase-cap" style="display:none">',
-                'showcase-cap">', 1)
-            seed = json.dumps(visible).replace("</", "<\\/")
-            seeded = seeded.replace(
-                "</section>",
-                "</section>\n  <script>window.MF_GALLERY_SEED = "
-                + seed + ";</script>", 1)
+                'showcase-rail">' + cards + "</div>"
+                "\n  <script>window.MF_MODEL_SEED = "
+                + model_seed
+                + ";window.MF_GALLERY_SEED = "
+                + gallery_seed + ";</script>", 1)
             if seeded == html_text:
                 return html_text, etag
             etag = etag + "+g" + hashlib.sha256(
-                ",".join(str(it.get("id") or "")
-                         for it in visible).encode()
+                ("|".join(
+                    t["id"] + ":" + str(t.get("thumb") or "")
+                    for t in tiles)
+                 + "|" + ",".join(
+                     str(it.get("id") or "") for it in visible)
+                 ).encode()
             ).hexdigest()[:12]
             return seeded, etag
         except Exception:
@@ -40542,10 +40649,6 @@ _CSS = """
      settings as chips. Presentation only: the cards and
      chips drive the same selects the studio has always
      had, so every control keeps working as it did. */
-  .showcase{max-width:880px;margin:24px auto 2px;text-align:center}
-  .showcase h1{font-size:36px;line-height:1.15;letter-spacing:-.03em;font-weight:800;margin:0}
-  .showcase h1 em{font-style:normal;color:var(--accent-bright)}
-  .showcase-sub{margin:12px auto 0;color:var(--gray);font-size:16.5px;line-height:1.55;max-width:560px}
   .showcase-rail{display:flex;gap:12px;overflow-x:auto;padding:20px 4px 8px;scroll-snap-type:x mandatory;scrollbar-width:none;text-align:left}
   .showcase-rail::-webkit-scrollbar{display:none}
   .scard{position:relative;flex:0 0 148px;width:148px;aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:var(--inset);border:1px solid var(--line);scroll-snap-align:start;text-decoration:none;transition:transform .25s ease,box-shadow .25s ease,border-color .25s ease}
@@ -40553,9 +40656,6 @@ _CSS = """
   .scard img{width:100%;height:100%;object-fit:cover;display:block}
   .scard .scard-label{position:absolute;left:0;right:0;bottom:0;padding:20px 10px 9px;background:linear-gradient(transparent,rgba(5,5,8,.82));color:#fff;font-size:12.5px;font-weight:600;line-height:1.3}
   .scard .playbadge{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:50%;background:rgba(8,8,12,.62);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;pointer-events:none}
-  .showcase-cap{display:flex;justify-content:space-between;align-items:baseline;max-width:880px;margin:2px auto 0;color:var(--faint);font-size:13.5px;text-align:left}
-  .showcase-cap a{color:var(--gray);text-decoration:none;font-weight:600}
-  .showcase-cap a:hover{color:var(--ink)}
   .modelrail-wrap{margin-top:18px}
   .modelrail-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:9px}
   .modelrail-title{font-size:13px;font-weight:700;color:var(--gray)}
@@ -40596,10 +40696,61 @@ _CSS = """
   .mode-toggle .btn:not(.secondary):hover{background:var(--seg-on)}
   .mode-toggle .btn.secondary{background:transparent;border-color:transparent;box-shadow:none}
   @media(max-width:700px){
-    .showcase h1{font-size:27px}
-    .showcase-sub{font-size:15px}
     .scard{flex-basis:118px;width:118px}
     .mcard{flex-basis:138px;width:138px}
+  }
+  /* Studio redesign round 3 (2026-12-18): the composer
+     is the page, the way the Higgsfield studio builds
+     it. The marketing stack over the studio is
+     gone (no headline, no stats subline, no card heading
+     or note line above the prompt), the tabs go quiet,
+     and the prompt box is one large rounded surface with
+     its controls as a single chip row inside it: attach,
+     the Attachments tray trigger, the model and size
+     chips, and the round send button at the right edge.
+     The start image zone and the reference tray open
+     under that row in the attach sheet instead of
+     stacking over the prompt. Under the composer sits a
+     curated rail of model tiles, one per featured model,
+     never a raw feed and never a blank tile: a model
+     with no gallery output yet, or one whose thumbnail
+     fails, wears its designed letter tile. Presentation
+     only, like the passes before it: every control,
+     payload and price is the one the studio already had. */
+  .tabs{margin:8px 0 2px}
+  .tabs .seg{background:transparent;border-color:transparent;padding:0}
+  .tabs .btn{padding:7px 13px;font-size:13.5px}
+  .composer-card{max-width:640px;margin:0 auto}
+  .composer-card .mode-toggle{margin:6px auto 12px}
+  .composer-card .mode-toggle .btn{padding:6px 16px;font-size:13px}
+  .composer{background:#121218;border:1px solid var(--line);border-radius:22px;padding:16px 16px 12px;box-shadow:var(--card-shadow);transition:border-color .15s,box-shadow .15s}
+  .composer:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px rgba(99,91,255,.14),var(--glow)}
+  .composer .composer-prompt{background:transparent;border:0;border-radius:14px;margin:0;padding:2px;min-height:92px;box-shadow:none}
+  .composer #prompt-count{margin:2px 2px 0;font-size:12.5px}
+  .composer-row{display:flex;align-items:center;gap:8px;margin-top:10px}
+  .composer-row .prompt-chips{margin-top:0;flex:1 1 auto;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .composer-row .prompt-chips::-webkit-scrollbar{display:none}
+  .cbtn{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--inset);color:var(--gray);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font:inherit;transition:border-color .15s,color .15s}
+  .cbtn:hover{border-color:#54545f;color:var(--ink)}
+  .cbtn.on{border-color:var(--accent);color:var(--ink)}
+  .cbtn-wide{width:auto;border-radius:999px;padding:0 14px;font-size:13px;font-weight:600}
+  .sendbtn{flex:none;margin-left:auto;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:var(--glow);transition:transform .15s,box-shadow .15s}
+  .sendbtn:hover{transform:translateY(-1px);box-shadow:var(--glow-lg)}
+  #attach-sheet{border-top:1px solid var(--line);margin-top:12px}
+  #composer-note{text-align:center;font-size:13px;margin:10px auto 0}
+  .models{max-width:880px;margin:28px auto 0}
+  .models-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  .models-head h3{font-size:19px;margin:0;letter-spacing:-.015em}
+  .models-head a{color:var(--gray);text-decoration:none;font-weight:600;font-size:13.5px}
+  .models-head a:hover{color:var(--ink)}
+  .models .showcase-rail{padding-top:14px}
+  button.scard{font:inherit;text-align:left;padding:0;cursor:pointer;color:var(--ink)}
+  .scard .mtile-letter{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:800;color:rgba(255,255,255,.85);letter-spacing:-.02em}
+  .scard .mbadges{position:absolute;top:8px;left:8px;display:flex;gap:5px;z-index:2}
+  .composer-row .pchip{white-space:nowrap}
+  .composer-row .pchip b{white-space:nowrap}
+  @media(max-width:700px){
+    .composer-row .pchip-k{display:none}
   }
 </style>
 """
@@ -41945,12 +42096,6 @@ APP_HTML = (
 </div>
 
 <div id="studio">
-  <section class="showcase" id="showcase">
-    <h1>Create AI videos and <em>images</em></h1>
-    <p class="showcase-sub">More than 160 models in one studio. Five free clips to start. Paid work has no watermark.</p>
-    <div class="showcase-rail" id="showcase-rail" style="display:none"></div>
-    <p class="showcase-cap" id="showcase-cap" style="display:none"><span>Made with Moonfactory</span><a href="/gallery">See the gallery</a></p>
-  </section>
   <div class="tabs"><div class="seg">
     <button class="btn" id="tab-create">Create</button>
     <button class="btn secondary" id="tab-clip">Clip</button>
@@ -41958,27 +42103,28 @@ APP_HTML = (
   </div></div>
 
   <div id="create-pane">
-  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
-    <div class="create-head">
-      <h2 id="composer-heading">Create</h2>
-    </div>
-    <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
-
+  <div class="composer-card">
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
       <button class="btn secondary" id="mode-image" type="button">Image</button>
       <button class="btn secondary" id="mode-audio" type="button">Audio</button>
     </div>
 
-    <label class="flabel" for="prompt" style="margin-top:6px">Prompt</label>
-    <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
-    <p class="muted" id="prompt-count"></p>
-    <div class="prompt-chips" id="prompt-chips" style="display:none">
-      <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
-      <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
-      <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
-    </div>
-
+    <div class="composer" id="composer">
+      <label class="flabel sr-only" for="prompt">Prompt</label>
+      <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
+      <p class="muted" id="prompt-count"></p>
+      <div class="composer-row">
+        <button class="cbtn" id="attach-btn" type="button" aria-label="Add a start image or references" aria-expanded="false" aria-controls="attach-sheet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="cbtn cbtn-wide" id="tray-btn" type="button" style="display:none">Attachments</button>
+        <div class="prompt-chips" id="prompt-chips" style="display:none">
+          <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
+          <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
+          <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
+        </div>
+        <button class="sendbtn" id="composer-send" type="button" aria-label="Create"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      </div>
+      <div id="attach-sheet" style="display:none">
     <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Add a start image" style="margin-top:14px">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
       <div class="big">Add a start image</div>
@@ -42022,7 +42168,17 @@ APP_HTML = (
       <p class="muted" id="lane-ref-msg"></p>
       <input id="lane-ref-file" type="file" style="display:none">
     </div>
+      </div>
+    </div>
+    <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
+  </div>
 
+  <section class="models" id="models">
+    <div class="models-head"><h3>Latest models</h3><a href="/gallery">See the gallery</a></div>
+    <div class="showcase-rail" id="showcase-rail" style="display:none"></div>
+  </section>
+
+  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
     <div id="prompt-help-wrap">
       <label class="flabel" for="prompt-draft-model">Improve my prompt</label>
       <select id="prompt-draft-model">
@@ -44663,7 +44819,6 @@ function restoreCreateForm(d) {
 function showGuestStudio() {
   currentUser = null;
   $('nav-signin').style.display = '';
-  $('composer-heading').textContent = 'Create';
   $('composer-note').textContent = 'Build your video first. When you hit Create, you sign in. Your video then starts.';
   $('jobs').innerHTML = '<p class="muted">Your videos will show up here once you make one.</p>';
   showTab('create');
@@ -44767,7 +44922,6 @@ function showStudio(u) {
   renderCryptoBilling();
   refreshCryptoSub(u);
   const paidSurface = isPaidSurface();
-  $('composer-heading').textContent = 'Create';
   $('composer-note').textContent = paidSurface
     ? 'Every model, custom sound, longer clips.'
     : 'Free plan. Watermarked Wan 2.2 Draft. Payment opens the rest.';
@@ -50708,6 +50862,10 @@ setInterval(() => {
 // dropdown pick uses, and a chip only focuses the real
 // control it names. Same models, same prices, same
 // payloads; nothing about a creation changes.
+// Redesign round 3 (same day): the rail is now a curated
+// set of model tiles (mfModelTile), and this block also
+// carries the composer's attach sheet sync. Still
+// presentation only, on the same terms.
 // The New badges name the lanes that actually landed in
 // the ten days before this pass (video lanes wired
 // 2026-12-10 to 2026-12-15, the Soul image lanes wired
@@ -50784,7 +50942,7 @@ function mfPickCard(kind, id) {
     selectCatalogModel(id);
     mfSyncCards();
     mfSyncChips();
-    const t = $('composer-heading');
+    const t = $('composer');
     if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } else {
     const sel = $('image-model');
@@ -50856,41 +51014,138 @@ function mfBuildRails(cfgd) {
     }
   }
 }
-function mfBuildShowcase(items) {
-  const rail = $('showcase-rail');
-  if (!rail || !items || !items.length) return;
-  // Redesign round 2 (2026-12-18): the served page already
-  // carries these tiles in its first paint, rendered by the
-  // server from the same feed. Never build them twice.
-  if (rail.children.length) return;
-  for (const item of items.slice(0, 12)) {
-    const a = document.createElement('a');
-    a.className = 'scard';
-    a.href = '/gallery';
+function mfLetterTile(t) {
+  const s = document.createElement('span');
+  s.className = 'mtile-letter';
+  s.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
+  return s;
+}
+function mfModelTile(t) {
+  // One curated model tile (redesign round 3, 2026-12-18),
+  // shaped exactly like the tile the server renders into
+  // the shell. The tile wears the model's gradient behind
+  // everything, so a slow or failed thumbnail never reads
+  // as a black box: a failed image swaps back to the
+  // letter tile, and a model with no output yet starts
+  // there. The label is the model's plain name only.
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'scard mtile';
+  b.dataset.mfModel = t.id;
+  b.dataset.mfKind = t.kind;
+  b.dataset.mfLabel = t.label || '';
+  const hue = mfHue(t.id);
+  b.style.background = 'linear-gradient(135deg,hsl(' + hue
+    + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
+  if (t.thumb) {
     const img = document.createElement('img');
-    img.src = item.thumb_url || item.file_url;
+    img.src = t.thumb;
     img.alt = '';
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.addEventListener('error', () => a.remove());
-    a.appendChild(img);
-    if (item.kind !== 'image') {
+    img.addEventListener('error', () => {
+      img.replaceWith(mfLetterTile(t));
+      const p = b.querySelector('.playbadge');
+      if (p) p.remove();
+    });
+    b.appendChild(img);
+    if (t.media !== 'image') {
       const p = document.createElement('span');
       p.className = 'playbadge';
       p.textContent = '▶';
-      a.appendChild(p);
+      b.appendChild(p);
     }
-    const lb = document.createElement('span');
-    lb.className = 'scard-label';
-    lb.textContent = item.model || '';
-    a.appendChild(lb);
-    rail.appendChild(a);
+  } else {
+    b.appendChild(mfLetterTile(t));
   }
-  if (rail.children.length) {
-    rail.style.display = '';
-    const cap = $('showcase-cap');
-    if (cap) cap.style.display = '';
+  if (t.badges && t.badges.length) {
+    const bb = document.createElement('span');
+    bb.className = 'mbadges';
+    for (const pair of t.badges) bb.appendChild(mfBadge(pair[0], pair[1]));
+    b.appendChild(bb);
   }
+  const lb = document.createElement('span');
+  lb.className = 'scard-label';
+  lb.textContent = t.label || '';
+  b.appendChild(lb);
+  b.addEventListener('click', () => mfPickCard(t.kind, t.id));
+  return b;
+}
+function mfBuildShowcase(tiles) {
+  const rail = $('showcase-rail');
+  if (!rail || !tiles || !tiles.length) return;
+  // Redesign round 2 (2026-12-18): the served page already
+  // carries these tiles in its first paint, rendered by
+  // the server. Never build them twice.
+  if (rail.children.length) return;
+  for (const t of tiles) rail.appendChild(mfModelTile(t));
+  if (rail.children.length) rail.style.display = '';
+}
+function mfModelTilesFromConfig(cfgd) {
+  // The curated rail built from the config alone, for a
+  // shell the server could not seed. Same featured lists,
+  // same badges as the picker rails; the thumbnail for a
+  // model is whatever the gallery index already holds,
+  // and a model without one starts on its letter tile.
+  const tiles = [];
+  const vById = {}, iById = {};
+  for (const m of cfgd.models || []) vById[m.id] = m;
+  for (const m of cfgd.image_models || []) iById[m.id] = m;
+  for (const id of MF_FEATURED_VIDEO) {
+    const m = vById[id];
+    if (!m || m.available === false) continue;
+    const badges = [];
+    if (MF_NEW_VIDEO.includes(id)) badges.push(['New', 'new']);
+    if (id === 'wan2.2') badges.push(['Free clips', 'free']);
+    tiles.push({ id: m.id, kind: 'video', label: m.label || '',
+      thumb: mfThumbs[m.label] || null, media: 'video',
+      badges });
+  }
+  for (const id of MF_FEATURED_IMAGE) {
+    const m = iById[id];
+    if (!m) continue;
+    const badges = [];
+    if (MF_NEW_IMAGE.includes(id)) badges.push(['New', 'new']);
+    if (m.free) badges.push(['Free', 'free']);
+    tiles.push({ id: m.id, kind: 'image', label: m.label || '',
+      thumb: mfThumbs[m.label] || null, media: 'image',
+      badges });
+  }
+  return tiles;
+}
+function mfRefreshModelThumbs() {
+  // The gallery index can land after the rail was built
+  // (redesign round 3): a letter tile whose model now has
+  // a real output trades up in place, the same trade the
+  // picker cards make. A failed trade removes the image
+  // and the letter tile underneath stays.
+  document.querySelectorAll('.mtile').forEach(b => {
+    if (b.querySelector('img')) return;
+    const thumb = mfThumbs[b.dataset.mfLabel || ''];
+    if (!thumb) return;
+    const letter = b.querySelector('.mtile-letter');
+    if (!letter) return;
+    const img = document.createElement('img');
+    img.src = thumb;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+      // A failed trade puts the letter tile back: the
+      // tile is never left as a bare gradient.
+      img.replaceWith(letter);
+      const p = b.querySelector('.playbadge');
+      if (p) p.remove();
+    });
+    letter.replaceWith(img);
+    if (b.dataset.mfKind === 'video') {
+      const p = document.createElement('span');
+      p.className = 'playbadge';
+      p.textContent = '▶';
+      const lb = b.querySelector('.scard-label');
+      if (lb) b.insertBefore(p, lb); else b.appendChild(p);
+    }
+  });
 }
 function mfIndexThumbs(items) {
   mfThumbs = {};
@@ -50956,6 +51211,58 @@ function mfSyncMode() {
   const vw = $('video-rail-wrap');
   if (vw) vw.style.display = imageMode ? 'none' : '';
   mfSyncChips();
+  mfSyncSheet();
+}
+// The attach sheet (redesign round 3, 2026-12-18): the
+// start image zone and the reference tray live under the
+// composer's chip row and open from its attach controls,
+// the way the Higgsfield sheet treats attachments as
+// secondary. The sheet opens on its own when the picked
+// lane takes references or a start image is already
+// loaded, since both are working inputs the visitor has
+// to reach, and the composer itself steps aside in Image
+// and Audio mode, whose forms carry their own prompt
+// boxes. Presentation only: the zones, the tray and their
+// payload path are the ones the studio already had.
+let mfSheetOpen = false;
+function mfSyncSheet() {
+  const composer = $('composer');
+  if (!composer) return;
+  const inVideo = !imageMode && !audioMode;
+  composer.style.display = inVideo ? '' : 'none';
+  const lr = $('lane-refs');
+  const refsOn = inVideo && !!lr && lr.style.display !== 'none';
+  const tb = $('tray-btn');
+  if (tb) tb.style.display = refsOn ? '' : 'none';
+  const dz = $('dropzone');
+  const filled = !!(dz && dz.classList.contains('filled'));
+  const open = inVideo && (mfSheetOpen || refsOn || filled);
+  const sheet = $('attach-sheet');
+  if (sheet) sheet.style.display = open ? '' : 'none';
+  const ab = $('attach-btn');
+  if (ab) {
+    ab.classList.toggle('on', open);
+    ab.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+}
+function mfBindServerTiles() {
+  // Tiles the server rendered into the shell carry no
+  // handlers yet (redesign round 3): bind the same pick
+  // the script-built tiles get, and give their images the
+  // same fall back to the letter tile on a failed load.
+  document.querySelectorAll('.mtile').forEach(b => {
+    if (b.dataset.mfBound) return;
+    b.dataset.mfBound = '1';
+    b.addEventListener('click', () =>
+      mfPickCard(b.dataset.mfKind, b.dataset.mfModel));
+    const img = b.querySelector('img');
+    if (img) img.addEventListener('error', () => {
+      img.replaceWith(mfLetterTile({
+        label: b.dataset.mfLabel || '' }));
+      const p = b.querySelector('.playbadge');
+      if (p) p.remove();
+    });
+  });
 }
 function mfFocusControl(id) {
   const el = $(id);
@@ -50971,14 +51278,47 @@ if (typeof setImageMode === 'function') {
     mfSyncCards();
   };
 }
+if (typeof setAudioMode === 'function') {
+  const mfSetAudioMode = setAudioMode;
+  setAudioMode = function (on) {
+    mfSetAudioMode(on);
+    mfSyncSheet();
+  };
+}
 if (typeof updateModelUI === 'function') {
   const mfUpdateModelUI = updateModelUI;
   updateModelUI = function () {
     mfUpdateModelUI();
     mfSyncChips();
     mfSyncCards();
+    mfSyncSheet();
   };
 }
+if (typeof renderDrop === 'function') {
+  const mfRenderDrop = renderDrop;
+  renderDrop = function (f) {
+    mfRenderDrop(f);
+    mfSyncSheet();
+  };
+}
+if ($('attach-btn'))
+  $('attach-btn').addEventListener('click', () => {
+    const sheet = $('attach-sheet');
+    mfSheetOpen = !sheet || sheet.style.display === 'none';
+    mfSyncSheet();
+  });
+if ($('tray-btn'))
+  $('tray-btn').addEventListener('click', () => {
+    mfSheetOpen = true;
+    mfSyncSheet();
+    const t = $('lane-refs');
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+if ($('composer-send'))
+  $('composer-send').addEventListener('click', () => {
+    const c = $('create');
+    if (c) c.click();
+  });
 if ($('chip-model'))
   $('chip-model').addEventListener('click', () => mfFocusControl('model'));
 if ($('chip-aspect'))
@@ -50993,21 +51333,30 @@ if ($('aspect'))
   $('aspect').addEventListener('change', mfSyncChips);
 if ($('resolution'))
   $('resolution').addEventListener('change', mfSyncChips);
-// Redesign round 2 (2026-12-18): the served page carries
-// the last built gallery feed inline (window.MF_GALLERY_SEED,
-// rendered into the showcase rail by the server), so the
-// imagery is part of the first paint and the model cards
-// open with real thumbnails. The two fetches below now run
-// on their own clocks: the rails build the moment the
-// config lands instead of waiting on the slower gallery
-// feed, and the feed refresh still lands when it lands.
+// Redesign round 3 (2026-12-18): the served page carries
+// the curated model rail already rendered, its tile data
+// inline as window.MF_MODEL_SEED, and the last built
+// gallery feed as window.MF_GALLERY_SEED for the picker
+// cards' thumbnail index, so the imagery is part of the
+// first paint. The two fetches below run on their own
+// clocks (round 2): the rails build the moment the config
+// lands instead of waiting on the slower gallery feed,
+// and when the feed lands its thumbs trade the letter
+// tiles up in place.
 if (window.MF_GALLERY_SEED && window.MF_GALLERY_SEED.length) {
   mfIndexThumbs(window.MF_GALLERY_SEED);
-  mfBuildShowcase(window.MF_GALLERY_SEED);
 }
+if (window.MF_MODEL_SEED && window.MF_MODEL_SEED.length) {
+  mfBuildShowcase(window.MF_MODEL_SEED);
+}
+mfBindServerTiles();
+mfSyncSheet();
 fetch('/api/config').then(r => r.json()).catch(() => null)
   .then(cfgd => {
-    if (cfgd) mfBuildRails(cfgd);
+    if (cfgd) {
+      mfBuildRails(cfgd);
+      mfBuildShowcase(mfModelTilesFromConfig(cfgd));
+    }
     mfSyncCards();
     mfSyncChips();
     mfSyncMode();
@@ -51016,8 +51365,8 @@ fetch('/api/gallery').then(r => r.json()).catch(() => null)
   .then(gal => {
     if (gal && gal.items) {
       mfIndexThumbs(gal.items);
-      mfBuildShowcase(gal.items);
       mfRefreshCardThumbs();
+      mfRefreshModelThumbs();
     }
   });
 </script>

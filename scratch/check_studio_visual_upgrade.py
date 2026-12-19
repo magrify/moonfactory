@@ -34,6 +34,18 @@ markup, CSS and JS wiring in source, and syntax checks
 every studio script block with node when node is
 available.
 
+Correction (2026-12-18, studio redesign round 3): the
+showcase section this file was written for is gone. Jack
+put the live studio side by side with Higgsfield, YouArt
+and BeatAPI and the marketing stack (headline, stats
+subline, raw output rail) still read wrong, so round 3
+rebuilds the first screen as a composer with a curated
+model rail under it. The showcase pins below follow the
+new shape; the model card rails and the prompt chips
+this pass introduced are unchanged, and their pins
+stand. The round 3 check file pins the new structure in
+full.
+
 Run:  python3 scratch/check_studio_visual_upgrade.py
 """
 import ast
@@ -66,13 +78,14 @@ def check(cond, msg):
         print("FAIL:", msg)
 
 
-# ---- Markup: showcase, rails, chips --------------------
+# ---- Markup: model rail, rails, chips ------------------
+# Round 3 (2026-12-18): the showcase section is replaced
+# by the curated model rail under the composer.
 for frag in [
-    '<section class="showcase" id="showcase">',
-    '<h1>Create AI videos and <em>images</em></h1>',
+    '<section class="models" id="models">',
+    '<div class="models-head"><h3>Latest models</h3>'
+    '<a href="/gallery">See the gallery</a></div>',
     'id="showcase-rail"',
-    'id="showcase-cap"',
-    '<span>Made with Moonfactory</span><a href="/gallery">See the gallery</a>',
     '<div class="modelrail-wrap" id="video-rail-wrap">',
     '<div class="modelrail" id="video-rail"></div>',
     '<div class="modelrail-wrap" id="image-rail-wrap">',
@@ -85,11 +98,22 @@ for frag in [
 ]:
     check(SRC.count(frag) == 1, "markup present once: " + frag)
 
-# The showcase sits over the tabs, the video rail over the
-# model select row, the image rail inside the image form,
-# and the chips under the prompt box.
-check(SRC.index('id="showcase"') < SRC.index('<div class="tabs">'),
-      "showcase renders above the Create Clip Clone tabs")
+for gone in [
+    '<section class="showcase" id="showcase">',
+    '<h1>Create AI videos and <em>images</em></h1>',
+    'id="showcase-cap"',
+    'class="showcase-sub"',
+]:
+    check(gone not in SRC, "marketing stack gone: " + gone)
+
+# The tabs sit over the composer, the model rail under
+# the composer, the video rail over the model select row,
+# the image rail inside the image form, and the chips
+# under the prompt box.
+check(SRC.index('<div class="tabs">') < SRC.index('id="composer"')
+      < SRC.index('id="showcase-rail"')
+      < SRC.index('id="prompt-help-wrap"'),
+      "tabs over the composer, model rail under it")
 check(SRC.index('id="prompt-chips"') < SRC.index('id="prompt-help-wrap"'),
       "chips sit directly under the prompt box")
 check(SRC.index('id="video-rail-wrap"') < SRC.index('for="model">Model</label>'),
@@ -100,7 +124,7 @@ check(SRC.index('id="image-opts"') < SRC.index('id="image-rail-wrap"')
 
 # ---- CSS: the new surfaces are styled ------------------
 for frag in [
-    ".showcase{", ".showcase-rail{", ".scard{", ".scard-label{",
+    ".models{", ".showcase-rail{", ".scard{", ".scard-label{",
     ".modelrail{", ".mcard{", ".mcard.on{", ".mthumb{", ".mletter{",
     ".mbadge.new{", ".mbadge.free{", ".prompt-chips{", ".pchip{",
     ".composer-prompt{min-height:104px",
@@ -115,7 +139,8 @@ for frag in [
 for frag in [
     "fetch('/api/gallery')",
     "fetch('/api/config')",
-    "function mfBuildShowcase(items)",
+    "function mfBuildShowcase(tiles)",
+    "function mfModelTile(t)",
     "function mfBuildRails(cfgd)",
     "function mfIndexThumbs(items)",
     "item.thumb_url",
@@ -154,11 +179,9 @@ for frag in [
 
 # ---- Copy rules: plain sentences, no banned marks ------
 COPY = [
-    "Create AI videos and images",
-    "More than 160 models in one studio. Five free clips to start. "
-    "Paid work has no watermark.",
-    "Made with Moonfactory",
+    "Latest models",
     "See the gallery",
+    "Attachments",
     "Pick a model",
     "Tap a card to pick it",
     "Speech and sound built in",
