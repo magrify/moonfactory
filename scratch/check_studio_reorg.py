@@ -79,6 +79,14 @@ def check(cond, msg):
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
 
+# The registry module must ride into the Modal images:
+# app.py imports it at module load, and its absence crash
+# looped the first reorg deploy on 2026-12-19 while every
+# local check passed (imports resolve from the directory
+# here, but the image carries only the listed files).
+check(SRC.count('"registry.py"), "/platform/registry.py"') >= 2,
+      "registry.py must be added to both Modal images")
+
 # --- The registry ---------------------------------------------------
 LANES = pricing.AUDIO_LANES
 entries = {m["id"]: m for m in registry.models()}
