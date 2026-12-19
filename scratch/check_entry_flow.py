@@ -111,8 +111,12 @@ check('<button class="btn" id="tab-create">Create</button>' in HTML,
 # and a heading above the prompt was one of the stacked
 # text layers Jack ordered cut. This pin replaces the
 # one that pinned the heading's first paint.
+# Composer repair (2026-12-18): the composer div also
+# carries data-testid="composer" for the kit's Playwright
+# spec; the first-paint substance is unchanged.
 check('id="composer-heading"' not in HTML
-      and '<div class="composer" id="composer">' in HTML,
+      and '<div class="composer" id="composer" '
+          'data-testid="composer">' in HTML,
       "no card heading over the composer; the composer "
       "itself is the first paint")
 check("Build your video first. When you hit Create, you sign in"

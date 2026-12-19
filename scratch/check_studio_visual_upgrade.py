@@ -91,12 +91,23 @@ for frag in [
     '<div class="modelrail-wrap" id="image-rail-wrap">',
     '<div class="modelrail" id="image-rail"></div>',
     '<div class="prompt-chips" id="prompt-chips" style="display:none">',
-    'id="chip-model"', 'id="chip-aspect"', 'id="chip-size"',
+    'id="chip-model"', 'id="chip-settings"',
     '<span class="pchip-k">Model</span>',
+]:
+    check(SRC.count(frag) == 1, "markup present once: " + frag)
+
+# Composer repair (2026-12-18, supersedes the round-3 chip
+# pins above): the Aspect and Size chips were scroll jumps,
+# not controls, so the repair merged them into the single
+# settings chip, which carries the compact output summary
+# (for example "9:16 · 5s · 480p") and opens the real
+# settings panel. The old chips stay gone.
+for gone in [
+    'id="chip-aspect"', 'id="chip-size"',
     '<span class="pchip-k">Aspect</span>',
     '<span class="pchip-k">Size</span>',
 ]:
-    check(SRC.count(frag) == 1, "markup present once: " + frag)
+    check(gone not in SRC, "repair merged chip gone: " + gone)
 
 for gone in [
     '<section class="showcase" id="showcase">',

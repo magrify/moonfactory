@@ -13722,7 +13722,8 @@ def api():
                  "sky.webp": "image/webp",
                  "sky-square.webp": "image/webp",
                  "scenes.webp": "image/webp",
-                 "stills.webp": "image/webp"}
+                 "stills.webp": "image/webp",
+                 "Surprise.mjs": "text/javascript"}
         if name not in types:
             raise HTTPException(status_code=404,
                                 detail="no such file")
@@ -41133,6 +41134,81 @@ _CSS = """
     .models .scard{aspect-ratio:.82}
     .models .showcase-rail{gap:9px}
   }
+  /* ============================================================
+     Composer repair (2026-12-18). One persistent composer:
+     every generation setting lives inside it, in the model
+     panel, the settings panel or the Enhance panel, and the
+     panels open in place (an anchored panel on desktop, a
+     bottom sheet on phones) without scrolling the page. The
+     plus is a full 44px target that opens the system file
+     picker directly. Create, Clip and Clone ride the mast
+     navigation, clear of the crescent.
+     ============================================================ */
+  #attach-btn{width:44px;height:44px}
+  .mf-link-btn{width:44px;height:44px}
+  .mode-toggle{width:100%;background:transparent;border:0;padding:0;margin:0 auto 12px}
+  .mode-toggle .btn{border:1px solid var(--line);background:var(--seg-bg)}
+  .mode-toggle .btn:not(.secondary){background:var(--seg-on)}
+  .mode-toggle .mf-enhance-btn{margin-left:auto;background:var(--seg-bg);
+    border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 16px;font-size:13px}
+  .mf-panel{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+  .mf-panel[hidden]{display:none}
+  /* The Undo button starts hidden; the .btn rules set a
+     display that would otherwise beat the hidden
+     attribute's UA rule. */
+  .mf-below-composer [hidden]{display:none}
+  .mf-panel-head{display:flex;align-items:center;justify-content:space-between;
+    font-weight:700;font-size:15px;margin-bottom:8px}
+  .mf-panel-head .btn{padding:6px 16px;font-size:13px}
+  .mf-panel-body .row{margin-top:8px}
+  .mf-below-composer{max-width:640px;margin:12px auto 0;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+  .mtile-letter{flex-direction:column;gap:3px;background:radial-gradient(120% 120% at 30% 20%,rgba(255,255,255,.14),transparent 60%)}
+  .mtile-letter-big{font-family:"Lora",Georgia,serif;font-style:italic;font-weight:400;
+    font-size:46px;line-height:1;color:rgba(255,255,255,.92)}
+  .mtile-letter-name{font-size:10.5px;font-weight:700;letter-spacing:.09em;
+    text-transform:uppercase;color:rgba(255,255,255,.66);padding:0 10px;text-align:center}
+  .mf-dur-slider{width:100%;margin:6px 0 2px;accent-color:var(--accent)}
+  .mast-nav .mf-tabbtn[aria-current]{color:#fff}
+  @media(max-width:740px){
+    /* The panels are sheets over the composer on phones:
+       anchored to the composer's own top, head first, with
+       their own scroll. The composer surface carries a
+       backdrop filter, which anchors positioned descendants
+       to the composer rather than the viewport, so the sheet
+       rides the composer exactly; it never scrolls the page,
+       never slides under the bottom navigation, and never
+       loses the draft. */
+    .mf-panel{position:absolute;left:0;right:0;top:0;z-index:60;margin:0;
+      background:var(--card);border:1px solid var(--line-strong);
+      border-radius:20px;max-height:calc(100dvh - 110px);overflow-y:auto;
+      padding:14px 16px calc(16px + env(safe-area-inset-bottom));
+      box-shadow:var(--float-shadow)}
+    .mf-panel-head{position:sticky;top:-14px;background:var(--card);padding:10px 0 8px;z-index:2}
+    /* The chip row keeps its container on phones, so the
+       model and settings chips share one row with the plus
+       and Generate takes the full row under them. The Model
+       label stays: the chip reads the same on every width. */
+    .composer-row .prompt-chips{display:flex;flex:1 1 0;min-width:0;overflow:visible;flex-wrap:wrap}
+    .composer-row .pchip{flex:1 1 auto;min-width:0;justify-content:center;white-space:nowrap}
+    /* The model chip takes the full chip line on phones:
+       the active model's name is never clipped, on any
+       engine. The settings summary and the link control
+       share the line under it. */
+    .composer-row #chip-model{flex:1 1 100%}
+    .composer-row .pchip-k{display:inline}
+    /* The image editor's model and size sit on one line on
+       phones, the way the video form's do, so the prompt
+       lands in the first screenful after a mode switch. */
+    /* The mode row fits the card at phone widths: the
+       three mode buttons share the space and Enhance
+       keeps its own room on the right. */
+    .mode-toggle{width:100%;box-sizing:border-box}
+    .mode-toggle button{flex:1 1 0;min-width:0;padding:7px 4px}
+    .mode-toggle .mf-enhance-btn{flex:0 0 auto;margin-left:6px}
+    #image-opts .row{flex-wrap:nowrap;flex-direction:row}
+    #image-opts .row .grow{flex:1 1 0;min-width:0}
+    #image-opts .row select{width:100%;min-width:0}
+  }
 </style>
 """
 
@@ -42490,24 +42566,23 @@ APP_HTML = (
   <div class="mf-hero"><h1>What will you <em>create?</em></h1></div>
   <div class="composer-card">
     <div class="mode-toggle">
-      <button class="btn" id="mode-video" type="button">Video</button>
-      <button class="btn secondary" id="mode-image" type="button">Image</button>
-      <button class="btn secondary" id="mode-audio" type="button">Audio</button>
+      <button class="btn" id="mode-video" type="button" data-testid="mode-video">Video</button>
+      <button class="btn secondary" id="mode-image" type="button" data-testid="mode-image">Image</button>
+      <button class="btn secondary" id="mode-audio" type="button" data-testid="mode-audio">Audio</button>
+      <button class="btn secondary mf-enhance-btn" id="enhance-btn" type="button" aria-expanded="false" aria-controls="enhance-panel">Enhance</button>
     </div>
 
-    <div class="composer" id="composer">
+    <div class="composer" id="composer" data-testid="composer">
       <label class="flabel sr-only" for="prompt">Prompt</label>
-      <textarea id="prompt" rows="4" class="composer-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
+      <textarea id="prompt" rows="4" class="composer-prompt" data-testid="active-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
       <p class="muted" id="prompt-count"></p>
       <div class="composer-row">
-        <button class="cbtn" id="attach-btn" type="button" aria-label="Add a start image or references" aria-expanded="false" aria-controls="attach-sheet"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-        <button class="cbtn cbtn-wide" id="tray-btn" type="button" style="display:none">Attachments</button>
+        <button class="cbtn" id="attach-btn" type="button" data-testid="add-media" aria-label="Add media"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
         <div class="prompt-chips" id="prompt-chips" style="display:none">
-          <button class="pchip" type="button" id="chip-model"><span class="pchip-k">Model</span><b id="chip-model-v"></b></button>
-          <button class="pchip" type="button" id="chip-aspect"><span class="pchip-k">Aspect</span><b id="chip-aspect-v"></b></button>
-          <button class="pchip" type="button" id="chip-size"><span class="pchip-k">Size</span><b id="chip-size-v"></b></button>
+          <button class="pchip" type="button" id="chip-model" data-testid="choose-model" aria-expanded="false" aria-controls="model-panel"><span class="pchip-k">Model</span> <b id="chip-model-v"></b></button>
+          <button class="pchip" type="button" id="chip-settings" data-testid="settings" aria-expanded="false" aria-controls="settings-panel"><b id="chip-settings-v"></b><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.14-1.4l2.1-1.63-2-3.46-2.48 1a7 7 0 0 0-2.42-1.4L13.66 2.6h-3.32l-.4 2.51a7 7 0 0 0-2.42 1.4l-2.48-1-2 3.46L5.14 10.6A7 7 0 0 0 5 12c0 .48.05.94.14 1.4L3.04 15.03l2 3.46 2.48-1a7 7 0 0 0 2.42 1.4l.4 2.51h3.32l.4-2.51a7 7 0 0 0 2.42-1.4l2.48 1 2-3.46-2.1-1.63c.09-.46.14-.92.14-1.4Z"/></svg></button>
+          <button class="cbtn mf-link-btn" id="link-btn" type="button" style="display:none" aria-label="Add by link, assign roles and reference options" aria-expanded="false" aria-controls="attach-sheet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4.5 4.5 0 0 0 6.36.4l3-3a4.5 4.5 0 1 0-6.36-6.36l-1.7 1.7"/><path d="M14 10.5a4.5 4.5 0 0 0-6.36-.4l-3 3a4.5 4.5 0 1 0 6.36 6.36l1.7-1.7"/></svg></button>
         </div>
-        <button class="sendbtn" id="composer-send" type="button" aria-label="Create"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
       </div>
       <div id="attach-sheet" style="display:none">
     <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Add a start image" style="margin-top:14px">
@@ -42554,8 +42629,25 @@ APP_HTML = (
       <input id="lane-ref-file" type="file" style="display:none">
     </div>
       </div>
+      <div class="mf-panel" id="model-panel" data-testid="model-panel" hidden>
+        <div class="mf-panel-head"><span>Model</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
+        <div class="mf-panel-body" id="model-panel-body"></div>
+      </div>
+      <div class="mf-panel" id="settings-panel" data-testid="settings-panel" hidden>
+        <div class="mf-panel-head"><span>Settings</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
+        <div class="mf-panel-body" id="settings-panel-body"></div>
+      </div>
+      <div class="mf-panel" id="enhance-panel" hidden>
+        <div class="mf-panel-head"><span>Improve my prompt</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
+        <div class="mf-panel-body" id="enhance-panel-body"></div>
+      </div>
     </div>
     <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
+  </div>
+  <div class="mf-below-composer">
+    <button class="btn secondary" id="surprise-btn" type="button" data-testid="surprise">Surprise me</button>
+    <button class="btn secondary" id="surprise-undo" type="button" data-testid="undo-surprise" hidden>Undo</button>
+    <span class="muted" id="surprise-msg" role="status"></span>
   </div>
 
   <section class="models" id="models">
@@ -43583,7 +43675,7 @@ APP_HTML = (
     <p class="under" id="house-price"></p>
     <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
     <div id="botcheck2"></div>
-    <button class="btn gen" id="create">Create video</button>
+    <button class="btn gen" id="create" data-testid="generate">Create video</button>
     <p id="job-msg"></p>
     <details class="more" id="mf1-fold">
       <summary>Make a movie</summary>
@@ -51423,7 +51515,14 @@ function mfBuildRails(cfgd) {
 function mfLetterTile(t) {
   const s = document.createElement('span');
   s.className = 'mtile-letter';
-  s.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
+  const big = document.createElement('span');
+  big.className = 'mtile-letter-big';
+  big.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
+  const name = document.createElement('span');
+  name.className = 'mtile-letter-name';
+  name.textContent = t.label || '';
+  s.appendChild(big);
+  s.appendChild(name);
   return s;
 }
 function mfModelTile(t) {
@@ -51589,29 +51688,50 @@ function mfSyncCards() {
   document.querySelectorAll('#image-rail .mcard').forEach(c =>
     c.classList.toggle('on', c.dataset.mfModel === i));
 }
+function mfSummaryText() {
+  // The compact output summary on the settings chip, in the
+  // composer's own shorthand: 9:16 · 5s · 720p. Only the
+  // parts the active model actually shows are named.
+  const vis = el => !!el && el.style.display !== 'none';
+  const parts = [];
+  if (imageMode) {
+    const s = $('image-size');
+    if (s) parts.push((s.options[s.selectedIndex] || {}).textContent || s.value);
+    return parts.join(' · ');
+  }
+  if (audioMode) return '';
+  if (vis($('aspect-wrap'))) parts.push($('aspect').value);
+  if (vis($('length-api'))) {
+    const d = $('duration');
+    const t = (d.options[d.selectedIndex] || {}).textContent || '';
+    const mm = t.match(/^(\\d+)\\s*second/);
+    parts.push(mm ? mm[1] + 's' : t);
+  } else if (vis($('length-house'))) {
+    const sg = $('segments');
+    if (sg) parts.push((sg.options[sg.selectedIndex] || {}).textContent || '');
+  }
+  if (vis($('resolution-wrap'))) parts.push($('resolution').value);
+  return parts.join(' · ');
+}
 function mfSyncChips() {
   const bar = $('prompt-chips');
   if (!bar) return;
-  const mf = $('motion-fields');
-  const motion = mf && mf.style.display !== 'none';
-  const show = !imageMode && !motion;
-  bar.style.display = show ? '' : 'none';
-  if (!show) return;
-  const sel = $('model');
-  const m = ((typeof cfg !== 'undefined' && cfg.models) || [])
-    .find(x => sel && x.id === sel.value);
-  $('chip-model-v').textContent = m ? m.label : '';
-  const asp = $('aspect');
-  $('chip-aspect-v').textContent = asp
-    ? (asp.options[asp.selectedIndex] || {}).textContent || asp.value : '';
-  const rw = $('resolution-wrap');
-  const showSize = rw && rw.style.display !== 'none';
-  $('chip-size').style.display = showSize ? '' : 'none';
-  if (showSize) {
-    const res = $('resolution');
-    $('chip-size-v').textContent = res
-      ? (res.options[res.selectedIndex] || {}).textContent || res.value : '';
+  bar.style.display = '';
+  let label = '';
+  if (imageMode) {
+    const s = $('image-model');
+    label = s ? ((s.options[s.selectedIndex] || {}).textContent || '') : '';
+  } else if (audioMode) {
+    const s = $('audio-model');
+    label = s ? ((s.options[s.selectedIndex] || {}).textContent || '') : '';
+  } else {
+    const sel = $('model');
+    const m = ((typeof cfg !== 'undefined' && cfg.models) || [])
+      .find(x => sel && x.id === sel.value);
+    label = m ? m.label : '';
   }
+  $('chip-model-v').textContent = label;
+  $('chip-settings-v').textContent = mfSummaryText();
 }
 function mfSyncMode() {
   const vw = $('video-rail-wrap');
@@ -51619,37 +51739,36 @@ function mfSyncMode() {
   mfSyncChips();
   mfSyncSheet();
 }
-// The attach sheet (redesign round 3, 2026-12-18): the
-// start image zone and the reference tray live under the
-// composer's chip row and open from its attach controls,
-// the way the Higgsfield sheet treats attachments as
-// secondary. The sheet opens on its own when the picked
-// lane takes references or a start image is already
-// loaded, since both are working inputs the visitor has
-// to reach, and the composer itself steps aside in Image
-// and Audio mode, whose forms carry their own prompt
-// boxes. Presentation only: the zones, the tray and their
-// payload path are the ones the studio already had.
+// The media strip (composer repair, 2026-12-18): the start
+// image zone, the reference tray and the MAGI-2 references
+// live inside the composer under the action row. The strip
+// stays closed on an empty draft, so the composer stays
+// compact; it opens when the visitor asks through the link
+// control or when media is already attached and has to stay
+// reachable. The composer itself never steps aside: Video,
+// Image and Audio all edit inside it, each with its own
+// prompt box and its own draft.
 let mfSheetOpen = false;
 function mfSyncSheet() {
-  const composer = $('composer');
-  if (!composer) return;
+  const sheet = $('attach-sheet');
+  if (!sheet) return;
   const inVideo = !imageMode && !audioMode;
-  composer.style.display = inVideo ? '' : 'none';
   const lr = $('lane-refs');
   const refsOn = inVideo && !!lr && lr.style.display !== 'none';
-  const tb = $('tray-btn');
-  if (tb) tb.style.display = refsOn ? '' : 'none';
   const dz = $('dropzone');
   const filled = !!(dz && dz.classList.contains('filled'));
-  const open = inVideo && (mfSheetOpen || refsOn || filled);
-  const sheet = $('attach-sheet');
-  if (sheet) sheet.style.display = open ? '' : 'none';
-  const ab = $('attach-btn');
-  if (ab) {
-    ab.classList.toggle('on', open);
-    ab.setAttribute('aria-expanded', open ? 'true' : 'false');
+  const hasRefs = typeof laneRefs !== 'undefined' && laneRefs.length > 0;
+  const magi2On = inVideo && $('model') && $('model').value === 'magi2'
+    && typeof magi2Refs !== 'undefined' && magi2Refs.length > 0;
+  const open = inVideo && (mfSheetOpen || filled || hasRefs || magi2On);
+  sheet.style.display = open ? '' : 'none';
+  const lb = $('link-btn');
+  if (lb) {
+    lb.style.display = refsOn ? '' : 'none';
+    lb.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
+  const ab = $('attach-btn');
+  if (ab) ab.classList.toggle('on', open);
 }
 function mfBindServerTiles() {
   // Tiles the server rendered into the shell carry no
@@ -51669,12 +51788,6 @@ function mfBindServerTiles() {
       if (p) p.remove();
     });
   });
-}
-function mfFocusControl(id) {
-  const el = $(id);
-  if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
 }
 if (typeof setImageMode === 'function') {
   const mfSetImageMode = setImageMode;
@@ -51707,30 +51820,54 @@ if (typeof renderDrop === 'function') {
     mfSyncSheet();
   };
 }
+function mfPlusTap() {
+  // One tap on the plus, straight to the operating system's
+  // own file selection, synchronously from the gesture: no
+  // sheet first, no await, no timeout, no second picker, on
+  // the phone and on the desktop alike. Which mounted input
+  // fires follows the active mode and the active model's own
+  // inputs, with that model's real accepted types (the lane
+  // pickers set their own accept lists; the start image and
+  // image inputs carry theirs in the markup).
+  if (imageMode) {
+    const lane = imageLane();
+    if (lane && lane.edit) { $('image-edit-file').click(); return; }
+    if (lane && lane.inputs && lane.inputs.references) {
+      $('image-ref-file').click(); return;
+    }
+    msg('job-msg', 'This image model works from text alone. It takes no files.', 'err');
+    return;
+  }
+  if (audioMode) {
+    msg('job-msg', 'Audio models here work from text alone. They take no files.', 'err');
+    return;
+  }
+  if ($('model').value === 'magi2') { pickMagi2RefFile('image'); return; }
+  const entry = laneEntry();
+  const refs = laneInputs(entry).references || [];
+  if (refs.length) {
+    pickLaneRefFile(refs.includes('images') ? 'image'
+      : refs.includes('videos') ? 'video' : 'audio');
+    return;
+  }
+  $('startimg').value = '';
+  $('startimg').click();
+}
 if ($('attach-btn'))
-  $('attach-btn').addEventListener('click', () => {
-    const sheet = $('attach-sheet');
-    mfSheetOpen = !sheet || sheet.style.display === 'none';
+  $('attach-btn').addEventListener('click', mfPlusTap);
+if ($('link-btn'))
+  $('link-btn').addEventListener('click', () => {
+    mfSheetOpen = !mfSheetOpen;
     mfSyncSheet();
-  });
-if ($('tray-btn'))
-  $('tray-btn').addEventListener('click', () => {
-    mfSheetOpen = true;
-    mfSyncSheet();
-    const t = $('lane-refs');
-    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
-if ($('composer-send'))
-  $('composer-send').addEventListener('click', () => {
-    const c = $('create');
-    if (c) c.click();
   });
 if ($('chip-model'))
-  $('chip-model').addEventListener('click', () => mfFocusControl('model'));
-if ($('chip-aspect'))
-  $('chip-aspect').addEventListener('click', () => mfFocusControl('aspect'));
-if ($('chip-size'))
-  $('chip-size').addEventListener('click', () => mfFocusControl('resolution'));
+  $('chip-model').addEventListener('click', () => {
+    if (window.mfTogglePanel) window.mfTogglePanel('model-panel');
+  });
+if ($('chip-settings'))
+  $('chip-settings').addEventListener('click', () => {
+    if (window.mfTogglePanel) window.mfTogglePanel('settings-panel');
+  });
 if ($('model'))
   $('model').addEventListener('change', () => { mfSyncCards(); mfSyncChips(); });
 if ($('image-model'))
@@ -51739,6 +51876,16 @@ if ($('aspect'))
   $('aspect').addEventListener('change', mfSyncChips);
 if ($('resolution'))
   $('resolution').addEventListener('change', mfSyncChips);
+if ($('duration'))
+  $('duration').addEventListener('change', mfSyncChips);
+if ($('segments'))
+  $('segments').addEventListener('change', mfSyncChips);
+if ($('image-size'))
+  $('image-size').addEventListener('change', mfSyncChips);
+if ($('image-model'))
+  $('image-model').addEventListener('change', mfSyncChips);
+if ($('audio-model'))
+  $('audio-model').addEventListener('change', mfSyncChips);
 // Redesign round 3 (2026-12-18): the served page carries
 // the curated model rail already rendered, its tile data
 // inline as window.MF_MODEL_SEED, and the last built
@@ -51845,6 +51992,372 @@ if ('serviceWorker' in navigator) {
     if (t) t.click();
     window.scrollTo(0, 0);
   });
+})();
+</script>
+<script>
+// Composer repair (2026-12-18). Jack authorized restructuring
+// the frontend: preserving functionality no longer means
+// preserving its placement. This block does the restructuring
+// at load, around the studio's real controls and handlers:
+//  - the old settings stack under the composer moves into
+//    the composer itself: the model picker into the model
+//    panel, every other generation field into the settings
+//    panel, the prompt improvement workflow into the Enhance
+//    panel, and the Image and Audio editors into the
+//    composer as its per-mode editors. No copies, no second
+//    submit path: the same elements, the same bindings.
+//  - job messages land beside the one Generate button.
+//  - Create, Clip and Clone move into the mast navigation,
+//    clear of the crescent; the phone bottom nav still
+//    proxies the same buttons.
+//  - the active prompt test hook follows the active mode, so
+//    each mode's own draft is the field the composer edits.
+//  - duration gains a slider beside its exact segmented
+//    selection; the slider drives the same hidden select
+//    the payload and the quote already read.
+//  - Surprise me (new feature) inserts a complete editable
+//    idea from the supplied module, with Undo, and never
+//    starts a generation or touches a credit.
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+  function move(el, parent) { if (el && parent) parent.appendChild(el); }
+  var composer = byId('composer');
+  if (!composer) return;
+  var modelBody = byId('model-panel-body');
+  var settingsBody = byId('settings-panel-body');
+  var enhanceBody = byId('enhance-panel-body');
+
+  // The model panel: picker row, its note, and the card rail.
+  var modelSel = byId('model');
+  move(modelSel ? modelSel.closest('.row') : null, modelBody);
+  move(byId('model-note'), modelBody);
+  move(byId('video-rail-wrap'), modelBody);
+
+  // The settings panel: every remaining generation field, in
+  // the order the form already presented them, format and
+  // size and duration first.
+  ['length-house', 'length-api', 'resolution-wrap', 'aspect-wrap',
+   'lane-wrap', 'house-more', 'kling4-opts', 'pixverse-v7-opts',
+   'motion-fields', 'titlecard-fields', 'shorts-fields',
+   'drama-fields', 'segments-note', 'more-opts', 'motion-opts',
+   'api-opts', 'house-price', 'value-strip', 'botcheck2']
+    .forEach(function (id) { move(byId(id), settingsBody); });
+
+  // The Enhance panel: the real prompt improvement workflow
+  // and the MAGI-2 prompt tools.
+  move(byId('prompt-help-wrap'), enhanceBody);
+  move(byId('magi2-tools'), enhanceBody);
+
+  // MAGI-2 references join the other media in the strip.
+  move(byId('magi2-refs'), byId('attach-sheet'));
+
+  // The Image and Audio editors move into the composer, ahead
+  // of the media strip; each keeps its own prompt and draft.
+  var sheet = byId('attach-sheet');
+  if (sheet) {
+    var img = byId('image-opts');
+    var aud = byId('audio-opts');
+    if (img) composer.insertBefore(img, sheet);
+    if (aud) composer.insertBefore(aud, sheet);
+  }
+
+  // The image prompt rides at the top of the image editor,
+  // ahead of its model rail, so switching modes lands on
+  // the prompt the way the video and audio editors do.
+  var imgOpts = byId('image-opts');
+  var imgPromptWrap = byId('image-gen-prompt-wrap');
+  if (imgOpts && imgPromptWrap && imgOpts.children.length > 1) {
+    imgOpts.insertBefore(imgPromptWrap, imgOpts.children[1]);
+  }
+
+  // Job messages beside the one primary action.
+  var row = composer.querySelector('.composer-row');
+  var jobMsg = byId('job-msg');
+  if (row && jobMsg) row.parentNode.insertBefore(jobMsg, row.nextSibling);
+
+  // Make a movie sits under the Surprise me row.
+  var below = document.querySelector('.mf-below-composer');
+  var fold = byId('mf1-fold');
+  if (below && fold) below.parentNode.insertBefore(fold, below.nextSibling);
+
+  // The old card is empty once its children move; retire it.
+  document.querySelectorAll('#create-pane > .card').forEach(function (c) {
+    if (!c.querySelector('[id]')) c.style.display = 'none';
+  });
+
+  // Create, Clip and Clone into the mast navigation.
+  var mastNav = document.querySelector('.mast-nav');
+  var tabsBox = document.querySelector('#studio .tabs');
+  if (mastNav && tabsBox) {
+    var explore = mastNav.querySelector('a[href="/gallery"]');
+    ['tab-create', 'tab-clip', 'tab-clone'].forEach(function (id) {
+      var b = byId(id);
+      if (!b) return;
+      b.classList.remove('btn', 'secondary');
+      b.classList.add('mf-tabbtn');
+      mastNav.insertBefore(b, explore || null);
+    });
+    var mastCreate = byId('mast-create');
+    if (mastCreate) mastCreate.remove();
+    tabsBox.style.display = 'none';
+  }
+  function syncTabs() {
+    ['tab-create', 'tab-clip', 'tab-clone'].forEach(function (id) {
+      var b = byId(id);
+      if (!b) return;
+      b.classList.remove('btn', 'secondary');
+      if (b.classList.contains('mf-tab-on')) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+  }
+  if (typeof showTab === 'function') {
+    var mfShowTab = showTab;
+    showTab = function (which) {
+      mfShowTab(which);
+      ['create', 'clip', 'clone'].forEach(function (w) {
+        var b = byId('tab-' + w);
+        if (b) b.classList.toggle('mf-tab-on', w === which);
+      });
+      syncTabs();
+    };
+    var cur = document.querySelector('#clip-pane:not([style*="none"])') ? 'clip'
+      : document.querySelector('#clone-pane:not([style*="none"])') ? 'clone' : 'create';
+    var cb = byId('tab-' + cur);
+    if (cb) cb.classList.add('mf-tab-on');
+    syncTabs();
+  }
+
+  // Panels: one open at a time, in place, focus returned.
+  var openers = { 'model-panel': byId('chip-model'),
+    'settings-panel': byId('chip-settings'),
+    'enhance-panel': byId('enhance-btn') };
+  var lastFocus = null;
+  function closePanels() {
+    Object.keys(openers).forEach(function (id) {
+      var p = byId(id);
+      if (p) p.hidden = true;
+      var o = openers[id];
+      if (o) o.setAttribute('aria-expanded', 'false');
+    });
+  }
+  function focusInPlace(el) {
+    if (!el) return;
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+  }
+  window.mfTogglePanel = function (id) {
+    // In Image and Audio modes the mode's own model and
+    // settings controls already sit inside the composer as
+    // the mode editor, so the chips point at them in place
+    // instead of opening the video panels.
+    if ((imageMode || audioMode) && id !== 'enhance-panel') {
+      closePanels();
+      if (id === 'model-panel') {
+        focusInPlace(byId(imageMode ? 'image-model' : 'audio-model'));
+      } else if (id === 'settings-panel') {
+        focusInPlace(byId(imageMode ? 'image-size' : 'audio-gen-prompt'));
+      }
+      return;
+    }
+    if (id === 'enhance-panel' && (imageMode || audioMode)) {
+      // Image carries its own improvement workflow inside
+      // its editor; Audio has none. The video panel stays
+      // a video tool.
+      closePanels();
+      if (imageMode) focusInPlace(byId('image-draft-model'));
+      return;
+    }
+    var p = byId(id);
+    if (!p) return;
+    var willShow = p.hidden;
+    closePanels();
+    if (willShow) {
+      lastFocus = document.activeElement;
+      p.hidden = false;
+      var o = openers[id];
+      if (o) o.setAttribute('aria-expanded', 'true');
+      var c = p.querySelector('[data-close-panel]');
+      if (c) { try { c.focus({ preventScroll: true }); } catch (e) { c.focus(); } }
+    } else if (lastFocus && lastFocus.focus) {
+      try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+  };
+  document.querySelectorAll('[data-close-panel]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      closePanels();
+      if (lastFocus && lastFocus.focus) {
+        try { lastFocus.focus({ preventScroll: true }); } catch (e) {}
+      }
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') closePanels();
+  });
+  var enhanceBtn = byId('enhance-btn');
+  if (enhanceBtn) enhanceBtn.addEventListener('click', function () {
+    window.mfTogglePanel('enhance-panel');
+  });
+
+  // The active prompt hook follows the active mode; switching
+  // modes also closes any open panel.
+  function syncActivePrompt() {
+    ['prompt', 'image-gen-prompt', 'audio-gen-prompt'].forEach(function (id) {
+      var el = byId(id);
+      if (el) el.removeAttribute('data-testid');
+    });
+    var id = imageMode ? 'image-gen-prompt'
+      : audioMode ? 'audio-gen-prompt' : 'prompt';
+    var el = byId(id);
+    if (el) el.setAttribute('data-testid', 'active-prompt');
+  }
+  function syncEnhanceBtn() {
+    var b = byId('enhance-btn');
+    if (b) b.style.display = audioMode ? 'none' : '';
+  }
+  if (typeof setImageMode === 'function') {
+    var mfSetImage = setImageMode;
+    setImageMode = function (on) {
+      mfSetImage(on); closePanels(); syncActivePrompt(); syncEnhanceBtn();
+      if (window.mfSyncChips) mfSyncChips();
+    };
+  }
+  if (typeof setAudioMode === 'function') {
+    var mfSetAudio = setAudioMode;
+    setAudioMode = function (on) {
+      mfSetAudio(on); closePanels(); syncActivePrompt(); syncEnhanceBtn();
+      if (window.mfSyncChips) mfSyncChips();
+    };
+  }
+  syncActivePrompt();
+
+  // Duration slider: drives the same select the quote and
+  // the payload read; the segmented exact selection stays.
+  var dur = byId('duration');
+  var durSeg = byId('duration-seg');
+  if (dur && durSeg) {
+    var slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'mf-dur-slider';
+    slider.id = 'duration-slider';
+    slider.setAttribute('aria-label', 'Duration');
+    durSeg.parentNode.insertBefore(slider, durSeg);
+    var syncSlider = function () {
+      var n = dur.options.length;
+      slider.min = '0';
+      slider.max = String(Math.max(0, n - 1));
+      slider.step = '1';
+      slider.value = String(Math.max(0, dur.selectedIndex));
+      slider.disabled = !n || dur.disabled;
+    };
+    slider.addEventListener('input', function () {
+      var i = Number(slider.value);
+      if (dur.options[i] && dur.value !== dur.options[i].value) {
+        dur.value = dur.options[i].value;
+        dur.dispatchEvent(new Event('change', { bubbles: true }));
+        if (typeof refreshDurations === 'function') refreshDurations();
+        syncSlider();
+      }
+    });
+    dur.addEventListener('change', syncSlider);
+    if (typeof refreshDurations === 'function') {
+      var mfRefreshDur = refreshDurations;
+      refreshDurations = function () {
+        var r = mfRefreshDur.apply(this, arguments);
+        syncSlider();
+        return r;
+      };
+    }
+    syncSlider();
+  }
+
+  // Surprise me: one module instance per editor session.
+  var surpriseNext = null;
+  var surprisePrev = null;
+  var FALLBACK = {
+    video: 'A quiet street at dawn. One window is lit. The camera moves in slowly.',
+    image: 'A single chair in an empty room, one shaft of morning light, quiet photograph.',
+    audio: 'Gentle rain on a window, with a soft low tone underneath.'
+  };
+  function activePromptField() {
+    return byId(imageMode ? 'image-gen-prompt'
+      : audioMode ? 'audio-gen-prompt' : 'prompt');
+  }
+  function surpriseArgs(field) {
+    var mode = imageMode ? 'image' : audioMode ? 'audio' : 'video';
+    var args = { mode: mode, current: field.value,
+      maxLength: field.maxLength > 0 ? field.maxLength : Infinity };
+    if (audioMode) {
+      var lane = (typeof audioLane === 'function') ? audioLane() : null;
+      var kind = lane && lane.kind;
+      args.audioKind = kind === 'scene' ? 'sound' : kind;
+    }
+    if (imageMode) {
+      args.visualReference = (typeof imageRefDataUrls !== 'undefined'
+        && imageRefDataUrls.length > 0)
+        || (typeof editSourceDataUrl !== 'undefined' && !!editSourceDataUrl);
+    } else if (!audioMode) {
+      args.visualReference = (typeof laneRefs !== 'undefined'
+        && laneRefs.length > 0)
+        || (typeof startImageB64 !== 'undefined' && !!startImageB64)
+        || (typeof magi2Refs !== 'undefined' && magi2Refs.length > 0);
+    }
+    return args;
+  }
+  var surpriseBtn = byId('surprise-btn');
+  var undoBtn = byId('surprise-undo');
+  if (surpriseBtn) surpriseBtn.addEventListener('click', function () {
+    var field = activePromptField();
+    if (!field) return;
+    var mode = imageMode ? 'image' : audioMode ? 'audio' : 'video';
+    var apply = function (idea, note) {
+      surprisePrev = field.value;
+      field.value = idea;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      if (undoBtn) undoBtn.hidden = false;
+      var m = byId('surprise-msg');
+      if (m) m.textContent = note || '';
+      field.focus();
+    };
+    var run = function (next) {
+      var idea = null;
+      try { idea = next(surpriseArgs(field)); } catch (e) { idea = null; }
+      if (idea) { apply(idea, ''); return; }
+      var fb = FALLBACK[mode];
+      if (fb && fb !== field.value.trim()) {
+        apply(fb, 'That was the whole well for this mode. Here is a short one instead.');
+      } else {
+        var m = byId('surprise-msg');
+        if (m) m.textContent = 'No fresh idea fits this mode and its limits right now.';
+      }
+    };
+    if (surpriseNext) { run(surpriseNext); return; }
+    import('/cinematic/Surprise.mjs').then(function (mod) {
+      surpriseNext = mod.createSurprise();
+      run(surpriseNext);
+    }).catch(function () {
+      var fb = FALLBACK[mode];
+      var fieldNow = activePromptField();
+      if (fb && fieldNow && fb !== fieldNow.value.trim()) {
+        surprisePrev = fieldNow.value;
+        fieldNow.value = fb;
+        fieldNow.dispatchEvent(new Event('input', { bubbles: true }));
+        if (undoBtn) undoBtn.hidden = false;
+      }
+    });
+  });
+  if (undoBtn) undoBtn.addEventListener('click', function () {
+    var field = activePromptField();
+    if (!field || surprisePrev === null) return;
+    field.value = surprisePrev;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    surprisePrev = null;
+    undoBtn.hidden = true;
+    var m = byId('surprise-msg');
+    if (m) m.textContent = '';
+    field.focus();
+  });
+
+  if (window.mfSyncSheet) mfSyncSheet();
+  if (window.mfSyncChips) mfSyncChips();
 })();
 </script>
 </body></html>"""

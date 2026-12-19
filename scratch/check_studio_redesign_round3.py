@@ -114,14 +114,12 @@ check(HTML.count("<h1") == 1,
 order = [
     '<div class="tabs">',
     'id="mode-video"',
-    '<div class="composer" id="composer">',
+    '<div class="composer" id="composer" data-testid="composer">',
     'id="prompt"',
     'id="prompt-count"',
     '<div class="composer-row">',
     'id="attach-btn"',
-    'id="tray-btn"',
     'id="prompt-chips"',
-    'id="composer-send"',
     '<div id="attach-sheet" style="display:none">',
     'id="dropzone"',
     'id="lane-refs"',
@@ -141,28 +139,38 @@ check(HTML.index('id="composer-note"')
       "the one note line sits under the composer")
 
 # -- the chip row and the send button -----------------------
+# Composer repair (2026-12-18, supersedes the round-3 pins
+# in this section): the kit ordered the duplicate send
+# button and the separate Attachments chip removed, the
+# plus made to open the native file chooser on the first
+# tap, and the composer kept mounted in every mode. The
+# round-3 pins for tray-btn, composer-send and the
+# auto-opening sheet are replaced by the repair pins here;
+# behavior, payload and pricing pins elsewhere keep their
+# substance.
 for frag in ('<button class="cbtn" id="attach-btn"',
-             'aria-controls="attach-sheet"',
-             '<button class="cbtn cbtn-wide" id="tray-btn"',
-             '<button class="sendbtn" id="composer-send"'):
+             'aria-controls="attach-sheet"'):
     check(frag in HTML, "composer row carries: " + frag)
-check("$('composer-send')" in SRC and "if (c) c.click();" in SRC,
-      "the round send button presses the studio's own "
-      "Create button")
+for gone in ('id="tray-btn"', 'id="composer-send"'):
+    check(gone not in HTML,
+          "repair removed the duplicate control: " + gone)
 check(SRC.count('id="create"') == 1
-      and '<button class="btn gen" id="create">' in HTML,
+      and '<button class="btn gen" id="create" '
+          'data-testid="generate">' in HTML,
       "there is still exactly one real Create button")
 
 # -- the attach sheet ---------------------------------------
 for frag in ("let mfSheetOpen = false;",
              "function mfSyncSheet()",
-             "composer.style.display = inVideo ? '' : 'none'",
-             "refsOn || filled",
-             "$('attach-btn').addEventListener('click'",
-             "$('tray-btn').addEventListener('click'",
+             "function mfPlusTap()",
+             "window.mfTogglePanel = function (id) {",
              "const mfSetAudioMode = setAudioMode;",
              "const mfRenderDrop = renderDrop;"):
-    check(frag in SRC, "attach sheet wiring present: " + frag)
+    check(frag in SRC, "composer wiring present: " + frag)
+for gone in ("composer.style.display = inVideo ? '' : 'none'",
+             "$('tray-btn').addEventListener('click'"):
+    check(gone not in SRC,
+          "repair removed the old sheet behavior: " + gone)
 check("mfSyncSheet();" in SRC,
       "the sheet sync runs at boot and on mode changes")
 
