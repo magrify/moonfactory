@@ -104,5 +104,59 @@ await worker.fetch(new Request("https://moonfactory.app/api/config"));
 check(![...store.keys()].some((k) => k.includes("/api/config")),
   "a Set-Cookie response is never cached");
 
+// Perf round 2: the gallery payload caches like the other
+// public startup payloads.
+originResponse = () => new Response("feed", { status: 200 });
+seen = null;
+await worker.fetch(new Request("https://moonfactory.app/api/gallery"));
+check(seen !== null, "gallery payload first load reaches the origin");
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/api/gallery"));
+check(seen === null && (await resp.text()) === "feed",
+  "gallery payload second load is served from the edge");
+
+// Perf round 2: a gallery thumb's 302 signpost caches, so a
+// tile stops paying an origin trip to find its image.
+const R2 = "https://aff44214f8aed10a50ec3d37dd56265a.r2.cloudflarestorage.com/moonfactory-media/files/abc.gthumb.jpg?X-Amz-Signature=zzz";
+originResponse = () => new Response(null, {
+  status: 302, headers: { Location: R2 } });
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/gallery/abc/thumb"));
+check(seen !== null && resp.status === 302 && resp.headers.get("Location") === R2,
+  "thumb first load reaches the origin and passes the signpost through");
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/gallery/abc/thumb"));
+check(seen === null && resp.status === 302 && resp.headers.get("Location") === R2,
+  "thumb second load is the cached signpost, origin never called");
+check(resp.headers.get("Cache-Control") === "public, max-age=900",
+  "thumb signpost carries its cache life to the browser");
+seen = null;
+await worker.fetch(new Request("https://moonfactory.app/gallery/abc/thumb?x=1"));
+check(seen !== null, "a query-bearing thumb request is never cached");
+
+// Perf round 2: an aged shell is served on sight while the
+// refresh runs behind the response.
+originResponse = () => new Response("shell", { status: 200 });
+await worker.fetch(new Request("https://moonfactory.app/"));
+const shellKey = "https://moonfactory.app/?__edge=plain";
+const storedShell = store.get(shellKey);
+const aged = new Response(await storedShell.clone().text(), storedShell);
+aged.headers.set("x-edge-stored",
+  String(Math.floor(Date.now() / 1000) - 120));
+store.set(shellKey, aged);
+originResponse = () => new Response("shell2", { status: 200 });
+let pending = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/"),
+  {}, { waitUntil: (p) => { pending = p; } });
+check((await resp.text()) === "shell",
+  "aged shell is served stale instead of waiting on the origin");
+check(resp.headers.get("x-edge-stored") === null,
+  "the cache stamp never reaches the client");
+await pending;
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/"));
+check(seen === null && (await resp.text()) === "shell2",
+  "the background refresh replaced the cached shell");
+
 if (failures) process.exit(1);
 console.log("test-worker: all checks pass");

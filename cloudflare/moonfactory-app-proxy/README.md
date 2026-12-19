@@ -43,9 +43,29 @@ origin fetch stubbed. No network.
 Public surfaces that are the same for every visitor cache at
 the edge for a minute (static files for a day): the studio
 shell, library and gallery shells, pricing and info pages,
-and the config, effects and camera preset payloads. Their
-cookies are stripped before the origin call. The pricing
-payload caches only with no cookie, because a session can
-see different prices. Account, job, media, checkout, webhook
-and worker traffic never caches. A deploy is visible within
-a minute.
+and the config, effects, camera preset and gallery feed
+payloads. Their cookies are stripped before the origin call.
+The pricing payload caches only with no cookie, because a
+session can see different prices. Account, job, media,
+checkout, webhook and worker traffic never caches. A deploy
+is visible within a minute.
+
+Perf round 2 (2026-12-18) added two things. Stale while
+revalidate: an aged copy is served on sight for up to an
+hour past its fresh life while one background fetch
+refreshes it, so a visitor at a quiet edge location never
+waits on the origin for a listed surface. And the gallery
+thumb and poster signposts cache: the app answers those
+paths with a 302 to a presigned storage URL, and the
+redirect itself now caches for 900 seconds (the presigned
+URL lives 3600), so a tile stops paying an origin trip just
+to find its image.
+
+Two zone Cache Rules (set through the API, ruleset phase
+http_request_cache_settings) back this up. One gives the
+thumb and poster paths a deliberate 900 second edge and
+browser life for 200 and 302 responses. The other makes
+browsers respect the cache life this Worker declares on the
+public surfaces above, instead of the zone's 14400 second
+browser default, which an outer-cache hit would otherwise
+substitute.
