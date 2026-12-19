@@ -203,23 +203,34 @@ test.describe('fix batch 1 — phone', () => {
 
   test('7. image and audio editors lead with the prompt', async ({ page }) => {
     await boot(page);
+    // Composer rebuild (2026-12-19): the prompt leads the
+    // card in the open; the size and lane controls live in
+    // the settings panel the gear chip opens.
     await id(page, 'mode-image').tap();
-    const iy = await page.evaluate(() => {
-      const y = id => document.getElementById(id)
-        .getBoundingClientRect().top;
-      return { prompt: y('image-gen-prompt'), size: y('image-size'),
-        fields: y('image-control-fields') };
+    await expect(page.locator('#image-gen-prompt'))
+      .toBeVisible();
+    // A lane pick is what renders the lane control fields.
+    await page.evaluate(() => {
+      const s = document.getElementById('image-model');
+      s.value = 'nano_banana_pro';
+      s.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(iy.prompt).toBeLessThan(iy.size);
-    expect(iy.prompt).toBeLessThan(iy.fields);
+    await id(page, 'settings').tap();
+    await expect(id(page, 'settings-panel')).toBeVisible();
+    await expect(page.locator('#image-size')).toBeVisible();
+    // Image lanes expose no extra control fields in the
+    // public config; the fields box rides in the panel.
+    const fieldsInPanel = await page.evaluate(() =>
+      !!document.querySelector(
+        '#settings-panel-body #image-control-fields'));
+    expect(fieldsInPanel).toBe(true);
+    await page.keyboard.press('Escape');
     await id(page, 'mode-audio').tap();
-    const ay = await page.evaluate(() => {
-      const y = id => document.getElementById(id)
-        .getBoundingClientRect().top;
-      return { prompt: y('audio-gen-prompt'),
-        fields: y('audio-control-fields') };
-    });
-    expect(ay.prompt).toBeLessThan(ay.fields);
+    await expect(page.locator('#audio-gen-prompt'))
+      .toBeVisible();
+    await id(page, 'settings').tap();
+    await expect(page.locator('#audio-control-fields'))
+      .toBeVisible();
   });
 });
 

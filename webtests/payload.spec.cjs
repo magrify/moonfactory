@@ -156,7 +156,11 @@ test.describe('payloads across capability sets', () => {
       }, music.id);
       await page.waitForTimeout(300);
       await page.fill('#audio-gen-prompt', 'A song about rain');
+      // The lyrics editor rides in the settings panel since
+      // the composer rebuild (2026-12-19); open it to type.
+      await page.click('#chip-settings');
       await page.fill('#audio-lyrics', 'Rain on the roof');
+      await page.keyboard.press('Escape');
       const d = await build(page);
       expect(d.kind).toBe('audio');
       expect(d.body.lyrics).toBe('Rain on the roof');

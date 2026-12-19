@@ -144,8 +144,13 @@ async function boot(page) {
 }
 async function toAudio(page) {
   await id(page, 'mode-audio').click();
+  // Composer rebuild (2026-12-19): the audio options live
+  // in the settings panel now, behind the settings chip.
+  await id(page, 'settings').click();
   await expect(page.locator('#audio-opts')).toBeVisible();
   await expect(page.locator('#reorg-workflow')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(id(page, 'settings-panel')).toBeHidden();
 }
 // The native selects ride hidden state rows in the shipped
 // design (the pickers and chips are the visible controls),
@@ -302,8 +307,12 @@ test.describe('studio reorganization — phone', () => {
     await attachRef(page, 'midi', MIDI_FILE);
     const strip = page.locator('#reorg-suggest');
     await expect(strip).toContainText('Make a song');
+    // The suggestion strip rides inside the settings panel
+    // since the composer rebuild; open it to tap the button.
+    await id(page, 'settings').click();
     await strip.getByRole('button', { name: 'Make a song' })
       .click();
+    await page.keyboard.press('Escape');
     await expect(page.locator('#reorg-workflow'))
       .toHaveValue('make_song');
     await expect(page.locator('#audio-model')).toHaveValue(

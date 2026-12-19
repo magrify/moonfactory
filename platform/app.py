@@ -52752,6 +52752,12 @@ function buildAudioForm() {
   const lane = audioLane();
   if (!lane) return;
   $('audio-prompt-label').textContent = lane.prompt_label || 'Prompt';
+  // Attachment-first lanes (a recording to convert, a song to
+  // split) must not invite a text generation prompt they do
+  // not use (brief F): their placeholder names the real input.
+  $('audio-gen-prompt').placeholder = lane.prompt_optional
+    ? (lane.prompt_label || 'Your file') + '. Add it below. Notes are optional here.'
+    : 'Write what the audio should say or sound like';
   $('audio-gen-prompt').maxLength = lane.prompt_max_chars || 10000;
   $('audio-lyrics-wrap').style.display = lane.takes_lyrics ? '' : 'none';
   renderControls('audio', lane, {}, () => refreshAudioQuote(), {});
@@ -52892,11 +52898,16 @@ function audioRefNote(lane) {
   for (const [plural, , label] of audioRefKinds(lane)) {
     const cap = decl['max_' + plural];
     const min = decl['min_' + plural];
-    if (min) bits.push('Needs ' + min + ' ' + label.toLowerCase()
-      + ' file' + (min === 1 ? '' : 's'));
-    else if (cap) bits.push('Up to ' + cap + ' ' + label.toLowerCase()
-      + ' file' + (cap === 1 ? '' : 's'));
-    else bits.push(label + ' files welcome');
+    // Labels like "MIDI file" already carry the word file;
+    // appending it again printed "midi file file" (brief F).
+    const named = /file$/i.test(label)
+      ? label.toLowerCase() : label.toLowerCase() + ' file';
+    if (min) bits.push('Needs ' + min + ' ' + named
+      + (min === 1 ? '' : 's'));
+    else if (cap) bits.push('Up to ' + cap + ' ' + named
+      + (cap === 1 ? '' : 's'));
+    else bits.push(label + (/file$/i.test(label) ? 's' : ' files')
+      + ' welcome');
   }
   let note = bits.join('. ') + '.';
   if (decl.exclusive_refs) note += ' One kind at a time.';
@@ -55920,6 +55931,797 @@ if ('serviceWorker' in navigator) {
 })();
 // End of the studio reorganization block.
 </script>
+<style>
+/* Composer rebuild (2026-12-19): one composer shell in the
+   reference finish. One borderless prompt style in every mode,
+   compact top row, overlay panels so editors never grow the
+   card, lavender Generate with the quote inside. */
+.composer-card{max-width:880px}
+#composer{position:relative;background:linear-gradient(125deg,rgba(33,32,45,.96),rgba(18,18,26,.97) 70%);border:1px solid #e2deff42;border-radius:26px;padding:20px;box-shadow:0 18px 56px #03020b60,inset 0 1px 1px #ffffff0a,0 0 0 4px #d6c6ff0a}
+#composer:focus-within{border-color:#cdb4ff94;box-shadow:0 8px 64px #4b248b36,0 0 0 4px #bea6ff12}
+.mf-toprow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 4px}
+.composer-card .mode-toggle{display:inline-flex;flex:0 0 auto;width:auto;background:#ffffff0d;border:1px solid #ffffff11;border-radius:999px;padding:3px;margin:0;gap:2px}
+.composer-card .mode-toggle .btn{background:transparent;border:0;box-shadow:none;color:#b9b8c6;padding:6px 15px;font-size:.92rem;border-radius:999px;min-height:34px;flex:0 0 auto;width:auto}
+.composer-card .mode-toggle .btn:not(.secondary){background:#c6adff1a;color:#decfff}
+.mf-enh-slot{display:flex;align-items:center;min-height:40px}
+.mf-enh-slot #prompt-help-wrap{display:flex;align-items:center;gap:8px;margin:0;flex-wrap:nowrap}
+.mf-enh-slot #prompt-help-wrap .flabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mf-enh-slot #prompt-help-wrap select{flex:0 1 auto;max-width:190px;background:#ffffff0d;border:1px solid #ffffff11;color:#dccbff;border-radius:999px;padding:6px 10px;font-size:.85rem}
+.mf-enh-slot #prompt-help-wrap .btn{background:transparent;border:0;box-shadow:none;color:#c5c1d0;font-size:.88rem;padding:6px 5px;white-space:nowrap}
+.mf-enh-slot #prompt-help-wrap p{margin:0}
+#composer #prompt,#composer #image-gen-prompt,#composer #audio-gen-prompt{background:transparent;border:0;box-shadow:none;border-radius:0;padding:1px 8px 0 0;font-size:1.14rem;line-height:1.5;letter-spacing:-.02em;height:83px;min-height:83px;max-height:min(36svh,220px);resize:none;width:100%;color:#faf9ff;margin:0}
+.mf-toprow{min-height:46px;align-items:center}
+.mf-enh-slot>*{margin-top:0!important;margin-bottom:0!important}
+.mf-enh-row{margin:0}
+#prompt-help-wrap p,#audio-help-wrap p{margin:0}
+.mf-enh-row p:empty{display:none}
+#job-msg{min-height:18px;font-size:.85rem;margin:6px 2px 0}
+#composer #prompt::placeholder,#composer #image-gen-prompt::placeholder,#composer #audio-gen-prompt::placeholder{color:#a9a7b7;opacity:1}
+#image-gen-prompt-wrap>label.flabel,#audio-gen-prompt-wrap>label.flabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#image-gen-prompt-wrap,#audio-gen-prompt-wrap{position:relative;margin-bottom:26px}
+.mf-media-target.on{border-color:#c8afff80;background:#c6adff1a;color:#decfff}
+.mf-enh-row{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin:0 0 2px;flex-wrap:wrap}
+.mf-enh-row,#audio-help-wrap{position:relative}
+.mf-dpick-panel{position:absolute;top:calc(100% + 8px);right:0;width:min(430px,92vw);z-index:70;background:linear-gradient(160deg,#23222f,#14131d);border:1px solid #e2deff30;border-radius:18px;padding:10px;box-shadow:0 24px 60px #00000090}
+.mf-enh-row label.flabel{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mf-enh-row select{flex:0 1 auto;max-width:190px;background:#ffffff0d;border:1px solid #ffffff11;color:#dccbff;border-radius:999px;padding:6px 10px;font-size:.85rem}
+.mf-enh-row .btn{background:transparent;border:0;box-shadow:none;color:#c5c1d0;font-size:.88rem;padding:6px 5px;white-space:nowrap}
+.mf-enh-row p{margin:0}
+#composer:not(:focus-within) #prompt-count:not(.mf-near){visibility:hidden}
+#prompt-count{margin:2px 2px 0;font-size:12.5px;color:#b4b2bf;min-height:18px}
+.mf-media-row{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 10px}
+.mf-media-target{background:#ffffff0d;border:1px solid #ffffff11;color:#faf9ff;border-radius:12px;min-height:40px;padding:0 13px;font-size:.9rem;display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+.mf-media-target .mf-mt-n{background:#c6adff1a;color:#decfff;border-radius:999px;padding:1px 8px;font-size:.8rem}
+.mf-media-target .mf-mt-n:empty{display:none}
+#composer .composer-row{display:flex;align-items:center;gap:9px;margin-top:2px}
+#composer .prompt-chips{display:flex;align-items:center;gap:9px}
+#attach-btn{width:43px;height:43px;flex:0 0 auto;border-radius:50%;background:#ffffff0d;border:1px solid #ffffff11;color:#faf9ff;display:inline-flex;align-items:center;justify-content:center}
+#composer .pchip{height:43px;border-radius:14px;background:#ffffff0d;border:1px solid #ffffff11;color:#faf9ff;padding:0 15px;font-size:.92rem;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+#link-btn{display:none!important}
+#create{margin:auto 0 auto auto;background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%);color:#160e2b;border:0;min-height:47px;padding:0 23px;border-radius:14px;font-weight:700;font-size:.98rem;letter-spacing:-.025em;box-shadow:0 3px 20px #9875ff18}
+#composer .composer-row .pchip,#composer .composer-row #attach-btn{margin-top:0;margin-bottom:0}
+.mf-panel{position:absolute;inset:0;background:linear-gradient(125deg,rgba(33,32,45,.99),rgba(18,18,26,.99) 70%);border-radius:inherit;z-index:40;display:flex;flex-direction:column;padding:18px 20px}
+.mf-panel[hidden]{display:none}
+.mf-panel-body{overflow-y:auto;flex:1 1 auto;min-height:0;padding-right:2px}
+#settings-panel-body[data-scope="image"]>*:not(#image-opts){display:none!important}
+#settings-panel-body[data-scope="audio"]>*:not(#audio-opts){display:none!important}
+#settings-panel-body[data-scope="video"]>#image-opts,#settings-panel-body[data-scope="video"]>#audio-opts{display:none!important}
+#attach-sheet{position:absolute;left:12px;right:12px;bottom:12px;max-height:84%;overflow-y:auto;background:#181820;border:1px solid #ffffff24;border-radius:20px;padding:14px;z-index:35;box-shadow:0 20px 60px rgba(0,0,0,.65)}
+#attach-sheet .drop{padding:12px;min-height:0}
+.mf-attach-done{float:right}
+#lane-refs .row{display:flex;gap:8px;align-items:center}
+#lane-ref-url{flex:1 1 auto;min-width:0;width:auto}
+#lane-ref-url-kind{flex:0 0 128px;width:128px}
+.mf-picker-empty{padding:18px 6px;text-align:center;color:#b4b2bf}
+.mf-below-composer{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:14px}
+.mf-below-composer .btn{background:transparent;border:0;box-shadow:none;color:#c6c3d0;min-height:42px}
+#composer-note{text-align:center}
+@media (max-width:740px){
+  #composer{border-radius:22px;padding:13px}
+  #composer #prompt,#composer #image-gen-prompt,#composer #audio-gen-prompt{font-size:1.055rem;line-height:1.4;height:71px;min-height:71px}
+  .mf-enh-row{flex-wrap:nowrap}
+  .mf-enh-row select{max-width:96px}
+  #audio-help-wrap{flex-wrap:nowrap}
+  #audio-help-wrap select{max-width:96px}
+  .mf-toprow{flex-wrap:wrap}
+  .mf-enh-slot{flex:1 1 100%;justify-content:flex-end;order:2;min-width:0}
+  .mf-enh-slot .mf-enh-row{flex-wrap:nowrap;min-width:0;max-width:100%}
+  .mf-enh-slot .mf-enh-row select{max-width:118px;min-width:0}
+  .mf-enh-slot #audio-help-wrap{flex-wrap:nowrap;min-width:0;max-width:100%}
+  .mf-enh-slot #audio-help-wrap select{max-width:96px;min-width:0}
+  .mf-enh-slot .mf-enh-row .btn,
+  .mf-enh-slot #audio-help-wrap .btn{font-size:.8rem}
+  #audio-draft-model-chip,#image-draft-model-chip{max-width:148px}
+  #composer .composer-row{display:flex;flex-wrap:wrap}
+  #composer .composer-row #attach-btn{flex:0 0 44px}
+  #composer .composer-row .pchip{flex:1 1 0;min-width:0}
+  #composer .pchip b{overflow:hidden;text-overflow:ellipsis}
+  #create{flex:1 1 100%}
+  #composer .composer-row{display:flex;flex-wrap:wrap;gap:12px 8px;align-items:center}
+  #composer .prompt-chips{display:contents}
+  #attach-btn{width:44px;height:44px}
+  #composer .pchip{height:44px;border-radius:12px;padding:0 8px;font-size:.895rem;justify-content:center}
+  #create{grid-column:1/-1;width:100%;margin-left:0;min-height:47px;font-size:1.025rem}
+  .mf-panel{padding:15px 13px}
+  .mf-panel input,.mf-panel select,.mf-panel textarea{font-size:16px}
+  .mf-media-target{min-height:44px}
+  .mf-enh-slot #prompt-help-wrap select{max-width:130px}
+}
+</style>
+<script>
+// Composer rebuild (2026-12-19), block B8. One composer, one
+// state model: mode lives in window.MF.state and every visible
+// control derives from it. This block runs last and wraps the
+// earlier blocks: it relocates the per-mode settings into the
+// one settings panel (a focused overlay view, so opening an
+// editor never grows the card), isolates picker search from
+// mode rendering (failure A), scopes audio helper text, chips
+// and messages to the active lane and task (B), invalidates a
+// stale free CTA on model change (C), resets picker search and
+// gives it an empty state plus scroll-back on select (D),
+// makes the settings chip open the real editor in every mode
+// (E), and scopes the composer note per mode (F).
+// SPEND: NONE AUTHORIZED. No generation path is touched.
+(function () {
+  'use strict';
+  var byId = function (id) { return document.getElementById(id); };
+  function modeNow() {
+    return imageMode ? 'image' : (audioMode ? 'audio' : 'video');
+  }
+  window.MF = window.MF || {};
+  var state = window.MF.state = { mode: 'video' };
+
+  /* ---------- layout moves ---------- */
+  var composer = byId('composer');
+
+  function buildTopRow() {
+    if (!composer || byId('mf-toprow')) return;
+    var toggle = composer.querySelector('.mode-toggle');
+    if (!toggle) return;
+    var row = document.createElement('div');
+    row.className = 'mf-toprow';
+    row.id = 'mf-toprow';
+    composer.insertBefore(row, composer.firstChild);
+    row.appendChild(toggle);
+    var slot = document.createElement('div');
+    slot.className = 'mf-enh-slot';
+    row.appendChild(slot);
+    var help = byId('prompt-help-wrap');
+    if (help) slot.appendChild(help);
+  }
+
+  function buildEnhRow(wrapId, keepIds) {
+    var wrap = byId(wrapId);
+    if (!wrap || wrap.querySelector('.mf-enh-row')) return;
+    var row = document.createElement('div');
+    row.className = 'mf-enh-row';
+    keepIds.forEach(function (id) {
+      var el = byId(id);
+      if (el) row.appendChild(el);
+    });
+    var ta = wrap.querySelector('textarea');
+    if (ta) wrap.insertBefore(row, ta);
+    else wrap.insertBefore(row, wrap.firstChild);
+  }
+
+  function mediaBtn(label, fn, badgeId) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mf-media-target';
+    b.textContent = label;
+    if (badgeId) {
+      var n = document.createElement('span');
+      n.className = 'mf-mt-n';
+      n.id = badgeId;
+      b.appendChild(n);
+    }
+    b.addEventListener('click', fn);
+    return b;
+  }
+  function openSheetThen(zoneId) {
+    var sheet = byId('attach-sheet');
+    if (sheet && sheet.style.display === 'none') {
+      var ab = byId('attach-btn');
+      if (ab) ab.click();
+    }
+    setTimeout(function () {
+      var z = byId(zoneId);
+      if (z && z.offsetParent !== null) z.click();
+      updateMediaBadges();
+    }, 60);
+  }
+  // One media row in every mode, holding that mode's real
+  // targets: media roles in Video, file targets in Image,
+  // and the task choice itself in Audio (brief, media row).
+  function renderMediaRow() {
+    var m = byId('mf-media-row');
+    if (!m) return;
+    var mode = modeNow();
+    m.innerHTML = '';
+    if (mode === 'video') {
+      m.appendChild(mediaBtn('Start', function () {
+        openSheetThen('dropzone');
+      }, 'mf-mt-start-n'));
+      m.appendChild(mediaBtn('References', function () {
+        openSheetThen('lane-ref-image-zone');
+      }, 'mf-mt-refs-n'));
+      m.appendChild(mediaBtn('Audio clip', function () {
+        openSheetThen('lane-ref-audio-zone');
+      }));
+    } else if (mode === 'image') {
+      m.appendChild(mediaBtn('References', function () {
+        var f = byId('image-ref-file');
+        if (f) f.click();
+      }));
+      m.appendChild(mediaBtn('Edit a photo', function () {
+        var f = byId('image-edit-file');
+        if (f) f.click();
+      }));
+      m.appendChild(mediaBtn('Character', function () {
+        window.mfTogglePanel('settings-panel');
+      }));
+    } else {
+      var cat = byId('reorg-category');
+      if (cat) {
+        [...cat.options].forEach(function (o) {
+          // The quick row carries the four tasks; the
+          // unfiltered All view stays in the full picker
+          // inside the settings panel.
+          if (o.textContent.trim() === 'All categories') return;
+          var b = mediaBtn(
+            o.textContent.replace('Sound effects', 'Effects'),
+            function () {
+            cat.value = o.value;
+            cat.dispatchEvent(
+              new Event('change', { bubbles: true }));
+            renderMediaRow();
+          });
+          if (cat.value === o.value) b.classList.add('on');
+          m.appendChild(b);
+        });
+      }
+    }
+    updateMediaBadges();
+  }
+  function buildMediaRow() {
+    if (!composer) return;
+    if (byId('mf-media-row')) { renderMediaRow(); return; }
+    var crow = composer.querySelector('.composer-row');
+    if (!crow) return;
+    var m = document.createElement('div');
+    m.className = 'mf-media-row';
+    m.id = 'mf-media-row';
+    crow.parentNode.insertBefore(m, crow);
+    renderMediaRow();
+  }
+  // The top slot holds one Enhance block per mode and shows
+  // only the active mode's, next to its own model disclosure.
+  function syncEnhSlot() {
+    var mode = modeNow();
+    [['prompt-help-wrap', 'video'],
+     ['mf-image-enh-row', 'image'],
+     ['audio-help-wrap', 'audio']].forEach(function (pair) {
+      var el = byId(pair[0]);
+      if (el) el.style.display = pair[1] === mode ? '' : 'none';
+    });
+  }
+  // Audio's settings chip summary names the live voice and
+  // file choices instead of showing a bare gear. An unset
+  // optional choice reads Auto, which is what the route
+  // itself does with a blank (brief F).
+  function syncAudioSummary() {
+    if (modeNow() !== 'audio') return;
+    var v = byId('chip-settings-v');
+    if (!v) return;
+    var lane = (typeof audioLane === 'function')
+      ? audioLane() : null;
+    if (!lane) return;
+    var bits = [];
+    (lane.control_fields || []).forEach(function (f) {
+      if (bits.length >= 2 || f.type !== 'select') return;
+      var el = byId('audio-control-' + f.id);
+      var val;
+      if (el) {
+        try {
+          val = JSON.parse(decodeURIComponent(el.value));
+        } catch (e) { val = undefined; }
+      }
+      if (val === undefined || val === null || val === '') {
+        val = f.default;
+      }
+      var opt = (f.options || []).find(function (o) {
+        return String(o.value) === String(val);
+      });
+      if (opt && opt.label) bits.push(opt.label);
+      else if (f.optional) bits.push('Auto');
+    });
+    if (bits.length) v.textContent = bits.join(' · ');
+  }
+
+  function updateMediaBadges() {
+    try {
+      var s = byId('mf-mt-start-n');
+      if (s) s.textContent = startImageB64 ? '1' : '';
+      var r = byId('mf-mt-refs-n');
+      if (r) r.textContent = (laneRefs && laneRefs.length)
+        ? String(laneRefs.length) : '';
+    } catch (e) { /* state not ready yet */ }
+    syncRefPreview();
+  }
+
+  // The image reference preview lives in the card, right
+  // under the prompt, so an attached picture is visible
+  // without opening the editor. It mirrors the wrap in the
+  // panel: hidden while the lane takes no references or
+  // nothing is attached yet.
+  function syncRefPreview() {
+    var rp = byId('image-ref-preview');
+    var rw = byId('image-ref-wrap');
+    if (!rp) return;
+    var has = !!rp.querySelector('img');
+    var wrapHidden = rw
+      && rw.style.display === 'none';
+    rp.style.display = (has && !wrapHidden) ? '' : 'none';
+  }
+  // The attach flow fills the preview asynchronously; keep
+  // its visibility in step whenever its content changes.
+  var refPrevObs = null;
+  function watchRefPreview() {
+    var rp = byId('image-ref-preview');
+    if (!rp || refPrevObs) return;
+    refPrevObs = new MutationObserver(function () {
+      syncRefPreview();
+    });
+    refPrevObs.observe(rp, { childList: true, subtree: true });
+  }
+
+  function arrange() {
+    if (!composer) return;
+    buildTopRow();
+    var ipw = byId('image-gen-prompt-wrap');
+    var rpv = byId('image-ref-preview');
+    if (ipw && rpv && rpv.previousElementSibling !== ipw) {
+      ipw.after(rpv);
+    }
+    watchRefPreview();
+    syncRefPreview();
+    var sbody = byId('settings-panel-body');
+    var io = byId('image-opts');
+    var ao = byId('audio-opts');
+    if (sbody) {
+      if (io && io.parentNode !== sbody) sbody.appendChild(io);
+      if (ao && ao.parentNode !== sbody) sbody.appendChild(ao);
+      if (!sbody.getAttribute('data-scope')) {
+        sbody.setAttribute('data-scope', modeNow());
+      }
+    }
+    // Image and Audio enhance blocks join Video's in the
+    // top slot; syncEnhSlot shows only the active mode's.
+    var slot = composer.querySelector('.mf-enh-slot');
+    var iw = byId('image-gen-prompt-wrap');
+    if (slot && iw && !byId('mf-image-enh-row')) {
+      var lab = iw.querySelector('label[for="image-draft-model"]');
+      var hb = byId('image-help-btn');
+      var btnP = hb ? hb.closest('p') : null;
+      var erow = document.createElement('div');
+      erow.className = 'mf-enh-row';
+      erow.id = 'mf-image-enh-row';
+      // Fix batch 2 replaced the native draft select with a
+      // designed chip and panel; move all three together so
+      // the picker keeps working from the top row.
+      [lab, byId('image-draft-model-chip'),
+       byId('image-draft-model-panel'), btnP,
+       byId('image-help-msg')]
+        .forEach(function (el) { if (el) erow.appendChild(el); });
+      if (erow.children.length) slot.appendChild(erow);
+    }
+    var ahw = byId('audio-help-wrap');
+    if (slot && ahw && ahw.parentNode !== slot) {
+      ahw.classList.add('mf-enh-row');
+      slot.appendChild(ahw);
+    }
+    syncEnhSlot();
+    var sheet = byId('attach-sheet');
+    if (sheet && !byId('mf-attach-done')) {
+      var d = document.createElement('button');
+      d.type = 'button';
+      d.className = 'btn secondary mf-attach-done';
+      d.id = 'mf-attach-done';
+      d.textContent = 'Done';
+      d.addEventListener('click', function () {
+        var ab = byId('attach-btn');
+        if (ab) ab.click();
+      });
+      sheet.insertBefore(d, sheet.firstChild);
+    }
+    buildMediaRow();
+    updateMediaBadges();
+    syncAudioSummary();
+  }
+
+  /* ---------- panels: one behaviour in every mode (E) --- */
+  var lastOpener = null;
+  function closeAllPanels() {
+    ['model-panel', 'settings-panel'].forEach(function (id) {
+      var p = byId(id);
+      if (p) p.hidden = true;
+    });
+    ['chip-model', 'chip-settings'].forEach(function (id) {
+      var c = byId(id);
+      if (c) c.setAttribute('aria-expanded', 'false');
+    });
+  }
+  window.mfTogglePanel = function (id) {
+    var p = byId(id);
+    if (!p) return;
+    var willShow = p.hidden;
+    closeAllPanels();
+    if (id === 'settings-panel') {
+      var body = byId('settings-panel-body');
+      if (body) body.setAttribute('data-scope', modeNow());
+    }
+    if (willShow) {
+      lastOpener = document.activeElement;
+      p.hidden = false;
+      var chip = byId(id === 'model-panel'
+        ? 'chip-model' : 'chip-settings');
+      if (chip) chip.setAttribute('aria-expanded', 'true');
+      if (id === 'model-panel') resetPickerSearch();
+      var c = p.querySelector('[data-close-panel]');
+      if (c) {
+        try { c.focus({ preventScroll: true }); }
+        catch (e) { c.focus(); }
+      }
+    } else if (lastOpener && lastOpener.focus) {
+      try { lastOpener.focus({ preventScroll: true }); }
+      catch (e) { /* opener gone */ }
+    }
+  };
+
+  /* ---------- picker search: reset, empty state (D) ----- */
+  function resetPickerSearch() {
+    var s = byId('model-search');
+    if (s && s.value) {
+      s.value = '';
+      s.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    document.querySelectorAll('.mf-picker-list')
+      .forEach(function (list) {
+        [...list.children].forEach(function (el) {
+          el.style.display = '';
+        });
+      });
+    fixPickerEmpty();
+  }
+  function fixPickerEmpty() {
+    var s = byId('model-search');
+    var q = s ? s.value.trim() : '';
+    document.querySelectorAll('.mf-picker-list')
+      .forEach(function (list) {
+        if (list.style.display === 'none') return;
+        var rows = [...list.children].filter(function (el) {
+          return el.hasAttribute('data-mf-pick');
+        });
+        var anyVisible = rows.some(function (r) {
+          return r.style.display !== 'none';
+        });
+        var empty = list.querySelector('.mf-picker-empty');
+        if (q && !anyVisible) {
+          if (!empty) {
+            empty = document.createElement('div');
+            empty.className = 'mf-picker-empty';
+            var p = document.createElement('p');
+            p.textContent = 'No models match that search.';
+            empty.appendChild(p);
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn secondary';
+            b.textContent = 'Clear search';
+            b.addEventListener('click', function () {
+              var s2 = byId('model-search');
+              if (s2) {
+                s2.value = '';
+                s2.dispatchEvent(
+                  new Event('input', { bubbles: true }));
+                s2.focus();
+              }
+            });
+            empty.appendChild(b);
+            list.appendChild(empty);
+          }
+          empty.style.display = '';
+        } else if (empty) {
+          empty.style.display = 'none';
+        }
+      });
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'model-search') {
+      fixPickerEmpty();
+    }
+  });
+  // Selecting a row returns to the composer trigger (D).
+  document.addEventListener('click', function (e) {
+    var r = e.target && e.target.closest
+      ? e.target.closest('[data-mf-pick]') : null;
+    if (!r) return;
+    setTimeout(function () {
+      if (composer) composer.scrollIntoView(
+        { behavior: 'smooth', block: 'start' });
+      var chip = byId('chip-model');
+      if (chip) {
+        try { chip.focus({ preventScroll: true }); }
+        catch (err) { /* chip hidden */ }
+      }
+    }, 60);
+  });
+  // Featured cards open the picker on a clean search (D).
+  if (typeof mfPickCard === 'function') {
+    var mfPickCardOrig = mfPickCard;
+    mfPickCard = function (kind, id) {
+      resetPickerSearch();
+      var r = mfPickCardOrig.apply(this, arguments);
+      fixPickerEmpty();
+      return r;
+    };
+  }
+
+  /* ---------- failure A: search cannot repaint video ---- */
+  // Some main-script listeners hold the original function
+  // object from registration time, so a plain reassignment
+  // never reaches them. Rebind those listeners to the
+  // wrapped versions.
+  function rebind(elId, type, origFn, newFn) {
+    var el = byId(elId);
+    if (!el || !origFn || !newFn || origFn === newFn) return;
+    el.removeEventListener(type, origFn);
+    el.addEventListener(type, newFn);
+  }
+  if (typeof buildCatalog === 'function') {
+    var buildCatalogOrig = buildCatalog;
+    buildCatalog = function () {
+      if (modeNow() !== 'video') return;
+      return buildCatalogOrig.apply(this, arguments);
+    };
+    rebind('model-group', 'change',
+      buildCatalogOrig, buildCatalog);
+  }
+  var VIDEO_BITS = ['prompt', 'prompt-count', 'prompt-help-wrap',
+    'magi2-tools', 'magi2-refs', 'dropzone'];
+  if (typeof updateModelUI === 'function') {
+    var updateModelUIOrig = updateModelUI;
+    updateModelUI = function () {
+      var snap = null;
+      var lab = null;
+      var labD = null;
+      if (modeNow() !== 'video') {
+        snap = VIDEO_BITS.map(function (id) {
+          var el = byId(id);
+          return el ? el.style.display : null;
+        });
+        lab = document.querySelector('label[for="prompt"]');
+        labD = lab ? lab.style.display : null;
+      }
+      var r = updateModelUIOrig.apply(this, arguments);
+      if (snap) {
+        VIDEO_BITS.forEach(function (id, i) {
+          var el = byId(id);
+          if (el && snap[i] !== null) el.style.display = snap[i];
+        });
+        var lab2 = document.querySelector('label[for="prompt"]');
+        if (lab2 && labD !== null) lab2.style.display = labD;
+      }
+      syncRefPreview();
+      return r;
+    };
+    rebind('model', 'change',
+      updateModelUIOrig, updateModelUI);
+  }
+
+  /* ---------- failure B: audio scope and stale quotes --- */
+  function clearScopedMsg() {
+    var m = byId('job-msg');
+    if (m) m.textContent = '';
+  }
+  if (typeof refreshAudioQuote === 'function') {
+    var refreshAudioQuoteOrig = refreshAudioQuote;
+    refreshAudioQuote = function () {
+      var laneAtCall = (typeof audioLane === 'function'
+        && audioLane()) ? audioLane().id : null;
+      var p = refreshAudioQuoteOrig.apply(this, arguments);
+      if (p && p.then) {
+        return p.then(function () {
+          var now = (typeof audioLane === 'function'
+            && audioLane()) ? audioLane().id : null;
+          if (audioMode && now !== laneAtCall) {
+            return refreshAudioQuote();
+          }
+          return undefined;
+        });
+      }
+      return p;
+    };
+  }
+  if (typeof buildAudioForm === 'function') {
+    var buildAudioFormOrig = buildAudioForm;
+    buildAudioForm = function () {
+      var note = byId('audio-shelf-note');
+      if (note) note.textContent = '';
+      clearScopedMsg();
+      var r = buildAudioFormOrig.apply(this, arguments);
+      applyAudioDeps();
+      return r;
+    };
+    rebind('audio-model', 'change',
+      buildAudioFormOrig, buildAudioForm);
+  }
+  // Conditional audio controls: a field shows only while the
+  // control it depends on holds the value its own help text
+  // names. Lyrics and the singer follow the instrumental
+  // toggle, the one-stem name follows the split type.
+  var AUDIO_DEPS = {
+    open_suno: [
+      { fields: ['duration', 'style_weight',
+          'weirdness_constraint', 'audio_weight',
+          'vocal_gender'],
+        when: { id: 'custom_mode', is: true } },
+      { fields: ['vocal_gender'],
+        when: { id: 'instrumental', is: false } }
+    ],
+    suno_stems: [
+      { fields: ['stem_name'],
+        when: { id: 'type', is: 'split_stem_advanced' } }
+    ]
+  };
+  function ctlNodes(id) {
+    var el = byId('audio-control-' + id);
+    if (!el) return [];
+    var out = [el];
+    var lab = document.querySelector(
+      'label[for="audio-control-' + id + '"]');
+    if (lab) out.push(lab);
+    var help = byId('audio-control-' + id + '-help');
+    if (help) out.push(help);
+    return out;
+  }
+  function ctlVal(id) {
+    var el = byId('audio-control-' + id);
+    if (!el) return undefined;
+    if (el.type === 'checkbox') return el.checked;
+    try { return JSON.parse(decodeURIComponent(el.value)); }
+    catch (e) { return el.value; }
+  }
+  function applyAudioDeps() {
+    if (!audioMode) return;
+    var lane = (typeof audioLane === 'function')
+      ? audioLane() : null;
+    if (!lane) return;
+    var decisions = {};
+    (AUDIO_DEPS[lane.id] || []).forEach(function (rule) {
+      var show = String(ctlVal(rule.when.id))
+        === String(rule.when.is);
+      rule.fields.forEach(function (fid) {
+        decisions[fid] = decisions[fid] === undefined
+          ? show : decisions[fid] && show;
+      });
+    });
+    Object.keys(decisions).forEach(function (fid) {
+      ctlNodes(fid).forEach(function (n) {
+        n.style.display = decisions[fid] ? '' : 'none';
+      });
+    });
+    if (lane.id === 'open_suno' && lane.takes_lyrics) {
+      var lw = byId('audio-lyrics-wrap');
+      var inst = byId('audio-control-instrumental');
+      if (lw && inst) {
+        lw.style.display = inst.checked ? 'none' : '';
+      }
+    }
+    syncAudioSummary();
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id
+      && e.target.id.indexOf('audio-control-') === 0) {
+      applyAudioDeps();
+    }
+  });
+
+  /* ---------- failure C: stale free CTA ----------------- */
+  function invalidateStaleFree() {
+    if (modeNow() !== 'video') return;
+    var sel = byId('model');
+    if (!sel) return;
+    var v = sel.value;
+    var special = false;
+    try {
+      if (typeof isHouseModel === 'function'
+        && isHouseModel(v)) special = true;
+      if (typeof MOTION_MODELS !== 'undefined'
+        && MOTION_MODELS.includes(v)) special = true;
+      if (typeof TITLE_CARDS_ID !== 'undefined'
+        && v === TITLE_CARDS_ID) special = true;
+      if (typeof SHORTS_ID !== 'undefined'
+        && v === SHORTS_ID) special = true;
+      if (typeof DRAMA_ID !== 'undefined'
+        && v === DRAMA_ID) special = true;
+    } catch (e) { /* globals not ready */ }
+    if (special) return;
+    var b = byId('create');
+    if (b && /free/i.test(b.textContent)) {
+      b.textContent = 'Generate';
+    }
+  }
+  var modelSel = byId('model');
+  if (modelSel) {
+    modelSel.addEventListener('change', invalidateStaleFree);
+  }
+  if (typeof selectCatalogModel === 'function') {
+    var selectCatalogModelOrig = selectCatalogModel;
+    selectCatalogModel = function () {
+      var r = selectCatalogModelOrig.apply(this, arguments);
+      invalidateStaleFree();
+      return r;
+    };
+  }
+
+  /* ---------- mode transitions: one place (F note) ------ */
+  function afterMode() {
+    state.mode = modeNow();
+    clearScopedMsg();
+    var note = byId('composer-note');
+    var signedOut = (typeof currentUser === 'undefined')
+      || !currentUser;
+    if (note && signedOut) {
+      note.textContent = state.mode === 'image'
+        ? 'Build your image first. When you hit Create, you sign in. Your image then starts.'
+        : state.mode === 'audio'
+          ? 'Build your audio first. When you hit Create, you sign in. Your audio then starts.'
+          : 'Build your video first. When you hit Create, you sign in. Your video then starts.';
+    }
+    syncEnhSlot();
+    renderMediaRow();
+    syncAudioSummary();
+    var sbody = byId('settings-panel-body');
+    if (sbody) sbody.setAttribute('data-scope', state.mode);
+    updateMediaBadges();
+  }
+  if (typeof setImageMode === 'function') {
+    var setImageModeOrig = setImageMode;
+    setImageMode = function (on) {
+      var r = setImageModeOrig.apply(this, arguments);
+      afterMode();
+      return r;
+    };
+  }
+  if (typeof setAudioMode === 'function') {
+    var setAudioModeOrig = setAudioMode;
+    setAudioMode = function (on) {
+      var r = setAudioModeOrig.apply(this, arguments);
+      afterMode();
+      return r;
+    };
+  }
+  if (typeof showTab === 'function') {
+    var showTabOrig = showTab;
+    showTab = function (w) {
+      var r = showTabOrig.apply(this, arguments);
+      clearScopedMsg();
+      return r;
+    };
+  }
+
+  /* ---------- prompt counter: focus or near limit ------- */
+  ['prompt', 'image-gen-prompt', 'audio-gen-prompt']
+    .forEach(function (id) {
+      var t = byId(id);
+      if (!t) return;
+      t.addEventListener('input', function () {
+        var c = byId('prompt-count');
+        if (c && t.maxLength > 0) {
+          c.classList.toggle('mf-near',
+            t.value.length > t.maxLength - 200);
+        }
+        // Only typing may grow the writing area, up to the
+        // shared cap (brief, writing area).
+        t.style.height = 'auto';
+        t.style.height = Math.min(t.scrollHeight, 220) + 'px';
+      });
+    });
+
+  if (typeof mfBuildRails === 'function') {
+    var mfBuildRailsOrig = mfBuildRails;
+    mfBuildRails = function () {
+      var r = mfBuildRailsOrig.apply(this, arguments);
+      try { arrange(); } catch (e) { /* arrange is idempotent */ }
+      return r;
+    };
+  }
+  arrange();
+  afterMode();
+})();
+// End of the composer rebuild block.
+</script>
+
 </body></html>"""
 )
 
