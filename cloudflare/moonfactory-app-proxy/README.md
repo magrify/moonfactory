@@ -69,3 +69,15 @@ browsers respect the cache life this Worker declares on the
 public surfaces above, instead of the zone's 14400 second
 browser default, which an outer-cache hit would otherwise
 substitute.
+
+Perf round 3 (2026-12-18) covered the cinematic kit. The
+redesign's sky artwork and fonts ride /cinematic/* from the
+app and were never listed here, so every phone load paid a
+full origin trip for the hero's background. The prefix now
+takes the same day-long fresh life plus stale while
+revalidate as the icons and lottie files, a third zone rule
+gives the paths a 30 day edge life (the kit files are
+immutable as shipped; a redesign that changes them ships a
+new name or versioned path), and the studio shell preloads
+the breakpoint-appropriate sky so the fetch starts while
+the page parses.

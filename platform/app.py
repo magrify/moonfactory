@@ -42423,6 +42423,8 @@ APP_HTML = (
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Moonfactory">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
+<link rel="preload" as="image" href="/cinematic/sky.webp" media="(min-width:741px)" fetchpriority="high">
+<link rel="preload" as="image" href="/cinematic/sky-square.webp" media="(max-width:740px)" fetchpriority="high">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head><body><div class="mf-sky" aria-hidden="true"></div><main>
 <header>
@@ -51212,7 +51214,19 @@ async function fireAudio(d) {
 // Crypto pill for the whole session. Whichever of the
 // two lands second must complete the gate, so the
 // config handler calls it too.
-fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); });
+// Perf round 3 (2026-12-18): the last fetched config is
+// kept in localStorage and applied on sight when it is
+// under five minutes old, so arriving from the gallery
+// (a full page load) no longer waits on the network
+// before the picker, chips and catalog exist. The
+// payload is the anonymous catalog, identical for every
+// visitor; account state never rides it. The fetch
+// below still runs on every load and re-applies the
+// fresh copy the moment it lands, so a deploy or a rate
+// refresh shows within the same view.
+try { const mfc = JSON.parse(localStorage.getItem('mf-config') || 'null');
+  if (mfc && mfc.v && Date.now() - mfc.t < 300000) { cfg = mfc.v; catalogCfg = mfc.v; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); } } catch (e) {}
+fetch('/api/config').then(r => r.json()).then(c => { cfg = c; catalogCfg = c; renderBotChecks(); applyOAuthProviders(); buildCatalog(); mfOnConfig(); renderCryptoBilling(); try { localStorage.setItem('mf-config', JSON.stringify({ t: Date.now(), v: c })); } catch (e) {} });
 // The pricing payload is account aware, so it is fetched
 // once at page load and again whenever a studio session
 // starts. An in place sign in must replace the anonymous
@@ -52024,6 +52038,28 @@ async function loadGallery() {
   }
 }
 loadGallery();
+// Studio warm-up (perf round 3, 2026-12-18): the trip
+// from here to the studio is a full page load, and the
+// studio then waits on its config and pricing before
+// the picker and quote exist. While the visitor looks
+// at the gallery, idle time prefetches the studio
+// document and pulls its two gating payloads into the
+// browser and edge caches, so the tap that follows
+// lands on a studio that is already warm. The fetches
+// are the studio's own, same origin and same shape;
+// whatever their cache rules allow is what sticks.
+window.addEventListener('load', () => {
+  const warm = () => {
+    const l = document.createElement('link');
+    l.rel = 'prefetch'; l.href = '/';
+    document.head.appendChild(l);
+    fetch('/api/config').catch(() => {});
+    fetch('/api/pricing').catch(() => {});
+  };
+  if ('requestIdleCallback' in window) {
+    requestIdleCallback(warm, { timeout: 3000 });
+  } else { setTimeout(warm, 1500); }
+});
 </script>
 <script>
 if ('serviceWorker' in navigator) {

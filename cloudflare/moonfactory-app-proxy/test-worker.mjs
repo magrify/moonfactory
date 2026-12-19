@@ -158,5 +158,22 @@ resp = await worker.fetch(new Request("https://moonfactory.app/"));
 check(seen === null && (await resp.text()) === "shell2",
   "the background refresh replaced the cached shell");
 
+// Perf round 3: the cinematic kit assets (sky art, fonts)
+// cache at the edge like the icons, so the hero's background
+// stops paying an origin trip on every phone load.
+originResponse = () => new Response("sky", { status: 200 });
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/cinematic/sky.webp"));
+check(seen !== null, "cinematic sky first load reaches the origin");
+check(resp.headers.get("Cache-Control") === "public, max-age=86400",
+  "cinematic sky carries its day-long cache life to the browser");
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/cinematic/sky.webp"));
+check(seen === null && (await resp.text()) === "sky",
+  "cinematic sky second load is served from the edge");
+seen = null;
+await worker.fetch(new Request("https://moonfactory.app/cinematic/sky.webp?x=1"));
+check(seen !== null, "a query-bearing cinematic request is never cached");
+
 if (failures) process.exit(1);
 console.log("test-worker: all checks pass");

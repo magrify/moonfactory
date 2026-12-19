@@ -27,7 +27,20 @@ const EDGE_CACHE = {
   "/favicon.ico": 86400, "/manifest.webmanifest": 86400,
   "/og-card.png": 86400,
 };
-const EDGE_CACHE_PREFIXES = ["/icons/", "/lottie/", "/help/"];
+const EDGE_CACHE_PREFIXES = ["/icons/", "/lottie/", "/help/",
+                             "/cinematic/"];
+
+// Cinematic kit assets (perf round 3, 2026-12-18). The
+// redesign's sky artwork and fonts ride /cinematic/*, served
+// by the app, and rounds 1-2 never listed them here, so every
+// phone load paid a full origin trip (0.7-1.3s warm, several
+// seconds on a cold container) for the background art the
+// hero paints with. They now take the same day-long fresh
+// life plus stale while revalidate as the icons and lottie
+// files. The kit files are immutable as shipped: a future
+// redesign that changes the art or fonts ships them under a
+// new name or a versioned path, never as a same-name swap,
+// so a long edge life can never strand a visitor on old art.
 
 // Stale while revalidate (perf round 2, 2026-12-18). The
 // Cache API store is per edge location, so at the old shape a
