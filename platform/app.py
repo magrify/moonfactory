@@ -14101,6 +14101,12 @@ def api():
             # In menus all read the same source the backend
             # validates against.
             "studio": registry.config_section(),
+            # The prompt improvement models (2026-12-19): the
+            # exact composer's enhance picker reads the same
+            # public projection the Shorts and Drama configs
+            # already serve, so every surface offers the one
+            # list. Ids and labels only, never keys.
+            "draft_models": llm_providers.draft_model_options(),
             # The Clip picking brain's fallback chain (free
             # OpenRouter models, llm_providers.py) is internal
             # plumbing: it is not served here. Customers pick video
@@ -44115,1134 +44121,26 @@ APP_HTML = (
   </div></div>
 
   <div id="create-pane">
-  <div class="mf-hero"><h1>What will you <em>create?</em></h1></div>
-  <div class="composer-card">
-    <div class="mode-toggle">
-      <button class="btn" id="mode-video" type="button" data-testid="mode-video">Video</button>
-      <button class="btn secondary" id="mode-image" type="button" data-testid="mode-image">Image</button>
-      <button class="btn secondary" id="mode-audio" type="button" data-testid="mode-audio">Audio</button>
-    </div>
-
-    <div class="composer" id="composer" data-testid="composer">
-      <label class="flabel sr-only" for="prompt">Prompt</label>
-      <textarea id="prompt" rows="4" class="composer-prompt" data-testid="active-prompt" placeholder="Describe what happens… e.g. a red hot air balloon rising over green hills, gentle forward camera movement, bright daylight"></textarea>
-      <p class="muted" id="prompt-count"></p>
-      <div class="composer-row">
-        <button class="cbtn" id="attach-btn" type="button" data-testid="add-media" aria-label="Add media"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-        <div class="prompt-chips" id="prompt-chips" style="display:none">
-          <button class="pchip" type="button" id="chip-model" data-testid="choose-model" aria-expanded="false" aria-controls="model-panel"><span class="pchip-k">Model</span> <b id="chip-model-v"></b></button>
-          <button class="pchip" type="button" id="chip-settings" data-testid="settings" aria-expanded="false" aria-controls="settings-panel"><b id="chip-settings-v"></b><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.14-1.4l2.1-1.63-2-3.46-2.48 1a7 7 0 0 0-2.42-1.4L13.66 2.6h-3.32l-.4 2.51a7 7 0 0 0-2.42 1.4l-2.48-1-2 3.46L5.14 10.6A7 7 0 0 0 5 12c0 .48.05.94.14 1.4L3.04 15.03l2 3.46 2.48-1a7 7 0 0 0 2.42 1.4l.4 2.51h3.32l.4-2.51a7 7 0 0 0 2.42-1.4l2.48 1 2-3.46-2.1-1.63c.09-.46.14-.92.14-1.4Z"/></svg></button>
-          <button class="cbtn mf-link-btn" id="link-btn" type="button" style="display:none" aria-label="Add by link, assign roles and reference options" aria-expanded="false" aria-controls="attach-sheet"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4.5 4.5 0 0 0 6.36.4l3-3a4.5 4.5 0 1 0-6.36-6.36l-1.7 1.7"/><path d="M14 10.5a4.5 4.5 0 0 0-6.36-.4l-3 3a4.5 4.5 0 1 0 6.36 6.36l1.7-1.7"/></svg></button>
-        </div>
+  <div class="mfx-hero">
+    <h1>What will you <em>create?</em></h1>
+    <section class="composer" id="composer" data-testid="composer" aria-label="Create">
+      <div id="mainCard">
+        <div class="bar"><div id="modes" role="tablist" aria-label="Create mode"></div><div id="improve"></div></div>
+        <textarea id="prompt" rows="3" aria-label="Prompt" placeholder="Describe your video\u2026" maxlength="5000"></textarea>
+        <div id="strip"></div>
+        <div class="toolbar" id="toolbar"></div>
       </div>
-      <div id="attach-sheet" style="display:none">
-    <div class="drop" id="dropzone" tabindex="0" role="button" aria-label="Add a start image" style="margin-top:14px">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
-      <div class="big">Add a start image</div>
-      <div class="small">Drop it here, or click to browse. Text only works too.</div>
-    </div>
-    <input id="startimg" type="file" accept="image/png,image/jpeg" style="display:none">
-
-    <div id="lane-refs" style="display:none">
-      <div class="drop" id="lane-ref-video-zone" tabindex="0" role="button" aria-label="Add a reference video" style="display:none;margin-top:14px">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5l5 2.5-5 2.5z"/></svg>
-        <div class="big" id="lane-ref-video-title">Add a reference video</div>
-        <div class="small" id="lane-ref-video-note"></div>
-        <div class="small" id="lane-ref-video-limits"></div>
-      </div>
-      <div class="ref-list" id="lane-ref-video-list"></div>
-      <div id="lane-ref-tray" style="display:none">
-        <label class="flabel" style="margin-top:14px">Attachments</label>
-        <p class="muted">Add them in order. The model reads them in that order.</p>
-        <div class="drop" id="lane-ref-image-zone" tabindex="0" role="button" aria-label="Add reference pictures" style="display:none">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#9c9ca6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5-9 9"/></svg>
-          <div class="big">Add your characters, products or clothes</div>
-          <div class="small" id="lane-ref-image-limits"></div>
-        </div>
-        <div class="ref-list" id="lane-ref-image-list"></div>
-        <div class="drop slim" id="lane-ref-audio-zone" tabindex="0" role="button" aria-label="Add an audio clip" style="display:none;margin-top:10px">
-          <div class="big">Add an audio clip</div>
-          <div class="small" id="lane-ref-audio-limits"></div>
-        </div>
-        <div class="ref-list" id="lane-ref-audio-list"></div>
-        <p class="muted" id="lane-ref-total-note" style="display:none"></p>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <div class="grow"><input id="lane-ref-url" type="text" placeholder="or paste a reference link"></div>
-        <select id="lane-ref-url-kind">
-          <option value="image">Image</option>
-          <option value="video">Video</option>
-          <option value="audio">Audio</option>
-        </select>
-        <button class="btn secondary" id="lane-add-url" type="button">Add the link</button>
-      </div>
-      <p class="muted" id="lane-ref-msg"></p>
-      <input id="lane-ref-file" type="file" style="display:none">
-    </div>
-      </div>
-      <div class="mf-panel" id="model-panel" data-testid="model-panel" hidden>
-        <div class="mf-panel-head"><span>Model</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
-        <div class="mf-panel-body" id="model-panel-body"></div>
-      </div>
-      <div class="mf-panel" id="settings-panel" data-testid="settings-panel" hidden>
-        <div class="mf-panel-head"><span>Settings</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
-        <div class="mf-panel-body" id="settings-panel-body"></div>
-      </div>
-    </div>
-    <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
-  </div>
-  <div class="mf-below-composer">
-    <button class="btn secondary" id="surprise-btn" type="button" data-testid="surprise">Surprise me</button>
-    <button class="btn secondary" id="surprise-undo" type="button" data-testid="undo-surprise" hidden>Undo</button>
-    <span class="muted" id="surprise-msg" role="status"></span>
+      <div id="editor" hidden></div>
+    </section>
+    <div class="mfx-botchecks"><div id="botcheck2"></div><div id="botcheck4"></div><div id="botcheck5"></div><div id="botcheck6"></div><div id="botcheck-mf1"></div></div>
+    <div class="extras" id="extras"></div>
+    <p class="mfx-status" id="job-msg" role="status"></p>
   </div>
 
   <section class="models" id="models">
     <div class="models-head"><h3>Latest models</h3><a href="/gallery">See the gallery</a></div>
     <div class="showcase-rail" id="showcase-rail" style="display:none"></div>
   </section>
-
-  <div class="card" style="max-width:640px;margin-left:auto;margin-right:auto">
-    <div id="prompt-help-wrap">
-      <label class="flabel" for="prompt-draft-model">Improve my prompt</label>
-      <select id="prompt-draft-model">
-        <optgroup label="Free Models">
-          <option value="openrouter:nvidia/nemotron-3-ultra-550b-a55b:free" selected>Nemotron 3 Ultra 550B</option>
-          <option value="openrouter:google/gemma-4-31b-it:free">Gemma 4 31B</option>
-          <option value="openrouter:nvidia/nemotron-3.5-lightning:free">Nemotron 3.5 Lightning</option>
-          <option value="numes:moonshotai/kimi-k3.1-pro:free">Kimi K3.1 Pro</option>
-          <option value="numes:z-ai/glm-5.3:free">GLM 5.3</option>
-          <option value="numes:z-ai/glm-5.3-flash:free">GLM 5.3 Flash</option>
-          <option value="numes:deepseek/deepseek-v4.1-flash:free">DeepSeek V4.1 Flash</option>
-          <option value="numes:dealignai/deepseek-v4.1-flash-uncensored-fp8:free">DeepSeek V4.1 Flash Uncensored FP8</option>
-          <option value="numes:dealignai/glm-5.3-uncensored-fp8:free">GLM 5.3 Uncensored FP8</option>
-          <option value="numes:dealignai/glm-5.3-flash-uncensored-fp8:free">GLM 5.3 Flash Uncensored FP8</option>
-          <option value="numes:uniboshi/kimi-k3-abliterated-v1:free">Kimi K3 Abliterated</option>
-        </optgroup>
-        <optgroup label="Regular Models">
-          <option disabled data-tier-sep="1">$$</option>
-          <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-          <option value="venice:llama-3.3-70b">Llama 3.3 70B</option>
-          <option disabled data-tier-sep="1">$$$</option>
-          <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-          <option value="venice:z-ai-glm-5-3">GLM 5.3</option>
-          <option value="openrouter:x-ai/grok-4.7">Grok 4.7</option>
-          <option disabled data-tier-sep="1">$$$$</option>
-          <option value="openrouter:anthropic/claude-sonnet-5">Claude Sonnet 5</option>
-          <option value="openrouter:google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
-          <option value="gemini:gemini-4-neon">Gemini 4 Neon</option>
-          <option value="openrouter:openai/gpt-5.5">GPT-5.5</option>
-        </optgroup>
-        <optgroup label="Uncensored Models">
-          <option disabled data-tier-sep="1">$</option>
-          <option value="venice:olafangensan-glm-4.7-flash-heretic">GLM 4.7 Flash Heretic</option>
-          <option value="refuseless:deepseek-v4.1-flash-abliterated">DeepSeek V4.1 Flash 1017 Abliterated</option>
-          <option value="refuseless:deepseek-v4.1-flash-abliterated-fast">DeepSeek V4.1 Flash 1017 Fast Abliterated</option>
-          <option value="refuseless:glm-5.3-flash-abliterated">GLM 5.3 Flash Abliterated</option>
-          <option value="venice:gemma-4-uncensored">Gemma 4 Uncensored</option>
-          <option value="venice:glm-5-3-flash-uncensored">GLM 5.3 Flash Uncensored</option>
-          <option value="openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition">Dolphin Mistral 24B</option>
-          <option value="venice:venice-uncensored-1-2">Venice Uncensored 1.2</option>
-          <option value="deepseek-v4.1-flash-1017-uncensored">DeepSeek V4.1 Flash</option>
-          <option value="glm-5.3-flash-uncensored">GLM-5.3 Flash</option>
-          <option disabled data-tier-sep="1">$$</option>
-          <option value="morph:morph-dsv41flash-abliterated">DeepSeek V4.1 Flash Abliterated</option>
-          <option value="venice:deepseek-v4-1-flash-1017-uncensored">DeepSeek V4.1 Flash 1017 Uncensored</option>
-          <option value="venice:deepseek-v4-1-flash-uncensored">DeepSeek V4.1 Flash Uncensored</option>
-          <option value="venice:e2ee-deepseek-v4-1-flash-1017-abliterated">DeepSeek V4.1 Flash 1017 Abliterated (E2EE)</option>
-          <option value="venice:venice-uncensored-role-play">Venice Role Play Uncensored</option>
-          <option value="venice:aion-labs-aion-3-0-mini">Aion 3.0 Mini</option>
-          <option value="venice:aion-labs-aion-3-5-mini">Aion 3.5 Mini</option>
-          <option value="refuseless:glm-5.3-abliterated">GLM 5.3 Abliterated</option>
-          <option value="venice:qwen-3-8-27b">Qwen 3.8 27B</option>
-          <option value="venice:abliteration-abliterated-model-large-flash">Abliterated Large Flash</option>
-          <option disabled data-tier-sep="1">$$$</option>
-          <option value="venice:qwen-3-6-plus">Qwen 3.6 Plus Uncensored</option>
-          <option value="venice:abliteration-abliterated-model-large-v2">Abliterated Large V2</option>
-          <option disabled data-tier-sep="1">$$$$</option>
-          <option value="venice:aion-labs-aion-3-5">Aion 3.5</option>
-          <option value="kimi-k3.1-pro-uncensored">Kimi K3.1 Pro</option>
-        </optgroup>
-      </select>
-      <p><button class="btn secondary" id="prompt-help-btn" type="button">Improve my prompt</button></p>
-      <div id="magi2-help-opts" style="display:none">
-        <p class="muted">Improve my prompt uses the MAGI-2 structure.</p>
-        <label class="muted"><input type="checkbox" id="prompt-help-zh"> Write the improved prompt in Chinese</label>
-      </div>
-      <p id="prompt-help-msg"></p>
-    </div>
-
-    <div id="magi2-tools" style="display:none">
-      <p class="muted" id="magi2-tips">Best with a video character sheet for each character. Use a structured Chinese prompt. Time actions to a tenth of a second. Fill every frame. Keep the camera moving. Order references and say what each is for.</p>
-      <p><button class="btn secondary" id="magi2-structure-btn" type="button">Use the MAGI-2 prompt structure</button></p>
-    </div>
-
-    <div id="magi2-refs" style="display:none">
-      <label class="flabel">References for MAGI-2</label>
-      <p class="muted">Add references in order. Say what each is for. Those lines go atop your prompt.</p>
-      <div id="magi2-ref-list"></div>
-      <p>
-        <button class="btn secondary" id="magi2-add-image" type="button">Add an image</button>
-        <button class="btn secondary" id="magi2-add-video" type="button">Add a video</button>
-        <button class="btn secondary" id="magi2-add-audio" type="button">Add an audio clip</button>
-      </p>
-      <div class="row">
-        <div class="grow"><input id="magi2-ref-url" type="text" placeholder="or paste a reference link"></div>
-        <select id="magi2-ref-url-kind">
-          <option value="image">Image</option>
-          <option value="video">Video</option>
-          <option value="audio">Audio</option>
-        </select>
-        <button class="btn secondary" id="magi2-add-url" type="button">Add the link</button>
-      </div>
-      <p class="muted" id="magi2-ref-msg"></p>
-      <input id="magi2-ref-file" type="file" style="display:none">
-    </div>
-
-    <div id="image-opts" style="display:none">
-      <div class="row">
-        <div class="grow">
-          <label class="flabel" for="image-model">Image model</label>
-          <select id="image-model"></select>
-        </div>
-        <div id="image-size-wrap">
-          <label class="flabel" for="image-size">Size</label>
-          <select id="image-size"></select>
-        </div>
-      </div>
-      <div class="modelrail-wrap" id="image-rail-wrap">
-        <div class="modelrail-head"><span class="modelrail-title">Pick a model</span><span class="modelrail-note">Tap a card to pick it</span></div>
-        <div class="modelrail" id="image-rail"></div>
-      </div>
-      <div id="image-gen-prompt-wrap">
-        <label class="flabel" for="image-gen-prompt">Prompt</label>
-        <textarea id="image-gen-prompt" rows="3" placeholder="Describe the image… e.g. a lighthouse at dusk, waves crashing, dramatic sky"></textarea>
-        <label class="flabel" for="image-draft-model">Improve my prompt</label>
-        <select id="image-draft-model">
-          <optgroup label="Free Models">
-            <option value="openrouter:nvidia/nemotron-3-ultra-550b-a55b:free" selected>Nemotron 3 Ultra 550B</option>
-            <option value="openrouter:google/gemma-4-31b-it:free">Gemma 4 31B</option>
-            <option value="openrouter:nvidia/nemotron-3.5-lightning:free">Nemotron 3.5 Lightning</option>
-          <option value="numes:moonshotai/kimi-k3.1-pro:free">Kimi K3.1 Pro</option>
-          <option value="numes:z-ai/glm-5.3:free">GLM 5.3</option>
-          <option value="numes:z-ai/glm-5.3-flash:free">GLM 5.3 Flash</option>
-          <option value="numes:deepseek/deepseek-v4.1-flash:free">DeepSeek V4.1 Flash</option>
-            <option value="numes:dealignai/deepseek-v4.1-flash-uncensored-fp8:free">DeepSeek V4.1 Flash Uncensored FP8</option>
-            <option value="numes:dealignai/glm-5.3-uncensored-fp8:free">GLM 5.3 Uncensored FP8</option>
-            <option value="numes:dealignai/glm-5.3-flash-uncensored-fp8:free">GLM 5.3 Flash Uncensored FP8</option>
-            <option value="numes:uniboshi/kimi-k3-abliterated-v1:free">Kimi K3 Abliterated</option>
-          </optgroup>
-          <optgroup label="Regular Models">
-            <option disabled data-tier-sep="1">$$</option>
-            <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-            <option value="venice:llama-3.3-70b">Llama 3.3 70B</option>
-            <option disabled data-tier-sep="1">$$$</option>
-            <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-            <option value="venice:z-ai-glm-5-3">GLM 5.3</option>
-            <option value="openrouter:x-ai/grok-4.7">Grok 4.7</option>
-            <option disabled data-tier-sep="1">$$$$</option>
-            <option value="openrouter:anthropic/claude-sonnet-5">Claude Sonnet 5</option>
-            <option value="openrouter:google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
-            <option value="gemini:gemini-4-neon">Gemini 4 Neon</option>
-            <option value="openrouter:openai/gpt-5.5">GPT-5.5</option>
-          </optgroup>
-          <optgroup label="Uncensored Models">
-            <option disabled data-tier-sep="1">$</option>
-            <option value="venice:olafangensan-glm-4.7-flash-heretic">GLM 4.7 Flash Heretic</option>
-            <option value="refuseless:deepseek-v4.1-flash-abliterated">DeepSeek V4.1 Flash 1017 Abliterated</option>
-            <option value="refuseless:deepseek-v4.1-flash-abliterated-fast">DeepSeek V4.1 Flash 1017 Fast Abliterated</option>
-            <option value="refuseless:glm-5.3-flash-abliterated">GLM 5.3 Flash Abliterated</option>
-            <option value="venice:gemma-4-uncensored">Gemma 4 Uncensored</option>
-            <option value="venice:glm-5-3-flash-uncensored">GLM 5.3 Flash Uncensored</option>
-            <option value="openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition">Dolphin Mistral 24B</option>
-            <option value="venice:venice-uncensored-1-2">Venice Uncensored 1.2</option>
-            <option value="deepseek-v4.1-flash-1017-uncensored">DeepSeek V4.1 Flash</option>
-            <option value="glm-5.3-flash-uncensored">GLM-5.3 Flash</option>
-            <option disabled data-tier-sep="1">$$</option>
-            <option value="morph:morph-dsv41flash-abliterated">DeepSeek V4.1 Flash Abliterated</option>
-            <option value="venice:deepseek-v4-1-flash-1017-uncensored">DeepSeek V4.1 Flash 1017 Uncensored</option>
-            <option value="venice:deepseek-v4-1-flash-uncensored">DeepSeek V4.1 Flash Uncensored</option>
-            <option value="venice:e2ee-deepseek-v4-1-flash-1017-abliterated">DeepSeek V4.1 Flash 1017 Abliterated (E2EE)</option>
-            <option value="venice:venice-uncensored-role-play">Venice Role Play Uncensored</option>
-            <option value="venice:aion-labs-aion-3-0-mini">Aion 3.0 Mini</option>
-            <option value="venice:aion-labs-aion-3-5-mini">Aion 3.5 Mini</option>
-            <option value="refuseless:glm-5.3-abliterated">GLM 5.3 Abliterated</option>
-            <option value="venice:qwen-3-8-27b">Qwen 3.8 27B</option>
-            <option value="venice:abliteration-abliterated-model-large-flash">Abliterated Large Flash</option>
-            <option disabled data-tier-sep="1">$$$</option>
-            <option value="venice:qwen-3-6-plus">Qwen 3.6 Plus Uncensored</option>
-            <option value="venice:abliteration-abliterated-model-large-v2">Abliterated Large V2</option>
-            <option disabled data-tier-sep="1">$$$$</option>
-            <option value="venice:aion-labs-aion-3-5">Aion 3.5</option>
-            <option value="kimi-k3.1-pro-uncensored">Kimi K3.1 Pro</option>
-          </optgroup>
-        </select>
-        <p><button class="btn secondary" id="image-help-btn" type="button">Improve my prompt</button></p>
-        <p id="image-help-msg"></p>
-      </div>
-      <div id="image-character-wrap" style="display:none">
-        <label class="flabel" for="image-character">Saved character</label>
-        <select id="image-character"><option value="">None</option></select>
-        <div id="image-character-elements"></div>
-        <p class="muted"><a href="/library#characters">Manage characters in your library</a></p>
-      </div>
-      <div id="image-ref-wrap" style="display:none">
-        <label class="flabel" for="image-ref-file" id="image-ref-label">Reference pictures</label>
-        <input id="image-ref-file" type="file" accept="image/png,image/jpeg" style="display:none">
-        <div id="image-ref-preview"></div>
-        <p class="muted" id="image-ref-note"></p>
-      </div>
-      <div id="image-edit-wrap" style="display:none">
-        <label class="flabel" for="image-edit-file">Image to edit (PNG or JPEG)</label>
-        <input id="image-edit-file" type="file" accept="image/png,image/jpeg" style="display:none">
-        <p class="muted">This model edits one uploaded image. The size stays the same.</p>
-        <label class="flabel" for="image-edit-prompt">What should change in your image</label>
-        <textarea id="image-edit-prompt" rows="3" placeholder="change the jacket to black leather, keep the face, the pose and the room exactly the same"></textarea>
-        <label class="flabel" for="image-edit-draft-model">Improve my prompt</label>
-        <select id="image-edit-draft-model">
-          <optgroup label="Free Models">
-            <option value="openrouter:nvidia/nemotron-3-ultra-550b-a55b:free" selected>Nemotron 3 Ultra 550B</option>
-            <option value="openrouter:google/gemma-4-31b-it:free">Gemma 4 31B</option>
-            <option value="openrouter:nvidia/nemotron-3.5-lightning:free">Nemotron 3.5 Lightning</option>
-          <option value="numes:moonshotai/kimi-k3.1-pro:free">Kimi K3.1 Pro</option>
-          <option value="numes:z-ai/glm-5.3:free">GLM 5.3</option>
-          <option value="numes:z-ai/glm-5.3-flash:free">GLM 5.3 Flash</option>
-          <option value="numes:deepseek/deepseek-v4.1-flash:free">DeepSeek V4.1 Flash</option>
-            <option value="numes:dealignai/deepseek-v4.1-flash-uncensored-fp8:free">DeepSeek V4.1 Flash Uncensored FP8</option>
-            <option value="numes:dealignai/glm-5.3-uncensored-fp8:free">GLM 5.3 Uncensored FP8</option>
-            <option value="numes:dealignai/glm-5.3-flash-uncensored-fp8:free">GLM 5.3 Flash Uncensored FP8</option>
-            <option value="numes:uniboshi/kimi-k3-abliterated-v1:free">Kimi K3 Abliterated</option>
-          </optgroup>
-          <optgroup label="Regular Models">
-            <option disabled data-tier-sep="1">$$</option>
-            <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-            <option value="venice:llama-3.3-70b">Llama 3.3 70B</option>
-            <option disabled data-tier-sep="1">$$$</option>
-            <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-            <option value="venice:z-ai-glm-5-3">GLM 5.3</option>
-            <option value="openrouter:x-ai/grok-4.7">Grok 4.7</option>
-            <option disabled data-tier-sep="1">$$$$</option>
-            <option value="openrouter:anthropic/claude-sonnet-5">Claude Sonnet 5</option>
-            <option value="openrouter:google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
-            <option value="gemini:gemini-4-neon">Gemini 4 Neon</option>
-            <option value="openrouter:openai/gpt-5.5">GPT-5.5</option>
-          </optgroup>
-          <optgroup label="Uncensored Models">
-            <option disabled data-tier-sep="1">$</option>
-            <option value="venice:olafangensan-glm-4.7-flash-heretic">GLM 4.7 Flash Heretic</option>
-            <option value="refuseless:deepseek-v4.1-flash-abliterated">DeepSeek V4.1 Flash 1017 Abliterated</option>
-            <option value="refuseless:deepseek-v4.1-flash-abliterated-fast">DeepSeek V4.1 Flash 1017 Fast Abliterated</option>
-            <option value="refuseless:glm-5.3-flash-abliterated">GLM 5.3 Flash Abliterated</option>
-            <option value="venice:gemma-4-uncensored">Gemma 4 Uncensored</option>
-            <option value="venice:glm-5-3-flash-uncensored">GLM 5.3 Flash Uncensored</option>
-            <option value="openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition">Dolphin Mistral 24B</option>
-            <option value="venice:venice-uncensored-1-2">Venice Uncensored 1.2</option>
-            <option value="deepseek-v4.1-flash-1017-uncensored">DeepSeek V4.1 Flash</option>
-            <option value="glm-5.3-flash-uncensored">GLM-5.3 Flash</option>
-            <option disabled data-tier-sep="1">$$</option>
-            <option value="morph:morph-dsv41flash-abliterated">DeepSeek V4.1 Flash Abliterated</option>
-            <option value="venice:deepseek-v4-1-flash-1017-uncensored">DeepSeek V4.1 Flash 1017 Uncensored</option>
-            <option value="venice:deepseek-v4-1-flash-uncensored">DeepSeek V4.1 Flash Uncensored</option>
-            <option value="venice:e2ee-deepseek-v4-1-flash-1017-abliterated">DeepSeek V4.1 Flash 1017 Abliterated (E2EE)</option>
-            <option value="venice:venice-uncensored-role-play">Venice Role Play Uncensored</option>
-            <option value="venice:aion-labs-aion-3-0-mini">Aion 3.0 Mini</option>
-            <option value="venice:aion-labs-aion-3-5-mini">Aion 3.5 Mini</option>
-            <option value="refuseless:glm-5.3-abliterated">GLM 5.3 Abliterated</option>
-            <option value="venice:qwen-3-8-27b">Qwen 3.8 27B</option>
-            <option value="venice:abliteration-abliterated-model-large-flash">Abliterated Large Flash</option>
-            <option disabled data-tier-sep="1">$$$</option>
-            <option value="venice:qwen-3-6-plus">Qwen 3.6 Plus Uncensored</option>
-            <option value="venice:abliteration-abliterated-model-large-v2">Abliterated Large V2</option>
-            <option disabled data-tier-sep="1">$$$$</option>
-            <option value="venice:aion-labs-aion-3-5">Aion 3.5</option>
-            <option value="kimi-k3.1-pro-uncensored">Kimi K3.1 Pro</option>
-          </optgroup>
-        </select>
-        <p><button class="btn secondary" id="image-edit-help-btn" type="button">Improve my prompt</button></p>
-        <p id="image-edit-help-msg"></p>
-        <div id="image-edit-preview"></div>
-      </div>
-      <div id="image-control-fields"></div>
-      <p class="muted" id="image-shelf-note"></p>
-      <div id="image-result-wrap" style="display:none">
-        <img id="image-result" style="max-width:100%;border-radius:12px" alt="Your image">
-        <p><span id="image-result-save"></span></p>
-      </div>
-    </div>
-
-    <div class="modelrail-wrap" id="video-rail-wrap">
-      <div class="modelrail-head"><span class="modelrail-title">Pick a model</span><span class="modelrail-note">Tap a card to pick it</span></div>
-      <div class="modelrail" id="video-rail"></div>
-    </div>
-    <div id="audio-opts" style="display:none">
-      <div class="row">
-        <div class="grow">
-          <label class="flabel" for="audio-model">Audio model</label>
-          <select id="audio-model"></select>
-        </div>
-      </div>
-      <div id="audio-gen-prompt-wrap">
-        <label class="flabel" for="audio-gen-prompt"><span id="audio-prompt-label">Prompt</span></label>
-        <textarea id="audio-gen-prompt" rows="3" placeholder="Write what the audio should say or sound like"></textarea>
-      </div>
-      <div id="audio-lyrics-wrap" style="display:none">
-        <label class="flabel" for="audio-lyrics">Lyrics</label>
-        <textarea id="audio-lyrics" rows="4" placeholder="Write the words of the song"></textarea>
-      </div>
-      <div id="audio-refs" style="display:none">
-        <label class="flabel">References</label>
-        <div class="ref-list" id="audio-ref-list"></div>
-        <div class="row" id="audio-ref-add-row" style="margin-top:8px"></div>
-        <div class="row" style="margin-top:8px">
-          <div class="grow"><input id="audio-ref-url" type="text" placeholder="or paste a reference link"></div>
-          <select id="audio-ref-url-kind" aria-label="Reference link kind"></select>
-          <button class="btn secondary" id="audio-add-url" type="button">Add the link</button>
-        </div>
-        <p class="muted" id="audio-ref-note"></p>
-        <input id="audio-ref-file" type="file" style="display:none">
-      </div>
-      <div id="audio-control-fields"></div>
-      <p class="muted" id="audio-shelf-note"></p>
-      <div id="audio-result-wrap" style="display:none">
-        <audio id="audio-result" controls style="width:100%"></audio>
-        <p><span id="audio-result-save"></span></p>
-      </div>
-    </div>
-
-    <div class="row">
-      <div class="grow">
-        <label class="flabel" for="model">Model</label>
-        <select id="model-group" aria-label="Model group">
-          <option value="all">All groups</option>
-          <option value="free">Free templates and tools</option>
-          <option value="paid">Regular Models</option>
-          <option value="uncensored">Uncensored Models</option>
-        </select>
-        <input id="model-search" type="search" placeholder="Search models" aria-label="Search models">
-        <select id="model">
-          <option value="seedance">Seedance 2.5</option>
-        </select>
-      </div>
-      <div id="length-house">
-        <label class="flabel">Length</label>
-        <div class="dur" id="segments-seg"></div>
-        <select id="segments" style="display:none">
-          <option value="1" selected>1 segment, about 5 seconds</option>
-          <option value="2">2 segments, about 10 seconds</option>
-          <option value="3">3 segments, about 15 seconds</option>
-          <option value="4">4 segments, about 20 seconds</option>
-          <option value="5">5 segments, about 25 seconds</option>
-          <option value="6">6 segments, about 30 seconds</option>
-          <option value="7">7 segments, about 35 seconds</option>
-          <option value="8">8 segments, about 40 seconds</option>
-          <option value="9">9 segments, about 45 seconds</option>
-          <option value="10">10 segments, about 50 seconds</option>
-          <option value="11">11 segments, about 55 seconds</option>
-          <option value="12">12 segments, about 60 seconds</option>
-        </select>
-      </div>
-      <div id="length-api" style="display:none">
-        <label class="flabel">Length</label>
-        <div class="dur" id="duration-seg"></div>
-        <select id="duration" style="display:none">
-          <option value="5">5 seconds</option>
-          <option value="10">10 seconds</option>
-          <option value="15">15 seconds</option>
-          <option value="20">20 seconds</option>
-          <option value="30">30 seconds</option>
-        </select>
-        <p class="muted">Longer videos join clips together. You pay per second.</p>
-      </div>
-      <div id="resolution-wrap" style="display:none">
-        <label class="flabel" for="resolution">Size</label>
-        <select id="resolution">
-          <option value="480p">480 x 854</option>
-          <option value="720p" selected>720 x 1280</option>
-          <option value="1080p">1080 x 1920</option>
-        </select>
-      </div>
-      <div id="aspect-wrap">
-        <label class="flabel" for="aspect">Aspect ratio</label>
-        <select id="aspect">
-          <option value="9:16" selected>9:16 vertical</option>
-          <option value="16:9">16:9 wide</option>
-          <option value="1:1">1:1 square</option>
-        </select>
-      </div>
-    </div>
-    <div id="kling4-opts" style="display:none">
-      <div class="row">
-        <div class="grow">
-          <label class="flabel" for="kling4-audio">Model sound</label>
-          <select id="kling4-audio">
-            <option value="on" selected>On</option>
-            <option value="off">Off</option>
-          </select>
-        </div>
-        <div class="grow">
-          <label class="flabel" for="kling4-picture">Picture</label>
-          <select id="kling4-picture">
-            <option value="standard" selected>Standard</option>
-            <option value="hdr">HDR</option>
-            <option value="dolby_vision">Dolby Vision</option>
-          </select>
-        </div>
-      </div>
-      <p class="muted">Kling 4.0 at 4K. Sound costs the same. HDR and Dolby Vision cost more. A start picture sets the shape.</p>
-    </div>
-    <div id="pixverse-v7-opts" style="display:none">
-      <label class="flabel" for="pixverse-v7-audio">Model sound</label>
-      <select id="pixverse-v7-audio">
-        <option value="on" selected>On</option>
-        <option value="off">Off</option>
-      </select>
-      <p class="muted">Sound costs the same. A start picture sets the shape.</p>
-    </div>
-    <div id="motion-fields" style="display:none">
-      <div id="motion-fields-story" style="display:none">
-        <label>Story title</label>
-        <input id="mf-story-title" type="text" maxlength="90" placeholder="The day the river sang">
-        <label>Your story</label>
-        <textarea id="mf-story-lines" rows="8" maxlength="1100" placeholder="First line of your story"></textarea>
-        <p class="muted">One line per row. Use three to eight lines.</p>
-      </div>
-      <div id="motion-fields-sting" style="display:none">
-        <label>Name or words for the sting</label>
-        <input id="mf-sting-headline" type="text" maxlength="90" placeholder="Your big words go here">
-        <label>Smaller line under it</label>
-        <input id="mf-sting-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-      </div>
-      <div id="motion-fields-explainer" style="display:none">
-        <label>Headline</label>
-        <input id="mf-expl-headline" type="text" maxlength="90" placeholder="The one thing to remember">
-        <label>Your points</label>
-        <textarea id="mf-expl-points" rows="4" maxlength="1100" placeholder="First point, short and plain"></textarea>
-        <p class="muted">One point per row. Use one to four points.</p>
-        <div id="mf-expl-aspect-wrap">
-          <label>Video shape</label>
-          <select id="mf-expl-aspect">
-            <option value="9:16" selected>Tall video</option>
-            <option value="16:9">Wide video</option>
-          </select>
-          <label style="display:block;margin-top:14px"><input id="mf-expl-voice" type="checkbox" style="width:auto;height:auto;margin-right:8px">Add a standard voice</label>
-          <p class="muted">It reads the headline and each point. Scenes stretch to fit.</p>
-        </div>
-      </div>
-      <div id="motion-fields-kinetic" style="display:none">
-        <label>Your lines</label>
-        <textarea id="mf-kinetic-words" rows="6" maxlength="300" placeholder="Short lines, a few words each"></textarea>
-        <p class="muted">One line per row. Use two to six lines. Keep each under 42 characters.</p>
-      </div>
-      <div id="motion-fields-intro" style="display:none">
-        <label>Name or words for the intro</label>
-        <input id="mf-intro-headline" type="text" maxlength="90" placeholder="Your name or your big words">
-        <label>Smaller line under it</label>
-        <input id="mf-intro-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-      </div>
-      <div id="motion-fields-outro" style="display:none">
-        <label>Name or words for the end card</label>
-        <input id="mf-outro-headline" type="text" maxlength="90" placeholder="Your name or your big words">
-        <label>Smaller line under it</label>
-        <input id="mf-outro-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-        <label>Button words at the end</label>
-        <input id="mf-outro-cta" type="text" maxlength="40" placeholder="Book now">
-      </div>
-      <div id="motion-fields-chart" style="display:none">
-        <label>Chart title</label>
-        <input id="mf-chart-title" type="text" maxlength="90" placeholder="Bookings by month">
-        <label>Your numbers</label>
-        <textarea id="mf-chart-data" rows="6" maxlength="2000" placeholder="January, 120"></textarea>
-        <p class="muted">One point per row, like January, 120. Use two to twelve points. Headers are skipped.</p>
-        <label>Or load a CSV file</label>
-        <input id="mf-chart-file" type="file" accept=".csv,text/csv,text/plain">
-      </div>
-      <div id="motion-fields-turntable3d" style="display:none">
-        <label>Headline</label>
-        <input id="mf-turntable3d-headline" type="text" maxlength="90" placeholder="The mug that sells itself">
-        <label>Smaller line under it</label>
-        <input id="mf-turntable3d-subline" type="text" maxlength="120" placeholder="Now in five colors">
-      </div>
-      <div id="motion-fields-globe3d" style="display:none">
-        <label>Headline</label>
-        <input id="mf-globe3d-headline" type="text" maxlength="90" placeholder="We ship everywhere">
-        <label>Smaller line under it</label>
-        <input id="mf-globe3d-subline" type="text" maxlength="120" placeholder="Forty countries and counting">
-      </div>
-      <div id="motion-fields-citypin3d" style="display:none">
-        <label>Headline</label>
-        <input id="mf-citypin3d-headline" type="text" maxlength="90" placeholder="Find us downtown">
-        <label>Smaller line under it</label>
-        <input id="mf-citypin3d-subline" type="text" maxlength="120" placeholder="Two blocks from the square">
-      </div>
-      <div id="motion-fields-house3d" style="display:none">
-        <label>Headline</label>
-        <input id="mf-house3d-headline" type="text" maxlength="90" placeholder="Built for you">
-        <label>Smaller line under it</label>
-        <input id="mf-house3d-subline" type="text" maxlength="120" placeholder="From the ground up in ninety days">
-      </div>
-      <div id="motion-fields-bars3d" style="display:none">
-        <label>Chart title</label>
-        <input id="mf-bars3d-title" type="text" maxlength="90" placeholder="Bookings by month">
-        <label>Your numbers</label>
-        <textarea id="mf-bars3d-data" rows="6" maxlength="2000" placeholder="January, 120"></textarea>
-        <p class="muted">One point per row, like January, 120. Use two to twelve points.</p>
-      </div>
-      <div id="motion-fields-presenter" style="display:none">
-        <label>Your photo</label>
-        <input id="mf-presenter-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted" id="mf-presenter-photo-note">Use a clear head and shoulders photo. We check it first.</p>
-        <label>What it says</label>
-        <textarea id="mf-presenter-script" rows="5" maxlength="900" placeholder="Say the words your presenter speaks out loud"></textarea>
-        <p class="muted">Standard voice. Keep it under about a minute.</p>
-        <label>Mouth across the photo, percent</label>
-        <input id="mf-presenter-mouth-x" type="number" min="5" max="95" step="1" value="50">
-        <label>Mouth down the photo, percent</label>
-        <input id="mf-presenter-mouth-y" type="number" min="5" max="95" step="1" value="68">
-        <p class="muted">50 across is the middle. 68 down fits most photos. Nudge it to the mouth.</p>
-      </div>
-      <div id="motion-fields-showcase3d" style="display:none">
-        <label>Your product photo</label>
-        <input id="mf-showcase3d-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted">Use a clear product photo. We check it first.</p>
-        <label>Headline</label>
-        <input id="mf-showcase3d-headline" maxlength="90" placeholder="The words that land over it">
-        <label>Smaller line under it</label>
-        <input id="mf-showcase3d-subline" maxlength="120" placeholder="One short line">
-      </div>
-      <div id="motion-fields-logodraw" style="display:none">
-        <label>Headline</label>
-        <input id="mf-logodraw-headline" maxlength="90" placeholder="The words that land under the mark">
-      </div>
-      <div id="motion-fields-particles" style="display:none">
-        <label>Headline</label>
-        <input id="mf-particles-headline" type="text" maxlength="90" placeholder="We just hit ten thousand guests">
-        <label>Smaller line under it</label>
-        <input id="mf-particles-subline" type="text" maxlength="120" placeholder="Thank you to every one of you">
-      </div>
-      <div id="motion-fields-vectorscene" style="display:none">
-        <label>Headline</label>
-        <input id="mf-vectorscene-headline" type="text" maxlength="90" placeholder="Morning at the lake house">
-        <label>Smaller line under it</label>
-        <input id="mf-vectorscene-subline" type="text" maxlength="120" placeholder="Coffee is on at seven">
-      </div>
-      <div id="motion-fields-laptopreveal" style="display:none">
-        <label>Headline</label>
-        <input id="mf-laptopreveal-headline" type="text" maxlength="60" placeholder="Your product, ready to show">
-        <label>Smaller line under it</label>
-        <input id="mf-laptopreveal-subline" type="text" maxlength="90" placeholder="One clear reason to look">
-        <label>Your points</label>
-        <textarea id="mf-laptopreveal-points" rows="3" maxlength="160" placeholder="First point, short and plain"></textarea>
-        <p class="muted">One point per row. Use up to three.</p>
-        <label>Video shape</label>
-        <select id="mf-laptopreveal-aspect">
-          <option value="16:9" selected>Wide video</option>
-          <option value="9:16">Tall video</option>
-        </select>
-        <label>Screenshot if you want one</label>
-        <input id="mf-laptopreveal-photo" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-        <p class="muted">Leave it empty for a clean product screen. We check uploads first.</p>
-      </div>
-      <div id="motion-fields-stickman" style="display:none">
-        <label>Headline</label>
-        <input id="mf-stickman-headline" type="text" maxlength="60" placeholder="How it works">
-        <label>Your points</label>
-        <textarea id="mf-stickman-points" rows="4" maxlength="270" placeholder="First point, short and plain"></textarea>
-        <p class="muted">One point per row. Use two to four. No voice.</p>
-        <label>Video shape</label>
-        <select id="mf-stickman-aspect">
-          <option value="16:9" selected>Wide video</option>
-          <option value="9:16">Tall video</option>
-        </select>
-      </div>
-      <div id="mf-sfx-wrap" style="display:none">
-        <label>Sound effects</label>
-        <select id="mf-sfx">
-          <option value="off" selected>Off</option>
-          <option value="subtle">Subtle</option>
-          <option value="bold">Bold</option>
-        </select>
-        <p class="muted">Small sounds land with the movement.</p>
-      </div>
-      <label style="display:block;margin-top:14px"><input id="mf-gif" type="checkbox" style="width:auto;height:auto;margin-right:8px">Also make a GIF</label>
-      <p class="muted">A GIF of the opening. It lands in your library.</p>
-      <label>Accent color</label>
-      <input id="mf-color" type="color" value="#6366f1" style="width:90px;height:44px;padding:2px">
-      <p class="muted">Free. It can take a few minutes to start. Free accounts count it toward five clips.</p>
-    </div>
-    <p class="muted" id="model-note"></p>
-    <p class="muted" id="segments-note"></p>
-
-    <div id="titlecard-fields" style="display:none">
-    <p class="muted">Title, stat, and promo cards. Or caption a clip. Free, but may take a few minutes.</p>
-    <label>Style</label>
-    <select id="tpl-template">
-      <optgroup label="Titles">
-      <option value="title">Title card</option>
-      <option value="captions">Captions over a clip</option>
-      <option value="stat">Stat card</option>
-      <option value="promo">Promo card</option>
-      </optgroup>
-    </select>
-    <div id="tpl-fields-title">
-      <label>Headline</label>
-      <input id="tpl-title-headline" type="text" maxlength="90" placeholder="Your big words go here">
-      <label>Smaller line under it</label>
-      <input id="tpl-title-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-    </div>
-    <div id="tpl-fields-captions" style="display:none">
-      <label>Your clip</label>
-      <input id="tpl-clip-file" type="file" accept="video/*">
-      <label>Words on the clip</label>
-      <input id="tpl-caption" type="text" maxlength="120" placeholder="The words that sit on your clip">
-    </div>
-    <div id="tpl-fields-stat" style="display:none">
-      <label>The big number or short stat</label>
-      <input id="tpl-stat" type="text" maxlength="20" placeholder="12000">
-      <label>What the stat means</label>
-      <input id="tpl-stat-label" type="text" maxlength="90" placeholder="happy guests this year">
-    </div>
-    <div id="tpl-fields-promo" style="display:none">
-      <label>Headline</label>
-      <input id="tpl-promo-headline" type="text" maxlength="90" placeholder="Your big words go here">
-      <label>Smaller line under it</label>
-      <input id="tpl-promo-subline" type="text" maxlength="120" placeholder="One short line says the rest">
-      <label>Button words at the end</label>
-      <input id="tpl-promo-cta" type="text" maxlength="40" placeholder="Book now">
-    </div>
-    <label>Accent color</label>
-    <input id="tpl-color" type="color" value="#6366f1" style="width:90px;height:44px;padding:2px">
-    <p class="muted" id="tpl-note">Free titles count toward the five free clips on a free account.</p>
-    <div id="botcheck4"></div>
-    <p id="tpl-msg"></p>
-    </div>
-
-    <div id="shorts-fields" style="display:none">
-    <p class="muted">Voice, captions, and music over stock or AI pictures. Free. It may take a few minutes.</p>
-    <div id="short-script-wrap">
-      <label>Your script</label>
-      <textarea id="short-script" rows="8" maxlength="2200" placeholder="Write your script. The voice reads it as written."></textarea>
-      <p class="muted" id="short-script-length-note">Your video length is estimated from your script length.</p>
-      <p class="muted" id="short-script-estimate"></p>
-      <label>Improve my script</label>
-      <select id="short-draft-model">
-        <optgroup label="Free Models">
-          <option value="openrouter:nvidia/nemotron-3-ultra-550b-a55b:free" selected>Nemotron 3 Ultra 550B</option>
-          <option value="openrouter:google/gemma-4-31b-it:free">Gemma 4 31B</option>
-          <option value="openrouter:nvidia/nemotron-3.5-lightning:free">Nemotron 3.5 Lightning</option>
-          <option value="numes:moonshotai/kimi-k3.1-pro:free">Kimi K3.1 Pro</option>
-          <option value="numes:z-ai/glm-5.3:free">GLM 5.3</option>
-          <option value="numes:z-ai/glm-5.3-flash:free">GLM 5.3 Flash</option>
-          <option value="numes:deepseek/deepseek-v4.1-flash:free">DeepSeek V4.1 Flash</option>
-          <option value="numes:dealignai/deepseek-v4.1-flash-uncensored-fp8:free">DeepSeek V4.1 Flash Uncensored FP8</option>
-          <option value="numes:dealignai/glm-5.3-uncensored-fp8:free">GLM 5.3 Uncensored FP8</option>
-          <option value="numes:dealignai/glm-5.3-flash-uncensored-fp8:free">GLM 5.3 Flash Uncensored FP8</option>
-          <option value="numes:uniboshi/kimi-k3-abliterated-v1:free">Kimi K3 Abliterated</option>
-        </optgroup>
-        <optgroup label="Regular Models">
-          <option disabled data-tier-sep="1">$$</option>
-          <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-          <option value="venice:llama-3.3-70b">Llama 3.3 70B</option>
-          <option disabled data-tier-sep="1">$$$</option>
-          <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-          <option value="venice:z-ai-glm-5-3">GLM 5.3</option>
-          <option value="openrouter:x-ai/grok-4.7">Grok 4.7</option>
-          <option disabled data-tier-sep="1">$$$$</option>
-          <option value="openrouter:anthropic/claude-sonnet-5">Claude Sonnet 5</option>
-          <option value="openrouter:google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
-          <option value="gemini:gemini-4-neon">Gemini 4 Neon</option>
-          <option value="openrouter:openai/gpt-5.5">GPT-5.5</option>
-        </optgroup>
-        <optgroup label="Uncensored Models">
-          <option disabled data-tier-sep="1">$</option>
-          <option value="venice:olafangensan-glm-4.7-flash-heretic">GLM 4.7 Flash Heretic</option>
-          <option value="refuseless:deepseek-v4.1-flash-abliterated">DeepSeek V4.1 Flash 1017 Abliterated</option>
-          <option value="refuseless:deepseek-v4.1-flash-abliterated-fast">DeepSeek V4.1 Flash 1017 Fast Abliterated</option>
-          <option value="refuseless:glm-5.3-flash-abliterated">GLM 5.3 Flash Abliterated</option>
-          <option value="venice:gemma-4-uncensored">Gemma 4 Uncensored</option>
-          <option value="venice:glm-5-3-flash-uncensored">GLM 5.3 Flash Uncensored</option>
-          <option value="openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition">Dolphin Mistral 24B</option>
-          <option value="venice:venice-uncensored-1-2">Venice Uncensored 1.2</option>
-          <option value="deepseek-v4.1-flash-1017-uncensored">DeepSeek V4.1 Flash</option>
-          <option value="glm-5.3-flash-uncensored">GLM-5.3 Flash</option>
-          <option disabled data-tier-sep="1">$$</option>
-          <option value="morph:morph-dsv41flash-abliterated">DeepSeek V4.1 Flash Abliterated</option>
-          <option value="venice:deepseek-v4-1-flash-1017-uncensored">DeepSeek V4.1 Flash 1017 Uncensored</option>
-          <option value="venice:deepseek-v4-1-flash-uncensored">DeepSeek V4.1 Flash Uncensored</option>
-          <option value="venice:e2ee-deepseek-v4-1-flash-1017-abliterated">DeepSeek V4.1 Flash 1017 Abliterated (E2EE)</option>
-          <option value="venice:venice-uncensored-role-play">Venice Role Play Uncensored</option>
-          <option value="venice:aion-labs-aion-3-0-mini">Aion 3.0 Mini</option>
-          <option value="venice:aion-labs-aion-3-5-mini">Aion 3.5 Mini</option>
-          <option value="refuseless:glm-5.3-abliterated">GLM 5.3 Abliterated</option>
-          <option value="venice:qwen-3-8-27b">Qwen 3.8 27B</option>
-          <option value="venice:abliteration-abliterated-model-large-flash">Abliterated Large Flash</option>
-          <option disabled data-tier-sep="1">$$$</option>
-          <option value="venice:qwen-3-6-plus">Qwen 3.6 Plus Uncensored</option>
-          <option value="venice:abliteration-abliterated-model-large-v2">Abliterated Large V2</option>
-          <option disabled data-tier-sep="1">$$$$</option>
-          <option value="venice:aion-labs-aion-3-5">Aion 3.5</option>
-          <option value="kimi-k3.1-pro-uncensored">Kimi K3.1 Pro</option>
-        </optgroup>
-      </select>
-      <p><button class="btn secondary" id="short-help-btn" type="button">Improve my script</button></p>
-      <p id="short-help-msg"></p>
-      <label>Split my script</label>
-      <select id="short-split">
-        <option value="auto" selected>Auto</option>
-        <option value="lines">One scene per line</option>
-        <option value="sentences">One scene per sentence</option>
-        <option value="paragraphs">One scene per paragraph</option>
-      </select>
-    </div>
-    <label>Pictures</label>
-    <select id="short-visuals">
-      <option value="stock" selected>Stock footage</option>
-      <option value="ai">AI pictures</option>
-      <option value="overlay">B-roll overlays</option>
-    </select>
-    <div id="short-style-wrap" style="display:none">
-      <label>Picture style</label>
-      <select id="short-style">
-        <option value="photo">Photo</option>
-        <option value="illustration" selected>Illustration</option>
-        <option value="anime">Anime</option>
-        <option value="painting">Painting</option>
-        <option value="sketch">Simple sketch</option>
-      </select>
-      <p class="muted" id="short-style-note">One moving picture per line. AI pictures take longer than stock.</p>
-    </div>
-    <label>Voice</label>
-    <select id="short-voice">
-      <option value="af_heart" selected>Heart, American woman</option>
-      <option value="af_alloy">Alloy, American woman</option>
-      <option value="af_aoede">Aoede, American woman</option>
-      <option value="af_bella">Bella, American woman</option>
-      <option value="af_jessica">Jessica, American woman</option>
-      <option value="af_kore">Kore, American woman</option>
-      <option value="af_nicole">Nicole, American woman</option>
-      <option value="af_nova">Nova, American woman</option>
-      <option value="af_river">River, American woman</option>
-      <option value="af_sarah">Sarah, American woman</option>
-      <option value="af_sky">Sky, American woman</option>
-      <option value="am_adam">Adam, American man</option>
-      <option value="am_echo">Echo, American man</option>
-      <option value="am_eric">Eric, American man</option>
-      <option value="am_fenrir">Fenrir, American man</option>
-      <option value="am_liam">Liam, American man</option>
-      <option value="am_michael">Michael, American man</option>
-      <option value="am_onyx">Onyx, American man</option>
-      <option value="am_puck">Puck, American man</option>
-      <option value="am_santa">Santa, American man</option>
-      <option value="bf_alice">Alice, British woman</option>
-      <option value="bf_emma">Emma, British woman</option>
-      <option value="bf_isabella">Isabella, British woman</option>
-      <option value="bf_lily">Lily, British woman</option>
-      <option value="bm_daniel">Daniel, British man</option>
-      <option value="bm_fable">Fable, British man</option>
-      <option value="bm_george">George, British man</option>
-      <option value="bm_lewis">Lewis, British man</option>
-      <option value="clone">Voice cloning</option>
-    </select>
-    <p class="muted" id="short-voice-note"></p>
-    <div id="short-clone-opts" style="display:none">
-      <label>Reference clip</label>
-      <input id="short-clone-ref" type="file" accept="audio/*">
-      <p class="muted">A short clip of the voice to copy. A few seconds of clear speech works best.</p>
-      <label>What the clip says (optional)</label>
-      <input id="short-clone-ref-text" type="text" maxlength="300" placeholder="type the words spoken in the clip if you know them">
-    </div>
-    <label>Music</label>
-    <select id="short-music" autocomplete="off">
-      <option value="none" selected>No music</option>
-      <option value="custom">Custom, your own description</option>
-      <option value="house">Dreamy ambient</option>
-      <option value="calm">Calm piano</option>
-      <option value="upbeat">Upbeat pop</option>
-      <option value="cinematic">Cinematic strings</option>
-      <option value="lofi">Lofi chill</option>
-      <option value="acoustic">Acoustic folk</option>
-      <option value="jazz">Jazz lounge</option>
-      <option value="electronic">Electronic pulse</option>
-      <option value="corporate">Corporate bright</option>
-      <option value="epic">Epic trailer</option>
-      <option value="synthwave">Synthwave</option>
-      <option value="tropical">Tropical groove</option>
-    </select>
-    <div id="short-music-custom-wrap" style="display:none">
-      <label>Describe your music</label>
-      <input id="short-music-custom" type="text" maxlength="300" placeholder="slow solo piano with soft rain behind it">
-      <p class="muted">Custom music is paid only.</p>
-    </div>
-    <label>Captions</label>
-    <select id="short-captions">
-      <option value="classic" selected>Classic</option>
-      <option value="big">Big</option>
-      <option value="quiet">Quiet</option>
-      <option value="karaoke">Karaoke</option>
-      <option value="pop">Pop</option>
-      <option value="none">No captions</option>
-    </select>
-    <p class="muted">Karaoke lights each word. Pop springs each line in.</p>
-    <label style="font-weight:400;display:block">
-      <input type="checkbox" id="short-beat-sync" style="width:auto;margin:0 6px 0 0">
-      Cut on the beat</label>
-    <p class="muted">Cuts land on the music beat.</p>
-    <p class="muted" id="short-note">Free shorts count toward the five free clips on a free account.</p>
-    <div id="botcheck5"></div>
-    <p id="short-msg"></p>
-    </div>
-
-    <div id="drama-fields" style="display:none">
-    <p class="muted">Write an idea or script. We draft people, place, and four shots. Check them first.</p>
-    <div class="mode-toggle">
-      <button class="btn" id="drama-mode-idea" type="button">Write my story</button>
-      <button class="btn secondary" id="drama-mode-script" type="button">Use my script</button>
-    </div>
-    <div id="drama-idea-wrap">
-      <label>Your idea</label>
-      <textarea id="drama-idea" rows="3" maxlength="500" placeholder="two sisters open their late grandma's diner one last time"></textarea>
-    </div>
-    <div id="drama-script-wrap" style="display:none">
-      <label>Your script</label>
-      <textarea id="drama-script" rows="8" maxlength="4000" placeholder="Write the story with the lines people say. We shape it into four short shots."></textarea>
-    </div>
-    <label>Improve my prompt</label>
-    <select id="drama-draft-model">
-      <optgroup label="Free Models">
-        <option value="openrouter:nvidia/nemotron-3-ultra-550b-a55b:free" selected>Nemotron 3 Ultra 550B</option>
-        <option value="openrouter:google/gemma-4-31b-it:free">Gemma 4 31B</option>
-        <option value="openrouter:nvidia/nemotron-3.5-lightning:free">Nemotron 3.5 Lightning</option>
-          <option value="numes:moonshotai/kimi-k3.1-pro:free">Kimi K3.1 Pro</option>
-          <option value="numes:z-ai/glm-5.3:free">GLM 5.3</option>
-          <option value="numes:z-ai/glm-5.3-flash:free">GLM 5.3 Flash</option>
-          <option value="numes:deepseek/deepseek-v4.1-flash:free">DeepSeek V4.1 Flash</option>
-        <option value="numes:dealignai/deepseek-v4.1-flash-uncensored-fp8:free">DeepSeek V4.1 Flash Uncensored FP8</option>
-        <option value="numes:dealignai/glm-5.3-uncensored-fp8:free">GLM 5.3 Uncensored FP8</option>
-        <option value="numes:dealignai/glm-5.3-flash-uncensored-fp8:free">GLM 5.3 Flash Uncensored FP8</option>
-        <option value="numes:uniboshi/kimi-k3-abliterated-v1:free">Kimi K3 Abliterated</option>
-      </optgroup>
-      <optgroup label="Regular Models">
-        <option disabled data-tier-sep="1">$$</option>
-        <option value="gemini:gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-        <option value="venice:llama-3.3-70b">Llama 3.3 70B</option>
-        <option disabled data-tier-sep="1">$$$</option>
-        <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash</option>
-        <option value="venice:z-ai-glm-5-3">GLM 5.3</option>
-        <option value="openrouter:x-ai/grok-4.7">Grok 4.7</option>
-        <option disabled data-tier-sep="1">$$$$</option>
-        <option value="openrouter:anthropic/claude-sonnet-5">Claude Sonnet 5</option>
-        <option value="openrouter:google/gemini-3.1-pro-preview">Gemini 3.1 Pro</option>
-        <option value="gemini:gemini-4-neon">Gemini 4 Neon</option>
-        <option value="openrouter:openai/gpt-5.5">GPT-5.5</option>
-      </optgroup>
-      <optgroup label="Uncensored Models">
-        <option disabled data-tier-sep="1">$</option>
-        <option value="venice:olafangensan-glm-4.7-flash-heretic">GLM 4.7 Flash Heretic</option>
-        <option value="refuseless:deepseek-v4.1-flash-abliterated">DeepSeek V4.1 Flash 1017 Abliterated</option>
-        <option value="refuseless:deepseek-v4.1-flash-abliterated-fast">DeepSeek V4.1 Flash 1017 Fast Abliterated</option>
-        <option value="refuseless:glm-5.3-flash-abliterated">GLM 5.3 Flash Abliterated</option>
-        <option value="venice:gemma-4-uncensored">Gemma 4 Uncensored</option>
-        <option value="venice:glm-5-3-flash-uncensored">GLM 5.3 Flash Uncensored</option>
-        <option value="openrouter:cognitivecomputations/dolphin-mistral-24b-venice-edition">Dolphin Mistral 24B</option>
-        <option value="venice:venice-uncensored-1-2">Venice Uncensored 1.2</option>
-        <option value="deepseek-v4.1-flash-1017-uncensored">DeepSeek V4.1 Flash</option>
-        <option value="glm-5.3-flash-uncensored">GLM-5.3 Flash</option>
-        <option disabled data-tier-sep="1">$$</option>
-        <option value="morph:morph-dsv41flash-abliterated">DeepSeek V4.1 Flash Abliterated</option>
-        <option value="venice:deepseek-v4-1-flash-1017-uncensored">DeepSeek V4.1 Flash 1017 Uncensored</option>
-        <option value="venice:deepseek-v4-1-flash-uncensored">DeepSeek V4.1 Flash Uncensored</option>
-        <option value="venice:e2ee-deepseek-v4-1-flash-1017-abliterated">DeepSeek V4.1 Flash 1017 Abliterated (E2EE)</option>
-        <option value="venice:venice-uncensored-role-play">Venice Role Play Uncensored</option>
-        <option value="venice:aion-labs-aion-3-0-mini">Aion 3.0 Mini</option>
-        <option value="venice:aion-labs-aion-3-5-mini">Aion 3.5 Mini</option>
-        <option value="refuseless:glm-5.3-abliterated">GLM 5.3 Abliterated</option>
-        <option value="venice:qwen-3-8-27b">Qwen 3.8 27B</option>
-        <option value="venice:abliteration-abliterated-model-large-flash">Abliterated Large Flash</option>
-        <option disabled data-tier-sep="1">$$$</option>
-        <option value="venice:qwen-3-6-plus">Qwen 3.6 Plus Uncensored</option>
-        <option value="venice:abliteration-abliterated-model-large-v2">Abliterated Large V2</option>
-        <option disabled data-tier-sep="1">$$$$</option>
-        <option value="venice:aion-labs-aion-3-5">Aion 3.5</option>
-        <option value="kimi-k3.1-pro-uncensored">Kimi K3.1 Pro</option>
-      </optgroup>
-    </select>
-    <p><button class="btn" id="drama-draft-btn" type="button">Write my episode</button></p>
-    <div id="drama-board" style="display:none">
-      <h3 id="drama-title"></h3>
-      <p class="muted" id="drama-summary"></p>
-      <h3>People</h3>
-      <div id="drama-people"></div>
-      <h3>Place</h3>
-      <div id="drama-place"></div>
-      <h3>Shots</h3>
-      <div id="drama-shots"></div>
-      <label><input type="checkbox" id="drama-captions"> Add captions</label>
-      <p id="drama-quote-line"></p>
-    </div>
-    <p class="muted">Short drama is paid. Each episode counts toward your 5 free generations.</p>
-    <div id="botcheck6"></div>
-    <p id="drama-msg"></p>
-    </div>
-
-    <details class="more" id="more-opts">
-      <summary>More options</summary>
-
-      <div id="lane-wrap">
-        <label>Lane</label>
-        <select id="lane">
-          <option value="draft">Draft, fast preview, about 5 seconds</option>
-          <option value="production">Production, 720x1280, Creator plan or balance</option>
-        </select>
-        <p class="muted" id="lane-note"></p>
-      </div>
-
-      <div id="house-more">
-        <label id="endimg-label">End image (PNG, optional, Production lane)</label>
-        <input id="endimg" type="file" accept="image/png">
-      </div>
-
-      <p class="group-label">Camera and look</p>
-      <label>Camera moves (optional, up to 3 in order)</label>
-      <div id="presets"><p class="muted">Loading camera presets...</p></div>
-      <p class="muted" id="preset-chain"></p>
-      <div id="camspeed-wrap" style="display:none">
-        <label>Camera speed</label>
-        <select id="camera-speed">
-          <option value="0.5">0.5</option>
-          <option value="1">1</option>
-          <option value="1.5">1.5</option>
-          <option value="2">2</option>
-          <option value="2.5">2.5</option>
-          <option value="3" selected>3</option>
-        </select>
-      </div>
-      <label>Film look (optional)</label>
-      <div id="looks"></div>
-      <label>Effect (optional, one per video)</label>
-      <div id="effects"><p class="muted">Loading effects...</p></div>
-      <p class="muted" id="effect-note"></p>
-
-      <div id="character-opts">
-      <p class="group-label">Character (optional)</p>
-      <label>Saved character</label>
-      <select id="character"><option value="">None</option></select>
-      <p class="muted" id="character-note"></p>
-      <div id="character-elements"></div>
-      <p class="muted"><a href="/library#characters">Manage characters in your library</a></p>
-      <div id="character-new" style="display:none">
-        <label>Character name</label>
-        <input id="character-name" type="text" maxlength="60" placeholder="e.g. Nova">
-        <label>Reference images (up to 10)</label>
-        <input id="character-files" type="file" accept="image/png,image/jpeg" multiple>
-        <label>Character notes</label>
-        <textarea id="character-description" rows="2" maxlength="500" placeholder="Look, age, style, and role"></textarea>
-        <p><button class="btn secondary" id="character-save" type="button">Save character</button></p>
-        <p class="muted">No photos? Describe them above. Price shows first.</p>
-        <p><button class="btn secondary" id="character-portrait-price" type="button">Price portrait</button>
-        <button class="btn secondary" id="character-portrait" type="button" disabled>Make portrait</button></p>
-        <p class="muted" id="character-portrait-note"></p>
-      </div>
-      <p>
-        <button class="btn secondary" id="character-toggle" type="button">New character</button>
-        <button class="btn secondary" id="character-train" type="button" style="display:none">Train this character ($2.50)</button>
-      </p>
-      </div>
-
-      <div id="motion-opts" style="display:none">
-      <p class="group-label">Motion transfer</p>
-      <label>Motion video link</label>
-      <input id="motion-url" type="url" maxlength="1000" placeholder="https://... a short clip of the motion to copy">
-      <label>Motion video length (seconds)</label>
-      <input id="motion-seconds" type="number" min="2" max="30" step="1" placeholder="e.g. 8">
-      <p class="muted">Length follows the motion video.</p>
-      </div>
-
-      <p class="group-label">Sound</p>
-      <label>Music prompt (optional)</label>
-      <textarea id="music" rows="2" maxlength="300" placeholder="lo-fi piano with soft rain, slow and dreamy"></textarea>
-      <p class="muted" id="music-note"></p>
-      <label>Spoken line (optional)</label>
-      <textarea id="speech" rows="2" maxlength="1000" placeholder="the words a voice should say in this video"></textarea>
-      <p class="muted" id="speech-note"></p>
-      <label>Voice</label>
-      <select id="speech-voice">
-        <option value="af_heart" selected>Heart, American woman</option>
-        <option value="af_alloy">Alloy, American woman</option>
-        <option value="af_aoede">Aoede, American woman</option>
-        <option value="af_bella">Bella, American woman</option>
-        <option value="af_jessica">Jessica, American woman</option>
-        <option value="af_kore">Kore, American woman</option>
-        <option value="af_nicole">Nicole, American woman</option>
-        <option value="af_nova">Nova, American woman</option>
-        <option value="af_river">River, American woman</option>
-        <option value="af_sarah">Sarah, American woman</option>
-        <option value="af_sky">Sky, American woman</option>
-        <option value="am_adam">Adam, American man</option>
-        <option value="am_echo">Echo, American man</option>
-        <option value="am_eric">Eric, American man</option>
-        <option value="am_fenrir">Fenrir, American man</option>
-        <option value="am_liam">Liam, American man</option>
-        <option value="am_michael">Michael, American man</option>
-        <option value="am_onyx">Onyx, American man</option>
-        <option value="am_puck">Puck, American man</option>
-        <option value="am_santa">Santa, American man</option>
-        <option value="bf_alice">Alice, British woman</option>
-        <option value="bf_emma">Emma, British woman</option>
-        <option value="bf_isabella">Isabella, British woman</option>
-        <option value="bf_lily">Lily, British woman</option>
-        <option value="bm_daniel">Daniel, British man</option>
-        <option value="bm_fable">Fable, British man</option>
-        <option value="bm_george">George, British man</option>
-        <option value="bm_lewis">Lewis, British man</option>
-        <option value="clone">Voice cloning</option>
-      </select>
-      <p class="muted" id="voice-note"></p>
-      <div id="clone-opts" style="display:none">
-        <label>Reference clip</label>
-        <input id="clone-ref" type="file" accept="audio/*">
-        <p class="muted">A short clip of the voice to copy. A few seconds of clear speech works best.</p>
-        <label>What the clip says (optional)</label>
-        <input id="clone-ref-text" type="text" maxlength="300" placeholder="type the words spoken in the clip if you know them">
-      </div>
-      <label style="font-weight:400;display:block">
-        <input type="checkbox" id="captions" style="width:auto;margin:0 6px 0 0">
-        Add captions</label>
-      <p class="muted">Captions are written into the video.</p>
-      <label>Caption style</label>
-      <select id="caption-style">
-        <option value="classic" selected>Classic</option>
-        <option value="karaoke">Karaoke</option>
-        <option value="pop">Pop</option>
-      </select>
-      <p class="muted">Karaoke lights each word. Pop springs each line in.</p>
-      <label>Lower third name (optional)</label>
-      <input id="lower-third-name" type="text" maxlength="60" placeholder="A name or headline for the open">
-      <label>Lower third smaller line (optional)</label>
-      <input id="lower-third-sub" type="text" maxlength="80" placeholder="The line under the name">
-      <p class="muted">Shows low on the frame for the first seconds.</p>
-
-      <div id="detail-opts">
-      <p class="group-label">Details</p>
-      <label>Anything to avoid (optional)</label>
-      <input id="negative" type="text" maxlength="500" placeholder="e.g. no text, no extra people">
-      <label>Seed (optional)</label>
-      <input id="seed" type="number" min="0" step="1" placeholder="Random">
-      </div>
-      <div id="video-control-fields"></div>
-    </details>
-
-    <div id="api-opts" style="display:none"><p class="under" id="quote"></p></div>
-    <p class="under" id="house-price"></p>
-    <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
-    <div id="botcheck2"></div>
-    <button class="btn gen" id="create" data-testid="generate">Create video</button>
-    <p id="job-msg"></p>
-    <details class="more" id="mf1-fold">
-      <summary>Make a movie</summary>
-      <p class="muted">Create a model, add your product, make clips, then join them.</p>
-      <div id="mf1-root"></div>
-      <div id="botcheck-mf1"></div>
-    </details>
-  </div>
 
   </div>
 
@@ -45572,7 +44470,24 @@ APP_HTML = (
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
 <footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
-const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id) || _mfGoneEl(id);
+// The exact composer (2026-12-19) replaced the stacked form
+// markup the legacy builders below were written against.
+// Their lookups for elements that no longer exist resolve to
+// one inert detached node per id, so a legacy builder that
+// still runs writes nowhere visible and never throws; the
+// live surface is the new composer and its own builders.
+const _mfGoneCache = {};
+function _mfGoneEl(id) {
+  if (!_mfGoneCache[id]) {
+    // A select carries the widest legacy surface (options,
+    // value, checked, files all read safely) of any element.
+    const el = document.createElement('select');
+    el.id = id;
+    _mfGoneCache[id] = el;
+  }
+  return _mfGoneCache[id];
+}
 let cfg = { pow_required: true, pow_difficulty_bits: 18, turnstile_site_key: null };
 let startImageB64 = null;
 let endImageB64 = null;
@@ -55920,7 +54835,3490 @@ if ('serviceWorker' in navigator) {
 })();
 // End of the studio reorganization block.
 </script>
-</body></html>"""
+""" r"""
+<style>
+/* Exact composer (2026-12-19): the approved reference studio.css,
+   ported rule for rule and scoped to the composer wrapper, the
+   sheet and the toast, so production chrome keeps its own styles.
+   Keep this block under 50KB: the split plan lifts exactly one
+   big style sheet and a second one would void it. */
+.mfx-hero, #sheet, #toast {
+  --page: #08080c; --edge: rgba(225,220,255,.125); --tint: #c5b1ff;
+  --text: #faf9ff; --muted: #b4b2bf; --panel: #16161f;
+  --pad: clamp(22px, 5vw, 90px); --sky: clamp(468px, 36vw, 635px);
+}
+.mfx-hero {
+  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
+  color: var(--text); -webkit-font-smoothing: antialiased;
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(var(--sky) * .36 - 64px) var(--pad) 0;
+  width: auto; box-sizing: border-box;
+  /* Production chrome compensation: the studio <main> pads its column
+     (6px top, clamp(18px,4vw,64px) inline) where the reference page pads
+     nothing, so the hero margins cancel that padding exactly. */
+  margin-top: -6px;
+  margin-inline: calc(-1 * clamp(18px, 4vw, 64px));
+}
+.mfx-hero *, #sheet *, #toast { box-sizing: border-box; }
+.mfx-hero button, .mfx-hero input, .mfx-hero textarea, .mfx-hero select,
+#sheet button, #sheet input, #sheet textarea, #sheet select {
+  font: inherit; letter-spacing: inherit; min-width: 0; color: inherit;
+}
+.mfx-hero button, #sheet button {
+  cursor: pointer; display: inline-flex; align-items: center;
+  justify-content: center; gap: 8px; border: 0; background: none;
+  padding: 0; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .18s, background-color .18s, border-color .18s,
+    box-shadow .18s, transform .18s;
+}
+.mfx-hero button:active, #sheet button:active { transform: scale(.975); }
+.mfx-hero button[disabled], #sheet button[disabled] { opacity: .4; cursor: default; }
+.mfx-hero button svg, .mfx-hero svg.ic, #sheet button svg, #sheet svg.ic { flex: none; display: block; }
+.mfx-hero svg.ic, #sheet svg.ic { width: 1.2em; height: 1.2em; }
+.mfx-hero button:focus-visible, .mfx-hero textarea:focus-visible,
+#sheet button:focus-visible, #sheet input:focus-visible {
+  outline: 2px solid #d3beff; outline-offset: 3px;
+}
+.mfx-hero [hidden], #sheet [hidden] { display: none !important; }
+.mfx-hero h1, .mfx-hero h2, .mfx-hero h3, .mfx-hero p,
+#sheet h2, #sheet p { margin: 0; }
+.mfx-hero h1 {
+  font-size: clamp(2.6rem, 3.9vw, 4rem); line-height: 1.15; font-weight: 400;
+  letter-spacing: -.063em; text-align: center; white-space: nowrap;
+  text-shadow: 0 2px 28px #09051755; color: var(--text);
+}
+.mfx-hero h1 em {
+  font: italic 1.015em/1.15 Lora, Georgia, serif; color: #d1bdff;
+  letter-spacing: -.065em;
+}
+.mfx-hero .composer {
+  width: min(100%, 880px); margin-top: 32px; padding: 17px 20px 20px;
+  background: linear-gradient(125deg, rgba(33,32,45,.96), rgba(18,18,26,.97) 70%);
+  border: 1px solid #e2deff42; border-radius: 26px;
+  box-shadow: 0 18px 56px #03020b60, inset 0 1px 1px #ffffff0a, 0 0 0 4px #d6c6ff0a;
+  backdrop-filter: blur(22px);
+  transition: border-color .25s, box-shadow .25s; text-align: left;
+}
+.mfx-hero .composer:focus-within, .mfx-hero .composer.dragging {
+  border-color: #cdb4ff94; box-shadow: 0 8px 64px #4b248b36, 0 0 0 4px #bea6ff12;
+}
+.mfx-hero #mainCard, .mfx-hero #editor {
+  display: grid; gap: 10px; min-height: 0; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 40px 79px 44px 47px;
+}
+.mfx-hero #mainCard { grid-template-rows: 40px 73px 42px 60px; }
+.mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
+.mfx-hero #editor { grid-template-rows: 36px 40px 1fr 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor .foot { align-self: end; }
+.mfx-hero .bar, .mfx-hero #modes, .mfx-hero #improve, .mfx-hero #strip,
+.mfx-hero #tooltabs, .mfx-hero .pills, .mfx-hero .motionList {
+  display: flex; align-items: center;
+}
+.mfx-hero .bar { justify-content: space-between; gap: 8px; min-width: 0; }
+.mfx-hero #modes {
+  background: #09091260; padding: 3px; border-radius: 14px; gap: 1px;
+  border: 1px solid #ffffff0d;
+}
+.mfx-hero #modes button {
+  font-size: .9rem; color: #bdbcc9; min-height: 34px; padding: 0 14px;
+  border-radius: 11px; gap: 7px;
+}
+.mfx-hero #modes button[aria-pressed="true"] {
+  color: #ede5ff; background: #bda3ff25; box-shadow: inset 0 0 0 1px #dacaff27;
+}
+.mfx-hero #modes button[aria-pressed="true"] svg { color: #c7adff; }
+.mfx-hero #improve { color: #cfcad9; }
+.mfx-hero .enhance {
+  color: #c5c1d0; gap: 7px; padding: 6px 5px; font-size: .88rem;
+  border-radius: 8px; position: static;
+}
+.mfx-hero .enhance i { color: #d3bafa; }
+.mfx-hero .enhance svg.ic { width: 18px; height: 18px; }
+.mfx-hero .enhance:hover, .mfx-hero .extras button:hover { color: white; }
+.mfx-hero .toggle { min-width: 28px; height: 40px; }
+.mfx-hero .toggle svg.ic { width: 15px; height: 15px; }
+.mfx-hero .undo { font-size: .85rem; color: var(--tint); margin-right: 10px; }
+.mfx-hero #prompt {
+  border-radius: 0;
+  width: 100%; min-height: 0; height: 100%; align-self: stretch; resize: none;
+  margin: 0; padding: 7px 5px; outline: 0; background: none; border: none;
+  font-size: 1.14rem; line-height: 1.5; letter-spacing: -.02em;
+  scrollbar-width: thin; max-height: min(36svh, 220px);
+  scrollbar-color: #716b89 transparent; color: var(--text);
+}
+.mfx-hero textarea::placeholder, .mfx-hero input::placeholder { color: #a9a7b7; opacity: 1; }
+.mfx-hero #strip, .mfx-hero #tooltabs, .mfx-hero .pills {
+  gap: 7px; overflow: auto; scrollbar-width: none; min-width: 0; max-width: 100%;
+}
+.mfx-hero #strip {
+  align-self: center;
+  mask-image: linear-gradient(to right, #000 96%, transparent);
+}
+.mfx-hero .mini {
+  flex: none; min-height: 36px; background: #fff1; border: 1px solid var(--edge);
+  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7;
+  font-size: .89rem; white-space: nowrap;
+}
+.mfx-hero #strip .mini { background: #ffffff05; border-color: #ffffff14; }
+.mfx-hero #strip .mini:hover, .mfx-hero .mini:hover { background: #cfc2ff14; }
+.mfx-hero #strip .mini.filled, .mfx-hero .mini[aria-pressed="true"],
+.mfx-hero #strip .mini.task {
+  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
+}
+.mfx-hero #strip .mini svg { color: #c8bfdc; }
+.mfx-hero .mini .ic { width: 17px; height: 17px; }
+.mfx-hero .thumb { width: 26px; height: 26px; object-fit: cover; border-radius: 7px; }
+.mfx-hero #toolbar {
+  display: flex; align-items: center; gap: 9px; border-top: 1px solid #ffffff0e;
+  padding-top: 12px; height: 60px; align-self: end; margin-top: 10px;
+}
+.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; }
+.mfx-hero .pill {
+  font-size: .92rem; height: 44px; border-radius: 14px; padding: 0 15px; gap: 10px;
+  background: #ffffff0d; border: 1px solid #ffffff11; white-space: nowrap;
+  letter-spacing: -.02em; position: relative;
+}
+.mfx-hero .pill:hover { background-color: #ffffff17; }
+.mfx-hero .pill.add { padding: 0; width: 43px; border-radius: 50%; }
+.mfx-hero .pill.add .ic { width: 22px; height: 22px; }
+.mfx-hero .pill .i-down { opacity: .72; width: 15px; height: 15px; }
+.mfx-hero .pill.model, .mfx-hero .pill.settings { min-width: 0; }
+.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; display: block; }
+.mfx-hero .pill.model svg.symbol, .mfx-hero .symbol { display: block; width: 21px; height: 21px; flex: none; }
+.mfx-hero .pill.settings { gap: 9px; flex-shrink: .65; }
+.mfx-hero .pill.settings .ic { width: 17px; height: 17px; }
+.mfx-hero .pill > span, .mfx-hero .ellipsis {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mfx-hero .dot {
+  width: 6px; height: 6px; background: #c9aeff; border-radius: 50%;
+  position: absolute; top: 5px; right: 6px;
+}
+.mfx-hero .primary {
+  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
+  padding: 0 23px; gap: 10px; border-radius: 14px;
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
+  letter-spacing: -.025em; white-space: nowrap;
+}
+.mfx-hero .primary .ic { width: 20px; height: 20px; }
+.mfx-hero .primary:hover { box-shadow: 0 1px 26px #bf9bff50, inset 0 1px 1px #ffffffcc; filter: brightness(1.06); }
+.mfx-hero .generate { margin-left: auto; min-width: 165px; }
+.mfx-hero .extras {
+  display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 14px;
+}
+.mfx-hero .extras button { min-height: 42px; font-size: .9rem; color: #c6c3d0; padding: 0 4px; }
+.mfx-hero .extras svg { width: 18px; height: 18px; }
+.mfx-hero .line { height: 15px; border-left: 1px solid #ffffff28; }
+.mfx-hero #editor .bar button { font-size: .93rem; min-height: 38px; flex: none; }
+.mfx-hero #editor .bar strong {
+  font-size: .97rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mfx-hero #editor .foot { color: #bab5cf; font-size: .9rem; align-self: end; }
+.mfx-hero #editor .accent { color: var(--tint); }
+.mfx-hero #values {
+  display: grid; align-content: center; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.mfx-hero #values:has(>:only-child) { grid-template-columns: 1fr; }
+.mfx-hero #values:has(>:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+.mfx-hero #values:has(>:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mfx-hero #values .unit:only-child { grid-column: 1 / -1; }
+.mfx-hero .unit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mfx-hero .unit > span {
+  color: #c3bfce; font-size: .875rem; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button {
+  height: 44px; min-height: 0; padding: 0 10px;
+}
+.mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
+.mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
+.mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
+.mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
+.mfx-hero .timing { position: relative; }
+.mfx-hero .timing input { position: absolute; left: 0; top: 33px; width: 100%; }
+.mfx-hero input:not([type="range"]), .mfx-hero select,
+#sheet input:not([type="range"]), #sheet select, #sheet .inputarea {
+  width: 100%; min-width: 0; border: 1px solid var(--edge); border-radius: 13px;
+  color: inherit; background: #0d0d15; padding: 11px 14px; font-size: 1rem;
+}
+.mfx-hero select, #sheet select, .mfx-hero #values select {
+  appearance: none;
+  background: #0d0d15 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='9'%3E%3Cpath d='M1 1L6 6L11 1' fill='none' stroke='%23cfc7e5' stroke-width='1.5'/%3E%3C/svg%3E") right 12px center no-repeat;
+  padding-right: 29px; text-overflow: ellipsis;
+}
+.mfx-hero .secondary, #sheet .secondary {
+  border-radius: 12px; border: 1px solid var(--edge); font-size: .94rem;
+  min-height: 42px; padding: 0 16px; background: none; color: var(--text);
+}
+.mfx-hero .secondary:hover, #sheet .secondary:hover { background-color: #ffffff17; }
+#sheet .primary {
+  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
+  padding: 0 23px; gap: 10px; border-radius: 14px;
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
+  letter-spacing: -.025em; white-space: nowrap;
+}
+#sheet .primary:hover { filter: brightness(1.06); }
+.mfx-botchecks { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.mfx-status { text-align: center; color: #b4b2bf; min-height: 1.2em; margin-top: 10px; }
+
+/* Sheet (the reference dialog), scoped to #sheet. */
+#sheet {
+  width: min(480px, calc(100vw - 32px)); max-width: none;
+  max-height: min(90dvh, 890px); padding: 0; background: #181820;
+  box-shadow: 0 20px 100px #0009; color: var(--text);
+  border: 1px solid #ffffff24; border-radius: 24px;
+  overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: #474553 transparent;
+  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
+}
+#sheet::backdrop { background: #04030bc2; backdrop-filter: blur(6px); }
+#sheet[open] { animation: mfxshow .19s ease-out; }
+@keyframes mfxshow { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+#sheet .sheethead {
+  position: sticky; top: 0; z-index: 2; background: #181820; display: flex;
+  align-items: center; justify-content: space-between; gap: 15px;
+  padding: 20px 23px 17px;
+}
+#sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
+#sheet .round {
+  border-radius: 50%; width: 36px; height: 36px; flex: none;
+  background: #ffffff0b; position: relative;
+}
+#sheet .round:after { content: ""; position: absolute; inset: -4px; }
+#sheetBody { padding: 0 23px 24px; }
+#sheet .stack { display: flex; flex-direction: column; gap: 16px; }
+#sheet .stack p, #sheet .note { color: var(--muted); font-size: .94rem; line-height: 1.5; overflow-wrap: anywhere; }
+#sheet .stack .copy { font-size: 1rem; color: #e2dfeb; }
+#sheet .stack .hint { font-size: .85rem; }
+#sheet .group { display: flex; align-items: center; gap: 9px; }
+#sheet .split { justify-content: space-between; }
+#sheet .row {
+  min-height: 50px; width: 100%; border: 1px solid var(--edge); border-radius: 14px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 12px;
+  padding: 14px; background: #ffffff04; text-align: left; color: var(--text);
+}
+#sheet .row:hover { background: #cfc2ff14; }
+#sheet .row .grow { flex: 1; min-width: 0; text-align: left; }
+#sheet .row small { display: block; margin-top: 3px; font-size: .85rem; color: var(--muted); font-weight: 400; }
+#sheet .row .symbol { width: 30px; height: 30px; margin: 0 3px; }
+#sheet .row .logo { width: 30px; height: 30px; margin: 0 3px; flex: none; }
+#sheet .row[aria-pressed="true"] { border-color: #c9b8ff8c; background-color: #b490ff14; }
+#sheet .row[aria-pressed="true"] > .ic, #sheet .accent { color: var(--tint); }
+#sheet .pills { display: flex; align-items: center; gap: 7px; overflow: auto; scrollbar-width: none; }
+#sheet .chip {
+  border-radius: 7px; color: #dccbff; background: #b293ff1a;
+  font-size: .82rem; padding: 4px 7px;
+}
+#sheet .key {
+  display: flex; gap: 12px; justify-content: space-between;
+  border-bottom: 1px solid var(--edge); padding: 8px 0; font-size: .95rem;
+}
+#sheet .key b { max-width: 70%; overflow-wrap: anywhere; text-align: right; }
+#sheet .key span { color: var(--muted); }
+#sheet .detail {
+  display: flex; justify-content: space-between; gap: 10px;
+  border-bottom: 1px solid var(--edge); padding: 12px 1px; align-items: center;
+  font-size: .95rem;
+}
+#sheet .detail span:first-child { color: var(--muted); }
+#sheet .notice { color: var(--muted); font-size: .94rem; line-height: 1.5; }
+#sheet .alert { font-size: .9rem; color: #ffbcb4; }
+#sheet .preview { width: 100%; border-radius: 15px; }
+#sheet audio, #sheet video { width: 100%; }
+#sheet .inputarea { resize: vertical; min-height: 105px; }
+#sheet .motionList { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+#sheet .motionList button {
+  flex: none; min-height: 36px; background: #ffffff05; border: 1px solid #ffffff14;
+  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7; font-size: .89rem;
+}
+#sheet .motionList button[aria-pressed="true"] {
+  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
+}
+#sheet #results .row .logo { width: 30px; height: 30px; }
+#sheet .issue { display: block; color: #ffbcb4; font-size: .9rem; }
+#toast {
+  position: fixed; z-index: 120; bottom: 30px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92%; background: #332f46; color: #f9f6ff;
+  border: 1px solid #ffffff20; box-shadow: 0 6px 40px #0007; font-size: .94rem;
+  border-radius: 14px; padding: 12px 20px; text-align: center; pointer-events: none;
+  font-family: DM, Arial, sans-serif; letter-spacing: -.015em;
+}
+#toast[hidden] { display: none !important; }
+
+/* Reference responsive rules for the composer and sheet. */
+@media (max-width: 1100px) {
+  .mfx-hero .pill { padding: 0 12px; }
+  .mfx-hero .primary.generate { padding: 0 17px; }
+}
+@media (max-width: 920px) {
+  .mfx-hero .pill { gap: 7px; }
+}
+@media (max-width: 800px) {
+  .mfx-hero { --pad: 4vw; }
+  .mfx-hero .pill { font-size: .9rem; }
+  .mfx-hero .extras { margin-top: 10px; }
+}
+@media (max-width: 850px) and (min-width: 741px) {
+  .mfx-hero .pill { padding: 0 10px; }
+  .mfx-hero .generate { min-width: 135px; }
+}
+@media (max-width: 740px) {
+  .mfx-hero { margin-top: -20px; }
+  .mfx-hero { --sky: clamp(365px, 101vw, 505px); --pad: clamp(14px, 4.58vw, 24px);
+    padding-top: calc(var(--sky) * .3 - 42px); }
+  .mfx-hero h1 { font-size: clamp(1.65rem, 7.95vw, 2.75rem); letter-spacing: -.065em; }
+  .mfx-hero .composer { margin-top: 22px; border-radius: 22px; padding: 12px; }
+  .mfx-hero #prompt { font-size: 1.055rem; min-height: 71px; line-height: 1.4; padding-right: 0; }
+  .mfx-hero .enhance { width: 34px; height: 34px; flex: none; margin: -3px 0 0 0; }
+  .mfx-hero .enhance svg.ic { width: 20px; height: 20px; }
+  .mfx-hero .enhance span { display: none; }
+  .mfx-hero #toolbar { display: flex; flex-wrap: wrap; gap: 8px 6px; height: 106px; padding-top: 7px; align-content: flex-end; }
+  .mfx-hero #toolbar .pill { gap: 5px; font-size: .86rem; padding: 0 7px; height: 44px; }
+  .mfx-hero .pill.model img { width: 16px; height: 16px; }
+  .mfx-hero #toolbar .model { flex: 1.15 0 0; }
+  .mfx-hero #toolbar .settings { flex: 1 0 0; }
+  .mfx-hero #toolbar .add { width: 40px; flex: none; }
+  .mfx-hero #toolbar .primary { flex: 0 0 100%; }
+  .mfx-hero #improve button { margin: 0; min-width: 21px; }
+  .mfx-hero .pill { font-size: .895rem; height: 42px; padding: 0 8px; border-radius: 12px; gap: 7px; }
+  .mfx-hero .pill.add { width: 42px; }
+  .mfx-hero .pill.settings { gap: 8px; }
+  .mfx-hero .pill.settings .ic { width: 16px; height: 16px; }
+  .mfx-hero .pill.model { letter-spacing: -.035em; }
+  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 18px; height: 18px; }
+  .mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; min-height: 47px; font-size: 1.025rem; }
+  .mfx-hero .extras { margin-top: 8px; gap: 15px; }
+  .mfx-hero .extras button { font-size: .88rem; min-height: 44px; gap: 7px; }
+  .mfx-hero #mainCard, .mfx-hero #editor {
+    min-height: 0; grid-template-rows: 39px 73px 42px 106px; gap: 8px;
+  }
+  .mfx-hero #editor { grid-template-rows: 38px 40px 1fr 36px; height: 284px; gap: 4px; }
+  .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
+  }
+  .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button { height: 42px; }
+  .mfx-hero #strip { gap: 5px; }
+  .mfx-hero #strip .mini { font-size: .83rem; gap: 4px; padding: 0 9px; }
+  .mfx-hero #modes button { font-size: .86rem; padding: 0 12px; }
+  .mfx-hero #modes button svg { display: none; }
+  .mfx-hero #editor .bar { font-size: .9rem; }
+  .mfx-hero #editor .foot { font-size: .79rem; }
+  #sheet { margin: auto 0 0; width: 100%; max-height: 91dvh; border-radius: 23px 23px 0 0; border-bottom: none; padding-bottom: env(safe-area-inset-bottom); }
+  #sheet .sheethead { padding: 19px 18px 15px; }
+  #sheetBody { padding: 0 18px 19px; }
+  #toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 510px) {
+  .mfx-hero .pill { padding: 0 5px; }
+}
+@media (max-width: 410px) {
+  .mfx-hero .pill.model .i-down { display: none; }
+  .mfx-hero .pill.settings { gap: 6px; }
+}
+@media (max-width: 390px) {
+  .mfx-hero .composer { padding: 12px; }
+  .mfx-hero .pill.model { gap: 5px; }
+  .mfx-hero .pill.settings { gap: 6px; }
+  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 16px; height: 16px; }
+  .mfx-hero .pill { font-size: .85rem; }
+  .mfx-hero #toolbar .settings svg.ic { display: none; }
+  .mfx-hero #toolbar .pill { font-size: .825rem; }
+  .mfx-hero #modes button { padding: 0 9px; }
+  .mfx-hero #strip .mini { padding: 0 7px; }
+  .mfx-hero #strip .mini svg { width: 15px; }
+}
+@media (max-width: 370px) {
+  .mfx-hero .pill.model .symbol, .mfx-hero .pill.model img { display: none; }
+  .mfx-hero .pill.model .i-down { display: block; width: 13px; }
+}
+@media (max-width: 360px) {
+  .mfx-hero h1 { font-size: 7.95vw; }
+  .mfx-hero .pill.add { width: 40px; height: 40px; }
+  .mfx-hero .extras { gap: 7px; }
+  .mfx-hero .extras button { font-size: .82rem; }
+}
+@media (max-width: 350px) {
+  .mfx-hero .pill.model .i-down { display: none; }
+  .mfx-hero #modes button { padding: 0 6px; }
+  .mfx-hero .undo { font-size: .72rem; }
+  .mfx-hero #toolbar .pill { font-size: .78rem; }
+  .mfx-hero #toolbar .pill.model svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfx-hero *, #sheet * { animation: none !important; transition: none !important; }
+}
+
+#sheet .grow { flex: 1; min-width: 0; text-align: left; }
+
+.mfx-hero .mfx-status{max-width:640px;margin:10px auto 0;text-align:center;color:var(--faint)}
+.mfx-hero .mfx-status:empty{display:none}
+
+</style>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+  <div class="sheethead"><h2 id="sheetTitle"></h2><button class="round" type="button" aria-label="Close" data-action="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div id="sheetBody"></div>
+</dialog>
+<input id="files" type="file" hidden>
+<div id="toast" role="status" hidden></div>
+<script>
+// Exact composer (2026-12-19): the approved reference studio
+// interface, ported directly and bound to the production
+// registry and business logic. The reference DOM, CSS and
+// interaction code are the design; every model, setting,
+// capability, price, quote, sign in and create flow below is
+// production's own, read from the served config and sent
+// through the app's existing submit path (builders here,
+// fireCreate and friends from the studio script). No second
+// catalog lives here: the arrays are built from cfg when it
+// lands, keyed by production ids throughout.
+(function () {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const paths = {
+  spark: '<path d="m10 4 1.5 5.5a3 3 0 0 0 2 2L19 13l-5.5 1.5a3 3 0 0 0-2 2L10 22l-1.5-5.5a3 3 0 0 0-2-2L1 13l5.5-1.5a3 3 0 0 0 2-2L10 4Z"/><path d="M19 1v6m-3-3h6"/>',
+  stars: '<path fill="currentColor" stroke="none" d="M9.4 3.4c1.5 7.7 2.2 8.4 9.1 9.9-6.9 1.6-7.6 2.4-9.1 10-1.6-7.6-2.2-8.4-9.2-10 7-1.5 7.6-2.2 9.2-9.9ZM18 0c.8 4 1.4 4.9 5.8 5.8-4.4.8-5 1.6-5.8 5.6-.9-4-1.6-4.8-5.7-5.6C16.4 4.9 17.1 4 18 0Z"/>',
+  compass: '<circle cx="12" cy="12" r="9.7"/><path d="m16.6 7.4-2.9 6.3-6.3 2.9 2.9-6.3z"/>',
+  shelf: '<rect x="3" y="3.5" width="5" height="17" rx="1.3"/><path d="M11.4 4v16M15 5.6l4.3-1 3 14.9-4.3 1z"/>',
+  coins: '<ellipse cx="12" cy="6" rx="8.5" ry="3.5"/><path d="M3.5 6v12c0 2 3.8 3.5 8.5 3.5s8.5-1.5 8.5-3.5V6m-17 6c0 2 3.8 3.5 8.5 3.5s8.5-1.5 8.5-3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  wand: '<path d="m3 17 12-12 4 4L7 21H3zM12 8l4 4M6 3v5M3.5 5.5h5M19 14v6M16 17h6M20.5 2v3M19 3.5h3"/>',
+  down: '<path d="m6.5 9 5.5 5.5L17.5 9"/>',
+  tune: '<path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3.5" transform="rotate(-18 12 12)"/><path stroke-width="3" d="M7.6 9.7h.01m4.4 2.3h.01m4.4 2.3h.01"/>',
+  clap: '<path d="m2 6 18.6-4 1 4-18.7 4zM3 10h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM6 5.1 9 8.6m3-4.7L15 7.2"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.7"/>',
+  book: '<path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16l-6-4z"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  check: '<path d="M4 12.3 9 17 20 6"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.55"/><path d="m4 18 5-4 3 3 5-6 4 5"/>',
+  audio: '<path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"/>',
+  link: '<path d="M10 14a5 5 0 0 0 7 .3l3-3a5 5 0 1 0-7-7l-2 2M14 10a5 5 0 0 0-7-.3l-3 3a5 5 0 1 0 7 7l2-2"/>',
+  trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  file: '<path d="M5 3h10l4 4v14H5zM9 11h6m-6 4h6"/>',
+  start: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 8v8m4-8 6 4-6 4z"/>',
+  end: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M17 8v8M7 8l6 4-6 4z"/>',
+  person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
+  motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>'
+};
+function icon(key) {
+  return '<svg class="ic i-' + key + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[key] || '') + '</svg>';
+}
+const icons = {};
+for (const k of Object.keys(paths)) icons[k] = icon(k);
+icons.video = icons.clap; icons.film = icons.clap; icons.save = icons.book;
+icons.shuffle = icons.dice; icons.spark = icons.stars; icons.music = icons.audio;
+icons.gear = icons.tune;
+const ic = n => icons[n] || '';
+const btn = (a, t, cl = '', attrs = '') => `<button class="${cl}" data-action="${a}" ${attrs}>${t}</button>`;
+const flag = t => `aria-pressed="${!!t}"`;
+const MODES = ['Video', 'Image', 'Audio'];
+const HOUSE_ASPECTS = ['9:16', '16:9', '1:1'];
+
+// ------------------------------------------------------------------
+// Production data, built from the served config. Entry objects
+// carry the reference's display shape plus the production ids
+// and declarations the payload builders need.
+// ------------------------------------------------------------------
+let VIDEOS = [], IMAGES = [], AUDIOS = [], TASKS = [], ENH = [];
+let FX = [], MOVES = [], LOOKS = {}, SHORTCFG = null;
+let DATA_READY = false;
+const TPL_ORDER = ['story', 'bars3d', 'citypin3d', 'chart', 'diagram',
+  'explainer', 'explainer_energy', 'explainer_pop', 'faceless_shorts',
+  'globe3d', 'house3d', 'kinetic', 'laptopreveal', 'logodraw', 'intro',
+  'outro', 'sting', 'particles', 'presenter', 'showcase3d',
+  'turntable3d', 'stickman', 'title_cards', 'vectorscene'];
+const TPL_FIELDS = {
+  story: [['title', 'Title', 'text']],
+  bars3d: [['title', 'Title', 'text']],
+  citypin3d: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  chart: [['title', 'Title', 'text']],
+  diagram: [['headline', 'Headline', 'text']],
+  explainer: [['headline', 'Headline', 'text']],
+  explainer_energy: [['headline', 'Headline', 'text']],
+  explainer_pop: [['headline', 'Headline', 'text']],
+  globe3d: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  house3d: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  kinetic: [],
+  laptopreveal: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text'], ['points', 'Key points', 'longtext']],
+  logodraw: [['headline', 'Title', 'text']],
+  intro: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  outro: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text'], ['cta', 'Call to action', 'text']],
+  sting: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  particles: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  presenter: [['mouth_x', 'Mouth X', 'number'], ['mouth_y', 'Mouth Y', 'number']],
+  showcase3d: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  turntable3d: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  stickman: [['headline', 'Headline', 'text']],
+  vectorscene: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  title: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text']],
+  captions: [['caption', 'Caption', 'text']],
+  stat: [['stat', 'Stat', 'text'], ['label', 'Label', 'text']],
+  promo: [['headline', 'Title', 'text'], ['subline', 'Subtitle', 'text'], ['cta', 'Call to action', 'text']]
+};
+const TPL_PROMPT_KEY = { story: 'lines', bars3d: 'data', chart: 'data',
+  diagram: 'points', explainer: 'points', explainer_energy: 'points',
+  explainer_pop: 'points', stickman: 'points', kinetic: 'words',
+  presenter: 'script' };
+const TPL_SFX = ['explainer', 'explainer_pop', 'explainer_energy',
+  'diagram', 'kinetic', 'stickman'];
+const TPL_ASPECT = ['explainer', 'explainer_pop', 'explainer_energy',
+  'laptopreveal', 'stickman'];
+const TPL_UPLOAD = { presenter: 'Photo', showcase3d: 'Product photo',
+  laptopreveal: 'Screenshot', captions: 'Clip' };
+const TASK_ORDER = ['make_song', 'score_scene', 'chain_song_cover',
+  'speak_text', 'voice_scene', 'change_voice', 'dub_video',
+  'translate_video', 'sound_for_video', 'soundtrack_video',
+  'sound_from_words', 'sound_scene', 'cover_song', 'extend_song',
+  'add_vocals', 'add_instrumental', 'mashup_songs', 'split_stems',
+  'chain_split_extend'];
+const AUDIO_ORDER = ['seed_audio_15', 'seed_audio_10', 'open_suno',
+  'minimax_music2', 'elevenlabs_v3', 'runway_sts', 'seed_dubbing',
+  'seed_translation', 'sonilo_sfx', 'sonilo_sfx_video',
+  'sonilo_music_video', 'sonilo_text_sfx', 'suno_cover',
+  'suno_extend_upload', 'suno_add_vocals', 'suno_add_instrumental',
+  'suno_mashup', 'suno_stems', 'seed_stems'];
+// Where each production audio control lives in the editor, by
+// lane and control id, following the approved grouping. Any
+// control a lane declares that is not listed rides in Model,
+// so no production setting is ever dropped.
+const AUDIO_GROUPS = {
+  elevenlabs_v3: { Voice: ['voice', 'language_code', 'stability', 'apply_text_normalization'] },
+  runway_sts: { Voice: ['voice', 'remove_background_noise'] },
+  seed_audio_15: { Voice: ['speed', 'volume', 'pitch'] },
+  seed_audio_10: { Voice: ['speed', 'volume', 'pitch'] },
+  seed_dubbing: { Voice: ['speed', 'volume', 'pitch'] },
+  open_suno: { Song: ['suno_model', 'title', 'custom_mode', 'instrumental'], Style: ['style', 'negative_tags', 'vocal_gender'], Mix: ['duration', 'style_weight', 'weirdness_constraint', 'audio_weight'] },
+  suno_cover: { Song: ['suno_model', 'title'], Style: ['style', 'negative_tags'] },
+  suno_extend_upload: { Song: ['suno_model', 'title', 'continue_at'], Style: ['style', 'negative_tags'] },
+  suno_add_vocals: { Song: ['suno_model', 'title'], Style: ['style', 'negative_tags', 'tags', 'vocal_gender'] },
+  suno_add_instrumental: { Song: ['suno_model', 'title'], Style: ['style', 'negative_tags', 'tags'] },
+  suno_mashup: { Song: ['suno_model', 'title'], Style: ['style'] },
+  suno_stems: { Split: ['type', 'stem_name'] },
+  seed_translation: { Translate: ['target_language', 'dialogue_enhancement'] },
+  sonilo_text_sfx: { Sound: ['duration'] },
+  sonilo_sfx: { Sound: ['keep_speech_vocal'] },
+  sonilo_sfx_video: { Sound: ['keep_speech_vocal'] }
+};
+function houseIds() {
+  return ['wan2.2', 'wan22_uncut', 'ltx25_unc', 'hunyuan15'];
+}
+function tplEntry(pid, name) {
+  return { pid, name, kind: 'video', template: true,
+    fields: (TPL_FIELDS[pid] || []).map(f =>
+      ({ key: f[0], label: f[1], kind: f[2] })),
+    upload: TPL_UPLOAD[pid] || null };
+}
+function buildData() {
+  const c = cfg;
+  VIDEOS = []; IMAGES = []; AUDIOS = []; TASKS = []; ENH = [];
+  const tplNames = { story: 'Animated story short', title_cards: 'Title cards',
+    faceless_shorts: 'Faceless shorts' };
+  const hfNames = {};
+  for (const [pid, fields] of Object.entries(TPL_FIELDS)) hfNames[pid] = fields;
+  // Template and workflow entries first, in the approved
+  // order, then the production video catalog as served, then
+  // Short drama last.
+  const servedTpl = {};
+  for (const pid of TPL_ORDER) {
+    if (pid === 'title_cards') {
+      const e = tplEntry('title_cards', 'Title cards');
+      e.titleCards = true;
+      e.fields = TPL_FIELDS.title.map(f =>
+        ({ key: f[0], label: f[1], kind: f[2] }));
+      VIDEOS.push(e);
+    } else if (pid === 'faceless_shorts') {
+      VIDEOS.push({ pid: 'faceless_shorts', name: 'Faceless shorts',
+        kind: 'video', shorts: true, fields: [] });
+    } else {
+      VIDEOS.push(tplEntry(pid, tplName(pid)));
+    }
+  }
+  const house = houseIds();
+  for (const m of c.models || []) {
+    VIDEOS.push({ pid: m.id, name: m.label, kind: 'video',
+      house: house.includes(m.id),
+      inputs: m.inputs || null, refCaps: m.ref_caps || null,
+      ratioSets: m.aspects || null,
+      sizes: m.resolutions || [],
+      sizeLabels: m.resolution_labels || {},
+      lengths: m.lengths || [], lengthsByRes: m.length_options || null,
+      controls: m.control_fields || [], legacy: m.controls || null,
+      promptMax: m.prompt_max_chars || 5000,
+      unc: !!m.uncensored, paid: !!m.paid_only,
+      rate: m.rate_cents_per_second || 0, tier: m.price_tier || 0,
+      pickerClass: m.picker_class || '', available: m.available !== false,
+      audioCaps: m.audio || {} });
+  }
+  VIDEOS.push({ pid: 'short_drama', name: 'Short drama', kind: 'video',
+    drama: true, fields: [] });
+  for (const m of c.image_models || []) {
+    const e = { pid: m.id, name: m.label, kind: 'image',
+      sizesRaw: m.sizes || [], sizeLabels: m.size_labels || {},
+      controls: m.control_fields || [],
+      inputs: m.inputs || null, referencesBool: !!m.references,
+      referencesRequired: !!m.references_required, edit: !!m.edit,
+      promptMax: m.prompt_max_chars || 1000,
+      unc: !!m.uncensored, paid: !!m.paid_only, free: !!m.free,
+      price: m.price_cents || 0, dynamic: m.dynamic_quote_sizes || [],
+      tier: m.tier || 0 };
+    buildImageSizes(e);
+    IMAGES.push(e);
+  }
+  const regById = {};
+  for (const r of (c.studio && c.studio.registry_models) || []) regById[r.id] = r;
+  const laneById = {};
+  for (const m of c.audio_models || []) laneById[m.id] = m;
+  for (const pid of AUDIO_ORDER) {
+    const m = laneById[pid];
+    if (!m) continue;
+    const reg = regById[pid] || {};
+    AUDIOS.push({ pid, name: m.label, kind: 'audio', akind: m.kind,
+      controls: m.control_fields || [], inputs: m.inputs || {},
+      slots: (reg.inputs && reg.inputs.slots) || [],
+      totalMax: reg.inputs ? reg.inputs.total_max : null,
+      exclusive: !!(reg.inputs && reg.inputs.exclusive),
+      minTotal: reg.inputs ? reg.inputs.min_total : null,
+      promptLabel: m.prompt_label || 'Describe the sound',
+      promptMax: m.prompt_max_chars || (reg.prompt_max) || 5000,
+      takesLyrics: !!m.takes_lyrics, promptOptional: !!m.prompt_optional,
+      unit: m.unit || '', price: m.price_cents || 0,
+      rate: m.rate_cents || 0, outputs: m.outputs || [],
+      stemKind: m.stem_kind || null });
+  }
+  const wfById = {};
+  for (const w of (c.studio && c.studio.workflows) || []) wfById[w.id] = w;
+  const chainById = {};
+  for (const ch of (c.studio && c.studio.chains) || []) chainById[ch.id] = ch;
+  TASKS = [];
+  for (const wid of TASK_ORDER) {
+    const w = wfById[wid];
+    if (!w) continue;
+    let enginePid = (w.models || [])[0];
+    let chain = null;
+    if (w.chain) {
+      chain = chainById[w.chain];
+      enginePid = chain && chain.steps.length ? chain.steps[0].lane : null;
+    }
+    const engine = AUDIOS.findIndex(a => a.pid === enginePid);
+    TASKS.push({ pid: wid, name: w.title, engine,
+      chain: chain ? chain.id : null,
+      steps: chain ? chain.steps : null, category: w.category || '' });
+  }
+  ENH = (c.draft_models || []).map(d =>
+    ({ id: d.id, name: d.label, group: d.group || '' }));
+  FX = ((c.effects && c.effects.items) || []).map(e =>
+    ({ id: e.id, name: e.name }));
+  DATA_READY = true;
+}
+function tplName(pid) {
+  const names = { story: 'Animated story short', bars3d: 'Bars 3D',
+    citypin3d: 'City pin 3D', chart: 'Data video',
+    diagram: 'Diagram explainer', explainer: 'Explainer',
+    explainer_energy: 'Explainer energy', explainer_pop: 'Explainer pop',
+    globe3d: 'Globe arcs 3D', house3d: 'House build 3D',
+    kinetic: 'Kinetic type', laptopreveal: 'Laptop product reveal',
+    logodraw: 'Logo draw-in', intro: 'Logo intro', outro: 'Logo outro',
+    sting: 'Logo sting', particles: 'Particle burst',
+    presenter: 'Photo presenter', showcase3d: 'Product showcase 3D',
+    turntable3d: 'Product turntable 3D', stickman: 'Stickman explainer',
+    vectorscene: 'Vector scene' };
+  return names[pid] || pid;
+}
+// Split a production image lane's combined size strings into
+// the editor's Shape and Size values, keeping the exact
+// production string one lookup away.
+function buildImageSizes(e) {
+  const ratios = [], reses = [], map = {};
+  const ratioOf = s => {
+    const lab = e.sizeLabels[s] || '';
+    const dot = lab.split('·')[0].trim();
+    if (/^\d+:\d+$/.test(dot)) return dot;
+    const m = lab.match(/(\d+)\s*x\s*(\d+)/);
+    if (m) {
+      const a = +m[1], b = +m[2];
+      const g = (x, y) => y ? g(y, x % y) : x;
+      const d = g(a, b) || 1;
+      return (a / d) + ':' + (b / d);
+    }
+    if (s.includes('-')) {
+      const tail = s.split('-').slice(1).join('-');
+      if (/^\d+:\d+$/.test(tail)) return tail;
+      if (tail === 'follow') return 'Follow your picture';
+      return null;
+    }
+    if (/^\d+:\d+$/.test(s)) return s;
+    return null;
+  };
+  const resOf = s => {
+    if (/^\d+:\d+$/.test(s)) return null;
+    const head = s.split('-')[0];
+    return head;
+  };
+  for (const s of e.sizesRaw) {
+    const r = ratioOf(s), res = resOf(s);
+    if (r && !ratios.includes(r)) ratios.push(r);
+    if (res && !reses.includes(res)) reses.push(res);
+    map[(r || '') + '|' + (res || '')] = s;
+  }
+  e.ratio = ratios; e.sizes = reses; e.sizeMap = map;
+  e.defaultSize = e.sizesRaw[0] || '';
+  const dr = ratioOf(e.defaultSize), dres = resOf(e.defaultSize);
+  e.defaultShape = dr || ''; e.defaultRes = dres || '';
+}
+function loadCreative() {
+  fetch('/api/camera-presets').then(r => r.json()).then(d => {
+    MOVES = (d.presets || []).map(p => ({ id: p.id, name: p.name, mechanism: p.mechanism || '' }));
+    LOOKS = {};
+    for (const [slot, vals] of Object.entries(d.looks || {})) {
+      LOOKS[slot] = Array.isArray(vals) ? vals.slice() : Object.keys(vals || {});
+    }
+    if (editorOpen) edit(s.tab, true);
+  }).catch(() => {});
+  fetch('/api/shorts/config').then(r => r.json()).then(d => {
+    SHORTCFG = d;
+  }).catch(() => {});
+}
+
+const MFXV = [{"id": "af_heart", "label": "Heart, American woman"}, {"id": "af_alloy", "label": "Alloy, American woman"}, {"id": "af_aoede", "label": "Aoede, American woman"}, {"id": "af_bella", "label": "Bella, American woman"}, {"id": "af_jessica", "label": "Jessica, American woman"}, {"id": "af_kore", "label": "Kore, American woman"}, {"id": "af_nicole", "label": "Nicole, American woman"}, {"id": "af_nova", "label": "Nova, American woman"}, {"id": "af_river", "label": "River, American woman"}, {"id": "af_sarah", "label": "Sarah, American woman"}, {"id": "af_sky", "label": "Sky, American woman"}, {"id": "am_adam", "label": "Adam, American man"}, {"id": "am_echo", "label": "Echo, American man"}, {"id": "am_eric", "label": "Eric, American man"}, {"id": "am_fenrir", "label": "Fenrir, American man"}, {"id": "am_liam", "label": "Liam, American man"}, {"id": "am_michael", "label": "Michael, American man"}, {"id": "am_onyx", "label": "Onyx, American man"}, {"id": "am_puck", "label": "Puck, American man"}, {"id": "am_santa", "label": "Santa, American man"}, {"id": "bf_alice", "label": "Alice, British woman"}, {"id": "bf_emma", "label": "Emma, British woman"}, {"id": "bf_isabella", "label": "Isabella, British woman"}, {"id": "bf_lily", "label": "Lily, British woman"}, {"id": "bm_daniel", "label": "Daniel, British man"}, {"id": "bm_fable", "label": "Fable, British man"}, {"id": "bm_george", "label": "George, British man"}, {"id": "bm_lewis", "label": "Lewis, British man"}, {"id": "clone", "label": "Voice cloning"}];
+const MFX_SHORT_VOICES = [["af_heart", "Heart, American woman"], ["af_alloy", "Alloy, American woman"], ["af_aoede", "Aoede, American woman"], ["af_bella", "Bella, American woman"], ["af_jessica", "Jessica, American woman"], ["af_kore", "Kore, American woman"], ["af_nicole", "Nicole, American woman"], ["af_nova", "Nova, American woman"], ["af_river", "River, American woman"], ["af_sarah", "Sarah, American woman"], ["af_sky", "Sky, American woman"], ["am_adam", "Adam, American man"], ["am_echo", "Echo, American man"], ["am_eric", "Eric, American man"], ["am_fenrir", "Fenrir, American man"], ["am_liam", "Liam, American man"], ["am_michael", "Michael, American man"], ["am_onyx", "Onyx, American man"], ["am_puck", "Puck, American man"], ["am_santa", "Santa, American man"], ["bf_alice", "Alice, British woman"], ["bf_emma", "Emma, British woman"], ["bf_isabella", "Isabella, British woman"], ["bf_lily", "Lily, British woman"], ["bm_daniel", "Daniel, British man"], ["bm_fable", "Fable, British man"], ["bm_george", "George, British man"], ["bm_lewis", "Lewis, British man"], ["clone", "Voice cloning"]];
+const MFX_SHORT_SPLIT = [["auto", "Auto"], ["lines", "One scene per line"], ["sentences", "One scene per sentence"], ["paragraphs", "One scene per paragraph"]];
+const MFX_SHORT_VISUALS = [["stock", "Stock footage"], ["ai", "AI pictures"], ["overlay", "B-roll overlays"]];
+const MFX_SHORT_STYLES = [["photo", "Photo"], ["illustration", "Illustration"], ["anime", "Anime"], ["painting", "Painting"], ["sketch", "Simple sketch"]];
+const MFX_SHORT_MUSIC = [["none", "No music"], ["custom", "Custom, your own description"], ["house", "Dreamy ambient"], ["calm", "Calm piano"], ["upbeat", "Upbeat pop"], ["cinematic", "Cinematic strings"], ["lofi", "Lofi chill"], ["acoustic", "Acoustic folk"], ["jazz", "Jazz lounge"], ["electronic", "Electronic pulse"], ["corporate", "Corporate bright"], ["epic", "Epic trailer"], ["synthwave", "Synthwave"], ["tropical", "Tropical groove"]];
+const MFX_SHORT_CAPTIONS = [["classic", "Classic"], ["big", "Big"], ["quiet", "Quiet"], ["karaoke", "Karaoke"], ["pop", "Pop"], ["none", "No captions"]];
+// ------------------------------------------------------------------
+// State and the reference rendering core. One state per mode,
+// one atomic selection: picking a model or task rebuilds the
+// values, media, settings, summary and price together.
+// ------------------------------------------------------------------
+let mode = 0, states = null, s = null;
+let editorOpen = false, sheetReturn = null, lastFocus = null;
+let sheetState = { view: 'list', query: '', kind: '', target: null };
+let uploadSlot = null, uploadRole = '', detailIdx = -1;
+let charactersCache = [];
+function blankState() {
+  return { id: 0, task: 0, text: '', lyricsText: '', values: {},
+    raw: {}, files: [], start: null, end: null, enhance: true,
+    enhancer: 0, lyrics: false, tab: '', charId: '', elems: [],
+    look: {}, tpl: 'title', drama: null, quote: null,
+    undo: [], scenes: [], index: 0, cache: null, portraitFiles: [] };
+}
+function initial(n) {
+  const b = blankState();
+  if (n === 0) {
+    const i = VIDEOS.findIndex(v => v.pid === 'seedance');
+    b.id = i >= 0 ? i : 24;
+  } else if (n === 1) {
+    const i = IMAGES.findIndex(v => v.pid === 'nano_banana_pro');
+    b.id = i >= 0 ? i : 0;
+  } else {
+    const i = AUDIOS.findIndex(v => v.pid === 'elevenlabs_v3');
+    b.id = i >= 0 ? i : 4;
+    const t = TASKS.findIndex(v => v.id === 'speak_text');
+    b.task = t >= 0 ? t : 3;
+  }
+  return b;
+}
+function entry() {
+  return (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS)[s.id];
+}
+const TASK_PLACEHOLDERS = ['Describe a song…', 'Describe the scene and its sound…',
+  'Describe the song to cover…', 'Write the words to speak…',
+  'Describe the voice and scene…', 'Add a recording to change its voice…',
+  'Write the new dialogue…', 'Add a video to translate…',
+  'Describe the sound for your video…', 'Describe the score for your video…',
+  'Describe a sound effect…', 'Describe the sounds in your scene…',
+  'Describe your cover…', 'Describe the next part…', 'Write your lyrics…',
+  'Describe the backing track…', 'Add two tracks to mix…',
+  'Add a recording to split…', 'Add a recording to split and extend…'];
+const TPL_PLACEHOLDERS = { story: 'Write one line per scene…',
+  bars3d: 'Enter one label and value per line…', chart: 'Paste your chart data…',
+  kinetic: 'Enter words to animate…', presenter: 'Write the presenter’s script…' };
+function promptsFor() {
+  const x = entry();
+  if (mode === 0) {
+    if (x.drama) return 'Describe your drama or paste a script…';
+    if (x.template) return TPL_PLACEHOLDERS[x.pid] || 'Write the text for your template…';
+    if (x.shorts) return 'Write one line per scene…';
+    return 'Describe your video…';
+  }
+  if (mode === 1) return 'Describe the image you imagine…';
+  if (s.lyrics && x.takesLyrics) return 'Write your lyrics…';
+  return TASK_PLACEHOLDERS[s.task] || 'Describe the sound…';
+}
+function writingLabel() {
+  const x = entry();
+  if (mode === 0) return 'Prompt';
+  if (mode === 1) return 'Prompt';
+  if (s.lyrics && x.takesLyrics) return 'Lyrics';
+  return x.promptLabel || 'Describe the sound';
+}
+function promptCap() {
+  const x = entry();
+  if (mode === 2 && s.lyrics && x.takesLyrics) return 3000;
+  return x.promptMax || 5000;
+}
+function labLogo(pid) {
+  try {
+    if (typeof window.mfLabFor === 'function'
+        && typeof window.mfLogoSrc === 'function') {
+      const lab = window.mfLabFor(pid);
+      if (lab) return window.mfLogoSrc(lab);
+    }
+  } catch (e) {}
+  return '';
+}
+function draw(focusPrompt) {
+  const x = entry();
+  $('#modes').innerHTML = MODES.map((n, j) =>
+    btn('mode:' + j, ic(['clap', 'image', 'audio'][j]) + n, '', flag(mode === j))).join('');
+  const p = $('#prompt');
+  if (document.activeElement !== p || focusPrompt) {
+    const want = (mode === 2 && s.lyrics && entry().takesLyrics)
+      ? s.lyricsText : s.text;
+    if (p.value !== want) p.value = want;
+  }
+  p.placeholder = promptsFor();
+  p.setAttribute('aria-label', writingLabel());
+  p.maxLength = promptCap();
+  improve(); strip(); toolbar(); extras();
+  saveDraft();
+}
+function improve() {
+  $('#improve').innerHTML =
+    (s.undo.length ? btn('undo', 'Undo', 'undo') : '')
+    + btn('enhance', ic('wand') + '<span>Enhance</span>', 'enhance',
+      'aria-label="Enhance prompt"')
+    + btn('assistant', ic('down'), 'toggle', 'aria-label="Prompt model"');
+}
+function mediaMode() {
+  if (s.start) return 'image';
+  if (s.files.length) return 'reference';
+  return 'text';
+}
+function ratioList(x) {
+  if (!x.ratioSets) return HOUSE_ASPECTS.slice();
+  const sets = x.ratioSets;
+  return sets[mediaMode()] || sets.text || HOUSE_ASPECTS.slice();
+}
+function lengthsFor(x) {
+  if (x.house) return [];
+  if (x.lengthsByRes) {
+    const size = s.values.Size || (x.sizes.includes('720p') ? '720p' : x.sizes[0]);
+    const byRes = x.lengthsByRes[size];
+    if (byRes) return byRes[mediaMode()] || byRes.text || [];
+  }
+  return x.lengths || [];
+}
+function roles() {
+  const x = entry(), out = [];
+  if (mode === 0) {
+    if (x.template) {
+      if (x.upload) out.push({ name: x.upload, kind: x.pid === 'captions' ? 'video' : 'image', max: 1 });
+      if (x.titleCards && s.tpl === 'captions') out.push({ name: 'Clip', kind: 'video', max: 1 });
+      return out;
+    }
+    if (x.shorts || x.drama) return out;
+    out.push({ name: 'Start', kind: 'image', max: 1 });
+    if (x.house || (x.inputs && x.inputs.end_frame) || x.pid === 'kling4') {
+      out.push({ name: 'End', kind: 'image', max: 1 });
+    }
+    const refs = (x.inputs && x.inputs.references) || [];
+    for (const k of ['images', 'audios', 'videos']) {
+      if (!refs.includes(k)) continue;
+      const cap = x.refCaps ? (x.refCaps[k] || 0) : 0;
+      if (cap > 0) out.push({ name: k === 'images' ? 'Reference' : k === 'videos' ? 'Video' : 'Audio', kind: k.slice(0, -1), max: cap });
+    }
+    return out;
+  }
+  if (mode === 1) {
+    const cap = imageRefCap(x);
+    if (cap > 0) out.push({ name: 'Reference', kind: 'image', max: cap });
+    return out;
+  }
+  for (const slot of x.slots || []) {
+    out.push({ name: slot.role, kind: slot.kind === 'images' ? 'image'
+      : slot.kind === 'videos' ? 'video' : slot.kind === 'audios' ? 'audio'
+      : slot.kind === 'midis' ? 'audio' : 'file',
+      plural: slot.kind, max: slot.max_count == null ? 99 : slot.max_count,
+      required: !!slot.required });
+  }
+  return out;
+}
+function allItems() {
+  const out = [];
+  if (s.start) out.push({ key: 'start', item: s.start, role: s.start.role || 'Start' });
+  (s.files || []).forEach((f, i) => out.push({ key: String(i), item: f, role: f.role }));
+  if (s.end) out.push({ key: 'end', item: s.end, role: s.end.role || 'End' });
+  return out;
+}
+function currentItems() {
+  const rs = roles(), counts = {}, out = [];
+  for (const e of allItems()) {
+    const def = rs.find(r => r.name === e.role);
+    if (!def) continue;
+    counts[e.role] = (counts[e.role] || 0) + 1;
+    if (counts[e.role] <= def.max) out.push(e);
+  }
+  return out;
+}
+function token(item) {
+  if (item.kind === 'image' && item.url) {
+    return `<img class="thumb" alt="" src="${esc(item.url)}">`;
+  }
+  return ic(({ video: 'clap', audio: 'audio', file: 'file' })[item.kind] || 'image');
+}
+function slotIcon(r) {
+  return ic(({ Start: 'start', End: 'end', Audio: 'audio', Video: 'clap',
+    MIDI: 'audio', Subtitle: 'file', Data: 'file' })[r.name]
+    || (r.kind === 'video' ? 'clap' : r.kind === 'audio' ? 'audio'
+      : r.kind === 'file' ? 'file' : 'image'));
+}
+function imageRefCap(x) {
+  if (x.inputs && typeof x.inputs.references === 'number') return x.inputs.references;
+  if (x.referencesBool) return 4;
+  return 0;
+}
+function strip() {
+  const x = entry(), cur = currentItems(), rs = roles();
+  let head = '', tools = '';
+  if (mode === 2) {
+    const t = TASKS[s.task];
+    if (t) head = btn('task', ic('grid') + esc(t.name) + ic('down'), 'mini task');
+  } else if (mode === 0 && !x.template && !x.shorts && !x.drama) {
+    const mv = (s.raw['Camera moves'] || []).length;
+    tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
+      + btn('edit:Look', ic('wand') + 'Look', 'mini')
+      + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
+      + btn('soundtrack', 'Video audio tools', 'mini');
+  } else if (mode === 1 && imageRefCap(x) > 0) {
+    tools = btn('edit:Character', ic('person') + 'Character', 'mini');
+  } else {
+    const names = groupNames();
+    const last = names[names.length - 1];
+    if (last) tools = btn('edit:' + last, ic('tune') + esc(last), 'mini');
+  }
+  const chips = cur.map(e => btn('item:' + e.key,
+    token(e.item) + esc(e.role) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
+    'mini filled')).join('');
+  const filled = new Set(cur.map(e => e.role));
+  const slots = rs.filter(r => !filled.has(r.name)).map(r =>
+    btn('source:' + r.name, slotIcon(r)
+      + (r.name === 'Reference' ? 'Refs' : esc(r.name)), 'mini')).join('');
+  const parked = allItems().length - cur.length;
+  const el = $('#strip');
+  el.innerHTML = head + chips + slots + tools
+    + (parked > 0 ? btn('parked', parked + ' on hold', 'mini') : '')
+    + (mode === 0 && s.scenes && s.scenes.length
+      ? btn('movie', 'Scene ' + (s.index + 1) + ' of ' + s.scenes.length, 'mini') : '');
+  el.scrollLeft = 0;
+}
+function summaryText() {
+  const p = params(), x = entry();
+  if (mode === 2) {
+    const first = p.Voice || p.Engine || p.Split || p['Translate to']
+      || p.Output || p['File type'] || 'Sound';
+    const second = p['File type'] ? String(p['File type']).split(' ')[0] : '';
+    return [first, second].filter((t, i, a) => t && a.indexOf(t) === i).join(' · ');
+  }
+  if (x.template || x.shorts || x.drama) return 'Template';
+  return [p.Shape, p.Length, p.Size || p.Speed].filter(Boolean).join(' · ');
+}
+function toolbar() {
+  const x = entry(), rs = roles(), sum = summaryText();
+  const logo = labLogo(x.pid);
+  const mark = logo ? `<img src="${esc(logo)}" alt="">`
+    : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+  $('#toolbar').innerHTML =
+    (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
+    + btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),
+      'pill model', `aria-label="Model ${esc(x.name)}"`)
+    + btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')
+      + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
+      'pill settings', `aria-label="Settings ${esc(sum)}"`)
+    + btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');
+}
+function extras() {
+  $('#extras').innerHTML = btn('surprise', ic('dice') + 'Surprise me')
+    + '<span class="line"></span>'
+    + (mode === 0
+      ? btn('movie', ic('clap') + (s.scenes && s.scenes.length ? 'Edit scenes' : 'Make a movie'))
+      : btn('save', ic('book') + 'Save draft'));
+}
+function chooseMode(i) {
+  if (editorOpen) exitEdit(false);
+  mode = i; s = states[mode];
+  closeSheet();
+  draw(true);
+}
+function stashModel() {
+  const cache = s.cache || (s.cache = {});
+  cache[s.id] = { values: s.values, raw: s.raw, files: s.files,
+    start: s.start, end: s.end, charId: s.charId, elems: s.elems,
+    look: s.look, tpl: s.tpl, drama: s.drama, quote: s.quote,
+    lyrics: s.lyrics, lyricsText: s.lyricsText };
+}
+function applyModel(id) {
+  const c = (s.cache || {})[id];
+  if (c) {
+    s.values = c.values; s.raw = c.raw; s.files = c.files;
+    s.start = c.start; s.end = c.end; s.charId = c.charId;
+    s.elems = c.elems; s.look = c.look; s.tpl = c.tpl;
+    s.drama = c.drama; s.quote = c.quote; s.lyrics = c.lyrics;
+    s.lyricsText = c.lyricsText;
+  } else {
+    s.values = {}; s.raw = {}; s.files = []; s.start = null; s.end = null;
+    s.charId = ''; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
+    s.lyrics = false; s.lyricsText = '';
+    if (entry().titleCards) s.tpl = 'title';
+  }
+}
+function setModel(i, keepTask) {
+  stashModel();
+  s.id = i;
+  applyModel(i);
+  if (mode === 2 && !keepTask) {
+    const t = TASKS.findIndex(t => t.engine === i);
+    if (t >= 0) s.task = t;
+  }
+  if (mode === 0 && s.scenes && s.scenes.length) {
+    const ls = lengthsFor(entry());
+    if (ls.length) {
+      const valid = ls.map(n => n + 's');
+      const fallback = params().Length;
+      s.scenes.forEach(r => { if (r.length && !valid.includes(r.length)) r.length = fallback; });
+    }
+  }
+  if (s.files.length + (s.start ? 1 : 0) + (s.end ? 1 : 0) !== currentItems().length) {
+    toast('Unsupported files are on hold for this model.');
+  }
+  draw(true);
+}
+function setTask(i) {
+  const t = TASKS[i];
+  if (!t) return;
+  s.task = i;
+  if (t.engine >= 0 && t.engine !== s.id) setModel(t.engine, true);
+  else draw(true);
+}
+
+// ------------------------------------------------------------------
+// Editor: groups of production fields in the approved layout.
+// A field carries its display value and, beside it, the raw
+// production value the payload builders send.
+// ------------------------------------------------------------------
+function selField(label, values, o) {
+  o = o || {};
+  return { label, kind: 'select', values: values.slice(),
+    raws: o.raws ? o.raws.slice() : values.slice(),
+    def: o.def, defRaw: o.defRaw, cid: o.cid || null,
+    key: o.key || null };
+}
+function controlToField(cf) {
+  const f = { label: cf.label, cid: cf.id, kind: cf.type };
+  if (cf.type === 'select') {
+    f.kind = 'select';
+    f.values = (cf.options || []).map(o => o.label);
+    f.raws = (cf.options || []).map(o => o.value);
+    const di = (cf.options || []).findIndex(o => o.value === cf.default);
+    f.def = di >= 0 ? f.values[di] : f.values[0];
+    f.defRaw = cf.default !== undefined && cf.default !== null ? cf.default
+      : (cf.send_default ? f.raws[0] : '');
+  } else if (cf.type === 'toggle') {
+    f.kind = 'toggle';
+    f.def = cf.default ? 'On' : 'Off';
+    f.defRaw = !!cf.default;
+  } else if (cf.type === 'int' || cf.type === 'number') {
+    f.kind = 'number'; f.min = cf.min; f.max = cf.max; f.step = cf.step;
+    f.def = cf.default != null ? String(cf.default) : '';
+    f.defRaw = cf.default != null ? cf.default : null;
+  } else if (cf.type === 'range') {
+    f.kind = 'range'; f.min = cf.min; f.max = cf.max; f.step = cf.step;
+    f.def = String(cf.default != null ? cf.default : (cf.min || 0));
+    f.defRaw = cf.default != null ? cf.default : null;
+  } else {
+    f.kind = 'text'; f.maxChars = cf.max_chars || null;
+    f.def = cf.default != null ? String(cf.default) : '';
+    f.defRaw = cf.default != null ? cf.default : '';
+  }
+  return f;
+}
+function factsFor(x) {
+  if (mode === 0) return { resolution: s.raw.Size != null ? s.raw.Size
+      : (x.sizes && x.sizes.includes('720p') ? '720p' : (x.sizes || [])[0]) || null,
+    mode: mediaMode(), size: null };
+  if (mode === 1) return { resolution: null, mode: null,
+    size: currentImageSize(x) };
+  return { resolution: null, mode: null, size: null };
+}
+function visibleControls(x) {
+  const facts = factsFor(x);
+  return (x.controls || []).filter(f =>
+    (!f.resolutions || (facts.resolution && f.resolutions.includes(facts.resolution)))
+    && (!f.modes || !facts.mode || f.modes.includes(facts.mode))
+    && (!f.sizes || (facts.size && f.sizes.includes(facts.size))));
+}
+function currentImageSize(x) {
+  if (!x.sizesRaw) return '';
+  const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
+  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  return x.sizeMap[(shape || '') + '|' + (res || '')] || x.defaultSize;
+}
+function currentVideoSize(x) {
+  return s.values.Size || (x.sizes.includes('720p') ? '720p' : x.sizes[0]) || '';
+}
+function videoGroups(x) {
+  const g = {};
+  const out = [];
+  const legacyMode = x.legacy && x.pid === 'pixverse_v7'
+    ? (x.legacy[mediaMode()] || x.legacy.text || {}) : null;
+  const legacyRes = x.legacy && x.pid === 'kling4'
+    ? (x.legacy[currentVideoSize(x)] || {}) : null;
+  const shapeValues = legacyMode && legacyMode.aspects ? legacyMode.aspects
+    : legacyRes && legacyRes.aspects ? legacyRes.aspects : ratioList(x);
+  if (shapeValues.length) out.push(selField('Shape', shapeValues));
+  if (x.house) {
+    const maxSeg = (cfg.house_lanes && cfg.house_lanes.max_segments) || 12;
+    const segs = [];
+    for (let n = 1; n <= maxSeg; n++) segs.push(n + (n === 1 ? ' segment' : ' segments'));
+    out.push(selField('Length', segs, { raws: segs.map((_, i) => i + 1), def: '1 segment', defRaw: 1 }));
+  } else {
+    const ls = lengthsFor(x);
+    if (ls.length) out.push(selField('Length', ls.map(n => n + 's'),
+      { raws: ls, def: ls.includes(5) ? '5s' : ls[0] + 's', defRaw: ls.includes(5) ? 5 : ls[0] }));
+  }
+  if (x.sizes.length) {
+    const defRaw = x.sizes.includes('720p') ? '720p' : x.sizes[0];
+    out.push(selField('Size',
+      x.sizes.map(z => x.sizeLabels[z] || z),
+      { raws: x.sizes, def: x.sizeLabels[defRaw] || defRaw, defRaw }));
+  }
+  if (out.length) g.Output = out;
+  g.Motion = [{ label: 'Camera moves', kind: 'motion' }];
+  const lookSlots = [['Tempo', 'tempo'], ['Genre', 'genre'], ['Era', 'era'],
+    ['Emotion', 'emotion'], ['Lighting', 'lighting'], ['Color', 'palette']];
+  g.Look = lookSlots.map(([label, slot]) => ({
+    label, kind: 'looksel', slot,
+    values: ['Any'].concat(LOOKS[slot] || []) }));
+  const lensSlots = [['Camera', 'camera_body'], ['Lens', 'lens'],
+    ['Focal length', 'focal'], ['Aperture', 'aperture']];
+  g.Lens = lensSlots.map(([label, slot]) => ({
+    label, kind: 'looksel', slot,
+    values: ['Any'].concat(LOOKS[slot] || []) }));
+  if (x.house) {
+    g.Effects = [selField('Effect', ['None'].concat(FX.map(e => e.name)),
+      { raws: [null].concat(FX.map(e => e.id)), def: 'None', defRaw: null, key: 'effect' })];
+  }
+  g.Sound = [
+    { label: 'Music', kind: 'longtext', key: 'music_prompt', maxChars: 300 },
+    { label: 'Spoken line', kind: 'longtext', key: 'speech_script', maxChars: 1000 },
+    selField('Narrator', MFXV.map(v => v.label),
+      { raws: MFXV.map(v => v.id), key: 'speech_voice', def: MFXV.length ? MFXV[0].label : '', defRaw: MFXV.length ? MFXV[0].id : '' })];
+  const titles = [
+    { label: 'Captions', kind: 'toggle', key: 'captions', def: 'Off', defRaw: false }];
+  const capField = titles[0];
+  const capOn = (s.values[capField.label] != null ? s.values[capField.label] : 'Off') === 'On';
+  if (capOn) {
+    titles.push(selField('Caption style', ['Classic', 'Karaoke', 'Pop'],
+      { raws: ['classic', 'karaoke', 'pop'], key: 'caption_style', def: 'Classic', defRaw: 'classic' }));
+  }
+  titles.push({ label: 'Lower third', kind: 'text', key: 'lt_name', maxChars: 60 });
+  titles.push({ label: 'Second line', kind: 'text', key: 'lt_sub', maxChars: 80 });
+  g.Titles = titles;
+  g.Character = characterFields();
+  const model = visibleControls(x).map(controlToField);
+  if (x.pid === 'kling4' && legacyRes) {
+    if (legacyRes.native_audio) model.push({ label: 'Native audio', kind: 'toggle', key: 'native_audio', def: 'Off', defRaw: false });
+    if (legacyRes.dynamic_range && currentVideoSize(x) === '4K') {
+      model.push(selField('Dynamic range', legacyRes.dynamic_range.map(v =>
+        ({ standard: 'Standard', hdr: 'HDR', dolby_vision: 'Dolby Vision' }[v] || v)),
+        { raws: legacyRes.dynamic_range, key: 'dynamic_range' }));
+    }
+  }
+  if (x.pid === 'pixverse_v7' && legacyMode && legacyMode.native_audio) {
+    model.push({ label: 'Native audio', kind: 'toggle', key: 'native_audio', def: 'Off', defRaw: false });
+  }
+  if (model.length) g.Model = model;
+  return g;
+}
+function characterFields() {
+  const out = [{ label: 'Cast', kind: 'character' }];
+  const c = charactersCache.find(ch => ch.id === s.charId);
+  if (c && c.elements && c.elements.length) {
+    out.push({ label: 'Character elements', kind: 'checks',
+      values: c.elements.map(e => e.kind + ': ' + e.name),
+      raws: c.elements.map(e => e.id) });
+  }
+  out.push({ label: 'Character name', kind: 'text', key: 'char_name', maxChars: 60 });
+  out.push({ label: 'Character notes', kind: 'text', key: 'char_notes', maxChars: 500 });
+  out.push({ label: 'Portrait', kind: 'portrait' });
+  return out;
+}
+function imageGroups(x) {
+  const g = {};
+  const out = [];
+  if (x.ratio.length) out.push(selField('Shape', x.ratio,
+    { def: x.defaultShape, defRaw: x.defaultShape }));
+  if (x.sizes.length) {
+    const label = /speed|fast|relax/i.test(x.sizes[0]) ? 'Speed' : 'Size';
+    out.push(selField(label, x.sizes, { def: x.defaultRes, defRaw: x.defaultRes }));
+  }
+  if (out.length) g.Output = out;
+  if (imageRefCap(x) > 0) g.Character = characterFields();
+  const model = visibleControls(x).map(controlToField);
+  if (model.length) g.Model = model;
+  return g;
+}
+function audioGroups(x) {
+  const map = AUDIO_GROUPS[x.pid] || {};
+  const byId = {};
+  for (const f of x.controls || []) byId[f.id] = f;
+  const used = new Set();
+  const g = {};
+  for (const [gname, ids] of Object.entries(map)) {
+    const fs = [];
+    for (const id of ids) {
+      if (byId[id]) { fs.push(controlToField(byId[id])); used.add(id); }
+    }
+    if (fs.length) g[gname] = fs;
+  }
+  const rest = [], exportFs = [];
+  for (const cf of x.controls || []) {
+    if (used.has(cf.id)) continue;
+    if (/format|sample_rate|bitrate/.test(cf.id)) exportFs.push(controlToField(cf));
+    else rest.push(controlToField(cf));
+  }
+  if (rest.length) g.Model = (g.Model || []).concat(rest);
+  if (exportFs.length) g.Export = exportFs;
+  if (x.takesLyrics) {
+    const host = g.Style || g.Song || (g.Model = g.Model || []);
+    host.push({ label: 'Lyrics', kind: 'toggle', key: 'lyrics', def: 'Off', defRaw: false });
+  }
+  return g;
+}
+function tplField(f) {
+  return { label: f[1], kind: f[2] === 'longtext' ? 'longtext'
+    : f[2] === 'number' ? 'number' : 'text', key: f[0],
+    def: f[0] === 'mouth_x' ? '50' : f[0] === 'mouth_y' ? '68' : '' };
+}
+function tplOutput(x) {
+  return [
+    selField('Aspect', ['9:16', '16:9', '1:1'],
+      { key: 'aspect_ratio', def: '16:9', defRaw: '16:9' }),
+    { label: 'Accent color', kind: 'color', key: 'color', def: '#6366f1' },
+    { label: 'Also make GIF', kind: 'toggle', key: 'gif', def: 'Off', defRaw: false }];
+}
+function templateGroups(x) {
+  if (x.titleCards) {
+    const sub = s.tpl || 'title';
+    const fields = [selField('Template',
+      ['Title card', 'Captions over a clip', 'Stat card', 'Promo card'],
+      { raws: ['title', 'captions', 'stat', 'promo'], key: 'tpl',
+        def: 'Title card', defRaw: 'title' })];
+    for (const f of (TPL_FIELDS[sub] || [])) fields.push(tplField(f));
+    return { Template: fields, Output: tplOutput(x) };
+  }
+  const fields = (x.fields || []).map(tplField);
+  if (['diagram', 'explainer', 'explainer_pop', 'explainer_energy', 'stickman'].includes(x.pid)) {
+    fields.push({ label: 'Narrator', kind: 'toggle', key: 'voice', def: 'Off', defRaw: false });
+  }
+  if (TPL_SFX.includes(x.pid)) {
+    fields.push(selField('Sound effects', ['Off', 'Subtle', 'Bold'],
+      { raws: ['off', 'subtle', 'bold'], key: 'sfx', def: 'Subtle', defRaw: 'subtle' }));
+  }
+  return { Template: fields, Output: tplOutput(x) };
+}
+function shortsGroups() {
+  const v = MFX_SHORT_VOICES;
+  return { Short: [
+    selField('Voice', v.map(o => o[1]), { raws: v.map(o => o[0]), key: 'voice', def: v.length ? v[0][1] : '', defRaw: v.length ? v[0][0] : '' }),
+    selField('Split script by', MFX_SHORT_SPLIT.map(o => o[1]), { raws: MFX_SHORT_SPLIT.map(o => o[0]), key: 'split', def: MFX_SHORT_SPLIT[0][1], defRaw: MFX_SHORT_SPLIT[0][0] }),
+    selField('Visuals', MFX_SHORT_VISUALS.map(o => o[1]), { raws: MFX_SHORT_VISUALS.map(o => o[0]), key: 'visuals', def: MFX_SHORT_VISUALS[0][1], defRaw: MFX_SHORT_VISUALS[0][0] }),
+    selField('Style', MFX_SHORT_STYLES.map(o => o[1]), { raws: MFX_SHORT_STYLES.map(o => o[0]), key: 'style', def: MFX_SHORT_STYLES[0][1], defRaw: MFX_SHORT_STYLES[0][0] }),
+    selField('Music', MFX_SHORT_MUSIC.map(o => o[1]), { raws: MFX_SHORT_MUSIC.map(o => o[0]), key: 'music', def: MFX_SHORT_MUSIC[0][1], defRaw: MFX_SHORT_MUSIC[0][0] }),
+    { label: 'Music prompt', kind: 'text', key: 'music_prompt' },
+    selField('Captions', MFX_SHORT_CAPTIONS.map(o => o[1]), { raws: MFX_SHORT_CAPTIONS.map(o => o[0]), key: 'caption_style', def: MFX_SHORT_CAPTIONS[0][1], defRaw: MFX_SHORT_CAPTIONS[0][0] }),
+    { label: 'Beat sync', kind: 'toggle', key: 'beat_sync', def: 'Off', defRaw: false }] };
+}
+function dramaGroups() {
+  return { Story: [
+    selField('Input', ['Idea', 'Script'],
+      { raws: ['idea', 'script'], key: 'source_mode', def: 'Idea', defRaw: 'idea' }),
+    { label: 'Drafting model', kind: 'enhancer', key: 'draft_model' },
+    { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
+}
+function groups(x) {
+  if (mode === 0) {
+    if (x.template) return templateGroups(x);
+    if (x.shorts) return shortsGroups();
+    if (x.drama) return dramaGroups();
+    return videoGroups(x);
+  }
+  if (mode === 1) return imageGroups(x);
+  return audioGroups(x);
+}
+function spec(x, name) { return groups(x)[name] || []; }
+function groupNames() { return Object.keys(groups(entry())); }
+function defaultFor(f) {
+  if (f.def !== undefined && f.def !== null) return f.def;
+  if (f.kind === 'toggle') return 'Off';
+  if (f.kind === 'select' || f.kind === 'character' || f.kind === 'enhancer') return f.values && f.values.length ? f.values[0] : '';
+  if (f.kind === 'checks' || f.kind === 'motion') return 'None';
+  if (f.kind === 'look') return 'Auto';
+  if (f.kind === 'range') return f.min != null ? String(f.min) : '0';
+  return '';
+}
+function fieldVal(f) {
+  if (f.kind === 'character') {
+    const c = charactersCache.find(ch => ch.id === s.charId);
+    return c ? c.name : 'None';
+  }
+  if (f.kind === 'enhancer') {
+    return ENH.length ? ENH[s.enhancer].name : '';
+  }
+  if (f.kind === 'motion') {
+    const ids = s.raw['Camera moves'] || [];
+    if (!ids.length) return 'None';
+    return ids.map(id => (MOVES.find(m => m.id === id) || {}).name || id).join(', ');
+  }
+  if (f.kind === 'look') {
+    const set = Object.entries(s.look || {}).filter(([, v]) => v);
+    return set.length ? set.map(([k, v]) => v).join(', ') : 'Auto';
+  }
+  if (f.kind === 'looksel') return (s.look && s.look[f.slot]) || 'Any';
+  if (f.key === 'lyrics') return s.lyrics ? 'On' : 'Off';
+  if (f.kind === 'checks') {
+    const c = charactersCache.find(ch => ch.id === s.charId);
+    if (!c) return 'None';
+    const names = (s.elems || []).map(id => {
+      const e = (c.elements || []).find(el => el.id === id);
+      return e ? e.kind + ': ' + e.name : '';
+    }).filter(Boolean);
+    return names.length ? names.join(', ') : 'None';
+  }
+  const v = s.values[f.label];
+  return v !== undefined && v !== null ? v : defaultFor(f);
+}
+function fieldRaw(f) {
+  if (f.kind === 'character') return s.charId || '';
+  if (f.kind === 'enhancer') return ENH.length ? ENH[s.enhancer].id : '';
+  if (f.kind === 'motion') return s.raw['Camera moves'] || [];
+  if (f.kind === 'look') return s.look || {};
+  if (f.kind === 'looksel') return (s.look && s.look[f.slot]) || '';
+  if (f.key === 'lyrics') return !!s.lyrics;
+  if (f.kind === 'checks') return s.elems || [];
+  if (s.raw[f.label] !== undefined) return s.raw[f.label];
+  if (f.defRaw !== undefined) return f.defRaw;
+  if (f.kind === 'toggle') return false;
+  if (f.kind === 'select') {
+    const i = f.values ? f.values.indexOf(defaultFor(f)) : -1;
+    return f.raws && i >= 0 ? f.raws[i] : defaultFor(f);
+  }
+  if (f.kind === 'number' || f.kind === 'range') {
+    const d = defaultFor(f);
+    return d === '' ? null : Number(d);
+  }
+  return defaultFor(f);
+}
+function setField(f, display) {
+  if (f.kind === 'looksel') {
+    if (display === 'Any') delete s.look[f.slot];
+    else s.look[f.slot] = display;
+    s.values[f.label] = display;
+    return;
+  }
+  if (f.key === 'lyrics') {
+    s.lyrics = display === 'On';
+    s.values[f.label] = display;
+    s.raw[f.label] = s.lyrics;
+    return;
+  }
+  s.values[f.label] = display;
+  if (f.kind === 'toggle') s.raw[f.label] = display === 'On';
+  else if (f.raws) {
+    const i = f.values.indexOf(display);
+    s.raw[f.label] = i >= 0 ? f.raws[i] : display;
+  } else if (f.kind === 'number' || f.kind === 'range') {
+    s.raw[f.label] = display === '' ? null : Number(display);
+  } else s.raw[f.label] = display;
+  if (f.key === 'tpl') s.tpl = s.raw[f.label];
+}
+function params() {
+  const out = {};
+  for (const g of Object.values(groups(entry()))) {
+    for (const f of g) {
+      if (f.kind === 'portrait') continue;
+      const v = fieldVal(f);
+      if (v !== '' && v != null) out[f.label] = v;
+    }
+  }
+  return out;
+}
+function controlsPayload(kind) {
+  const x = entry();
+  const out = {};
+  for (const f of visibleControls(x)) {
+    const field = controlToField(f);
+    const raw = fieldRaw(field);
+    if (f.type === 'toggle') out[f.id] = !!raw;
+    else if (f.type === 'select') {
+      if (raw !== '' && raw !== undefined && raw !== null) out[f.id] = raw;
+    } else if (f.type === 'int' || f.type === 'number' || f.type === 'range') {
+      if (raw !== null && raw !== undefined && raw !== '') out[f.id] = Number(raw);
+    } else if (raw != null && String(raw).trim() !== '') out[f.id] = String(raw).trim();
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------
+// Settings editor: the approved editor replaces the card in
+// the same rectangle. Cancel restores the snapshot taken on
+// entry, Done commits, Reset restores one group.
+// ------------------------------------------------------------------
+let editSnapshot = null;
+let editPage = 0;
+function edit(tab, keep) {
+  const x = entry();
+  const names = groupNames();
+  if (!names.length) return;
+  if (!keep) {
+    editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
+      look: s.look, charId: s.charId, elems: s.elems, tpl: s.tpl,
+      lyrics: s.lyrics, portraitFiles: s.portraitFiles });
+    lastFocus = document.activeElement;
+    editPage = 0;
+  }
+  editorOpen = true;
+  s.tab = names.includes(tab) ? tab : names[0];
+  if (tab && names.includes(tab) && tab !== s.tab) editPage = 0;
+  $('#mainCard').hidden = true;
+  const ed = $('#editor');
+  ed.hidden = false;
+  const fields = spec(x, s.tab);
+  const pages = Math.max(1, Math.ceil(fields.length / 4));
+  if (editPage >= pages) editPage = 0;
+  const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
+  ed.innerHTML = `
+    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(x.name)}</strong>${btn('done', 'Done', 'accent')}</div>
+    <div id="tooltabs">${names.map(n =>
+      btn('edit:' + n, esc(n), 'mini', flag(s.tab === n))).join('')}</div>
+    <div id="values">${pageFields.map(renderField).join('')}</div>
+    <div class="bar foot">${btn('reset', 'Reset ' + esc(s.tab))}${
+      pages > 1
+        ? btn('more', (editPage < pages - 1 ? 'More' : 'Previous') + ' · ' + (editPage + 1) + ' / ' + pages, 'accent')
+        : `<span>${esc(summaryText())}</span>`}</div>`;
+  const pressed = ed.querySelector('[aria-pressed="true"]');
+  if (pressed && pressed.scrollIntoView) {
+    pressed.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  ed.oninput = e => {
+    const t = e.target;
+    if (t.id === 'lengthSlide') {
+      const sel = ed.querySelector('[data-field="Length"]');
+      if (sel) {
+        sel.selectedIndex = Number(t.value);
+        const f = findField('Length');
+        if (f) setField(f, sel.value);
+        const foot = ed.querySelector('.foot span');
+        if (foot) foot.textContent = summaryText();
+      }
+      return;
+    }
+    if (t.dataset && t.dataset.field) {
+      const f = findField(t.dataset.field);
+      if (!f) return;
+      if (f.kind === 'character') {
+        const c = charactersCache.find(ch => ch.name === t.value);
+        s.charId = c ? c.id : '';
+        s.elems = [];
+        s.values[f.label] = t.value;
+        edit(s.tab, true);
+        draw();
+        return;
+      }
+      if (f.kind === 'enhancer') {
+        const at = ENH.findIndex(x => x.name === t.value);
+        if (at >= 0) s.enhancer = at;
+        return;
+      }
+      setField(f, t.value);
+      const foot = ed.querySelector('.foot span');
+      if (foot) foot.textContent = summaryText();
+    }
+  };
+  ed.onchange = e => {
+    if (e.target.tagName === 'SELECT') {
+      const label = e.target.dataset ? e.target.dataset.field : null;
+      const f = label ? findField(label) : null;
+      if (f && mode === 1 && (f.label === 'Shape' || f.label === 'Size')) {
+        syncImagePair(f);
+      }
+      if (f && f.key === 'tpl') s.tpl = s.raw[f.label];
+      edit(s.tab, true);
+      draw();
+    }
+  };
+}
+function storedLength(arr, v, attr) {
+  return `<div class="timing"><select ${attr}>${arr.map(n =>
+    `<option ${v === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` +
+    `<input type="range" id="lengthSlide" aria-label="Duration" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
+}
+function renderField(f) {
+  const v = fieldVal(f);
+  const n = esc(f.label);
+  const attr = `data-field="${n}" aria-label="${n}"`;
+  let el = '';
+  if (f.label === 'Length' && f.values && f.values.length > 6) {
+    el = storedLength(f.values, v, attr);
+  } else if (f.kind === 'portrait') {
+    el = `<div class="group">${btn('character', 'Save', 'secondary')}${btn('headshots', ic('image'), 'secondary', 'aria-label="Add portraits"')}</div>`;
+  } else if (f.kind === 'motion') {
+    const picked = s.raw['Camera moves'] || [];
+    el = btn('motion', picked.length
+      ? picked.map(id => (MOVES.find(m => m.id === id) || {}).name || id).join(' · ')
+      : 'Choose up to 3 moves', 'secondary');
+  } else if (f.kind === 'number' || f.kind === 'range') {
+    el = `<input ${attr} type="number" min="${f.min != null ? f.min : 0}" max="${f.max != null ? f.max : ''}" step="${f.step != null ? f.step : 'any'}" placeholder="Auto" value="${esc(v)}">`;
+  } else if (f.kind === 'color') {
+    el = `<input ${attr} type="color" value="${esc(v || '#6366f1')}">`;
+  } else if (f.kind === 'checks') {
+    el = `<div class="group">${f.values.map(o =>
+      `<button data-check="${n}" data-v="${esc(o)}" aria-pressed="${(s.elems || []).includes(f.raws[f.values.indexOf(o)])}">${esc(o)}</button>`).join('')}</div>`;
+  } else if (f.kind === 'longtext') {
+    el = `<textarea ${attr} rows="3" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>${esc(v)}</textarea>`;
+  } else if (f.kind === 'character') {
+    const opts = ['None'].concat(charactersCache.map(c => c.name));
+    el = `<select ${attr}>${opts.map(o =>
+      `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  } else if (f.kind === 'enhancer') {
+    el = `<select ${attr}>${ENH.map(e2 =>
+      `<option ${e2.name === v ? 'selected' : ''}>${esc(e2.name)}</option>`).join('')}</select>`;
+  } else if (f.cid === 'stem_name' && f.values && f.values.length > 24) {
+    el = btn('stem', esc(v) + ic('down'), 'secondary');
+  } else if (!f.values || !f.values.length) {
+    el = `<input ${attr} value="${esc(v)}" placeholder="${n}" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>`;
+  } else {
+    const opts = f.kind === 'toggle' ? ['Off', 'On'] : f.values;
+    el = `<select ${attr}>${opts.map(o =>
+      `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  }
+  return `<label class="unit"><span>${n}</span>${el}</label>`;
+}
+function exitEdit(save) {
+  if (!save && editSnapshot) {
+    try {
+      const snap = JSON.parse(editSnapshot);
+      s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
+      s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
+      s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
+    } catch (e) {}
+  }
+  editSnapshot = null;
+  editorOpen = false;
+  $('#editor').hidden = true;
+  $('#mainCard').hidden = false;
+  draw();
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+function currentFields() { return spec(entry(), s.tab); }
+function findField(label) {
+  for (const g of Object.values(groups(entry()))) {
+    const f = g.find(f => f.label === label);
+    if (f) return f;
+  }
+  return null;
+}
+// ------------------------------------------------------------------
+// Sheets: one dialog for pickers, media, review and tools.
+// ------------------------------------------------------------------
+function openSheet(title, html) {
+  lastFocus = document.activeElement;
+  $('#sheetTitle').textContent = title;
+  $('#sheetBody').innerHTML = html;
+  const d = $('#sheet');
+  if (!d.open) d.showModal();
+}
+function closeSheet() {
+  const d = $('#sheet');
+  if (d && d.open) d.close();
+  sheetState = { view: 'list', query: '', kind: '', target: null };
+}
+let pickState = null;
+function pickList(title, list, fn, cur, filters = []) {
+  openSheet(title, `<div class="stack">
+    <input id="query" type="search" placeholder="Search ${esc(title.toLowerCase())}" aria-label="Search">
+    ${filters.length ? `<div class="pills">${['All', ...filters].map((x, i) =>
+      btn('filterList:' + i, esc(x), 'mini', flag(i === 0))).join('')}</div>` : ''}
+    <div id="results"></div></div>`);
+  pickState = { list, fn, cur, key: '', section: 'All', filters };
+  refreshPick();
+  const q = $('#query');
+  if (q) {
+    q.focus();
+    q.oninput = e => { pickState.key = e.target.value.trim().toLowerCase(); refreshPick(); };
+  }
+}
+function refreshPick() {
+  if (!pickState) return;
+  const { list, cur, key, section } = pickState;
+  const shown = list.map((x, i) => ({ ...x, i })).filter(o =>
+    (section === 'All' || o.group === section || (o.groups || []).includes(section))
+    && [o.n, o.sub, o.group].join(' ').toLowerCase().includes(key));
+  const box = $('#results');
+  if (!box) return;
+  box.innerHTML = shown.map(o =>
+    btn('pick:' + o.i,
+      (o.logo || '') + `<span class="grow">${esc(o.n)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`
+      + (cur === o.i ? ic('check') : ''), 'row', flag(cur === o.i))).join('')
+    || '<p>No matches. Try a different search.</p>';
+  box.scrollTop = 0;
+}
+function pickAction(i, isFilter) {
+  if (!pickState) return;
+  if (isFilter) {
+    pickState.section = ['All', ...pickState.filters][i] || 'All';
+    $$('#sheet .pills button').forEach((b, j) =>
+      b.setAttribute('aria-pressed', String(i === j)));
+    refreshPick();
+    return;
+  }
+  const fn = pickState.fn;
+  closeSheet();
+  if (fn) fn(i);
+}
+const TASK_CATS = ['Music', 'Voice', 'Sound effects', 'Remix'];
+const taskCat = i => TASK_CATS[i < 3 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3];
+function goalOf(laneIdx) {
+  const t = TASKS.findIndex(t => t.engine === laneIdx);
+  return t >= 0 ? t : 0;
+}
+function modelList() {
+  const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
+  const list = cats.map((x, i) => {
+    let group, sub, groups;
+    const logo = labLogo(x.pid)
+      ? `<img class="logo" src="${esc(labLogo(x.pid))}" alt="">`
+      : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+    if (mode === 0) {
+      group = x.template ? 'Templates'
+        : ((x.inputs && ((x.inputs.references || []).length || x.inputs.end_frame)) ? 'With references' : 'Text only');
+      const lastSize = x.sizes && x.sizes.length
+        ? (x.sizeLabels[x.sizes[x.sizes.length - 1]] || x.sizes[x.sizes.length - 1]) : '';
+      sub = [group, lastSize,
+        x.refCaps && x.refCaps.images ? x.refCaps.images + ' images' : '',
+        x.inputs && x.inputs.end_frame ? 'End frame' : ''].filter(Boolean).join(' · ');
+    } else if (mode === 1) {
+      const cap = imageRefCap(x);
+      group = cap ? 'With references' : 'Text only';
+      sub = [group, x.sizes && x.sizes.length ? x.sizes[x.sizes.length - 1] : '',
+        cap ? cap + ' images' : ''].filter(Boolean).join(' · ');
+    } else {
+      const t = TASKS[goalOf(i)];
+      group = t ? taskCat(TASKS.indexOf(t)) : '';
+      if (x.pid === 'seed_audio_15' || x.pid === 'seed_audio_10') {
+        groups = TASK_CATS.slice(0, 3);
+      }
+      sub = [x.pid === 'suno_stems' ? 'Extract stems'
+          : x.pid === 'seed_stems' ? 'Regenerate parts'
+          : x.pid === 'sonilo_music_video' ? 'Video and soundtrack' : '',
+        t ? t.name : '', group].filter(Boolean).join(' · ');
+    }
+    const dup = cats.slice(0, i + 1).filter(a => a.name === x.name).length;
+    if (dup > 1 || cats.filter(a => a.name === x.name).length > 1) {
+      sub = 'Option ' + dup + (sub ? ' · ' + sub : '');
+    }
+    return { n: x.name, sub, group, groups, logo };
+  });
+  if (mode === 0) {
+    for (const t of [5, 6, 7, 8, 9]) {
+      const task = TASKS[t];
+      if (task) list.push({ n: task.name, sub: AUDIOS[task.engine] ? AUDIOS[task.engine].name : '',
+        group: 'Sound', logo: ic('audio'), workflow: t });
+    }
+  }
+  const filters = mode === 2 ? TASK_CATS
+    : ['With references', 'Text only', ...(mode === 0 ? ['Templates', 'Sound'] : [])];
+  pickList(MODES[mode] + ' models', list, i => {
+    const t = list[i].workflow;
+    if (t !== undefined) { chooseMode(2); setTask(t); }
+    else setModel(i);
+  }, s.id, filters);
+}
+function taskList(videoOnly = false) {
+  const ids = videoOnly ? [5, 6, 7, 8, 9] : TASKS.map((_, i) => i);
+  pickList('Audio workflows', ids.map(i => ({
+    n: TASKS[i].name, group: taskCat(i),
+    sub: (AUDIOS[TASKS[i].engine] ? AUDIOS[TASKS[i].engine].name : '')
+      + ([2, 18].includes(i) ? ' · Two steps' : '') })),
+    j => setTask(ids[j]), ids.indexOf(s.task), videoOnly ? [] : TASK_CATS);
+}
+function enhancerList() {
+  pickList('Prompt models', ENH.map(e => ({
+    n: e.name,
+    sub: e.group === 'free' ? 'Free group' : e.group === 'uncensored' ? 'Uncensored group' : 'Paid group' })),
+    j => { s.enhancer = j; toast(ENH[j].name + ' selected'); }, s.enhancer);
+}
+let pickRole = '';
+let libraryFiles = [];
+function source(role = '') {
+  pickRole = role;
+  const rs = roles();
+  const def = rs.find(r => r.name === role);
+  const isPic = !role || (def && def.kind === 'image') || role === 'Video';
+  const visual = rs.some(r => r.kind === 'image' || r.kind === 'video');
+  openSheet(role
+    ? 'Add ' + ({ Start: 'start frame', End: 'end frame', Reference: 'reference' }[role] || role.toLowerCase())
+    : 'Add media',
+    `<div class="stack">
+    ${!role ? `<div class="pills">${rs.map(r => btn('source:' + r.name, esc(r.name), 'mini')).join('')}</div>` : ''}
+    ${isPic && visual ? btn('photos', ic('image') + 'Photo library', 'row')
+      + btn('capture', ic('clap') + 'Take photo or video', 'row') : ''}
+    ${btn('browse', ic('file') + 'Choose files', 'row')}
+    ${btn('assets', ic('shelf') + 'Studio library', 'row')}
+    ${btn('url', ic('link') + 'Paste link', 'row')}
+    <p class="hint">${role && def ? 'Limit of ' + def.max + ' for this role. ' : ''}Files stay on this device until you generate.</p></div>`);
+}
+const MIME = { image: 'image/*', video: 'video/*', audio: 'audio/*',
+  file: '*/*' };
+function roleKind(name) {
+  const def = roles().find(r => r.name === name);
+  return def ? def.kind : 'image';
+}
+function filepick(type, cb) {
+  const u = $('#files');
+  const keys = pickRole ? [pickRole] : roles().map(r => r.name);
+  const kinds = [...new Set(keys.map(k => roleKind(k)))];
+  u.accept = cb ? (type === 'video/*' || type === 'image/*' ? type : kindAccept(type))
+    : [...new Set(kinds.map(k => MIME[k] || '*/*')
+      .filter(x => type === 'browse' || /image|video/.test(x)))].join(',');
+  u.multiple = !cb && type !== 'capture' && keys.some(k => {
+    const d = roles().find(r => r.name === k);
+    return d && d.max > 1;
+  });
+  if (type === 'capture') u.setAttribute('capture', 'environment');
+  else u.removeAttribute('capture');
+  u.onchange = () => {
+    if (!u.files.length) return;
+    if (cb) cb(u.files[0]);
+    else addFiles([...u.files], pickRole);
+  };
+  u.value = '';
+  u.click();
+}
+function kindAccept(kind) {
+  if (kind === 'image') return 'image/*';
+  if (kind === 'video') return 'video/*';
+  if (kind === 'audio') return 'audio/*,.mid,.midi';
+  return '*/*';
+}
+function kindFromType(t, name) {
+  if (t.startsWith('image/')) return 'image';
+  if (t.startsWith('video/')) return 'video';
+  if (t.startsWith('audio/') || /\.midi?$/.test(name || '')) return 'audio';
+  return 'file';
+}
+function readFileData(f, kind, role) {
+  return new Promise(resolve => {
+    const item = { name: f.name, kind, role, file: f,
+      url: URL.createObjectURL(f), dataUrl: '', note: '', seconds: '' };
+    const reader = new FileReader();
+    reader.onload = () => { item.dataUrl = String(reader.result || ''); resolve(item); };
+    reader.onerror = () => resolve(item);
+    reader.readAsDataURL(f);
+  });
+}
+function matchesKind(roleDef, kind, name) {
+  if (!roleDef) return false;
+  if (roleDef.kind === 'file') return true;
+  if (roleDef.name === 'Data') return /\.(csv|tsv)$/i.test(name || '');
+  if (roleDef.name === 'Subtitle') return /\.(srt|vtt)$/i.test(name || '');
+  if (roleDef.name === 'Clip') return kind === 'video';
+  return roleDef.kind === kind
+    || (roleDef.kind === 'audio' && /\.midi?$/.test(name || ''));
+}
+function addItem(item) {
+  const rs = roles();
+  const def = rs.find(r => r.name === item.role);
+  if (!def) return false;
+  const have = currentItems().filter(e => e.role === item.role).length;
+  if (have >= def.max) return false;
+  if (entry().exclusive) {
+    const other = currentItems().find(e => e.role !== item.role);
+    if (other) return false;
+  }
+  if (item.role === 'Start') s.start = item;
+  else if (item.role === 'End') s.end = item;
+  else s.files.push(item);
+  if (item.url && !libraryFiles.some(f => f.url === item.url && f.name === item.name)) {
+    libraryFiles.unshift(item);
+  }
+  if (item.role === 'MIDI' || /\.midi?$/.test(item.name || '')) {
+    delete s.values.Engine; delete s.raw.Engine;
+  }
+  return true;
+}
+async function addFiles(fileList, role) {
+  const rs = roles();
+  let error = '', added = 0;
+  for (const f of fileList) {
+    const kind = kindFromType(f.type || '', f.name);
+    let r = role || (rs.find(d => matchesKind(d, kind, f.name)
+      && currentItems().filter(e => e.role === d.name).length < d.max) || {}).name;
+    const def = rs.find(d => d.name === r);
+    if (!r || !def || !matchesKind(def, kind, f.name)) {
+      error = 'That file does not fit an available slot.';
+      continue;
+    }
+    const item = await readFileData(f, kind, r);
+    item.plural = def.plural || (kind + 's');
+    if (!addItem(item)) {
+      error = 'Check the file type and limit for this model.';
+      continue;
+    }
+    added++;
+  }
+  if ($('#sheet').open) closeSheet();
+  draw();
+  toast(error || added + ' added');
+}
+function urlEdit(v = '') {
+  openSheet('Paste link', `<div class="stack">
+    <input type="url" aria-label="Media URL" id="address" placeholder="https://…" value="${esc(v)}">
+    <select id="urlrole" aria-label="Role">${roles().map(r =>
+      `<option ${r.name === pickRole ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
+    <p id="urlerror">The link is saved locally for review.</p>
+    ${btn('addurl', 'Add link', 'primary')}</div>`);
+  const inp = $('#address');
+  if (inp) inp.focus();
+}
+function addUrl() {
+  const err = $('#urlerror');
+  try {
+    const url = new URL($('#address').value);
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('proto');
+    const role = $('#urlrole').value;
+    const def = roles().find(r => r.name === role);
+    const item = { name: url.hostname + url.pathname, link: url.href,
+      url: url.href, dataUrl: '', role, kind: roleKind(role), note: '', seconds: '',
+      plural: def ? (def.plural || '') : '' };
+    if (!addItem(item)) {
+      if (err) err.textContent = 'This slot is full or conflicts with another source.';
+      return;
+    }
+    closeSheet();
+    draw();
+  } catch (e) {
+    if (err) err.textContent = 'Enter a valid web address.';
+  }
+}
+function itemByKey(key) {
+  if (key === 'start') return s.start;
+  if (key === 'end') return s.end;
+  return s.files[+key];
+}
+function fileDetail(key) {
+  const f = itemByKey(key);
+  if (!f) return;
+  detailIdx = key;
+  const cur = currentItems();
+  const j = cur.findIndex(e => e.key === key);
+  const preview = f.kind === 'image'
+    ? `<img class="preview" alt="" src="${esc(f.url)}">`
+    : f.kind === 'audio' ? `<audio controls src="${esc(f.url)}"></audio>`
+    : f.kind === 'video' ? `<video class="preview" controls src="${esc(f.url)}"></video>` : '';
+  openSheet(f.name, `<div class="stack">
+    ${preview}
+    <div class="pills">${roles().filter(r => roleKind(r.name) === roleKind(f.role)).map(r =>
+      btn('assign:' + key + ':' + r.name, esc(r.name), 'mini', flag(r.name === f.role))).join('')}</div>
+    ${f.kind === 'video' ? `<label class="row"><span class="key">Duration</span><input type="number" min="0" step="0.1" id="fileSeconds" value="${esc(f.seconds || '')}" aria-label="Duration in seconds"><span>s</span></label>` : ''}
+    ${f.kind === 'audio' ? `<label class="row"><span class="key">Note</span><input type="text" id="fileNote" value="${esc(f.note || '')}" aria-label="Note"></label>` : ''}
+    <div class="group">${j > 0 ? btn('order:' + key + ':-1', 'Earlier', 'secondary') : ''}
+    ${j >= 0 && j < cur.length - 1 ? btn('order:' + key + ':1', 'Later', 'secondary') : ''}
+    ${btn('remove:' + key, 'Remove', 'secondary')}</div>
+    <p id="fileerror"></p></div>`);
+}
+function roleByName(name) {
+  return roles().find(r => r.name === name) || { kind: 'image' };
+}
+function removeItem(key) {
+  if (key === 'start') s.start = null;
+  else if (key === 'end') s.end = null;
+  else s.files.splice(+key, 1);
+}
+function setItemRole(key, role) {
+  const item = itemByKey(key);
+  if (!item) return;
+  removeItem(key);
+  item.role = role;
+  const def = roles().find(r => r.name === role);
+  item.plural = def ? (def.plural || item.plural) : item.plural;
+  if (role === 'Start') s.start = item;
+  else if (role === 'End') s.end = item;
+  else s.files.push(item);
+}
+function moveItem(key, dir) {
+  const cur = currentItems();
+  const j = cur.findIndex(e => e.key === key);
+  const other = cur[j + dir];
+  if (!other) return;
+  const a = itemByKey(key), b = itemByKey(other.key);
+  if (!a || !b) return;
+  const all = allItems().map(e => e.item);
+  const ia = all.indexOf(a), ib = all.indexOf(b);
+  const start = s.start, end = s.end;
+  const files = s.files.slice();
+  const rebuild = arr => {
+    s.start = null; s.end = null; s.files = [];
+    for (const it of arr) {
+      if (it === start && it.role === 'Start') s.start = it;
+      else if (it === end && it.role === 'End') s.end = it;
+      else s.files.push(it);
+    }
+  };
+  const arr = all.slice();
+  [arr[ia], arr[ib]] = [arr[ib], arr[ia]];
+  void files; rebuild(arr);
+}
+function motionSheet() {
+  const picked = s.raw['Camera moves'] || [];
+  openSheet('Camera moves', `<div class="stack">
+    <p>Choose up to three in order.</p>
+    <div class="motionList">${MOVES.map(m =>
+      btn('move:' + m.id, (picked.includes(m.id) ? (picked.indexOf(m.id) + 1) + '. ' : '') + esc(m.name), 'mini', flag(picked.includes(m.id)))).join('')}</div>
+    ${picked.some(id => { const mv = MOVES.find(m => m.id === id); return mv && mv.mechanism === 'workflow_patch'; })
+      ? `<label class="row"><span class="key">Camera speed</span>
+      <input type="number" min="0.1" max="3" step="0.1" id="cameraSpeed" value="${esc(s.values['Camera speed'] || '3')}" aria-label="Camera speed"></label>` : ''}
+    ${btn('close', 'Done', 'primary')}</div>`);
+}
+function lookSheet() {
+  const slots = Object.keys(LOOKS);
+  openSheet('Look', `<div class="stack">
+    ${slots.map(slot => `<label class="row"><span class="key">${esc(slot.replace(/_/g, ' '))}</span>
+      <select data-look="${esc(slot)}" aria-label="${esc(slot)}">
+        <option value="">Auto</option>
+        ${LOOKS[slot].map(v => `<option ${s.look[slot] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}
+      </select></label>`).join('')}
+    <div class="actions"><button class="main" data-action="closeEditorSheet">Done</button></div></div>`);
+}
+function draftData() {
+  return { type: mode, model: entry().name,
+    task: mode === 2 && TASKS[s.task] ? TASKS[s.task].name : undefined,
+    enhancer: ENH.length ? ENH[s.enhancer].name : '',
+    options: params(), input: s.text,
+    attachments: currentItems().map(e => ({ name: e.item.name, role: e.role, link: e.item.link })),
+    state: { ...s, cache: undefined, undo: [], files: [], start: null, end: null } };
+}
+function saveToLibrary() {
+  try {
+    const list = JSON.parse(localStorage.getItem('moonfactory-library-drafts') || '[]');
+    list.unshift(draftData());
+    localStorage.setItem('moonfactory-library-drafts', JSON.stringify(list));
+  } catch (e) {}
+  closeSheet();
+  toast('Saved to Library · Reattach local files after reload');
+}
+function saveJson(data) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = 'Moonfactory.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.hidden = true; }, 3200);
+}
+function statusMsg(text) {
+  const el = document.getElementById('job-msg');
+  if (el) el.textContent = text || '';
+}
+
+// ------------------------------------------------------------------
+// Payload builders: the production create bodies, built from
+// the editor state with the same shapes and scrub rules the
+// legacy builders used, and fired through the app's own
+// fireCreate dispatch (bot check, 18+ gate, sign in park,
+// upload mend and job polling all stay production's).
+// ------------------------------------------------------------------
+function b64Of(item) {
+  return item && item.dataUrl ? (item.dataUrl.split(',')[1] || '') : '';
+}
+function urlOf(item) {
+  return item ? (item.dataUrl || item.url || '') : '';
+}
+function fieldsByKey() {
+  const p = {};
+  for (const g of Object.values(groups(entry()))) {
+    for (const f of g) if (f.key) p[f.key] = f;
+  }
+  return p;
+}
+function keyRaw(p, k) { return p[k] ? fieldRaw(p[k]) : undefined; }
+function keyDisp(p, k) { return p[k] ? fieldVal(p[k]) : ''; }
+function charFields(body) {
+  if (s.charId) {
+    body.character_id = s.charId;
+    if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();
+  }
+  return body;
+}
+function cameraFields() {
+  const moves = s.raw['Camera moves'] || [];
+  const look = {};
+  for (const [k, v] of Object.entries(s.look || {})) if (v) look[k] = v;
+  const camera = { camera_presets: moves.slice(), camera_look: look };
+  const fun = moves.some(id => {
+    const mv = MOVES.find(m => m.id === id);
+    return mv && mv.mechanism === 'workflow_patch';
+  });
+  if (fun) camera.camera_speed = Number(s.values['Camera speed'] || 3) || 3;
+  return camera;
+}
+function refFields(quote) {
+  const out = { images: [], videos: [], audios: [] };
+  let secs = 0;
+  for (const f of s.files) {
+    if (!out[f.kind]) continue;
+    out[f.kind].push(quote && f.dataUrl && f.dataUrl.startsWith('data:')
+      ? 'data:attached' : urlOf(f));
+    if (f.kind === 'video') secs += Number(f.seconds) || 0;
+  }
+  const fields = {};
+  if (out.images.length) fields.reference_image_urls = out.images;
+  if (out.videos.length) {
+    fields.reference_video_urls = out.videos;
+    fields.reference_video_seconds = secs;
+  }
+  if (out.audios.length) fields.reference_audio_urls = out.audios;
+  return fields;
+}
+function videoBody() {
+  const x = entry();
+  const p = fieldsByKey();
+  const body = { model: x.pid, prompt: s.text,
+    music_prompt: keyDisp(p, 'music_prompt'),
+    speech_script: keyDisp(p, 'speech_script'),
+    speech_voice: keyRaw(p, 'speech_voice') || '',
+    captions: !!keyRaw(p, 'captions'),
+    caption_style: keyRaw(p, 'caption_style') || 'classic',
+    lower_third_name: keyDisp(p, 'lt_name').trim(),
+    lower_third_sub: keyDisp(p, 'lt_sub').trim(),
+    aspect_ratio: s.values.Shape || ratioList(x)[0] || '9:16',
+    start_image_png_b64: s.start ? b64Of(s.start) : null };
+  const camera = cameraFields();
+  if (x.house) {
+    const effect = keyRaw(p, 'effect') || null;
+    body.segments = fieldRaw(findField('Length')) || 1;
+    body.end_image_png_b64 = effect ? null : (s.end ? b64Of(s.end) : null);
+    if (effect) body.effect = effect;
+    else Object.assign(body, camera);
+    if (x.pid === 'wan2.2') body.lane = effect ? 'effects' : 'draft';
+    charFields(body);
+    cloneFields(body, p);
+    return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
+      msgId: 'job-msg', body };
+  }
+  body.duration_seconds = fieldRaw(findField('Length'));
+  body.resolution = fieldRaw(findField('Size'));
+  body.controls = controlsPayload('video');
+  Object.assign(body, camera);
+  if (!x.inputs) {
+    if (body.controls && 'seed' in body.controls) body.seed = body.controls.seed;
+    if (body.controls && 'negative_prompt' in body.controls) {
+      body.negative_prompt = body.controls.negative_prompt;
+    }
+  }
+  const endB64 = s.end ? b64Of(s.end) : null;
+  if (endB64 && (x.pid === 'kling4' || (x.inputs && x.inputs.end_frame))) {
+    body.end_image_png_b64 = endB64;
+  }
+  if (x.pid === 'kling4') {
+    const na = findField('Native audio');
+    if (na && body.resolution === '4K') body.native_audio = !!fieldRaw(na);
+    const dr = findField('Dynamic range');
+    if (dr && body.resolution === '4K') body.dynamic_range = fieldRaw(dr);
+  }
+  if (x.pid === 'pixverse_v7') {
+    const na = findField('Native audio');
+    if (na) body.native_audio = !!fieldRaw(na);
+  }
+  if (['wan_motion', 'kling26_motion', 'kling3_motion'].includes(x.pid)) {
+    const v = s.files.find(f => f.kind === 'video');
+    body.reference_video_urls = [v ? urlOf(v) : ''];
+    body.reference_video_seconds = v ? (Number(v.seconds) || 0) : 0;
+  } else {
+    Object.assign(body, refFields(false));
+  }
+  if (x.pid === 'magi2') {
+    body.reference_notes = {
+      images: s.files.filter(f => f.kind === 'image').map(f => f.note || ''),
+      videos: s.files.filter(f => f.kind === 'video').map(f => f.note || ''),
+      audios: s.files.filter(f => f.kind === 'audio').map(f => f.note || '') };
+  }
+  charFields(body);
+  cloneFields(body, p);
+  return { kind: 'video', endpoint: '/api/jobs', botId: 'botcheck2',
+    msgId: 'job-msg', body };
+}
+function cloneFields(body, p) {
+  if (keyRaw(p, 'speech_voice') === 'clone' && s.cloneRef
+      && keyDisp(p, 'speech_script').trim()) {
+    body.clone_reference_audio_b64 = b64Of(s.cloneRef);
+    body.clone_reference_text = (s.cloneRef.note || '').trim();
+  }
+  return body;
+}
+function setTplFile(slot, file) {
+  if (!file) return;
+  if (slot === 'captions') { try { tplClipFile = file; } catch (e) {} }
+  if (slot === 'presenter') { try { presenterPhotoFile = file; } catch (e) {} }
+  if (slot === 'showcase3d') { try { showcasePhotoFile = file; } catch (e) {} }
+  if (slot === 'laptopreveal') { try { laptopPhotoFile = file; } catch (e) {} }
+}
+function tplItem(x) {
+  return s.files.find(f => f.role === x.upload) || s.start;
+}
+function templateBody() {
+  const x = entry();
+  const p = fieldsByKey();
+  if (x.titleCards) {
+    const sub = s.tpl || 'title';
+    const payload = { template: sub,
+      color: keyDisp(p, 'color') || '#6366f1' };
+    for (const f of (TPL_FIELDS[sub] || [])) {
+      const fld = TPL_FIELDS[sub].map(tplField).find(z => z.key === f[0]);
+      const keyed = (templateGroups(x).Template || []).find(z => z.key === f[0]);
+      const v = keyed ? fieldVal(keyed) : (fld ? fieldVal(fld) : '');
+      if (v !== '') payload[f[0]] = v;
+    }
+    if (keyRaw(p, 'gif')) payload.gif = true;
+    const d = { kind: 'title', endpoint: '/api/templates',
+      botId: 'botcheck4', msgId: 'job-msg', body: payload };
+    if (sub === 'captions') {
+      const item = s.files.find(f => f.role === 'Clip');
+      if (item && item.file) { setTplFile('captions', item.file); d.needsTplUpload = true; }
+    }
+    return d;
+  }
+  const payload = { template: x.pid,
+    color: keyDisp(p, 'color') || '#6366f1' };
+  if (keyRaw(p, 'gif')) payload.gif = true;
+  if (TPL_SFX.includes(x.pid)) payload.sfx = keyRaw(p, 'sfx') || 'subtle';
+  for (const f of x.fields || []) {
+    const v = keyDisp(p, f.key);
+    if (v !== '') payload[f.key] = v;
+  }
+  const promptKey = TPL_PROMPT_KEY[x.pid];
+  if (promptKey && s.text.trim()) payload[promptKey] = s.text;
+  payload.aspect_ratio = keyRaw(p, 'aspect_ratio') || '16:9';
+  if (['diagram', 'explainer', 'explainer_pop', 'explainer_energy', 'stickman'].includes(x.pid)) {
+    payload.voice = !!keyRaw(p, 'voice');
+  }
+  const d = { kind: 'motion', endpoint: '/api/templates',
+    botId: 'botcheck2', msgId: 'job-msg', body: payload };
+  const item = tplItem(x);
+  if (x.pid === 'presenter' && item && item.file) {
+    setTplFile('presenter', item.file);
+    d.needsPresenterUpload = true;
+  }
+  if (x.pid === 'showcase3d' && item && item.file) {
+    setTplFile('showcase3d', item.file);
+    d.needsShowcaseUpload = true;
+  }
+  if (x.pid === 'laptopreveal' && item && item.file) {
+    setTplFile('laptopreveal', item.file);
+    d.needsLaptopUpload = true;
+  }
+  return d;
+}
+function shortsBody() {
+  const p = fieldsByKey();
+  const payload = { voice: keyRaw(p, 'voice'),
+    visuals: keyRaw(p, 'visuals'), music: keyRaw(p, 'music'),
+    caption_style: keyRaw(p, 'caption_style'),
+    beat_sync: !!keyRaw(p, 'beat_sync') };
+  if (payload.visuals === 'ai' || payload.visuals === 'overlay') {
+    payload.style = keyRaw(p, 'style');
+  }
+  if (payload.music === 'custom') {
+    payload.music_prompt = keyDisp(p, 'music_prompt').trim();
+  }
+  if (payload.voice === 'clone' && s.cloneRef) {
+    payload.clone_reference_audio_b64 = b64Of(s.cloneRef);
+    payload.clone_reference_text = (s.cloneRef.note || '').trim();
+  }
+  payload.script = s.text;
+  payload.split = keyRaw(p, 'split');
+  if (!payload.script.trim()) { toast('Paste your script first.'); return null; }
+  return { kind: 'short', endpoint: '/api/shorts', botId: 'botcheck5',
+    msgId: 'job-msg', body: payload };
+}
+function imageBody() {
+  const x = entry();
+  const sizeStr = currentImageSize(x);
+  const body = x.pid === 'house'
+    ? { prompt: s.text, aspect_ratio: sizeStr }
+    : { prompt: s.text, image_model: x.pid, image_size: sizeStr };
+  body.controls = controlsPayload('image');
+  if (x.edit && s.start) body.source_image = urlOf(s.start);
+  const cap = imageRefCap(x);
+  if (s.charId && (cap > 0 || x.referencesRequired)) charFields(body);
+  const refs = s.files.filter(f => f.kind === 'image');
+  if (refs.length && (x.referencesRequired || cap > 0)) {
+    body.reference_images = refs.map(urlOf);
+  }
+  if (s.quote && s.quote.imageToken
+      && s.quote.imageKey === imageRequestKey(body)) {
+    body.image_quote_token = s.quote.imageToken;
+  }
+  return { kind: 'image', msgId: 'job-msg', body };
+}
+function audioRefFields(quote) {
+  const fields = {};
+  const kinds = [['images', 'reference_image_urls'],
+    ['videos', 'reference_video_urls'], ['audios', 'reference_audio_urls'],
+    ['midis', 'reference_midi_urls'], ['files', 'reference_file_urls']];
+  for (const [plural, field] of kinds) {
+    const refs = s.files.filter(f => f.plural === plural);
+    if (refs.length) {
+      fields[field] = refs.map(f => quote && f.dataUrl && f.dataUrl.startsWith('data:')
+        ? 'data:attached' : urlOf(f));
+    }
+  }
+  const secs = s.files.filter(f => f.plural === 'audios')
+    .reduce((a, f) => a + (Number(f.seconds) || 0), 0);
+  if (secs > 0) fields.reference_audio_seconds = secs;
+  const vsecs = s.files.filter(f => f.plural === 'videos')
+    .reduce((a, f) => a + (Number(f.seconds) || 0), 0);
+  if (vsecs > 0) fields.reference_video_seconds = vsecs;
+  return fields;
+}
+function audioBodyFor(pid, quote) {
+  const lane = AUDIOS.find(a => a.pid === pid);
+  const keep = s;
+  const body = { audio_model: pid, prompt: s.text.trim(),
+    controls: pid === entry().pid ? controlsPayload('audio') : {} };
+  if (lane && lane.takesLyrics && s.lyricsText.trim()) {
+    body.lyrics = s.lyricsText.trim();
+  }
+  Object.assign(body, audioRefFields(quote && pid === entry().pid));
+  return body;
+}
+function audioBody(quote) { return audioBodyFor(entry().pid, quote); }
+function buildDispatch() {
+  const x = entry();
+  if (mode === 0) {
+    if (x.template) return templateBody();
+    if (x.shorts) return shortsBody();
+    if (x.drama) return null;
+    return videoBody();
+  }
+  if (mode === 1) return imageBody();
+  const t = TASKS[s.task];
+  if (t && t.chain) return { kind: 'chain', chain: t.chain, task: t };
+  return { kind: 'audio', msgId: 'job-msg', body: audioBody(false) };
+}
+// ------------------------------------------------------------------
+// Quotes and the review sheet: the approved review surface
+// carrying production's quote, payment and validation.
+// ------------------------------------------------------------------
+function money(cents) {
+  if (cents == null || isNaN(cents)) return '';
+  return cents < 1 || !Number.isInteger(cents)
+    ? '$' + (cents / 100).toFixed(6).replace(/0+$/, '').replace(/[.]$/, '')
+    : '$' + (cents / 100).toFixed(2);
+}
+function redact(body) {
+  const copy = JSON.parse(JSON.stringify(body || {}));
+  for (const k of Object.keys(copy)) {
+    if (typeof copy[k] === 'string' && copy[k].startsWith('data:')) copy[k] = 'data:attached';
+    if (Array.isArray(copy[k])) {
+      copy[k] = copy[k].map(v => typeof v === 'string' && v.startsWith('data:') ? 'data:attached' : v);
+    }
+  }
+  return copy;
+}
+function post(path, body) {
+  return api(path, { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) });
+}
+async function quoteFor(d) {
+  const x = entry();
+  try {
+    if (x.template) return { lines: [['Price', 'Free']],
+      note: 'Templates are free. A daily limit applies.' };
+    if (x.shorts) return { lines: [['Price', 'Free']] };
+    if (mode === 0) {
+      const q = await post('/api/jobs/quote', redact(d.body));
+      const lines = [];
+      if (q.payment) {
+        if (q.payment.method === 'included') {
+          lines.push(['Payment', 'Included budget']);
+          lines.push(['Price', money(q.payment.included_debit_cents)]);
+          s.quote = Object.assign({}, s.quote, { videoHead: 'Included budget', videoLine: money(q.payment.included_debit_cents) });
+        } else if (q.payment.method === 'balance') {
+          lines.push(['Payment', 'Balance']);
+          lines.push(['Price', money(q.payment.charge_cents)]);
+          s.quote = Object.assign({}, s.quote, { videoHead: 'Balance', videoLine: money(q.payment.charge_cents) });
+        } else if (q.payment.method === 'insufficient') {
+          lines.push(['Price', money(q.payment.charge_cents)]);
+          return { lines, issue: 'Not enough balance for this one. Add funds or pick a free model.' };
+        } else lines.push(['Payment', 'Unavailable']);
+      } else if (q.job_price_cents != null) {
+        lines.push(['Price', money(q.job_price_cents)]);
+        s.quote = Object.assign({}, s.quote, { videoHead: 'Price', videoLine: money(q.job_price_cents) });
+      } else if (q.balance_debit_cents != null) {
+        lines.push(['Price', money(q.balance_debit_cents)]);
+      }
+      if (q.model_label) lines.unshift(['Model', q.model_label]);
+      draw();
+      return { lines };
+    }
+    if (mode === 1) {
+      const body = { prompt: d.body.prompt || 'image',
+        controls: d.body.controls || {},
+        reference_count: (d.body.reference_images || []).length };
+      if (d.body.image_model) { body.image_model = d.body.image_model; body.image_size = d.body.image_size; }
+      else body.aspect_ratio = d.body.aspect_ratio;
+      const q = await post('/api/images/quote', body);
+      if (q.image_quote_token) {
+        s.quote = Object.assign({}, s.quote,
+          { imageToken: q.image_quote_token, imageKey: imageRequestKey(d.body) });
+      }
+      return { lines: [['Price', money(q.price_cents)]] };
+    }
+    if (d.kind === 'chain') {
+      const steps = d.task.steps.map((st, i) =>
+        i === 0 ? audioBodyFor(st.lane, true)
+          : { audio_model: st.lane, prompt: s.text.trim(), controls: {} });
+      const plan = await post('/api/chains/quote', { chain: d.chain, steps });
+      d.plan = plan;
+      d.steps = d.task.steps.map((st, i) =>
+        i === 0 ? audioBodyFor(st.lane, false)
+          : { audio_model: st.lane, prompt: s.text.trim(), controls: {} });
+      const lines = (plan.steps || []).map((st, i) =>
+        ['Step ' + (i + 1) + '. ' + st.title, money(st.price_cents)]);
+      lines.push(['Total', money(plan.total_cents)]);
+      return { lines, note: 'Nothing runs until you confirm. Each step is charged only when it starts.' };
+    }
+    const q = await post('/api/audio/quote', audioBody(true));
+    return { lines: [['Price', money(q.price_cents)]] };
+  } catch (e) {
+    return { error: typeof errText === 'function' ? errText(e) : 'The price could not be checked.' };
+  }
+}
+function validateIssues() {
+  const x = entry(), issues = [];
+  const p = params();
+  if (mode === 0 && x.template) {
+    if (x.titleCards && (s.tpl || 'title') === 'captions' && !s.files.length) {
+      issues.push('Add the clip first.');
+    }
+    if (x.upload && !tplItem(x)) issues.push('Add the ' + x.upload.toLowerCase() + ' first.');
+    return issues;
+  }
+  if (mode === 0 && x.shorts) {
+    if (!s.text.trim()) issues.push('Paste your script first.');
+    return issues;
+  }
+  if (mode === 2) {
+    for (const r of roles()) {
+      if (r.required) {
+        const have = s.files.filter(f => f.plural === r.plural).length;
+        if (!have) issues.push('Add ' + r.name.toLowerCase() + ' first.');
+      }
+    }
+    if (!x.promptOptional && !s.text.trim() && !s.files.length) {
+      issues.push('Write your prompt first.');
+    }
+    return issues;
+  }
+  if (mode === 0) {
+    const eff = keyRaw(fieldsByKey(), 'effect');
+    if (eff && !s.start) issues.push('Effects need a start image.');
+    for (const f of s.files) {
+      if (f.kind === 'video' && !(Number(f.seconds) > 0)) {
+        issues.push('Add the length in seconds for each video reference.');
+        break;
+      }
+    }
+    if (!s.text.trim() && !s.start && !s.files.length) {
+      issues.push('Write a prompt or add media first.');
+    }
+  }
+  if (mode === 1) {
+    if (x.edit && !s.start) issues.push('Add the image you want edited first.');
+    if (x.referencesRequired && !s.files.length && !s.charId) {
+      issues.push('Add the reference picture this model works from first.');
+    }
+    if (!s.text.trim()) issues.push('Write your prompt first.');
+  }
+  return issues;
+}
+let reviewDispatch = null;
+async function review() {
+  const x = entry();
+  if (x.drama) { dramaReview(); return; }
+  syncScene();
+  const isMovie = mode === 0 && s.scenes && s.scenes.length > 0;
+  const d = isMovie ? { kind: 'movie' } : buildDispatch();
+  if (!d) return;
+  reviewDispatch = d;
+  const issues = validateIssues();
+  if (s.scenes && s.scenes.some(sc => !sc.text)) issues.push('Finish each scene prompt.');
+  if (allItems().length > currentItems().length) issues.push('Files on hold are excluded.');
+  const p = params();
+  const info = { Output: MODES[mode] };
+  if (mode === 2 && TASKS[s.task]) info.Workflow = TASKS[s.task].name;
+  info.Model = x.name;
+  for (const [k, v] of Object.entries(p)) info[k] = v;
+  const atts = currentItems();
+  openSheet('Review ' + (isMovie ? 'movie' : MODES[mode].toLowerCase()), `<div class="stack">
+    ${issues.map(t => `<p>${esc(t)}</p>`).join('')}
+    ${isMovie
+      ? s.scenes.map((sc, i) => `<p>Scene ${i + 1} · ${esc(sc.text)}</p>`).join('')
+      : `<p class="copy">${esc(s.text)}</p>`}
+    <div>${Object.entries(info).filter(([, v]) => v && v !== 'Any' && v !== 'None')
+      .map(([k, v]) => `<div class="key"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    ${atts.map((e, i) => `<p>${i + 1} · ${esc(e.role)} · ${esc(e.item.name)}</p>`).join('')}
+    <div id="quoteArea"><div class="key"><span>Price</span><b>Checking…</b></div></div>
+    <p class="issues" id="reviewIssues"></p>
+    <div class="group">${btn('save', 'Save draft', 'secondary')}
+    ${btn('export', 'Export settings', 'secondary')}
+    <button class="primary grow" data-action="confirmGenerate" ${issues.length ? 'disabled' : ''}>Generate</button></div></div>`);
+  if (isMovie) {
+    const area = $('#quoteArea');
+    if (area) area.innerHTML = '<div class="key"><span>Scenes</span><b>' + s.scenes.length + '</b></div>';
+    return;
+  }
+  const q = await quoteFor(d);
+  const area = $('#quoteArea');
+  if (!area) return;
+  if (q.error) {
+    area.innerHTML = `<div class="key"><span>Price</span><b>${esc(q.error)}</b></div>`;
+  } else {
+    area.innerHTML = (q.lines || []).map(([k, v]) =>
+      `<div class="key"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')
+      + (q.note ? `<p class="notice">${esc(q.note)}</p>` : '');
+    if (q.issue) {
+      const iss = $('#reviewIssues');
+      if (iss) iss.innerHTML = `<span class="issue">${esc(q.issue)}</span>`;
+      const b = document.querySelector('[data-action="confirmGenerate"]');
+      if (b) b.disabled = true;
+    }
+  }
+}
+async function mfxGenerate() {
+  const d = reviewDispatch;
+  if (!d) return;
+  if (d.kind === 'movie') { await movieGenerate(); return; }
+  if (d.kind === 'chain') { await runChain(d); return; }
+  if (!currentUser) {
+    pendingCreate = d;
+    closeSheet();
+    openAuthPanel();
+    return;
+  }
+  if (typeof paidCreatePick === 'function' && paidCreatePick(d)) {
+    payOrFree(d);
+    return;
+  }
+  closeSheet();
+  statusMsg('Working on the bot check…');
+  await fireCreate(d);
+  statusMsg('');
+  toast('Started. Watch it land in your library below.');
+}
+function payOrFree(d) {
+  openSheet('Paid model', `<div class="stack">
+    <p>This is a paid model. Your work stays here.</p>
+    <div class="actions"><button data-action="payNow">Pay</button>
+    <button class="main" data-action="chooseFree">Choose free</button></div></div>`);
+}
+async function runChain(d) {
+  if (!currentUser) { closeSheet(); openAuthPanel(); return; }
+  const btn = document.querySelector('[data-action="confirmGenerate"]');
+  if (btn) btn.disabled = true;
+  try {
+    await post('/api/chains', { chain: d.chain, steps: d.steps,
+      quoted_total_cents: d.plan ? d.plan.total_cents : 0 });
+    closeSheet();
+    toast('Your steps are running. Watch them land below.');
+    if (typeof loadJobs === 'function') loadJobs();
+  } catch (e) {
+    toast(typeof errText === 'function' ? errText(e) : 'That could not start.');
+    if (btn) btn.disabled = false;
+  }
+}
+
+// ------------------------------------------------------------------
+// Surprise, enhance, movie, drama and characters: the
+// approved surfaces over production's own endpoints.
+// ------------------------------------------------------------------
+const SURPRISE_SCENES = [
+  'A woman turns toward the last streak of sunlight. Wind lifts her dark hair and red scarf across the lens. Hold the focus on her eyes as the light fades.',
+  'Track a black coupe around a rain soaked mountain bend at blue hour. Stay low behind the rear wheel as red reflections stretch across the pavement.',
+  'A lone astronaut walks over rust colored dunes toward a planet rising impossibly close to the horizon. Slowly pull back as the wind fills the footprints with sand.',
+  'Follow a white horse galloping through turquoise surf. Track its profile just above the water while droplets hang in the air in slow motion.',
+  'Glide at water level alongside a red paper boat drifting through shafts of sunlight in a quiet forest. A single pine needle lands on the pond and sends ripples toward the bow.',
+  'A dancer leaps across a bare studio. Long black silk trails behind her against a white wall. Hold the shot through the landing as the silk catches up. Black and white film.',
+  'A rose tinted perfume bottle spins gently between dew covered petals. The camera follows a drop of water down the edge of the glass as a prism of light moves across the label.',
+  'Follow a single black umbrella through a narrow Tokyo alley in the rain. Red lanterns swing softly against pools of cyan light. Steam rises between the camera and the street.'];
+let lastPick = -1;
+function surprise() {
+  lastPick = (lastPick + 1 + Math.floor(Math.random() * 7)) % 8;
+  let text = SURPRISE_SCENES[lastPick];
+  if (mode === 1) text = ['A glass observatory among lavender clouds at dawn.', 'A study of a silver fish in pink translucent glass.', 'Portrait of a stargazer in the Utah desert, shot on 35mm.', 'A coastal inn carved into a chalk cliff at dusk.', 'A red paper boat in a sunlit forest stream.', 'A black silk ribbon suspended over a mirrored floor.', 'A perfume bottle in a bed of dewy rose petals.', 'Tokyo through a taxi window, neon lights on rain.'][lastPick];
+  if (mode === 2) text = (s.task === 3
+    ? ['I thought we had missed the last train. Then I saw the light.', 'Beyond the lake, a single window glowed.', 'We called it home long before we moved in.']
+    : ['Soft tape hiss, a muted piano and a slow pulse.', 'A midnight storm rolling over a quiet desert highway.', 'Warm strings with a rising chorus and one last breath.'])[lastPick % 3];
+  if (mode === 0 && entry().pid === 'story') {
+    text = 'A paper boat leaves the shore.\nThe river opens into a night sky.\nA child catches it on the moon.';
+  }
+  replaceText(text);
+}
+function replaceText(t) {
+  const lyrics = mode === 2 && s.lyrics && entry().takesLyrics;
+  s.undo.push(lyrics ? s.lyricsText : s.text);
+  if (lyrics) s.lyricsText = t;
+  else s.text = t;
+  draw(true);
+}
+function undoText() {
+  const lyrics = mode === 2 && s.lyrics && entry().takesLyrics;
+  const prev = s.undo.pop();
+  if (prev === undefined) return;
+  if (lyrics) s.lyricsText = prev;
+  else s.text = prev;
+  draw(true);
+}
+let draftTimer = null;
+function saveDraft() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    try {
+      const clean = states.map(st => ({
+        id: st.id, task: st.task, text: st.text,
+        lyricsText: st.lyricsText, values: st.values, raw: st.raw,
+        enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
+        charId: st.charId, elems: st.elems, look: st.look, tpl: st.tpl,
+        files: (st.files || []).filter(f => !f.dataUrl || !f.dataUrl.startsWith('data:'))
+          .map(f => ({ name: f.name, kind: f.kind, role: f.role,
+            url: f.url, dataUrl: f.dataUrl, plural: f.plural, note: f.note || '', seconds: f.seconds || '' }))
+      }));
+      localStorage.setItem('moonfactory-draft',
+        JSON.stringify({ mode, states: clean }));
+    } catch (e) {}
+  }, 250);
+}
+function restoreDraft() {
+  try {
+    const raw = localStorage.getItem('moonfactory-draft');
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (!d || !Array.isArray(d.states)) return;
+    d.states.forEach((saved, i) => {
+      if (!saved || !states[i]) return;
+      const list = i === 0 ? VIDEOS : i === 1 ? IMAGES : AUDIOS;
+      const byPid = saved.pid != null ? list.findIndex(x => x.pid === saved.pid) : -1;
+      Object.assign(states[i], saved);
+      if (byPid >= 0) states[i].id = byPid;
+      else if (states[i].id >= list.length) states[i].id = 0;
+      states[i].start = null; states[i].end = null; states[i].drama = null;
+      states[i].quote = null;
+    });
+    if (typeof d.mode === 'number' && states[d.mode]) {
+      mode = d.mode; s = states[mode];
+    }
+  } catch (e) {}
+}
+async function enhanceOpen() {
+  const text = (mode === 2 && s.lyrics && entry().takesLyrics)
+    ? s.lyricsText : s.text;
+  if (!text.trim()) { toast('Write a prompt first, then ask for help with it.'); return; }
+  if (!currentUser) { openAuthPanel(); return; }
+  const name = ENH.length ? ENH[s.enhancer].name : '';
+  openSheet('Enhance prompt', `<div class="stack">
+    <p>Suggestion · ${esc(name)} selected for production.</p>
+    <textarea id="suggest" class="inputarea" rows="6" aria-label="Suggestion">Writing…</textarea>
+    ${btn('apply', 'Use suggestion', 'primary')}
+    ${btn('assistant', 'Choose prompt model', 'secondary')}</div>`);
+  const kind = mode === 0
+    ? (entry().pid === 'magi2' ? 'magi2' : 'video')
+    : mode === 1 ? 'image' : 'audio';
+  try {
+    const r = await promptHelpCall({ text, kind,
+      draft_model: ENH.length ? ENH[s.enhancer].id : '' });
+    const el = $('#suggest');
+    if (!el) return;
+    if (r.unchanged) {
+      el.value = 'That model sent your words back unchanged. Try another model.';
+      return;
+    }
+    el.value = r.text;
+  } catch (e) {
+    const el = $('#suggest');
+    if (el) el.value = typeof errText === 'function' ? errText(e) : 'Prompt help failed.';
+  }
+}
+function syncScene() {
+  if (s.scenes && s.scenes.length) {
+    s.scenes[s.index] = { text: s.text, length: params().Length };
+  }
+}
+function movie() {
+  const x = entry();
+  if (x.template || x.shorts || x.drama) {
+    toast('Pick a video model first, then make a movie from it.');
+    return;
+  }
+  syncScene();
+  const rows = (s.scenes.length ? s.scenes : [{ text: s.text }]).map((sc, i) =>
+    btn('shot:' + i, 'Scene ' + (i + 1) + `<span class="grow ellipsis">${esc(sc.text || 'Write a prompt')}</span>` + esc(sc.length || ''), 'row', flag(s.index === i))).join('');
+  openSheet('Make a movie', `<div class="stack">
+    <p>Build your shots in order. Each scene keeps its own prompt and duration.</p>
+    ${btn('cast', '1 · Character', 'row')}
+    ${btn('frame', '2 · Start frame and product', 'row')}
+    ${rows}
+    ${btn('newshot', ic('plus') + 'Add scene', 'secondary')}
+    ${s.scenes.length > 1 ? `<div class="group">${s.index ? btn('earlier', 'Move earlier', 'secondary') : ''}${btn('cut', 'Remove scene', 'secondary')}</div>` : ''}
+    ${btn('generate', 'Review sequence', 'primary')}</div>`);
+}
+function goShot(i) {
+  syncScene();
+  if (!s.scenes.length) s.scenes.push({ text: s.text, length: params().Length });
+  if (i === -1) {
+    s.scenes.push({ text: '', length: params().Length });
+    i = s.scenes.length - 1;
+  }
+  s.index = i;
+  s.text = s.scenes[i].text;
+  s.undo = [];
+  if (s.scenes[i].length) {
+    const f = findField('Length');
+    if (f) setField(f, s.scenes[i].length);
+  }
+  closeSheet();
+  draw();
+  const p = $('#prompt');
+  if (p) p.focus({ preventScroll: true });
+}
+async function movieGenerate() {
+  if (!currentUser) { closeSheet(); openAuthPanel(); return; }
+  const x = entry();
+  if (x.unc && !(await ensureAdultConfirmed(true))) {
+    toast('Nothing was made. Confirm you are 18 years old or older to use this model.');
+    return;
+  }
+  closeSheet();
+  statusMsg('Making your scenes…');
+  try {
+    const ids = [];
+    for (const sc of s.scenes) {
+      const d = videoBody();
+      d.body.prompt = sc.text;
+      if (!x.house) d.body.duration_seconds = parseInt(sc.length, 10) || d.body.duration_seconds || 5;
+      const bot = await botFields('botcheck2');
+      const r = await post('/api/jobs', Object.assign({}, d.body, bot));
+      ids.push(r.job_id || r.id);
+    }
+    const done = [];
+    for (const id of ids) {
+      const j = await mfPollJob(id);
+      done.push(j.id);
+    }
+    if (done.length < 2) { statusMsg('A movie needs at least two finished scenes.'); return; }
+    const bot = await botFields('botcheck2');
+    await post('/api/assemblies', Object.assign({ job_ids: done }, bot));
+    statusMsg('Putting your movie together. It lands in your library when it is ready.');
+    if (typeof loadJobs === 'function') loadJobs();
+  } catch (e) {
+    statusMsg(typeof errText === 'function' ? errText(e) : 'The movie could not start.');
+  }
+}
+// ------------------------------------------------------------------
+// Short drama: draft the storyboard with production's endpoint,
+// confirm people, place and shots in the review sheet, then
+// fire through the same dispatch the legacy form used.
+// ------------------------------------------------------------------
+async function dramaReview() {
+  const p = fieldsByKey();
+  const sourceMode = keyRaw(p, 'source_mode') || 'idea';
+  const draftModel = keyRaw(p, 'draft_model') || '';
+  if (!s.text.trim()) {
+    toast(sourceMode === 'script' ? 'Write your script first.' : 'Write your idea first.');
+    return;
+  }
+  if (!currentUser) {
+    pendingCreate = { kind: 'drama', body: { source_mode: sourceMode,
+      source_text: s.text, draft_model: draftModel } };
+    openAuthPanel();
+    return;
+  }
+  if (!s.drama) {
+    openSheet('Short drama', '<p style="color:var(--faint)">Drafting your episode…</p>');
+    try {
+      const r = await post('/api/drama/draft', { source_mode: sourceMode,
+        source_text: s.text, draft_model: draftModel });
+      s.drama = { dramaId: r.drama_id, title: r.title, summary: r.summary,
+        people: (r.entities && r.entities.people) || [],
+        place: (r.entities && r.entities.place) || {}, shots: r.shots || [] };
+    } catch (e) {
+      openSheet('Short drama', `<p>${esc(typeof errText === 'function' ? errText(e) : 'The draft failed.')}</p>
+        <div class="actions"><button class="main" data-action="close">Close</button></div>`);
+      return;
+    }
+  }
+  renderDramaBoard();
+}
+function dramaEntities() {
+  const d = s.drama;
+  return {
+    people: d.people.map(p => ({ name: p.name, role: p.role,
+      description: p.description, wardrobe: p.wardrobe,
+      picture: p.picture, approved: p.approved })),
+    place: { name: d.place.name, description: d.place.description,
+      picture: d.place.picture, approved: d.place.approved } };
+}
+function renderDramaBoard() {
+  const d = s.drama;
+  const person = (p, i) => `<div class="stack" style="border:1px solid var(--line);border-radius:12px;padding:10px">
+    <label class="row"><span class="key">Name</span><input type="text" data-dperson="${i}" data-f="name" value="${esc(p.name || '')}"></label>
+    <label class="row"><span class="key">Role</span><input type="text" data-dperson="${i}" data-f="role" value="${esc(p.role || '')}"></label>
+    <label class="row"><span class="key">Description</span><input type="text" data-dperson="${i}" data-f="description" value="${esc(p.description || '')}"></label>
+    <label class="row"><span class="key">Wardrobe</span><input type="text" data-dperson="${i}" data-f="wardrobe" value="${esc(p.wardrobe || '')}"></label>
+    <label class="row"><span class="key">Picture</span><input type="file" accept="image/*" data-dpic="${i}" aria-label="Picture for ${esc(p.name || 'person')}">
+      ${p.picture ? '<span class="dot" aria-label="Picture added"></span>' : ''}</label>
+    <label class="row"><span class="key">Looks right</span><input type="checkbox" data-dapprove="${i}" ${p.approved ? 'checked' : ''}></label>
+  </div>`;
+  openSheet('Short drama', `<div class="stack">
+    <div class="row"><span class="key">Title</span><span class="val">${esc(d.title || '')}</span></div>
+    <div class="row"><span class="key">Summary</span><span class="val">${esc(d.summary || '')}</span></div>
+    <div class="group">People</div>
+    ${d.people.map(person).join('')}
+    <div class="group">Place</div>
+    <div class="stack" style="border:1px solid var(--line);border-radius:12px;padding:10px">
+      <label class="row"><span class="key">Name</span><input type="text" data-dplace="name" value="${esc(d.place.name || '')}"></label>
+      <label class="row"><span class="key">Description</span><input type="text" data-dplace="description" value="${esc(d.place.description || '')}"></label>
+      <label class="row"><span class="key">Picture</span><input type="file" accept="image/*" data-dplacepic="1" aria-label="Picture of the place">
+        ${d.place.picture ? '<span class="dot" aria-label="Picture added"></span>' : ''}</label>
+      <label class="row"><span class="key">Looks right</span><input type="checkbox" data-dplaceapprove="1" ${d.place.approved ? 'checked' : ''}></label>
+    </div>
+    <div class="group">Shots</div>
+    ${d.shots.map((sh, i) => `<label class="row"><span class="key">Shot ${i + 1}</span>
+      <input type="text" data-dshot="${i}" data-f="action" value="${esc(sh.action || '')}" aria-label="Shot ${i + 1} action"></label>`).join('')}
+    <div class="row"><span class="key">Price</span><span class="val" id="dramaPrice">Checking…</span></div>
+    <div class="actions"><button data-action="close">Not yet</button>
+    <button class="main" data-action="dramaGenerate">Generate</button></div></div>`);
+  post('/api/drama/quote', { drama_id: d.dramaId, entities: dramaEntities(), shots: d.shots })
+    .then(q => {
+      const el = $('#dramaPrice');
+      if (el) el.textContent = q && q.price_cents != null ? money(q.price_cents) : 'See below';
+    }).catch(() => {
+      const el = $('#dramaPrice');
+      if (el) el.textContent = '';
+    });
+}
+async function dramaGenerate() {
+  const d = s.drama;
+  if (!d) return;
+  const ready = d.people.every(p => p.picture && p.approved)
+    && d.place.picture && d.place.approved;
+  if (!ready) { toast('Add pictures and mark all as looking right.'); return; }
+  const p = fieldsByKey();
+  const disp = { kind: 'drama', endpoint: '/api/drama', botId: 'botcheck6',
+    msgId: 'job-msg', body: { drama_id: d.dramaId,
+      entities: dramaEntities(), shots: d.shots.map(sh => ({
+        action: sh.action, people: sh.people, spoken_line: sh.spoken_line,
+        speaker: sh.speaker, camera: sh.camera, mood: sh.mood })),
+      captions: !!keyRaw(p, 'captions') } };
+  if (typeof paidCreatePick === 'function' && paidCreatePick(disp)) {
+    payOrFree(disp);
+    return;
+  }
+  reviewDispatch = disp;
+  closeSheet();
+  await fireCreate(disp);
+  toast('Started. Watch it land in your library below.');
+}
+// ------------------------------------------------------------------
+// Characters: the approved character editor over production's
+// character endpoints. Training and sheets stay in the
+// Characters hub, as in production.
+// ------------------------------------------------------------------
+let portraitFiles = [null, null, null, null];
+function characterSheet() {
+  portraitFiles = [null, null, null, null];
+  openSheet('New character', `<div class="stack">
+    <label class="row"><span class="key">Name</span><input type="text" id="charName" maxlength="60" aria-label="Name"></label>
+    <label class="row"><span class="key">Notes</span><textarea id="charNotes" rows="3" maxlength="500" aria-label="Notes"></textarea></label>
+    <div class="group">Headshots</div>
+    ${[0, 1, 2, 3].map(i => `<label class="row"><span class="key">Headshot ${i + 1}</span>
+      <input type="file" accept="image/*" data-portrait="${i}" aria-label="Headshot ${i + 1}"></label>`).join('')}
+    <div class="actions"><button data-action="close">Cancel</button>
+    <button class="main" data-action="saveCharacter">Save character</button></div></div>`);
+}
+async function saveCharacterFromEditor() {
+  const nameF = findField('Character name');
+  const notesF = findField('Character notes');
+  const name = nameF ? fieldVal(nameF).trim() : '';
+  if (!name) { toast('Enter a name first.'); return; }
+  if (!currentUser) { openAuthPanel(); return; }
+  const images = [];
+  for (const f of s.portraitFiles || []) {
+    const item = await readFileData(f, 'image', 'Headshot');
+    if (item.dataUrl) images.push(item.dataUrl.split(',')[1] || '');
+  }
+  try {
+    const body = { name, description: notesF ? fieldVal(notesF).trim() : '' };
+    if (images.length) body.images = images;
+    const c = await post('/api/characters', body);
+    await refreshCharacters();
+    const created = (c && (c.character || c)) || {};
+    if (created.id) s.charId = created.id;
+    edit(s.tab, true);
+    draw();
+    toast('Saved to Characters');
+  } catch (e) {
+    toast(typeof errText === 'function' ? errText(e) : 'The character could not be saved.');
+  }
+}
+async function saveCharacter() {
+  const name = ($('#charName') || {}).value || '';
+  const notes = ($('#charNotes') || {}).value || '';
+  if (!name.trim()) { toast('Add a name first.'); return; }
+  if (!currentUser) { openAuthPanel(); return; }
+  const images = [];
+  for (const f of portraitFiles) {
+    if (!f) continue;
+    const item = await readFileData(f, 'image', 'Headshot');
+    if (item.dataUrl) images.push(item.dataUrl.split(',')[1] || '');
+  }
+  try {
+    const body = { name: name.trim(), description: notes.trim() };
+    if (images.length) body.images = images;
+    const c = await post('/api/characters', body);
+    await refreshCharacters();
+    const created = (c && (c.character || c)) || {};
+    if (created.id) s.charId = created.id;
+    closeSheet();
+    draw();
+    toast(name.trim() + ' is saved and picked. Your setup is still here.');
+  } catch (e) {
+    toast(typeof errText === 'function' ? errText(e) : 'The character could not be saved.');
+  }
+}
+function chars() {
+  try { return (typeof characterData !== 'undefined' && characterData) || []; }
+  catch (e) { return []; }
+}
+async function refreshCharacters() {
+  charactersCache = chars();
+  if (!charactersCache.length && currentUser) {
+    try {
+      const d = await api('/api/characters');
+      charactersCache = (d && d.characters) || [];
+    } catch (e) {}
+  }
+}
+
+// ------------------------------------------------------------------
+// Claimed creations: a creation parked at sign up or through
+// a social sign in comes back into this composer, in place of
+// the legacy form restore, with the same fields and a plain
+// note for any file that could not ride along.
+// ------------------------------------------------------------------
+function restoreIntoComposer(d) {
+  if (!d || !d.body) return;
+  const b = d.body;
+  const missing = d.fileMissing || [];
+  if (d.kind === 'drama') {
+    const i = VIDEOS.findIndex(v => v.drama);
+    mode = 0; s = states[0];
+    if (i >= 0) s.id = i;
+    s.text = b.source_text || '';
+    if (b.source_mode) {
+      s.values['Input'] = b.source_mode === 'script' ? 'Use my script' : 'Write an idea';
+      s.raw['Input'] = b.source_mode;
+    }
+    draw(true);
+    toast('Your story is back. Draft it when you are ready.');
+    return;
+  }
+  if (d.kind === 'image') {
+    mode = 1; s = states[1];
+    const i = IMAGES.findIndex(v => v.pid === b.image_model);
+    if (i >= 0) s.id = i;
+    s.text = b.prompt || '';
+    restoreControls(b.controls);
+    if (b.image_size) restoreImageSize(b.image_size);
+    if (b.character_id) s.charId = b.character_id;
+  } else if (d.kind === 'audio') {
+    mode = 2; s = states[2];
+    const i = AUDIOS.findIndex(v => v.pid === b.audio_model);
+    if (i >= 0) s.id = i;
+    s.text = b.prompt || '';
+    if (b.lyrics) s.lyricsText = b.lyrics;
+    restoreControls(b.controls);
+    restoreRefs(b);
+  } else {
+    mode = 0; s = states[0];
+    if (b.template) {
+      const ti = VIDEOS.findIndex(v => v.pid === b.template
+        || (['title', 'captions', 'stat', 'promo'].includes(b.template)
+          && v.titleCards));
+      if (ti >= 0) s.id = ti;
+      restoreTemplate(b);
+      draw(true);
+      return;
+    }
+    const i = VIDEOS.findIndex(v => v.pid === b.model);
+    if (i >= 0) s.id = i;
+    const x = entry();
+    if (x.template) { restoreTemplate(b); draw(true); return; }
+    if (x.shorts) {
+      s.text = b.script || '';
+      restoreKeyed(b, ['voice', 'visuals', 'style', 'music', 'caption_style', 'split']);
+      draw(true);
+      return;
+    }
+    s.text = b.prompt || '';
+    if (b.aspect_ratio) s.values.Shape = b.aspect_ratio;
+    if (b.duration_seconds != null) {
+      s.values.Length = b.duration_seconds + 's';
+      s.raw.Length = b.duration_seconds;
+    }
+    if (b.resolution) {
+      s.values.Size = (x.sizeLabels && x.sizeLabels[b.resolution]) || b.resolution;
+      s.raw.Size = b.resolution;
+    }
+    if (b.segments) { s.values.Length = b.segments + (b.segments === 1 ? ' segment' : ' segments'); s.raw.Length = b.segments; }
+    restoreControls(b.controls);
+    if (b.negative_prompt != null) setControlValue('negative_prompt', b.negative_prompt);
+    if (b.seed != null) setControlValue('seed', b.seed);
+    if (b.music_prompt) setKeyedValue('music_prompt', b.music_prompt);
+    if (b.speech_script) setKeyedValue('speech_script', b.speech_script);
+    if (b.speech_voice) setKeyedValue('speech_voice', b.speech_voice);
+    if (b.captions) setKeyedValue('captions', true);
+    if (b.caption_style) setKeyedValue('caption_style', b.caption_style);
+    if (b.lower_third_name) setKeyedValue('lt_name', b.lower_third_name);
+    if (b.lower_third_sub) setKeyedValue('lt_sub', b.lower_third_sub);
+    if (b.character_id) s.charId = b.character_id;
+    if (b.character_element_ids) s.elems = b.character_element_ids.slice();
+    if (b.camera_presets) s.raw['Camera moves'] = b.camera_presets.slice();
+    if (b.camera_look) s.look = Object.assign({}, b.camera_look);
+    restoreRefs(b);
+  }
+  draw(true);
+  if (missing.length) {
+    toast('Re-add the files marked missing. Everything else is back.');
+  } else {
+    toast('Your creation is back, exactly as you left it.');
+  }
+}
+function restoreControls(controls) {
+  if (!controls) return;
+  for (const [cid, v] of Object.entries(controls)) setControlValue(cid, v);
+}
+function setControlValue(cid, v) {
+  for (const g of Object.values(groups(entry()))) {
+    const f = g.find(z => z.cid === cid);
+    if (!f) continue;
+    if (f.kind === 'toggle') { s.values[f.label] = v ? 'On' : 'Off'; s.raw[f.label] = !!v; }
+    else if (f.kind === 'select') {
+      const i = (f.raws || []).indexOf(v);
+      s.values[f.label] = i >= 0 ? f.values[i] : String(v);
+      s.raw[f.label] = v;
+    } else { s.values[f.label] = String(v); s.raw[f.label] = v; }
+    return;
+  }
+}
+function setKeyedValue(key, v) {
+  for (const g of Object.values(groups(entry()))) {
+    const f = g.find(z => z.key === key);
+    if (!f) continue;
+    if (f.kind === 'toggle') { s.values[f.label] = v ? 'On' : 'Off'; s.raw[f.label] = !!v; }
+    else if (f.kind === 'select') {
+      const i = (f.raws || []).indexOf(v);
+      if (i >= 0) { s.values[f.label] = f.values[i]; s.raw[f.label] = v; }
+    } else { s.values[f.label] = String(v); s.raw[f.label] = v; }
+    return;
+  }
+}
+function restoreKeyed(b, keys) {
+  for (const k of keys) if (b[k] != null) setKeyedValue(k, b[k]);
+}
+function restoreImageSize(sizeStr) {
+  const x = entry();
+  for (const [k, v] of Object.entries(x.sizeMap || {})) {
+    if (v === sizeStr) {
+      const [shape, res] = k.split('|');
+      if (shape) s.values.Shape = shape;
+      if (res) s.values.Size = res;
+      return;
+    }
+  }
+}
+function restoreRefs(b) {
+  const kinds = [['reference_image_urls', 'image', 'Reference'],
+    ['reference_video_urls', 'video', 'Video'],
+    ['reference_audio_urls', 'audio', 'Audio']];
+  for (const [field, kind, role] of kinds) {
+    for (const v of b[field] || []) {
+      const text = String(v);
+      if (text.startsWith('data:')) continue;
+      s.files.push({ name: text.split('/').pop() || text, kind, role,
+        url: text, dataUrl: text, note: '', seconds: '', plural: kind + 's' });
+    }
+  }
+  const vids = s.files.filter(f => f.kind === 'video');
+  if (vids.length && b.reference_video_seconds) {
+    vids[0].seconds = String(b.reference_video_seconds);
+  }
+}
+function restoreTemplate(b) {
+  const x = entry();
+  if (x.titleCards && b.template) {
+    s.tpl = b.template;
+    s.values.Template = ({ title: 'Title card', captions: 'Captions over a clip',
+      stat: 'Stat card', promo: 'Promo card' })[b.template] || 'Title card';
+    s.raw.Template = b.template;
+  }
+  for (const k of ['headline', 'subline', 'cta', 'caption', 'stat', 'label',
+      'title', 'lines', 'points', 'words', 'data', 'script']) {
+    if (b[k] != null) setKeyedValue(k, b[k]);
+  }
+  if (b.color) setKeyedValue('color', b.color);
+  if (b.aspect_ratio) setKeyedValue('aspect_ratio', b.aspect_ratio);
+  if (b.sfx) setKeyedValue('sfx', b.sfx);
+}
+// ------------------------------------------------------------------
+// Events: one delegated handler, as in the reference.
+// ------------------------------------------------------------------
+function studioLibrary() {
+  openSheet('Studio library', `<div class="stack">${libraryFiles.length
+    ? libraryFiles.map((r, j) => btn('reuse:' + j, token(r) + esc(r.name), 'row')).join('')
+    : '<p>Choose a file on this device to add it to your session.</p>' + btn('browse', 'Choose files', 'primary')}</div>`);
+}
+function defaultVideoIdx() {
+  const i = VIDEOS.findIndex(v => v.pid === 'seedance');
+  return i >= 0 ? i : s.id;
+}
+function mfxAction(a, b, d) {
+  const i = Number(b);
+  switch (a) {
+    case 'mode': chooseMode(i); break;
+    case 'edit': edit(b || undefined); break;
+    case 'reset': {
+      for (const f of spec(entry(), s.tab)) {
+        delete s.values[f.label];
+        delete s.raw[f.label];
+        if (f.kind === 'motion') s.raw['Camera moves'] = [];
+        if (f.kind === 'looksel') delete s.look[f.slot];
+        if (f.key === 'lyrics') s.lyrics = false;
+      }
+      editPage = 0;
+      edit(s.tab, true);
+      draw();
+      break;
+    }
+    case 'done': {
+      const inputs = $$('#values input');
+      if (inputs.every(el => el.reportValidity())) exitEdit(true);
+      break;
+    }
+    case 'cancel': exitEdit(false); break;
+    case 'more': {
+      const pages = Math.max(1, Math.ceil(spec(entry(), s.tab).length / 4));
+      editPage = editPage < pages - 1 ? editPage + 1 : 0;
+      edit(s.tab, true);
+      break;
+    }
+    case 'close': closeSheet(); break;
+    case 'model': modelList(); break;
+    case 'task': taskList(); break;
+    case 'soundtrack': if ($('#sheet').open) closeSheet(); taskList(true); break;
+    case 'motion': motionSheet(); break;
+    case 'move': {
+      const picked = (s.raw['Camera moves'] || []).slice();
+      const at = picked.indexOf(b);
+      if (at >= 0) picked.splice(at, 1);
+      else if (picked.length < 3) picked.push(b);
+      else {
+        const note = $('#sheet .stack p');
+        if (note) note.textContent = 'Remove a move to choose another.';
+        break;
+      }
+      s.raw['Camera moves'] = picked;
+      s.values['Camera moves'] = picked.map(x =>
+        (MOVES.find(m => m.id === x) || {}).name || x).join(', ');
+      const top = $('#sheet').scrollTop;
+      motionSheet();
+      $('#sheet').scrollTop = top;
+      if (editorOpen) edit(s.tab, true);
+      break;
+    }
+    case 'stem': {
+      const f = spec(entry(), s.tab).find(z => z.cid === 'stem_name');
+      if (f) pickList('Instruments', f.values.map(n => ({ n })),
+        j => { setField(f, f.values[j]); edit(s.tab, true); },
+        f.values.indexOf(fieldVal(f)));
+      break;
+    }
+    case 'headshots': {
+      const u = $('#files');
+      u.accept = 'image/*';
+      u.multiple = true;
+      u.removeAttribute('capture');
+      u.onchange = () => {
+        const files = [...u.files].slice(0, 10);
+        s.portraitFiles = files;
+        for (const f of files) {
+          libraryFiles.push({ role: 'Reference', name: f.name, kind: 'image',
+            file: f, url: URL.createObjectURL(f), dataUrl: '', note: '', seconds: '' });
+        }
+        toast(files.length + ' portraits selected');
+      };
+      u.value = '';
+      u.click();
+      break;
+    }
+    case 'character': saveCharacterFromEditor(); break;
+    case 'assistant': enhancerList(); break;
+    case 'pick': case 'filterList': pickAction(i, a === 'filterList'); break;
+    case 'surprise': surprise(); break;
+    case 'enhance': enhanceOpen(); break;
+    case 'apply': {
+      const el2 = $('#suggest');
+      if (el2) replaceText(el2.value);
+      closeSheet();
+      break;
+    }
+    case 'undo': undoText(); break;
+    case 'source': source(b); break;
+    case 'assets': studioLibrary(); break;
+    case 'reuse': {
+      const f = libraryFiles[i];
+      if (!f) break;
+      const role = pickRole || (roles().find(r => r.kind === f.kind) || {}).name;
+      closeSheet();
+      if (role && roleKind(role) === f.kind
+          && addItem({ ...f, role })) draw();
+      else toast('Choose a compatible file and role.');
+      break;
+    }
+    case 'url': urlEdit(); break;
+    case 'addurl': addUrl(); break;
+    case 'photos': case 'capture': case 'browse': filepick(a); break;
+    case 'parked': {
+      const cur = currentItems();
+      openSheet('Files on hold', `<div class="stack">${allItems()
+        .filter(e => !cur.includes(e))
+        .map(e => btn('remove:' + e.key, esc(e.item.name) + ' · Remove', 'row')).join('')}</div>`);
+      break;
+    }
+    case 'item': fileDetail(b); break;
+    case 'assign': {
+      const item = itemByKey(b);
+      if (item && item.role !== d) {
+        const def = roles().find(r => r.name === d);
+        if (def && currentItems().filter(e => e.role === d).length >= def.max) {
+          const err = $('#fileerror');
+          if (err) err.textContent = 'That slot is full.';
+          break;
+        }
+        const secs = ($('#fileSeconds') || {}).value;
+        const note = ($('#fileNote') || {}).value;
+        if (secs != null) item.seconds = secs;
+        if (note != null) item.note = note;
+        setItemRole(b, d);
+      }
+      closeSheet();
+      draw();
+      break;
+    }
+    case 'order': {
+      const item = itemByKey(b);
+      if (item) {
+        const secs = ($('#fileSeconds') || {}).value;
+        if (secs != null) item.seconds = secs;
+      }
+      moveItem(b, Number(d));
+      closeSheet();
+      draw();
+      break;
+    }
+    case 'remove': removeItem(b); closeSheet(); draw(); break;
+    case 'movie': movie(); break;
+    case 'cast': {
+      closeSheet();
+      const x = entry();
+      if (x.template || x.shorts || x.drama) setModel(defaultVideoIdx());
+      edit('Character');
+      break;
+    }
+    case 'frame': {
+      closeSheet();
+      if (!roles().some(r => r.name === 'Start')) setModel(defaultVideoIdx());
+      source('Start');
+      break;
+    }
+    case 'shot': goShot(i); break;
+    case 'newshot': goShot(-1); break;
+    case 'earlier': {
+      if (s.index > 0) {
+        s.scenes.splice(s.index - 1, 0, s.scenes.splice(s.index, 1)[0]);
+        s.index--;
+      }
+      movie();
+      break;
+    }
+    case 'cut': {
+      s.scenes.splice(s.index, 1);
+      s.index = 0;
+      if (s.scenes.length) { s.text = s.scenes[0].text; s.undo = []; }
+      closeSheet();
+      draw();
+      break;
+    }
+    case 'generate': review(); break;
+    case 'confirmGenerate': mfxGenerate(); break;
+    case 'export': saveJson(draftData()); break;
+    case 'save': saveToLibrary(); break;
+    case 'dramaGenerate': dramaGenerate(); break;
+    case 'payNow': closeSheet(); if (typeof openPanel === 'function') openPanel('panel-billing'); break;
+    case 'chooseFree': {
+      closeSheet();
+      if (mode === 1) {
+        const fi = IMAGES.findIndex(v => v.free);
+        if (fi >= 0) setModel(fi);
+      } else {
+        const fi = VIDEOS.findIndex(v => v.pid === 'wan2.2');
+        if (fi >= 0) setModel(fi);
+      }
+      toast('Free model picked. Your work is still here.');
+      break;
+    }
+    case 'saveCharacter': saveCharacter(); break;
+  }
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest('button');
+  if (el && el.dataset && el.dataset.check) {
+    const f = findField(el.dataset.check);
+    if (f) {
+      const raw = f.raws[f.values.indexOf(el.dataset.v)];
+      const at = (s.elems || []).indexOf(raw);
+      if (at >= 0) s.elems.splice(at, 1); else s.elems.push(raw);
+      edit(s.tab, true);
+      draw();
+    }
+    return;
+  }
+  if (!el || !el.dataset || !el.dataset.action) return;
+  const t = el.dataset;
+  if (editorOpen && !el.closest('#editor') && !el.closest('#sheet')
+      && !['profile', 'info', 'clip', 'clone'].includes(t.action)) {
+    exitEdit(true);
+  }
+  mfxAction(...t.action.split(':'));
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.dpic != null) {
+    const f = el.files[0];
+    if (f && s.drama) {
+      readFileData(f, 'image', 'Picture').then(item => {
+        s.drama.people[+el.dataset.dpic].picture = item.dataUrl;
+        renderDramaBoard();
+      });
+    }
+    return;
+  }
+  if (el.dataset && el.dataset.dplacepic != null) {
+    const f = el.files[0];
+    if (f && s.drama) {
+      readFileData(f, 'image', 'Picture').then(item => {
+        s.drama.place.picture = item.dataUrl;
+        renderDramaBoard();
+      });
+    }
+    return;
+  }
+  if (el.dataset && el.dataset.dperson != null && s.drama) {
+    s.drama.people[+el.dataset.dperson][el.dataset.f] = el.value;
+    return;
+  }
+  if (el.dataset && el.dataset.dplace != null && s.drama) {
+    s.drama.place[el.dataset.dplace] = el.value;
+    return;
+  }
+  if (el.dataset && el.dataset.dapprove != null && s.drama) {
+    s.drama.people[+el.dataset.dapprove].approved = el.checked;
+    return;
+  }
+  if (el.dataset && el.dataset.dplaceapprove != null && s.drama) {
+    s.drama.place.approved = el.checked;
+    return;
+  }
+  if (el.dataset && el.dataset.dshot != null && s.drama) {
+    s.drama.shots[+el.dataset.dshot][el.dataset.f] = el.value;
+    return;
+  }
+  if (el.id === 'cameraSpeed') {
+    s.values['Camera speed'] = el.value;
+    return;
+  }
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.id === 'prompt') {
+    if (mode === 2 && s.lyrics && entry().takesLyrics) s.lyricsText = el.value;
+    else s.text = el.value;
+    saveDraft();
+    return;
+  }
+  if (el.id === 'fileSeconds') {
+    const f = itemByKey(detailIdx);
+    if (f) f.seconds = el.value;
+    return;
+  }
+  if (el.id === 'fileNote') {
+    const f = itemByKey(detailIdx);
+    if (f) f.note = el.value;
+    return;
+  }
+});
+function syncImagePair(changed) {
+  const x = entry();
+  const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
+  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  if (x.sizeMap[(shape || '') + '|' + (res || '')]) return;
+  if (changed.label === 'Shape') {
+    const r = x.sizesRaw.find(sz => x.sizeMap[(shape || '') + '|' + ''] === sz)
+      || x.sizesRaw.find(sz => sz === (x.sizeMap[(shape || '') + '|' + (x.sizes.find(rr => x.sizeMap[(shape || '') + '|' + rr]) || '')]));
+    for (const rr of x.sizes) {
+      if (x.sizeMap[(shape || '') + '|' + rr]) { s.values.Size = rr; s.raw.Size = rr; return; }
+    }
+    if (r) { /* bare-ratio lane */ }
+  } else {
+    for (const sh of x.ratio) {
+      if (x.sizeMap[sh + '|' + (res || '')]) { s.values.Shape = sh; return; }
+    }
+  }
+}
+$('#sheet').addEventListener('cancel', () => {
+  sheetState = { view: 'list', query: '', kind: '', target: null };
+});
+$('#sheet').addEventListener('click', e => {
+  if (e.target === $('#sheet')) {
+    const r = $('#sheet').getBoundingClientRect();
+    if (e.clientX < r.x || e.clientX > r.right || e.clientY < r.y || e.clientY > r.bottom) {
+      closeSheet();
+    }
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#sheet').open && editorOpen) exitEdit(false);
+});
+const composerEl = $('#composer');
+composerEl.addEventListener('dragover', e => {
+  e.preventDefault();
+  composerEl.classList.add('dragging');
+});
+composerEl.addEventListener('dragleave', () => composerEl.classList.remove('dragging'));
+composerEl.addEventListener('drop', e => {
+  e.preventDefault();
+  composerEl.classList.remove('dragging');
+  if (!editorOpen) addFiles([...e.dataTransfer.files]);
+});
+$('#prompt').addEventListener('paste', e => {
+  if (e.clipboardData.files.length) {
+    e.preventDefault();
+    addFiles([...e.clipboardData.files]);
+  } else if (roles().length
+      && /^https?:\/\/\S+$/.test(e.clipboardData.getData('text'))) {
+    e.preventDefault();
+    pickRole = '';
+    urlEdit(e.clipboardData.getData('text'));
+  }
+});
+$('#prompt').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) review();
+});
+// ------------------------------------------------------------------
+// Init: build from the production config when it lands, keep
+// the data fresh when it refreshes, and take claimed creations
+// into this composer.
+// ------------------------------------------------------------------
+let lastCfg = null;
+function init() {
+  if (typeof cfg === 'undefined' || !cfg || !cfg.models || !cfg.models.length) {
+    setTimeout(init, 120);
+    return;
+  }
+  buildData();
+  lastCfg = cfg;
+  states = [initial(0), initial(1), initial(2)];
+  s = states[0];
+  const def = ENH.findIndex(e2 => /nemotron 3 ultra/i.test(e2.name));
+  for (const st of states) st.enhancer = def >= 0 ? def : 0;
+  restoreDraft();
+  loadCreative();
+  refreshCharacters().then(() => draw(true));
+  draw(true);
+  setInterval(() => {
+    if (typeof cfg !== 'undefined' && cfg && cfg !== lastCfg && cfg.models) {
+      const pid = entry() ? entry().pid : null;
+      const taskPid = TASKS[s.task] ? TASKS[s.task].pid : null;
+      buildData();
+      lastCfg = cfg;
+      const list = mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS;
+      const i = list.findIndex(v => v.pid === pid);
+      if (i >= 0) s.id = i;
+      if (mode === 2 && taskPid) {
+        const t = TASKS.findIndex(t2 => t2.pid === taskPid);
+        if (t >= 0) s.task = t;
+      }
+      draw();
+    }
+  }, 2500);
+  try {
+    const origAfter = afterSignIn;
+    afterSignIn = async u => {
+      await origAfter(u);
+      refreshCharacters().then(() => draw());
+    };
+  } catch (e) {}
+  try {
+    const origRestore = restoreCreateForm;
+    restoreCreateForm = d => {
+      if (d && (d.body && d.body.template
+          || ['video', 'motion', 'title', 'short', 'drama', 'image', 'audio']
+            .includes(d.kind))) restoreIntoComposer(d);
+      else origRestore(d);
+    };
+  } catch (e) {}
+}
+init();
+})();
+
+</script>
+""" """</body></html>"""
 )
 
 
@@ -56784,7 +59182,7 @@ def _auth_html() -> str:
     assert hidden in auth
     auth = auth.replace(hidden, 'style="max-width:460px;', 1)
 
-    prelude = block("const $ = id => document.getElementById(id);",
+    prelude = block("const $ = id => document.getElementById(id) || _mfGoneEl(id);",
                     "\n// Working visuals")
     visuals = block("// Working visuals",
                     "\n// Start image: one reader path")
