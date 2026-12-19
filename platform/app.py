@@ -1012,6 +1012,11 @@ image = (
                  "pillow==13.0.0")
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
     .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
+    # The studio reorganization registry (2026-12-19): app.py
+    # imports it at module load, so it must ride into the
+    # image like pricing and controls; its absence crash
+    # looped the first reorg deploy (ModuleNotFoundError).
+    .add_local_file(str(Path(__file__).parent / "registry.py"), "/platform/registry.py")
     .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
@@ -1110,6 +1115,7 @@ clip_image = (
     )
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
     .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
+    .add_local_file(str(Path(__file__).parent / "registry.py"), "/platform/registry.py")
     .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
