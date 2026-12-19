@@ -121,7 +121,12 @@ check("National Center for Missing and Exploited Children" in AUP,
       "the acceptable use page no longer names NCMEC")
 
 aup_body = AUP.split("What is not allowed on Moonfactory", 1)[1]
-aup_body = aup_body.split("Moonfactory Pricing Help Terms Privacy", 1)[0]
+# Fix batch 3 (2026-12-19): the footer wordmark now carries
+# the header's Moon<em>factory</em> split, so this file's
+# tag-stripper (tags become spaces) renders it "Moon
+# factory". The end marker follows the stripped form; the
+# rendered text a reader sees is unchanged.
+aup_body = aup_body.split("Moon factory Pricing Help Terms Privacy", 1)[0]
 for ch in (":", ";", "-", "‐", "‑", "–", "—"):
     check(ch not in aup_body,
           f"acceptable use body text contains a forbidden {ch!r}")

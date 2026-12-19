@@ -42170,14 +42170,28 @@ _CSS = """
      links in a wrapping flex row with even gaps and real tap
      targets, instead of two spans squeezed onto one row. */
   footer{max-width:960px;margin:0 auto;padding:36px 24px 48px;border-top:1px solid var(--line);color:var(--faint);font-size:14px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
-  .foot-brand{font-weight:700;font-size:15px;color:var(--gray);letter-spacing:-.01em;display:inline-flex;align-items:center;gap:8px}
+  /* Fix batch 3 (2026-12-19): the footer lockup IS the
+     header lockup — same mark size, same wordmark size,
+     weight, spacing and colors (Jack: the footer one was
+     smaller and its wordmark a gray-lavender the header
+     does not use; "match the header one"). The size rules
+     below name .foot-brand alongside .logo so the two
+     track at every width, and the wordmark markup carries
+     the header's Moon<em>factory</em> split. */
+  .foot-brand{font-weight:800;font-size:19px;color:var(--ink);letter-spacing:-.02em;display:inline-flex;align-items:center;gap:9px}
+  .foot-brand em{font-style:normal;color:var(--accent-bright)}
   .foot-brand svg{flex:none;display:block}
   .foot-links{display:flex;flex-wrap:wrap;gap:12px 28px}
   .foot-links a{color:var(--faint);text-decoration:none;padding:6px 0}
   .foot-links a:hover{color:var(--ink)}
-  /* Fix batch 2 (2026-12-18): the copyright line sits at
-     the footer's bottom right (Jack, approved in chat). */
-  .foot-copy{align-self:flex-end;text-align:right;font-size:12.5px;
+  /* Fix batch 2 (2026-12-18) put the copyright line at the
+     footer's bottom right; Jack corrected that the next
+     day (fix batch 3, 2026-12-19): the line is CENTERED.
+     One line, never wraps; the phone rule below shrinks
+     it to fit. This one rule serves all four footers:
+     studio and library ride APP_HTML, info and gallery
+     include _CSS the same way. */
+  .foot-copy{align-self:center;text-align:center;font-size:12.5px;
     white-space:nowrap}
   .foot-copy a{color:var(--gray)}
   /* Accessibility pass (2026-11-18, audit F1/F4/F5): a
@@ -42374,7 +42388,7 @@ _CSS = """
      dead space at the right edge (it shifted further left when
      the header Gallery link came out in fix batch 1). */
   header nav:not(.mast-nav){grid-column:3;justify-self:end}
-  .logo{font-size:1.44rem;letter-spacing:-.06em}
+  .logo,.foot-brand{font-size:1.44rem;letter-spacing:-.06em}
   header nav.mast-nav{justify-self:center;display:flex;gap:34px;align-items:center;height:100%}
   .mast-nav a,.mast-nav button{display:inline-flex;align-items:center;gap:8px;height:100%;
     font-size:.95rem;color:#b9b8c6;position:relative;background:none;border:0;cursor:pointer;
@@ -42485,7 +42499,7 @@ _CSS = """
   }
   @media(max-width:920px){
     .mast-nav{gap:18px}
-    .wordmark,.logo{font-size:1.26rem}
+    .wordmark,.logo,.foot-brand{font-size:1.26rem}
   }
   @media(max-width:800px){
     .composer{padding:15px}
@@ -42501,7 +42515,7 @@ _CSS = """
     .mf-sky.mf-sky-dim{background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
     body{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
     header{height:62px}
-    .logo{font-size:1.22rem}
+    .logo,.foot-brand{font-size:1.22rem}
     header nav.mast-nav{display:none}
     .mf-balance{height:33px;padding:0 11px;font-size:.88rem;gap:6px}
     .tabs{display:none}
@@ -42539,7 +42553,7 @@ _CSS = """
     .composer{padding:12px}
   }
   @media(max-width:360px){
-    .logo{font-size:1.08rem}
+    .logo,.foot-brand{font-size:1.08rem}
     .mf-balance{font-size:.79rem;padding:0 8px}
     .mf-hero h1{font-size:7.95vw}
     .models .scard{aspect-ratio:.82}
@@ -42831,7 +42845,7 @@ _INFO_HEADER = """<header>
   <nav><a href="/gallery">Gallery</a><a href="/">Studio</a></nav>
 </header>"""
 
-_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>"""
+_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>"""
 
 
 def _info_page(title: str, description: str, body: str) -> str:
@@ -45503,7 +45517,7 @@ APP_HTML = (
 </div>
 </main>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
+<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
 const $ = id => document.getElementById(id);
 let cfg = { pow_required: true, pow_difficulty_bits: 18, turnstile_site_key: null };
@@ -55875,7 +55889,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
+<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -56520,9 +56534,9 @@ async function loadJobs(keepPages) {
         'margin:18px auto 0"></div>\n'
         "</main>\n"
         '<footer><span class="foot-brand">'
-        + logo.replace('width="27" height="27"',
-                       'width="20" height="20"')
-        + 'Moonfactory</span><nav class="foot-links">'
+        + logo
+        + '<span>Moon<em>factory</em></span></span>'
+        '<nav class="foot-links">'
         '<a href="/">Studio</a><a href="/help">Help</a>'
         '<a href="/terms">Terms</a><a href="/privacy">Privacy</a>'
         '<a href="/acceptable-use">Acceptable use</a>'

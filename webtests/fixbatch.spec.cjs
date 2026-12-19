@@ -592,21 +592,31 @@ test.describe('fix batch 2 — phone', () => {
     expect(Math.abs(m.edge - m.avatarRight)).toBeLessThanOrEqual(4);
   });
 
-  test('footer: copyright line, dofollow Magrify link, one line (phone)', async ({ page }) => {
+  test('footer: copyright line, dofollow Magrify link, one line, centered (phone)', async ({ page }) => {
     await boot(page);
     const f = await page.evaluate(() => {
       const el = document.querySelector('.foot-copy');
       const a = el.querySelector('a');
       const r = el.getBoundingClientRect();
+      const fr = el.closest('footer').getBoundingClientRect();
+      const fcs = getComputedStyle(el.closest('footer'));
+      const contentL = fr.left + parseFloat(fcs.paddingLeft);
+      const contentR = fr.right - parseFloat(fcs.paddingRight);
       return { text: el.textContent, href: a.getAttribute('href'),
         rel: a.getAttribute('rel'), h: r.height,
-        sw: el.scrollWidth, cw: el.clientWidth };
+        sw: el.scrollWidth, cw: el.clientWidth,
+        centerOff: Math.abs((r.left + r.right) / 2
+          - (contentL + contentR) / 2) };
     });
     expect(f.text).toBe('© 2026 Moonfactory. All rights reserved. A Magrify company');
     expect(f.href).toBe('https://magrify.com');
     expect(f.rel === null || !/nofollow/.test(f.rel)).toBe(true);
     expect(f.h).toBeLessThan(20);
     expect(f.sw).toBeLessThanOrEqual(f.cw + 1);
+    // Fix batch 3 (2026-12-19): Jack's correction — the line
+    // is CENTERED, not bottom right. Its center sits within
+    // a few px of the footer container's content center.
+    expect(f.centerOff).toBeLessThanOrEqual(4);
   });
 
   test('clone and movie model lists ride the designed picker', async ({ page }) => {
@@ -675,14 +685,24 @@ test.describe('fix batch 2 — desktop', () => {
     expect(Math.abs(m.edge - m.avatarRight)).toBeLessThanOrEqual(4);
   });
 
-  test('footer: copyright line on one line (desktop)', async ({ page }) => {
+  test('footer: copyright line on one line, centered (desktop)', async ({ page }) => {
     await boot(page);
     const f = await page.evaluate(() => {
       const el = document.querySelector('.foot-copy');
       const r = el.getBoundingClientRect();
-      return { h: r.height, sw: el.scrollWidth, cw: el.clientWidth };
+      const foot = el.closest('footer');
+      const fr = foot.getBoundingClientRect();
+      const fcs = getComputedStyle(foot);
+      const contentL = fr.left + parseFloat(fcs.paddingLeft);
+      const contentR = fr.right - parseFloat(fcs.paddingRight);
+      return { h: r.height, sw: el.scrollWidth, cw: el.clientWidth,
+        centerOff: Math.abs((r.left + r.right) / 2
+          - (contentL + contentR) / 2) };
     });
     expect(f.h).toBeLessThan(22);
     expect(f.sw).toBeLessThanOrEqual(f.cw + 1);
+    // Fix batch 3 (2026-12-19): centered, per Jack's
+    // correction, at desktop width too.
+    expect(f.centerOff).toBeLessThanOrEqual(4);
   });
 });
