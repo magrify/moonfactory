@@ -15,6 +15,7 @@ const DATA = process.env.PREVIEW_DATA
 const PORT = Number(process.env.PORT || 3210);
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css',
   '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png',
   '.woff': 'font/woff', '.svg': 'image/svg+xml', '.txt': 'text/plain' };
 
