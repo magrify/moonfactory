@@ -337,10 +337,23 @@ test.describe('fix batch 1 — the plus follows the model (item 9)', () => {
     await expect(plus(page)).toBeVisible();
   });
 
-  test('audio: no current lane takes references, so no plus', async ({ page }) => {
+  // Updated 2026-12-19 for the audio reference wave: the first
+  // declarations had every lane text only, which was wrong.
+  // The plus now follows each lane's real inputs. The default
+  // lane and MiniMax Music stay text only, while Open Suno,
+  // Seed Audio and the reference lanes show the plus.
+  test('audio: the plus follows each lane\'s real inputs', async ({ page }) => {
     await id(page, 'mode-audio').tap();
     await expect(plus(page)).toBeHidden();
     await pickFromPanel(page, 'open_suno');
+    await expect(plus(page)).toBeVisible();
+    await pickFromPanel(page, 'seed_audio_15');
+    await expect(plus(page)).toBeVisible();
+    await pickFromPanel(page, 'suno_stems');
+    await expect(plus(page)).toBeVisible();
+    await pickFromPanel(page, 'minimax_music2');
+    await expect(plus(page)).toBeHidden();
+    await pickFromPanel(page, 'elevenlabs_v3');
     await expect(plus(page)).toBeHidden();
   });
 });

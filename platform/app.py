@@ -8522,7 +8522,9 @@ _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "reference_count", "reference_images", "retry_of",
     "seed", "source_image"))
 _AUDIO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
-    "audio_model", "controls", "lyrics", "prompt"))
+    "audio_model", "controls", "lyrics", "prompt",
+    "reference_audio_seconds", "reference_audio_urls",
+    "reference_image_urls", "reference_video_urls"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
     "quoted_source_minutes", "quoted_source_seconds",
@@ -14000,8 +14002,10 @@ def api():
                  "rate_cents": lane["raw_cents"]
                  * pricing.FRONTIER_MIN_MARKUP,
                  "max_output_seconds": lane.get("max_output_seconds"),
-                 "takes_lyrics": lane["kind"] == "music",
-                 "prompt_label": (
+                 "prompt_optional": bool(lane.get("prompt_optional")),
+                 "takes_lyrics": lane.get(
+                     "takes_lyrics", lane["kind"] == "music"),
+                 "prompt_label": lane.get("prompt_label") or (
                      "Words to speak" if lane["kind"] == "speech"
                      else "Describe the sound"
                      if lane["kind"] == "scene"
@@ -27278,19 +27282,175 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # The five audio models Jack named, sold like the image
     # shelf: paid accounts only, charged at submit through the
     # exact ledger, refunded in full when nothing is delivered.
+    # The 2026-12-19 reference wave widened the shelf to
+    # thirteen lanes and gave the lanes whose routes take
+    # reference media their real inputs, after the first
+    # declarations wrongly had every lane text only.
     # Output second lanes hold the model's own maximum at
     # submit and settle on the seconds the delivered file
     # actually runs, releasing the rest at delivery. No audio
     # lane is free and none rides the included budget: the
     # charge is small, exact, and always from balance.
 
+    _AUDIO_REF_FIELDS = (
+        ("images", "reference_image_urls", "image"),
+        ("videos", "reference_video_urls", "video"),
+        ("audios", "reference_audio_urls", "audio"))
+
+    def _audio_references(body: dict, lane_id: str) -> dict:
+        """The reference media one audio create carries,
+        checked against the lane's own declared inputs: the
+        kinds it takes, the most of each kind, the total, and
+        the one kind at a time rule the Seed Audio schemas
+        carry. A lane that declares no inputs takes no files,
+        and a file of a kind the lane never declared is
+        refused here, before any charge. The declarations
+        come from the providers' own schemas (2026-12-19):
+        the first declaration wave had every audio lane text
+        only, which was wrong for the Seed Audio pair and
+        for Open Suno."""
+        entry = controls.audio_entry(lane_id) or {}
+        decl = entry.get("inputs") or {}
+        allowed = decl.get("references") or ()
+        refs = {}
+        total = 0
+        kinds_used = []
+        for kind, field, noun in _AUDIO_REF_FIELDS:
+            raw = body.get(field)
+            if raw is None:
+                refs[kind] = []
+                continue
+            if not isinstance(raw, list) or any(
+                    not isinstance(item, str) for item in raw):
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference files must be lists of uploads or links")
+            items = [item.strip() for item in raw if item.strip()]
+            if items and kind not in allowed:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"this model does not take {noun} files")
+            for item in items:
+                if item == "data:attached" \
+                        or item.startswith("https://") \
+                        or item.startswith(f"data:{noun}/"):
+                    if len(item) > 48_000_000:
+                        raise HTTPException(
+                            status_code=422,
+                            detail="that file is too large to attach here")
+                    continue
+                raise HTTPException(
+                    status_code=422,
+                    detail="reference files must be uploads or https links")
+            cap = decl.get(f"max_{kind}")
+            if cap is not None and len(items) > cap:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"this model takes up to {cap} {noun} files")
+            refs[kind] = items
+            total += len(items)
+            if items:
+                kinds_used.append(kind)
+        total_cap = decl.get("reference_total")
+        if total_cap is not None and total > total_cap:
+            raise HTTPException(
+                status_code=422,
+                detail=f"this model takes up to {total_cap} files in all")
+        if decl.get("exclusive_refs") and len(kinds_used) > 1:
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes one kind of reference at a time")
+        return refs
+
+    def _audio_require_refs(lane_id: str, refs: dict):
+        """The minimum attachments a workflow cannot run
+        without, enforced at create: a cover, an extension,
+        added vocals or an instrumental, a mashup, a stem
+        split and a voice conversion all start from the
+        customer's own recording, and a video sound effects
+        job starts from the video."""
+        decl = (controls.audio_entry(lane_id) or {}).get("inputs") or {}
+        for kind, noun in (("audios", "audio"), ("videos", "video")):
+            minimum = decl.get(f"min_{kind}")
+            if minimum and len(refs.get(kind) or []) < minimum:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"attach the {noun} file this model works on first")
+
+    def _probe_audio_seconds(value: str) -> float:
+        """The length of one attached recording, probed from
+        the file itself: the input second lane bills the
+        seconds the customer actually sent, never a number
+        the client claims. Zero when the file cannot be
+        read, which the caller refuses."""
+        try:
+            if value.startswith("data:"):
+                header, _, encoded = value.partition(",")
+                if ";base64" not in header:
+                    return 0.0
+                raw = base64.b64decode(encoded)
+                mime = header[5:].split(";", 1)[0]
+            else:
+                resp = requests.get(value, timeout=30)
+                if resp.status_code != 200 \
+                        or len(resp.content) > 33_554_432:
+                    return 0.0
+                raw = resp.content
+                mime = ""
+            suffix = {"audio/mpeg": ".mp3", "audio/wav": ".wav",
+                      "audio/x-wav": ".wav", "audio/mp4": ".m4a",
+                      "audio/ogg": ".ogg",
+                      "audio/flac": ".flac"}.get(mime, ".audio")
+            with tempfile.NamedTemporaryFile(
+                    suffix=suffix, delete=False) as fh:
+                fh.write(raw)
+                path = fh.name
+            try:
+                return _audio_file_seconds(path)
+            finally:
+                os.unlink(path)
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    def _audio_input_seconds(body: dict, lane: dict,
+                             refs: dict) -> float:
+        """The seconds an input second lane bills, read from
+        the attached recording itself. A create probes the
+        file it was sent. A quote carries the placeholder the
+        studio sends in place of an attached file, so it reads
+        the length the studio measured on that same file; the
+        create that follows probes the real bytes."""
+        audios = refs.get("audios") or []
+        if not audios:
+            return 0.0
+        value = audios[0]
+        if value == "data:attached":
+            try:
+                seconds = float(body.get("reference_audio_seconds") or 0)
+            except (TypeError, ValueError):
+                seconds = 0.0
+        else:
+            seconds = _probe_audio_seconds(value)
+        if seconds <= 0:
+            raise HTTPException(
+                status_code=422,
+                detail="the recording length could not be read")
+        if seconds > float(lane.get("max_input_seconds") or 600):
+            raise HTTPException(
+                status_code=422,
+                detail="that recording is too long for this model")
+        return round(seconds, 2)
+
     def _audio_params(body: dict, lane_id: str):
-        """The prompt and lyrics one audio create carries,
-        checked against the lane's own caps. The prompt is the
-        words to speak on the speech lane, the scene on the
-        Seed Audio lanes, the style on MiniMax Music and the
-        song idea or lyrics on Open Suno. Lyrics ride their
-        own field on the two music lanes only."""
+        """The prompt, lyrics and reference media one audio
+        create carries, checked against the lane's own caps
+        and declared inputs. The prompt is the words to speak
+        on the speech lane, the scene on the Seed Audio
+        lanes, the style on MiniMax Music and the song idea
+        or lyrics on Open Suno. Lyrics ride their own field
+        on the lanes that sing. Lanes whose work starts from
+        an attached file take an empty prompt: the file is
+        the input, and the prompt is only guidance there."""
         lane = pricing.AUDIO_LANES.get(lane_id)
         if not lane:
             raise HTTPException(status_code=400,
@@ -27300,27 +27460,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     and not isinstance(body[_field], str):
                 raise HTTPException(status_code=422,
                                     detail=f"{_field} must be text")
+        refs = _audio_references(body, lane_id)
         prompt = (body.get("prompt") or "").strip()
         entry = controls.audio_entry(lane_id) or {}
         cap = entry.get("prompt_max") or 10000
-        if not prompt or len(prompt) > cap:
+        lyrics = (body.get("lyrics") or "").strip()
+        has_refs = any(refs[kind] for kind in
+                       ("images", "videos", "audios"))
+        if not prompt:
+            if not (lane.get("prompt_optional")
+                    or (lane_id == "open_suno"
+                        and (has_refs or lyrics))):
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"a prompt of up to {cap} characters is required")
+        elif len(prompt) > cap:
             raise HTTPException(
                 status_code=422,
                 detail=f"a prompt of up to {cap} characters is required")
-        if lane_id == "elevenlabs_v3" and len(prompt) < 1:
-            raise HTTPException(status_code=422,
-                                detail="write the words to speak first")
         if lane_id == "minimax_music2" and len(prompt) < 10:
             raise HTTPException(
                 status_code=422,
                 detail="the style needs at least 10 characters")
-        lyrics = (body.get("lyrics") or "").strip()
-        if lane["kind"] != "music":
-            if lyrics:
-                raise HTTPException(
-                    status_code=422,
-                    detail="this model takes no separate lyrics")
-            return prompt, ""
+        if lyrics and not lane.get(
+                "takes_lyrics", lane["kind"] == "music"):
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no separate lyrics")
         if lane_id == "minimax_music2":
             if not 10 <= len(lyrics) <= 3000:
                 raise HTTPException(
@@ -27330,7 +27496,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise HTTPException(
                 status_code=422,
                 detail="lyrics of up to 5000 characters are required")
-        return prompt, lyrics
+        if lane["unit"] == "input_second":
+            refs["input_seconds"] = _audio_input_seconds(
+                body, lane, refs)
+        return prompt, lyrics, refs
+
+    def _audio_lane_requirements(lane_id: str, picked: dict,
+                                 refs: dict):
+        """Rules that join a lane's settings to its attached
+        files, checked where a quote and a create both read
+        them: Suno references ride the simple mode only, and
+        the one stem split needs its stem named."""
+        if lane_id == "open_suno" and picked.get("custom_mode") \
+                and any(refs.get(kind) for kind in
+                        ("images", "videos", "audios")):
+            raise HTTPException(
+                status_code=422,
+                detail="reference files need custom mode off")
+        if lane_id == "suno_stems" \
+                and picked.get("type") == "split_stem_advanced" \
+                and not picked.get("stem_name"):
+            raise HTTPException(
+                status_code=422,
+                detail="pick the stem to pull out first")
 
     def _audio_controls(body: dict, lane_id: str,
                         user: dict = None, ip: str = "") -> dict:
@@ -27347,12 +27535,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
             enforce_prompt_gate(user, lane_id, ip, *words)
         return picked
 
-    def _audio_bill(user: dict, lane_id: str, prompt: str):
+    def _audio_bill(user: dict, lane_id: str, prompt: str,
+                    refs: dict = None, picked: dict = None):
         """The money facts for one audio job, computed once so
         the quote and the create cannot disagree. A character
         or generation lane knows its whole price up front. An
         output second lane is held at the model's maximum and
-        settles on the delivered seconds."""
+        settles on the delivered seconds. An input second lane
+        prices the probed seconds of the attached recording,
+        and a lane priced by a settings pick reads that pick's
+        raw price."""
         lane = pricing.AUDIO_LANES[lane_id]
         owner = is_owner(user)
         if lane["unit"] == "output_second":
@@ -27360,21 +27552,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return {"quantity": float(lane["max_output_seconds"]),
                     "raw_cents": raw, "charge_cents": charge,
                     "hold": True}
+        raw_override = None
+        if lane.get("raw_cents_by_control"):
+            raw_override = pricing.audio_lane_raw_cents(
+                lane_id, picked)
         quantity = pricing.audio_lane_quantity(
-            lane_id, text=prompt)
+            lane_id, text=prompt,
+            input_seconds=(refs or {}).get("input_seconds") or 0.0)
         raw, _debit = pricing.audio_lane_price(
-            lane_id, quantity, owner=owner)
+            lane_id, quantity, owner=owner, raw_cents=raw_override)
         return {"quantity": quantity, "raw_cents": raw,
                 "charge_cents": pricing.audio_lane_charge_cents(
-                    lane_id, quantity, owner=owner),
+                    lane_id, quantity, owner=owner,
+                    raw_cents=raw_override),
                 "hold": False}
 
     def quote_audio_core(user: dict, body: dict) -> dict:
         _refuse_unknown_fields(body, _AUDIO_CREATE_FIELDS)
         lane_id = str(body.get("audio_model") or "")
-        prompt, _lyrics = _audio_params(body, lane_id)
+        prompt, _lyrics, refs = _audio_params(body, lane_id)
         picked_controls = _audio_controls(body, lane_id)
-        bill = _audio_bill(user, lane_id, prompt)
+        _audio_lane_requirements(lane_id, picked_controls, refs)
+        bill = _audio_bill(user, lane_id, prompt, refs,
+                           picked_controls)
         lane = pricing.AUDIO_LANES[lane_id]
         return {
             "price_cents": bill["charge_cents"],
@@ -27418,9 +27618,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         all run here, exactly as they do for a shelf image."""
         _refuse_unknown_fields(body, _AUDIO_CREATE_FIELDS)
         lane_id = str(body.get("audio_model") or "")
-        prompt, lyrics = _audio_params(body, lane_id)
+        prompt, lyrics, refs = _audio_params(body, lane_id)
+        _audio_require_refs(lane_id, refs)
         lane = pricing.AUDIO_LANES[lane_id]
-        enforce_prompt_gate(user, lane_id, ip, prompt)
+        if prompt:
+            enforce_prompt_gate(user, lane_id, ip, prompt)
         if lyrics:
             enforce_prompt_gate(user, lane_id, ip, lyrics)
         if not is_paid(user):
@@ -27429,7 +27631,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 detail="audio models need a payment first")
         picked_controls = _audio_controls(
             body, lane_id, user=user, ip=ip)
-        bill = _audio_bill(user, lane_id, prompt)
+        _audio_lane_requirements(lane_id, picked_controls, refs)
+        bill = _audio_bill(user, lane_id, prompt, refs,
+                           picked_controls)
         raw = bill["raw_cents"]
         charge = bill["charge_cents"]
         reload_state = {}
@@ -27465,6 +27669,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "controls_version": controls.CONTROLS_VERSION,
             "error": None,
             **({"audio_lyrics": lyrics} if lyrics else {}),
+            **({"audio_refs": {
+                kind: list(refs[kind])
+                for kind in ("images", "videos", "audios")
+                if refs.get(kind)}} if any(
+                    refs.get(kind)
+                    for kind in ("images", "videos", "audios"))
+               else {}),
         }
         pricing.debit_balance_exact(user, charge)
         save_user(user)
@@ -27482,10 +27693,101 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # failure gives exactly that count back.
         count_generation(user)
         job["generation_counted"] = True
+        if job.get("audio_refs"):
+            # The submit has the files already; the stored job
+            # keeps only which links rode along, never the
+            # uploaded bytes themselves.
+            job["audio_refs"] = {
+                kind: ["data:attached" if value.startswith("data:")
+                       else value for value in values]
+                for kind, values in job["audio_refs"].items()}
         jobs[job_id] = job
         save_user(user)
         return {"job_id": job_id, "status": "running",
                 "charged_cents": charge}
+
+    def _kie_host_ref(value: str) -> str:
+        """One reference file as a URL Kie can fetch. An https
+        link passes through as it is. An upload rides Kie's
+        own file upload (docs.kie.ai, read 2026-12-19), which
+        takes the file as a data URL and returns a download
+        link that lives about a day, long enough for the task
+        made right after it."""
+        if not value.startswith("data:"):
+            return value
+        mime = value[5:].split(";", 1)[0]
+        ext = {"audio/mpeg": "mp3", "audio/wav": "wav",
+               "audio/x-wav": "wav", "audio/mp4": "m4a",
+               "audio/ogg": "ogg", "audio/flac": "flac",
+               "image/jpeg": "jpg", "image/png": "png",
+               "image/webp": "webp", "image/bmp": "bmp",
+               "video/mp4": "mp4", "video/quicktime": "mov",
+               "video/webm": "webm"}.get(mime, "bin")
+        resp = requests.post(
+            "https://kieai.redpandaai.co/api/file-base64-upload",
+            headers=_api_headers("kie"),
+            json={"base64Data": value,
+                  "uploadPath": "moonfactory/audio-refs",
+                  "fileName": f"ref.{ext}"},
+            timeout=60)
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"kie ref upload http {resp.status_code}")
+        data = (resp.json() or {}).get("data") or {}
+        url = data.get("downloadUrl") or data.get("url")
+        if not url:
+            raise RuntimeError("kie ref upload returned no link")
+        return url
+
+    def _kie_audio_input(job: dict, prompt: str,
+                         picked: dict) -> dict:
+        """The createTask input for one Kie audio job, in the
+        endpoint's own documented shape (docs.kie.ai, read
+        2026-12-19). Every Suno endpoint reads its source from
+        a URL, so attached files are hosted first."""
+        model_id = job["audio_model"]
+        refs = job.get("audio_refs") or {}
+        hosted = {kind: [_kie_host_ref(value) for value in values]
+                  for kind, values in refs.items() if values}
+        if model_id == "open_suno":
+            if not hosted:
+                inp = {"prompt": prompt}
+                if job.get("audio_lyrics"):
+                    inp["lyrics"] = job["audio_lyrics"]
+                controls.apply_controls(
+                    inp, "audio", model_id, picked, "kie")
+                return inp
+            # Simple mode: references ride here, and the
+            # settings that only work in custom mode must not.
+            inp = {"custom_mode": False,
+                   "instrumental": bool(picked.get("instrumental")),
+                   "model": picked.get("suno_model") or "V6"}
+            if prompt:
+                inp["prompt"] = prompt
+            if job.get("audio_lyrics"):
+                inp["lyrics"] = job["audio_lyrics"]
+            for field in ("style", "title", "negative_tags"):
+                if picked.get(field):
+                    inp[field] = picked[field]
+            if hosted.get("images"):
+                inp["image_urls"] = hosted["images"]
+            if hosted.get("videos"):
+                inp["video_urls"] = hosted["videos"]
+            if hosted.get("audios"):
+                inp["audio_urls"] = hosted["audios"]
+            return inp
+        if model_id == "suno_mashup":
+            inp = {"upload_url_list": hosted.get("audios") or []}
+        elif model_id == "suno_stems":
+            inp = {"audio_url": (hosted.get("audios") or [""])[0]}
+        else:
+            inp = {"upload_url": (hosted.get("audios") or [""])[0]}
+        if prompt:
+            inp["prompt"] = prompt
+        if job.get("audio_lyrics"):
+            inp["lyrics"] = job["audio_lyrics"]
+        controls.apply_controls(inp, "audio", model_id, picked, "kie")
+        return inp
 
     def _submit_provider_audio(job: dict, prompt: str):
         """Submit one audio job to its provider. Payload shapes
@@ -27498,13 +27800,27 @@ document.getElementById('login').addEventListener('submit', async event => {{
         endpoint = lane["endpoint"]
         picked = job.get("controls") or {}
         if provider == "fal":
+            refs = job.get("audio_refs") or {}
             if job["audio_model"] == "elevenlabs_v3":
                 payload = {"text": prompt}
             elif job["audio_model"] == "minimax_music2":
                 payload = {"prompt": prompt,
                            "lyrics_prompt": job.get("audio_lyrics") or ""}
+            elif job["audio_model"] == "sonilo_sfx":
+                payload = {"video_url": (refs.get("videos") or [""])[0]}
+                if prompt:
+                    payload["prompt"] = prompt
             else:
+                # The Seed Audio pair: reference clips ride as
+                # audio_urls and one reference image as
+                # image_url, the fal schemas' own fields. The
+                # create path already refused the two kinds
+                # together, as the schemas require.
                 payload = {"prompt": prompt}
+                if refs.get("audios"):
+                    payload["audio_urls"] = list(refs["audios"])
+                if refs.get("images"):
+                    payload["image_url"] = refs["images"][0]
             controls.apply_controls(
                 payload, "audio", job["audio_model"], picked, "fal")
             resp = requests.post(
@@ -27521,11 +27837,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             job["fal_status_url"] = sub["status_url"]
             job["fal_response_url"] = sub["response_url"]
         elif provider == "kie":
-            inp = {"prompt": prompt}
-            if job.get("audio_lyrics"):
-                inp["lyrics"] = job["audio_lyrics"]
-            controls.apply_controls(
-                inp, "audio", job["audio_model"], picked, "kie")
+            inp = _kie_audio_input(job, prompt, picked)
             # A direct POST, not the shared _submit_post: that
             # helper fails through the video lanes' path, and an
             # audio job must fail through its own refund above.
@@ -27544,6 +27856,32 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if not task_id:
                 raise RuntimeError("audio submit returned no task id")
             job["provider_task_id"] = task_id
+        elif provider == "runway":
+            # Runway's own task API (docs.dev.runwayml.com,
+            # read 2026-12-19): speech to speech takes the
+            # recording as a link or a data URL and the new
+            # voice as a preset pick, and answers with a task
+            # id the mirror polls.
+            refs = job.get("audio_refs") or {}
+            headers = {**_api_headers("runway"),
+                       "X-Runway-Version": "2024-11-06"}
+            resp = requests.post(
+                f"https://api.dev.runwayml.com/v1/{endpoint}",
+                headers=headers,
+                json={"model": "eleven_multilingual_sts_v2",
+                      "audioUri": (refs.get("audios") or [""])[0],
+                      "voice": {"type": "runway-preset",
+                                "presetId": picked.get("voice")
+                                or "victoria"}},
+                timeout=30)
+            if resp.status_code not in (200, 201, 202):
+                raise RuntimeError(
+                    f"audio submit http {resp.status_code}")
+            data = resp.json() or {}
+            task_id = data.get("id")
+            if not task_id:
+                raise RuntimeError("audio submit returned no task id")
+            job["provider_task_id"] = task_id
         else:
             raise RuntimeError("audio route is not configured")
         jobs[job["id"]] = job
@@ -27554,10 +27892,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         where the lane has one, else from the result address,
         else MP3."""
         picked = job.get("controls") or {}
-        fmt = picked.get("output_format") or picked.get("format") or ""
+        fmt = picked.get("output_format") or picked.get("format") \
+            or picked.get("audio_format") or ""
         if fmt.startswith("mp3"):
             return "mp3"
-        if fmt in ("wav", "flac", "ogg_opus", "pcm"):
+        if fmt in ("wav", "flac", "ogg_opus", "pcm", "aac"):
             return {"ogg_opus": "ogg"}.get(fmt, fmt)
         tail = (url or "").split("?", 1)[0].rsplit(".", 1)
         if len(tail) == 2 and tail[1].lower() in (
@@ -27588,11 +27927,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
         lane only books its raw cost, and an output second lane
         releases the part of its hold the delivered seconds did
         not use, so the final charge is the exact price of the
-        seconds that landed."""
-        resp = requests.get(audio_url, timeout=120,
-                            headers=headers)
-        if resp.status_code != 200:
-            raise RuntimeError("finished audio download failed")
+        seconds that landed. A stem split delivers several
+        files at once, so its settle packs every stem into
+        one zip the job serves as its file."""
+        stem_urls = [audio_url] + list(job.get("audio_extra_urls") or [])
+        parts = None
+        resp = None
+        if len(stem_urls) > 1:
+            parts = []
+            for one_url in stem_urls:
+                got = requests.get(one_url, timeout=120,
+                                   headers=headers)
+                if got.status_code != 200:
+                    raise RuntimeError("finished audio download failed")
+                parts.append((one_url, got.content))
+        else:
+            resp = requests.get(audio_url, timeout=120,
+                                headers=headers)
+            if resp.status_code != 200:
+                raise RuntimeError("finished audio download failed")
         with _user_lock(str(job.get("user_id") or "")):
             stored = jobs.get(job.get("id")) or {}
             if (stored.get("status") in ("done", "error")
@@ -27605,12 +27958,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if field in stored:
                     job[field] = stored[field]
             FILES_DIR.mkdir(parents=True, exist_ok=True)
-            ext = _audio_ext(job, audio_url)
-            out_path = FILES_DIR / f"{job['id']}.{ext}"
-            out_path.write_bytes(resp.content)
+            if parts is not None:
+                import io
+                import zipfile
+                buffer = io.BytesIO()
+                seen = set()
+                with zipfile.ZipFile(
+                        buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+                    for one_url, blob in parts:
+                        name = one_url.split("?", 1)[0].rsplit(
+                            "/", 1)[-1] or "stem.mp3"
+                        if name in seen:
+                            name = f"{len(seen)}-{name}"
+                        seen.add(name)
+                        zf.writestr(name, blob)
+                blob = buffer.getvalue()
+                ext = "zip"
+                out_path = FILES_DIR / f"{job['id']}.zip"
+                out_path.write_bytes(blob)
+                delivered = len(blob)
+            else:
+                ext = _audio_ext(job, audio_url)
+                out_path = FILES_DIR / f"{job['id']}.{ext}"
+                out_path.write_bytes(resp.content)
+                delivered = len(resp.content)
             data_volume.commit()
             job["audio_ext"] = ext
-            job["bytes"] = len(resp.content)
+            job["bytes"] = delivered
             lane = pricing.AUDIO_LANES[job["audio_model"]]
             owner = users.get(f"id:{job['user_id']}")
             if lane["unit"] == "output_second":
@@ -27723,20 +28097,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     state = data.get("state") or data.get("status")
                     if state in ("success", "SUCCESS"):
                         url = None
+                        result_urls = []
                         response = data.get("response") or {}
                         tracks = response.get("sunoData") or []
                         if tracks and isinstance(tracks[0], dict):
                             url = tracks[0].get("audioUrl") \
                                 or tracks[0].get("audio_url")
-                        if not url:
-                            raw = data.get("resultJson")
-                            if raw:
-                                try:
-                                    parsed = json.loads(raw) or {}
-                                    urls = parsed.get("resultUrls") or []
-                                    url = urls[0] if urls else None
-                                except Exception:
-                                    url = None
+                        raw = data.get("resultJson")
+                        if raw:
+                            try:
+                                parsed = json.loads(raw) or {}
+                                result_urls = [
+                                    item for item in
+                                    parsed.get("resultUrls") or []
+                                    if isinstance(item, str)]
+                            except Exception:
+                                result_urls = []
+                        if not url and result_urls:
+                            url = result_urls[0]
+                        if job.get("audio_model") == "suno_stems" \
+                                and len(result_urls) > 1:
+                            # A split delivers every stem at
+                            # once; the settle packs them into
+                            # one zip for the job's file.
+                            job["audio_extra_urls"] = result_urls[1:]
                         credits = data.get("consumeCredits")
                         if credits is not None:
                             # Kie: 1 credit is $0.005 = 0.5 cents.
@@ -27748,6 +28132,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             _fail_provider_audio(
                                 job, "the audio came back empty, nothing was charged")
                     elif state in ("fail", "FAIL", "FAILED"):
+                        _fail_provider_audio(
+                            job, "the audio could not be made, nothing was charged")
+                    else:
+                        job["status"] = "running"
+                        jobs[job["id"]] = job
+            elif provider == "runway":
+                headers = {**_api_headers("runway"),
+                           "X-Runway-Version": "2024-11-06"}
+                resp = requests.get(
+                    "https://api.dev.runwayml.com/v1/tasks/"
+                    f"{job['provider_task_id']}",
+                    headers=headers, timeout=15)
+                if resp.status_code == 200:
+                    data = resp.json() or {}
+                    status = data.get("status")
+                    if status == "SUCCEEDED":
+                        output = data.get("output") or []
+                        if output:
+                            _settle_provider_audio(job, output[0])
+                        else:
+                            _fail_provider_audio(
+                                job, "the audio came back empty, nothing was charged")
+                    elif status in ("FAILED", "CANCELLED"):
                         _fail_provider_audio(
                             job, "the audio could not be made, nothing was charged")
                     else:
@@ -42986,6 +43393,18 @@ APP_HTML = (
         <label class="flabel" for="audio-lyrics">Lyrics</label>
         <textarea id="audio-lyrics" rows="4" placeholder="Write the words of the song"></textarea>
       </div>
+      <div id="audio-refs" style="display:none">
+        <label class="flabel">References</label>
+        <div class="ref-list" id="audio-ref-list"></div>
+        <div class="row" id="audio-ref-add-row" style="margin-top:8px"></div>
+        <div class="row" style="margin-top:8px">
+          <div class="grow"><input id="audio-ref-url" type="text" placeholder="or paste a reference link"></div>
+          <select id="audio-ref-url-kind" aria-label="Reference link kind"></select>
+          <button class="btn secondary" id="audio-add-url" type="button">Add the link</button>
+        </div>
+        <p class="muted" id="audio-ref-note"></p>
+        <input id="audio-ref-file" type="file" style="display:none">
+      </div>
       <div id="audio-control-fields"></div>
       <p class="muted" id="audio-shelf-note"></p>
       <div id="audio-result-wrap" style="display:none">
@@ -51240,6 +51659,7 @@ function buildAudioForm() {
   $('audio-gen-prompt').maxLength = lane.prompt_max_chars || 10000;
   $('audio-lyrics-wrap').style.display = lane.takes_lyrics ? '' : 'none';
   renderControls('audio', lane, {}, () => refreshAudioQuote(), {});
+  renderAudioRefs();
   refreshAudioQuote();
 }
 async function refreshAudioQuote() {
@@ -51253,17 +51673,23 @@ async function refreshAudioQuote() {
     $('audio-shelf-note').textContent = 'Sign in to see the price.';
     return;
   }
-  if (!promptText) {
+  const hasRefs = audioRefs.length > 0;
+  const hasLyrics = lane.takes_lyrics && !!$('audio-lyrics').value.trim();
+  if (!promptText && !hasRefs && !hasLyrics) {
     btn.textContent = 'Make audio';
-    $('audio-shelf-note').textContent = lane.unit === 'output_second'
-      ? 'Write your prompt to see the most it can cost.'
-      : 'Write your prompt to see the price.';
+    $('audio-shelf-note').textContent = lane.prompt_optional
+      ? 'Attach your file to see the price.'
+      : lane.unit === 'output_second'
+        ? 'Write your prompt to see the most it can cost.'
+        : 'Write your prompt to see the price.';
     return;
   }
-  const body = { audio_model: lane.id, prompt: promptText,
-    controls: readControls('audio') };
-  if (lane.takes_lyrics && $('audio-lyrics').value.trim())
-    body.lyrics = $('audio-lyrics').value.trim();
+  if (lane.unit === 'input_second' && !hasRefs) {
+    btn.textContent = 'Make audio';
+    $('audio-shelf-note').textContent = 'Attach your recording to see the price.';
+    return;
+  }
+  const body = audioBody(true);
   try {
     const q = await api('/api/audio/quote', { method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body) });
@@ -51272,7 +51698,11 @@ async function refreshAudioQuote() {
       ? 'That is the most it can cost. You pay for the seconds you get. Failures refund in full.'
       : lane.unit === '1000_characters'
         ? 'Priced by the words you write. Failures refund in full.'
-        : 'One song at one flat price. Failures refund in full.';
+        : lane.unit === 'input_second'
+          ? 'Priced by the length of your recording. Failures refund in full.'
+          : lane.id === 'suno_stems'
+            ? 'One split at one flat price. Failures refund in full.'
+            : 'One song at one flat price. Failures refund in full.';
   } catch (e) {
     btn.textContent = 'Make audio';
     $('audio-shelf-note').textContent = errText(e);
@@ -51306,13 +51736,10 @@ $('audio-lyrics').addEventListener('input', () => {
 function buildAudio() {
   const lane = audioLane();
   if (!lane) { msg('job-msg', 'Pick an audio model first.', 'err'); return null; }
-  const promptText = $('audio-gen-prompt').value.trim();
-  if (!promptText) { msg('job-msg', 'Write your prompt first.', 'err'); return null; }
-  const body = { audio_model: lane.id, prompt: promptText,
-    controls: readControls('audio') };
-  if (lane.takes_lyrics) {
-    const lyrics = $('audio-lyrics').value.trim();
-    if (lyrics) body.lyrics = lyrics;
+  const body = audioBody(false);
+  if (!body.prompt && !lane.prompt_optional
+      && !(lane.id === 'open_suno' && (audioRefs.length || body.lyrics))) {
+    msg('job-msg', 'Write your prompt first.', 'err'); return null;
   }
   return { kind: 'audio', msgId: 'job-msg', body };
 }
@@ -51346,6 +51773,196 @@ async function fireAudio(d) {
     if (j.status === 'error') { msg('job-msg', j.error || 'The audio could not be made.', 'err'); return; }
   }
   msg('job-msg', 'Still working. Your audio will appear in your library below when it lands.', 'ok');
+}
+// Audio references (2026-12-19): the files a lane's own
+// declared inputs accept, held per model beside the lane
+// references the video flow keeps. The plus reads the same
+// declaration, so a model that takes no files never shows
+// it, and a model that takes files offers only its kinds,
+// at its own caps.
+let audioRefs = [];
+let audioRefsModel = '';
+let audioRefFileKind = 'audio';
+const AUDIO_REF_KINDS = [['images', 'image', 'Image'],
+  ['videos', 'video', 'Video'], ['audios', 'audio', 'Audio']];
+function audioRefKinds(lane) {
+  const refs = (lane && lane.inputs && lane.inputs.references) || [];
+  return AUDIO_REF_KINDS.filter(([plural]) => refs.includes(plural));
+}
+function audioRefNote(lane) {
+  const decl = lane.inputs || {};
+  const bits = [];
+  for (const [plural, , label] of audioRefKinds(lane)) {
+    const cap = decl['max_' + plural];
+    const min = decl['min_' + plural];
+    if (min) bits.push('Needs ' + min + ' ' + label.toLowerCase()
+      + ' file' + (min === 1 ? '' : 's'));
+    else if (cap) bits.push('Up to ' + cap + ' ' + label.toLowerCase()
+      + ' file' + (cap === 1 ? '' : 's'));
+    else bits.push(label + ' files welcome');
+  }
+  let note = bits.join('. ') + '.';
+  if (decl.exclusive_refs) note += ' One kind at a time.';
+  return note;
+}
+function renderAudioRefs() {
+  const lane = audioLane();
+  const wrap = $('audio-refs');
+  if (!lane) { wrap.style.display = 'none'; return; }
+  if (audioRefsModel !== lane.id) {
+    audioRefs = [];
+    audioRefsModel = lane.id;
+  }
+  const kinds = audioRefKinds(lane);
+  wrap.style.display = kinds.length ? '' : 'none';
+  if (!kinds.length) return;
+  const list = $('audio-ref-list');
+  list.innerHTML = '';
+  const seen = {};
+  audioRefs.forEach((r, idx) => {
+    seen[r.kind] = (seen[r.kind] || 0) + 1;
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    name.textContent = r.kind[0].toUpperCase() + r.kind.slice(1, -1)
+      + ' ' + seen[r.kind] + ' ' + r.name;
+    row.appendChild(name);
+    for (const [label, delta] of [['Move up', -1], ['Move down', 1]]) {
+      const at = idx + delta;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn secondary';
+      btn.textContent = label;
+      btn.disabled = at < 0 || at >= audioRefs.length
+        || audioRefs[at].kind !== r.kind;
+      btn.onclick = () => {
+        const other = audioRefs[at];
+        audioRefs[at] = r; audioRefs[idx] = other;
+        renderAudioRefs(); refreshAudioQuote();
+      };
+      row.appendChild(btn);
+    }
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'btn secondary';
+    del.textContent = 'Remove';
+    del.onclick = () => {
+      audioRefs.splice(idx, 1);
+      renderAudioRefs(); refreshAudioQuote();
+    };
+    row.appendChild(del);
+    list.appendChild(row);
+  });
+  const addRow = $('audio-ref-add-row');
+  addRow.innerHTML = '';
+  for (const [, singular, label] of kinds) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn secondary';
+    b.textContent = 'Add ' + label.toLowerCase();
+    b.onclick = () => pickAudioRefFile(singular);
+    addRow.appendChild(b);
+  }
+  const kindSel = $('audio-ref-url-kind');
+  kindSel.innerHTML = '';
+  for (const [, singular, label] of kinds) {
+    const o = document.createElement('option');
+    o.value = singular; o.textContent = label;
+    kindSel.appendChild(o);
+  }
+  $('audio-ref-note').textContent = audioRefNote(lane);
+}
+function addAudioRef(plural, value, name, seconds) {
+  const lane = audioLane();
+  if (!lane) return false;
+  const decl = lane.inputs || {};
+  const cap = decl['max_' + plural];
+  if (cap && audioRefs.filter(r => r.kind === plural).length >= cap) {
+    msg('job-msg', 'This model takes up to ' + cap + ' of those files.', 'err');
+    return false;
+  }
+  if (decl.reference_total && audioRefs.length >= decl.reference_total) {
+    msg('job-msg', 'This model takes up to ' + decl.reference_total
+      + ' files in all.', 'err');
+    return false;
+  }
+  if (decl.exclusive_refs && audioRefs.some(r => r.kind !== plural)) {
+    msg('job-msg', 'This model takes one kind of reference at a time.', 'err');
+    return false;
+  }
+  audioRefs.push({ kind: plural, value, name, seconds: seconds || '' });
+  renderAudioRefs();
+  refreshAudioQuote();
+  return true;
+}
+function pickAudioRefFile(kind) {
+  audioRefFileKind = kind;
+  const input = $('audio-ref-file');
+  input.accept = kind === 'image'
+    ? 'image/png,image/jpeg,image/webp,image/bmp'
+    : kind === 'video' ? 'video/mp4,video/webm,video/quicktime'
+    : 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/flac';
+  input.value = ''; input.click();
+}
+function audioRefSeconds(dataUrl) {
+  return new Promise(res => {
+    const el = new Audio();
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => res(isFinite(el.duration) ? el.duration : '');
+    el.onerror = () => res('');
+    el.src = dataUrl;
+  });
+}
+async function readAudioRefFile(kind, f) {
+  if (!f) return;
+  if (!String(f.type || '').startsWith(kind + '/')) {
+    msg('job-msg', 'That file is not a ' + kind + ' file.', 'err');
+    return;
+  }
+  if (f.size > (kind === 'image' ? 10 : 25) * 1024 * 1024) {
+    msg('job-msg', 'That file is too large for a reference here. Paste a link instead.', 'err');
+    return;
+  }
+  const dataUrl = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result); r.onerror = rej;
+    r.readAsDataURL(f);
+  });
+  let seconds = '';
+  if (kind === 'audio') seconds = await audioRefSeconds(String(dataUrl));
+  addAudioRef(kind + 's', String(dataUrl), f.name, seconds);
+}
+$('audio-ref-file').addEventListener('change', () => {
+  const f = $('audio-ref-file').files[0];
+  if (f) readAudioRefFile(audioRefFileKind, f);
+});
+$('audio-add-url').onclick = () => {
+  const url = $('audio-ref-url').value.trim();
+  if (!/^https:[/]{2}/i.test(url)) {
+    msg('job-msg', 'Reference links start with https.', 'err'); return;
+  }
+  if (addAudioRef($('audio-ref-url-kind').value + 's', url,
+      url.split('/').pop() || url, '')) $('audio-ref-url').value = '';
+};
+function audioRefFields(quote) {
+  const fields = {};
+  for (const [plural, field] of [['images', 'reference_image_urls'],
+      ['videos', 'reference_video_urls'],
+      ['audios', 'reference_audio_urls']]) {
+    const refs = audioRefs.filter(r => r.kind === plural);
+    if (refs.length) fields[field] = refs.map(r =>
+      quote && r.value.startsWith('data:') ? 'data:attached' : r.value);
+  }
+  const secs = audioRefs.filter(r => r.kind === 'audios')
+    .reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
+  if (secs > 0) fields.reference_audio_seconds = secs;
+  return fields;
+}
+function audioBody(quote) {
+  const lane = audioLane();
+  const body = { audio_model: lane.id,
+    prompt: $('audio-gen-prompt').value.trim(),
+    controls: readControls('audio') };
+  if (lane.takes_lyrics && $('audio-lyrics').value.trim())
+    body.lyrics = $('audio-lyrics').value.trim();
+  return Object.assign(body, audioRefFields(quote));
 }
 // The config landing re-runs the crypto method gate
 // (2026-11-28): renderCryptoBilling reads cfg and is
@@ -51908,7 +52525,10 @@ function mfPlusTap() {
     return;
   }
   if (audioMode) {
-    msg('job-msg', 'Audio models here work from text alone. They take no files.', 'err');
+    const lane = audioLane();
+    const kinds = lane ? audioRefKinds(lane) : [];
+    if (kinds.length) { pickAudioRefFile(kinds[0][1]); return; }
+    msg('job-msg', 'This audio model works from text alone. It takes no files.', 'err');
     return;
   }
   if ($('model').value === 'magi2') { pickMagi2RefFile('image'); return; }

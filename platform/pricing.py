@@ -4887,6 +4887,27 @@ def image_quote(owner: bool = False) -> dict:
 # shape) and settle on the seconds the delivered file
 # actually runs, releasing the rest. PAYLOAD-UNVERIFIED like
 # every new lane until a funded job proves the submit.
+#
+# Reference wave (2026-12-19): the five lanes above were
+# declared text only, and that declaration was wrong for
+# three of them. fal's own schemas for Seed Audio 1.0 and
+# 1.5 take reference audio and a reference image, and Kie's
+# Suno generate takes image, video, audio and MIDI
+# references in its simple mode. The Kie Suno family also
+# sells the upload workflows below on the same createTask
+# envelope at the same credit price (kie.ai/music-api and
+# docs.kie.ai, read 2026-12-19): a cover, an upload
+# extension, added vocals, an added instrumental and a
+# mashup at 12 credits (6 cents) each, and stem separation
+# priced by mode (separate_vocal 10 credits, split stem
+# advanced 20, split stem 50). Sonilo's video to sound
+# effects lane on fal bills $0.009 per output second on
+# Sonilo's own pricing page, under the same output second
+# hold and settle shape as the Seed Audio lanes. Runway's
+# API sells ElevenLabs speech to speech at 1 credit per 3
+# seconds of input audio, 1 credit being $0.01 on Runway's
+# own API pricing, so the lane bills per input second the
+# server probes from the attached recording itself.
 AUDIO_LANES = {
     "elevenlabs_v3": {
         "label": "ElevenLabs v3", "provider": "fal",
@@ -4920,42 +4941,130 @@ AUDIO_LANES = {
         "kind": "music",
         "unit": "generation", "raw_cents": 3.0,
     },
+    "suno_cover": {
+        "label": "Suno Cover", "provider": "kie",
+        "endpoint": "ai-music-api/upload-and-cover-audio",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+        "prompt_optional": True,
+    },
+    "suno_extend_upload": {
+        "label": "Suno Extend a Song", "provider": "kie",
+        "endpoint": "ai-music-api/upload-and-extend-audio",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+        "prompt_optional": True,
+    },
+    "suno_add_vocals": {
+        "label": "Suno Add Vocals", "provider": "kie",
+        "endpoint": "ai-music-api/add-vocals",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+        "prompt_optional": True,
+    },
+    "suno_add_instrumental": {
+        "label": "Suno Add Instrumental", "provider": "kie",
+        "endpoint": "ai-music-api/add-instrumental",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+        "prompt_optional": True,
+    },
+    "suno_mashup": {
+        "label": "Suno Mashup", "provider": "kie",
+        "endpoint": "ai-music-api/mashup",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 6.0,
+        "prompt_optional": True,
+    },
+    "suno_stems": {
+        "label": "Suno Stem Splitter", "provider": "kie",
+        "endpoint": "ai-music-api/separate-vocals",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 5.0,
+        "raw_cents_by_control": {
+            "control": "type",
+            "values": {"separate_vocal": 5.0,
+                       "split_stem_advanced": 10.0,
+                       "split_stem": 25.0}},
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Song to split",
+    },
+    "sonilo_sfx": {
+        "label": "Sonilo Video Sound Effects", "provider": "fal",
+        "endpoint": "sonilo/v1.1/video-to-sound-effects",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.9,
+        "max_output_seconds": 480,
+        "prompt_optional": True,
+    },
+    "runway_sts": {
+        "label": "Voice Changer", "provider": "runway",
+        "endpoint": "speech_to_speech",
+        "kind": "speech",
+        "unit": "input_second", "raw_cents": 0.3334,
+        "max_input_seconds": 600,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Recording to convert",
+    },
 }
 
 
 def audio_lane_quantity(lane_id: str, text: str = "",
-                        output_seconds: float = 0.0) -> float:
+                        output_seconds: float = 0.0,
+                        input_seconds: float = 0.0) -> float:
     """How many of the lane's billing units one job carries:
     thousands of characters for the speech lane, one for a
-    per generation lane, and the delivered seconds for an
-    output second lane."""
+    per generation lane, the delivered seconds for an output
+    second lane, and the attached recording's own seconds
+    for an input second lane."""
     lane = AUDIO_LANES[lane_id]
     if lane["unit"] == "1000_characters":
         return len(text or "") / 1000.0
     if lane["unit"] == "output_second":
         return float(output_seconds or 0.0)
+    if lane["unit"] == "input_second":
+        return float(input_seconds or 0.0)
     return 1.0
 
 
+def audio_lane_raw_cents(lane_id: str, picked: dict = None) -> float:
+    """The lane's raw cents for one unit, or for the job a
+    settings pick prices: a lane whose provider charges by a
+    mode the customer picks (stem separation) carries its
+    per pick raw prices on the lane, resolved here so the
+    quote and the create read the same figure."""
+    lane = AUDIO_LANES[lane_id]
+    by_control = lane.get("raw_cents_by_control")
+    if by_control and picked:
+        value = picked.get(by_control["control"])
+        if value in by_control["values"]:
+            return float(by_control["values"][value])
+    return float(lane["raw_cents"])
+
+
 def audio_lane_price(lane_id: str, quantity: float,
-                     owner: bool = False):
+                     owner: bool = False, raw_cents: float = None):
     """(raw provider cost, customer debit) in cents for the
     given number of the lane's billing units, before the
     exact ledger rounding the charge path applies."""
-    raw = float(AUDIO_LANES[lane_id]["raw_cents"]) * float(quantity)
+    base = float(AUDIO_LANES[lane_id]["raw_cents"]) \
+        if raw_cents is None else float(raw_cents)
+    raw = base * float(quantity)
     if owner:
         return raw, raw
     return raw, raw * FRONTIER_MIN_MARKUP
 
 
 def audio_lane_charge_cents(lane_id: str, quantity: float,
-                            owner: bool = False) -> float:
+                            owner: bool = False,
+                            raw_cents: float = None) -> float:
     """The exact cents one audio job debits: every audio lane
     rides the exact ledger, so a fraction of a cent is charged
     as the fraction it is, rounded up only to the ledger unit.
     The quote returns this figure and creation charges this
     figure, so the two cannot disagree."""
-    _raw, debit = audio_lane_price(lane_id, quantity, owner=owner)
+    _raw, debit = audio_lane_price(
+        lane_id, quantity, owner=owner, raw_cents=raw_cents)
     return exact_cents(debit)
 
 

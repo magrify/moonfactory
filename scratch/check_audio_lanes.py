@@ -31,15 +31,33 @@ No live job ran in this pass and no provider was charged:
 every submit and poll below is faked. The payloads stay
 PAYLOAD-UNVERIFIED until a funded real job proves them.
 
+Reference wave (2026-12-19) supersedes the five lane pin
+above: the first declaration wave had every lane text only,
+and fal's own schemas plus Kie's Suno docs proved that
+wrong. The shelf now holds thirteen lanes: the original
+five (Seed Audio 1.5 and 1.0 and Open Suno now declaring
+the reference inputs their routes really take), the Kie
+Suno upload family (cover, upload extension, add vocals,
+add instrumental, mashup, stem separation priced by mode),
+Sonilo video sound effects on fal, and Runway speech to
+speech billed per probed input second. These checks pin
+the new set, the reference declarations, the payload
+shapes, the stem zip settle and the input second price.
+
 Run:  modal-venv python scratch/check_audio_lanes.py
 """
 import ast
+import base64
 import contextlib
 import json
+import os
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
+
+from fastapi import HTTPException
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT / "platform"))
@@ -64,7 +82,10 @@ TREE = ast.parse(SRC)
 LANES = pricing.AUDIO_LANES
 check(set(LANES) == {"elevenlabs_v3", "seed_audio_15",
                      "seed_audio_10", "open_suno",
-                     "minimax_music2"},
+                     "minimax_music2", "suno_cover",
+                     "suno_extend_upload", "suno_add_vocals",
+                     "suno_add_instrumental", "suno_mashup",
+                     "suno_stems", "sonilo_sfx", "runway_sts"},
       f"audio lane set drifted: {sorted(LANES)}")
 EXPECTED = {
     # lane: (label, provider, endpoint, unit, raw cents)
@@ -82,6 +103,28 @@ EXPECTED = {
     "minimax_music2": ("MiniMax Music 2.0", "fal",
                        "fal-ai/minimax-music/v2",
                        "generation", 3.0),
+    "suno_cover": ("Suno Cover", "kie",
+                   "ai-music-api/upload-and-cover-audio",
+                   "generation", 6.0),
+    "suno_extend_upload": ("Suno Extend a Song", "kie",
+                           "ai-music-api/upload-and-extend-audio",
+                           "generation", 6.0),
+    "suno_add_vocals": ("Suno Add Vocals", "kie",
+                        "ai-music-api/add-vocals",
+                        "generation", 6.0),
+    "suno_add_instrumental": ("Suno Add Instrumental", "kie",
+                              "ai-music-api/add-instrumental",
+                              "generation", 6.0),
+    "suno_mashup": ("Suno Mashup", "kie", "ai-music-api/mashup",
+                    "generation", 6.0),
+    "suno_stems": ("Suno Stem Splitter", "kie",
+                   "ai-music-api/separate-vocals",
+                   "generation", 5.0),
+    "sonilo_sfx": ("Sonilo Video Sound Effects", "fal",
+                   "sonilo/v1.1/video-to-sound-effects",
+                   "output_second", 0.9),
+    "runway_sts": ("Voice Changer", "runway", "speech_to_speech",
+                   "input_second", 0.3334),
 }
 for lane_id, (label, provider, endpoint, unit, raw) in EXPECTED.items():
     lane = LANES[lane_id]
@@ -96,6 +139,10 @@ check(LANES["seed_audio_15"]["max_output_seconds"] == 360,
       "Seed Audio 1.5 output cap drifted")
 check(LANES["seed_audio_10"]["max_output_seconds"] == 120,
       "Seed Audio 1.0 output cap drifted")
+check(LANES["sonilo_sfx"]["max_output_seconds"] == 480,
+      "Sonilo output cap drifted")
+check(LANES["runway_sts"]["max_input_seconds"] == 600,
+      "Voice Changer input cap drifted")
 
 # --- Exact price math ----------------------------------------------
 check(pricing.audio_lane_quantity("elevenlabs_v3", text="x" * 2000) == 2.0,
@@ -120,6 +167,30 @@ check(pricing.audio_lane_charge_cents("minimax_music2", 1.0) == 3.75,
       "MiniMax Music 2.0 must charge 3.75 cents a song")
 check(pricing.audio_lane_charge_cents("minimax_music2", 1.0, owner=True) == 3.0,
       "the owner pays raw on MiniMax Music 2.0")
+for lane_id in ("suno_cover", "suno_extend_upload", "suno_add_vocals",
+                "suno_add_instrumental", "suno_mashup"):
+    check(pricing.audio_lane_charge_cents(lane_id, 1.0) == 7.5,
+          f"{lane_id} must charge 7.5 cents a job")
+    check(pricing.audio_lane_charge_cents(lane_id, 1.0, owner=True) == 6.0,
+          f"the owner pays raw on {lane_id}")
+check(pricing.audio_lane_raw_cents("suno_stems", {"type": "separate_vocal"}) == 5.0,
+      "stem split raw for vocals plus backing drifted")
+check(pricing.audio_lane_raw_cents("suno_stems", {"type": "split_stem_advanced"}) == 10.0,
+      "stem split raw for one stem drifted")
+check(pricing.audio_lane_raw_cents("suno_stems", {"type": "split_stem"}) == 25.0,
+      "stem split raw for all stems drifted")
+check(pricing.audio_lane_charge_cents(
+        "suno_stems", 1.0,
+        raw_cents=pricing.audio_lane_raw_cents("suno_stems", {"type": "split_stem"})) == 31.25,
+      "an all stems split must charge 31.25 cents")
+check(pricing.audio_lane_cap("sonilo_sfx") == (432.0, 540.0),
+      "Sonilo hold must be its 480 second maximum")
+check(pricing.audio_lane_quantity("runway_sts", input_seconds=60.0) == 60.0,
+      "input second quantity must count the recording seconds")
+check(pricing.audio_lane_charge_cents("runway_sts", 60.0) == 25.005,
+      "a 60 second voice conversion must charge 25.005 cents")
+check(pricing.audio_lane_charge_cents("runway_sts", 60.0, owner=True) == 20.004,
+      "the owner pays raw on the Voice Changer")
 
 # --- Controls -------------------------------------------------------
 check(controls.validate_schema() is True, "controls schema must validate")
@@ -159,6 +230,56 @@ check(suno.get("custom_mode") is False and suno.get("model") is None
       or suno.get("suno_model") == "V6",
       "Open Suno defaults must ride along for the Kie task")
 
+# --- Reference declarations (2026-12-19) ------------------------------
+def declared(lane_id):
+    return controls.public_audio(lane_id).get("inputs") or {}
+
+check(declared("elevenlabs_v3") == {},
+      "ElevenLabs v3 must stay text only on its fal route")
+check(declared("minimax_music2") == {},
+      "MiniMax Music must stay text only on its fal route")
+s15 = declared("seed_audio_15")
+check(s15.get("references") == ["audios", "images"]
+      and s15.get("max_audios") == 6 and s15.get("max_images") == 1
+      and s15.get("exclusive_refs") is True,
+      f"Seed Audio 1.5 declaration drifted: {s15}")
+s10 = declared("seed_audio_10")
+check(s10.get("max_audios") == 3 and s10.get("exclusive_refs") is True,
+      f"Seed Audio 1.0 declaration drifted: {s10}")
+osuno = declared("open_suno")
+check(osuno.get("references") == ["images", "videos", "audios"]
+      and osuno.get("max_images") == 5 and osuno.get("max_videos") == 1
+      and osuno.get("reference_total") == 10,
+      f"Open Suno declaration drifted: {osuno}")
+for lane_id, minimum in (("suno_cover", 1), ("suno_extend_upload", 1),
+                         ("suno_add_vocals", 1),
+                         ("suno_add_instrumental", 1),
+                         ("suno_mashup", 2), ("suno_stems", 1),
+                         ("runway_sts", 1)):
+    decl = declared(lane_id)
+    check(decl.get("references") == ["audios"]
+          and decl.get("min_audios") == minimum,
+          f"{lane_id} declaration drifted: {decl}")
+check(declared("sonilo_sfx").get("min_videos") == 1,
+      "Sonilo must require its video")
+try:
+    controls.validate_audio("suno_add_vocals", {"controls": {}})
+    check(False, "add vocals must refuse a create with no title")
+except controls.ControlError:
+    pass
+voc = controls.validate_audio(
+    "suno_add_vocals",
+    {"controls": {"title": "Night Drive", "style": "Synthwave",
+                  "negative_tags": "silence"}})
+check(voc.get("suno_model") == "V6",
+      "add vocals must carry the Suno model default")
+stems = controls.validate_audio("suno_stems", {"controls": {}})
+check(stems.get("type") == "separate_vocal",
+      "the stem split must default to vocals plus backing")
+sts = controls.validate_audio("runway_sts", {"controls": {}})
+check(sts.get("voice") == "victoria",
+      "the Voice Changer must carry its voice default")
+
 # --- Source pins -----------------------------------------------------
 for needle in ('@web.post("/api/audio/quote")',
                '@web.post("/api/audio")',
@@ -166,14 +287,23 @@ for needle in ('@web.post("/api/audio/quote")',
                'job.get("kind") == "audio" and job.get("audio_model")',
                'id="mode-audio"', 'id="audio-opts"',
                'id="audio-control-fields"',
+               'id="audio-refs"', 'id="audio-ref-file"',
+               "function renderAudioRefs()",
+               "function pickAudioRefFile(kind)",
                "if (audioMode) return buildAudio();",
-               "if (d.kind === 'audio') { await fireAudio(d); return; }"):
+               "if (d.kind === 'audio') { await fireAudio(d); return; }",
+               "https://kieai.redpandaai.co/api/file-base64-upload",
+               "https://api.dev.runwayml.com/v1/",
+               '"audio_extra_urls"'):
     check(needle in SRC, f"app source lost the audio pin: {needle}")
 
 # --- Mocked submit, poll, settle, fail -------------------------------
 WANTED = {"_audio_ext", "_submit_provider_audio",
           "_settle_provider_audio", "_fail_provider_audio",
-          "mirror_provider_audio", "_audio_file_seconds"}
+          "mirror_provider_audio", "_audio_file_seconds",
+          "_kie_audio_input", "_kie_host_ref",
+          "_audio_references", "_audio_require_refs",
+          "_audio_input_seconds", "_probe_audio_seconds"}
 funcs = {}
 for node in ast.walk(TREE):
     if isinstance(node, ast.FunctionDef) and node.name in WANTED:
@@ -202,14 +332,20 @@ class FakeRequests:
     def __init__(self):
         self.posts = []
         self.mode = "ok"
+        self.stems = False
 
     def post(self, url, headers=None, json=None, timeout=None):
         self.posts.append((url, json))
         if "queue.fal.run" in url:
             return Resp(200, {"status_url": "https://q/status",
                               "response_url": "https://q/result"})
+        if "kieai.redpandaai.co" in url:
+            return Resp(200, {"data": {
+                "downloadUrl": "https://kie-files/ref.mp3"}})
         if "createTask" in url:
             return Resp(200, {"data": {"taskId": "task-1"}})
+        if "api.dev.runwayml.com" in url:
+            return Resp(200, {"id": "rtask-1"})
         return Resp(404)
 
     def get(self, url, headers=None, params=None, timeout=None):
@@ -222,10 +358,19 @@ class FakeRequests:
         if "recordInfo" in url:
             if self.mode == "fail":
                 return Resp(200, {"data": {"state": "fail"}})
+            if self.stems:
+                return Resp(200, {"data": {
+                    "state": "success", "consumeCredits": 10,
+                    "resultJson": json.dumps({"resultUrls": [
+                        "https://cdn/song_Vocals.mp3",
+                        "https://cdn/song_Instrumental.mp3"]})}})
             return Resp(200, {"data": {
                 "state": "success", "consumeCredits": 12,
                 "response": {"sunoData": [
                     {"audioUrl": "https://cdn/song.mp3"}]}}})
+        if "api.dev.runwayml.com" in url:
+            return Resp(200, {"status": "SUCCEEDED",
+                              "output": ["https://cdn/converted.mp3"]})
         if url.startswith("https://cdn/"):
             return Resp(200, content=b"ID3-fake-audio-bytes")
         return Resp(404)
@@ -235,6 +380,12 @@ fake = FakeRequests()
 ns = {
     "pricing": pricing, "controls": controls, "requests": fake,
     "jobs": jobs, "users": users, "json": json, "time": time,
+    "HTTPException": HTTPException, "base64": base64,
+    "tempfile": tempfile, "os": os,
+    "_AUDIO_REF_FIELDS": (
+        ("images", "reference_image_urls", "image"),
+        ("videos", "reference_video_urls", "video"),
+        ("audios", "reference_audio_urls", "audio")),
     "KIE_BASE": "https://api.kie.ai",
     "FILES_DIR": TMP,
     "_fal_headers": lambda: {"Authorization": "Key test"},
@@ -347,6 +498,168 @@ ns["mirror_provider_audio"](job)
 check(job["status"] == "done", "Open Suno job must settle done")
 check(job.get("provider_settled_cents") == 6.0,
       "Kie credits must read back at half a cent each")
+
+# --- Reference wave mocked runs (2026-12-19) ---------------------------
+# Seed Audio references ride the fal payload in the schema's own
+# fields: clips as audio_urls, one image as image_url.
+job, user = fresh_job("seed_audio_15", 112.5)
+job["controls"] = controls.validate_audio("seed_audio_15", {"controls": {}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA",
+                                "https://cdn/ref2.mp3"]}
+ns["_submit_provider_audio"](job, "rain in the style of the clips")
+url, sent = fake.posts[-1]
+check(sent.get("audio_urls") == ["data:audio/mpeg;base64,AAAA",
+                                 "https://cdn/ref2.mp3"],
+      f"Seed Audio reference payload drifted: {sent}")
+check("image_url" not in sent, "audio refs must not invent an image")
+job, user = fresh_job("seed_audio_10", 46.875)
+job["controls"] = controls.validate_audio("seed_audio_10", {"controls": {}})
+job["audio_refs"] = {"images": ["data:image/png;base64,BBBB"]}
+ns["_submit_provider_audio"](job, "a room like the picture")
+url, sent = fake.posts[-1]
+check(sent.get("image_url") == "data:image/png;base64,BBBB"
+      and "audio_urls" not in sent,
+      f"Seed Audio image payload drifted: {sent}")
+
+# The reference validator reads each lane's own declaration.
+refs = ns["_audio_references"](
+    {"reference_audio_urls": ["https://cdn/a.mp3"]}, "suno_cover")
+check(refs["audios"] == ["https://cdn/a.mp3"], "cover refs must read")
+for body, lane_id, why in (
+        ({"reference_audio_urls": ["https://cdn/a.mp3"],
+          "reference_image_urls": ["https://cdn/a.png"]},
+         "seed_audio_15", "Seed Audio takes one kind at a time"),
+        ({"reference_image_urls": ["https://cdn/a.png"] * 6},
+         "open_suno", "Open Suno takes five images at most"),
+        ({"reference_audio_urls": ["https://cdn/a.mp3"]},
+         "elevenlabs_v3", "a text only lane takes no files"),
+        ({"reference_video_urls": ["https://cdn/a.mp4"]},
+         "suno_cover", "a cover takes audio, not video")):
+    try:
+        ns["_audio_references"](body, lane_id)
+        check(False, why)
+    except HTTPException:
+        pass
+try:
+    ns["_audio_require_refs"](
+        "suno_mashup", {"audios": ["https://cdn/a.mp3"],
+                        "videos": [], "images": []})
+    check(False, "a mashup needs two recordings")
+except HTTPException:
+    pass
+secs = ns["_audio_input_seconds"](
+    {"reference_audio_seconds": 42},
+    pricing.AUDIO_LANES["runway_sts"], {"audios": ["data:attached"]})
+check(secs == 42.0,
+      "a quote reads the measured length of the attached recording")
+secs = ns["_audio_input_seconds"](
+    {}, pricing.AUDIO_LANES["runway_sts"],
+    {"audios": ["data:audio/mpeg;base64,AAAA"]})
+check(secs == 60.0, "a create probes the recording itself")
+
+# Open Suno references ride the simple mode, hosted first, and
+# the custom only settings stay home.
+job, user = fresh_job("open_suno", 7.5)
+job["controls"] = controls.validate_audio("open_suno", {"controls": {}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA"]}
+ns["_submit_provider_audio"](job, "")
+url, sent = fake.posts[-1]
+inp = sent.get("input") or {}
+check(inp.get("audio_urls") == ["https://kie-files/ref.mp3"],
+      f"Open Suno references must be hosted first: {inp}")
+check(inp.get("custom_mode") is False and inp.get("model") == "V6",
+      f"Open Suno references must ride the simple mode: {inp}")
+check("duration" not in inp and "style_weight" not in inp
+      and "audio_weight" not in inp,
+      f"custom only settings must not ride with references: {inp}")
+
+# Suno Cover: the recording is hosted, then the task carries it.
+job, user = fresh_job("suno_cover", 7.5)
+job["controls"] = controls.validate_audio("suno_cover", {"controls": {}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA"]}
+ns["_submit_provider_audio"](job, "")
+url, sent = fake.posts[-1]
+check(sent.get("model") == "ai-music-api/upload-and-cover-audio",
+      f"Suno Cover task model drifted: {sent}")
+inp = sent.get("input") or {}
+check(inp.get("upload_url") == "https://kie-files/ref.mp3"
+      and inp.get("instrumental") is False
+      and inp.get("model") == "V6",
+      f"Suno Cover input drifted: {inp}")
+ns["mirror_provider_audio"](job)
+check(job["status"] == "done", "Suno Cover job must settle done")
+
+# Suno Mashup: both hosted recordings ride as the list.
+job, user = fresh_job("suno_mashup", 7.5)
+job["controls"] = controls.validate_audio(
+    "suno_mashup",
+    {"controls": {"style": "Jazz", "title": "Two into One"}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA",
+                                "https://cdn/other.mp3"]}
+ns["_submit_provider_audio"](job, "")
+inp = (fake.posts[-1][1] or {}).get("input") or {}
+check(inp.get("upload_url_list") == ["https://kie-files/ref.mp3",
+                                     "https://cdn/other.mp3"],
+      f"Suno Mashup input drifted: {inp}")
+
+# Stem split: every stem the task returns lands in one zip.
+fake.stems = True
+job, user = fresh_job("suno_stems", 6.25)
+job["controls"] = controls.validate_audio("suno_stems", {"controls": {}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA"]}
+ns["_submit_provider_audio"](job, "")
+inp = (fake.posts[-1][1] or {}).get("input") or {}
+check(inp.get("audio_url") == "https://kie-files/ref.mp3"
+      and inp.get("type") == "separate_vocal",
+      f"stem split input drifted: {inp}")
+ns["mirror_provider_audio"](job)
+check(job["status"] == "done", "stem split job must settle done")
+zpath = TMP / "job-suno_stems.zip"
+check(zpath.exists(), "the stems must land as one zip")
+if zpath.exists():
+    with zipfile.ZipFile(zpath) as zf:
+        check(sorted(zf.namelist()) == ["song_Instrumental.mp3",
+                                        "song_Vocals.mp3"],
+              f"zip stems drifted: {zf.namelist()}")
+fake.stems = False
+
+# Sonilo: the video rides the fal payload, and the settle
+# prices the delivered seconds against the hold.
+job, user = fresh_job("sonilo_sfx", 540.0)
+job["controls"] = controls.validate_audio("sonilo_sfx", {"controls": {}})
+job["audio_hold"] = True
+job["audio_refs"] = {"videos": ["data:video/mp4;base64,AAAA"]}
+ns["_submit_provider_audio"](job, "city sounds")
+url, sent = fake.posts[-1]
+check(url == "https://queue.fal.run/sonilo/v1.1/video-to-sound-effects",
+      f"Sonilo submit url drifted: {url}")
+check(sent.get("video_url") == "data:video/mp4;base64,AAAA",
+      f"Sonilo payload drifted: {sent}")
+ns["mirror_provider_audio"](job)
+check(job["status"] == "done", "Sonilo job must settle done")
+check(job["audio_charge_cents"] == 67.5,
+      f"Sonilo must settle at 60 delivered seconds: "
+      f"{job['audio_charge_cents']}")
+
+# Voice Changer: Runway task shape, poll, settle at the price
+# the probed seconds fixed at create.
+job, user = fresh_job("runway_sts", 25.005)
+job["controls"] = controls.validate_audio("runway_sts", {"controls": {}})
+job["audio_refs"] = {"audios": ["data:audio/mpeg;base64,AAAA"]}
+ns["_submit_provider_audio"](job, "")
+url, sent = fake.posts[-1]
+check(url == "https://api.dev.runwayml.com/v1/speech_to_speech",
+      f"Voice Changer submit url drifted: {url}")
+check(sent.get("model") == "eleven_multilingual_sts_v2"
+      and sent.get("audioUri") == "data:audio/mpeg;base64,AAAA"
+      and (sent.get("voice") or {}).get("presetId") == "victoria",
+      f"Voice Changer payload drifted: {sent}")
+check(job.get("provider_task_id") == "rtask-1",
+      "the Runway task id must stick")
+ns["mirror_provider_audio"](job)
+check(job["status"] == "done", "Voice Changer job must settle done")
+check((TMP / "job-runway_sts.mp3").exists(),
+      "the converted recording must land")
 
 if failures:
     print("FAIL")

@@ -941,6 +941,85 @@ def _seed_audio_controls():
     )
 
 
+def _suno_model_control():
+    return {"id": "suno_model", "type": "select", "label": "Model",
+            "default": "V6", "send_default": True,
+            "options": (("V6", "V6"), ("V6_MINI", "V6 Mini"),
+                        ("V6_WILD", "V6 Wild")),
+            "billing": {"kind": "included"},
+            "submit": {"builder": "kie", "field": "model"}}
+
+
+def _suno_instrumental_control():
+    return {"id": "instrumental", "type": "toggle",
+            "label": "Instrumental only",
+            "help": "Music with no singing.",
+            "default": False, "send_default": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "kie", "field": "instrumental"}}
+
+
+def _suno_style_control(required=False):
+    return {"id": "style", "type": "text", "label": "Style",
+            "help": "The sound you want, in a few words.",
+            "optional": not required, "max_chars": 1000,
+            "gate_text": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "kie", "field": "style"}}
+
+
+def _suno_title_control(required=False, max_chars=100):
+    return {"id": "title", "type": "text", "label": "Song title",
+            "optional": not required, "max_chars": max_chars,
+            "gate_text": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "kie", "field": "title"}}
+
+
+def _suno_negative_control(required=False, max_chars=200):
+    return {"id": "negative_tags", "type": "text",
+            "label": "Leave out",
+            "help": "Sounds the song should avoid.",
+            "optional": not required, "max_chars": max_chars,
+            "gate_text": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "kie", "field": "negative_tags"}}
+
+
+# The stem names Kie documents for one stem separation
+# (docs.kie.ai, read 2026-12-19). The value is the exact
+# string the endpoint takes; the label drops the one hyphen
+# the copy rule bars.
+_SUNO_STEM_NAMES = tuple(
+    (name, name.replace("-", " ")) for name in (
+        "Lead Vocal", "Drum Kit", "Kick", "Snare", "Risers",
+        "Bass", "Backing Vocals", "Piano", "Electric Guitar",
+        "Percussion", "String Section", "Synth",
+        "Acoustic Guitar", "Sound Effects", "Synth Pad",
+        "Synth Bass", "Guitar", "Brass Section", "Organ",
+        "Electronic Drum Kit", "Lead Electric Guitar",
+        "Synth Keys", "Rhythm Electric Guitar", "Electric Piano",
+        "Upright Bass", "Keyboards", "Distorted Electric Guitar",
+        "Synth Strings", "Synth Lead", "Woodwinds",
+        "Rhythm Acoustic Guitar", "Flute", "Harp", "Tambourine",
+        "Trumpet", "Arpeggiator", "Accordion", "Fiddle",
+        "Pedal Steel Guitar", "Synth Voice", "Violin",
+        "Digital Piano", "Synth Brass", "Mandolin", "Choir",
+        "Banjo", "Bells", "Clarinet", "Tenor Saxophone",
+        "Trombone", "Shaker", "French Horn", "Glockenspiel",
+        "Electric Bass", "Cello", "Timpani", "Harmonica",
+        "Marimba", "Vibraphone", "Lap Steel Guitar",
+        "Saxophone", "Orchestra", "Horns", "Cymbals",
+        "Hand Clap", "Oboe", "Celesta", "Congas", "Drone",
+        "Alto Saxophone", "Double Bass", "Ukulele",
+        "Harpsichord", "Baritone Saxophone", "Xylophone",
+        "Tuba", "Bass Guitar", "Whistle", "Lead Guitar",
+        "Rhodes", "808", "Bongos", "Bassoon", "Cowbell",
+        "Viola", "Sitar", "Steel Drums", "Piccolo", "Theremin",
+        "Bagpipes", "Hi-Hat", "Music Box", "Melodica", "Tabla",
+        "Koto", "Djembe", "Taiko", "Didgeridoo"))
+
+
 AUDIO_CONTROLS = {
     "elevenlabs_v3": {"controls": (
         {"id": "voice", "type": "select", "label": "Voice",
@@ -974,10 +1053,22 @@ AUDIO_CONTROLS = {
          "billing": {"kind": "included"},
          "submit": {"builder": "fal", "field": "output_format"}}),
         "inputs": {}, "prompt_max": 5000},
+    # Seed Audio references (2026-12-19): fal's own schemas
+    # for both endpoints take reference audio clips and one
+    # reference image, never both kinds at once. The 1.5
+    # schema takes up to 6 clips, the 1.0 schema up to 3.
     "seed_audio_15": {"controls": _seed_audio_controls(),
-                      "inputs": {}, "prompt_max": 5000},
+                      "inputs": {"references": ("audios", "images"),
+                                 "reference_total": 6,
+                                 "max_audios": 6, "max_images": 1,
+                                 "exclusive_refs": True},
+                      "prompt_max": 5000},
     "seed_audio_10": {"controls": _seed_audio_controls(),
-                      "inputs": {}, "prompt_max": 2048},
+                      "inputs": {"references": ("audios", "images"),
+                                 "reference_total": 3,
+                                 "max_audios": 3, "max_images": 1,
+                                 "exclusive_refs": True},
+                      "prompt_max": 2048},
     "open_suno": {"controls": (
         {"id": "custom_mode", "type": "toggle",
          "label": "Custom mode",
@@ -1042,7 +1133,15 @@ AUDIO_CONTROLS = {
          "optional": True, "min": 0, "max": 1, "step": 0.05,
          "billing": {"kind": "included"},
          "submit": {"builder": "kie", "field": "audio_weight"}}),
-        "inputs": {}, "prompt_max": 3000},
+        # Suno references (2026-12-19): in simple mode the
+        # generate endpoint takes up to 5 images, 1 video and
+        # audio clips as references, 10 attachments in all
+        # (docs.kie.ai). Custom mode takes none, and the
+        # create path refuses the mix.
+        "inputs": {"references": ("images", "videos", "audios"),
+                   "reference_total": 10,
+                   "max_images": 5, "max_videos": 1},
+        "prompt_max": 3000},
     "minimax_music2": {"controls": (
         {"id": "sample_rate", "type": "select",
          "label": "Sample rate", "optional": True,
@@ -1067,7 +1166,129 @@ AUDIO_CONTROLS = {
          "billing": {"kind": "included"},
          "submit": {"builder": "fal",
                     "field": ("audio_setting", "format")}}),
+        # MiniMax Music on fal stays text only: fal's own
+        # schema for the v2 endpoint takes a prompt, lyrics
+        # and sound settings, no reference media (read
+        # 2026-12-19). ElevenLabs v3 speech is likewise text
+        # and a voice on its fal route.
         "inputs": {}, "prompt_max": 300},
+    # The Kie Suno upload family (2026-12-19): each lane is
+    # one documented endpoint on the createTask envelope,
+    # taking one attached recording (two for a mashup) that
+    # the create path hosts through Kie's file upload before
+    # the task is made. Required settings are the endpoint's
+    # own required fields, so the validator refuses a create
+    # that lacks them.
+    "suno_cover": {"controls": (
+        _suno_instrumental_control(), _suno_model_control(),
+        _suno_style_control(), _suno_title_control(max_chars=80),
+        _suno_negative_control(max_chars=1000)),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    "suno_extend_upload": {"controls": (
+        _suno_instrumental_control(), _suno_model_control(),
+        {"id": "continue_at", "type": "number",
+         "label": "Extend from second",
+         "help": "Where the new part begins, in seconds.",
+         "optional": True, "min": 0,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "continue_at"}},
+        _suno_style_control(), _suno_title_control()),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    "suno_add_vocals": {"controls": (
+        _suno_title_control(required=True),
+        _suno_style_control(required=True),
+        _suno_negative_control(required=True),
+        _suno_model_control(),
+        {"id": "vocal_gender", "type": "select",
+         "label": "Singer", "optional": True,
+         "options": (("f", "Female voice"), ("m", "Male voice")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "vocal_gender"}}),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    "suno_add_instrumental": {"controls": (
+        _suno_title_control(required=True),
+        {"id": "tags", "type": "text", "label": "Style tags",
+         "help": "The sounds to add, in a few words.",
+         "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "tags"}},
+        _suno_negative_control(required=True),
+        _suno_model_control()),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    "suno_mashup": {"controls": (
+        _suno_style_control(required=True),
+        _suno_title_control(required=True),
+        _suno_model_control()),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 2,
+                   "max_audios": 2, "min_audios": 2},
+        "prompt_max": 5000},
+    "suno_stems": {"controls": (
+        {"id": "type", "type": "select", "label": "Split",
+         "default": "separate_vocal", "send_default": True,
+         "options": (("separate_vocal", "Vocals plus backing"),
+                     ("split_stem_advanced", "One stem only"),
+                     ("split_stem", "All stems")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "type"}},
+        {"id": "stem_name", "type": "select", "label": "Stem",
+         "help": "For the one stem split only.",
+         "optional": True, "options": _SUNO_STEM_NAMES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "kie", "field": "stem_name"}}),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    # Sonilo on fal (2026-12-19): one reference video in,
+    # sound effects timed to it out. The prompt is optional
+    # guidance on the maker's own schema.
+    "sonilo_sfx": {"controls": (
+        {"id": "audio_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("aac", "AAC"), ("flac", "FLAC")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "audio_format"}},
+        {"id": "keep_speech_vocal", "type": "toggle",
+         "label": "Keep voices in the sound",
+         "help": "Speech in the video stays in the result.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "keep_speech_vocal"}}),
+        "inputs": {"references": ("videos",),
+                   "reference_total": 1,
+                   "max_videos": 1, "min_videos": 1},
+        "prompt_max": 5000},
+    # Runway speech to speech (2026-12-19): one recording in,
+    # the same words in the picked voice out, billed per
+    # second of the recording. The submit builder shapes the
+    # voice object Runway takes, so no apply step runs here.
+    "runway_sts": {"controls": (
+        {"id": "voice", "type": "select", "label": "New voice",
+         "default": "victoria", "send_default": True,
+         "options": (("victoria", "Victoria"),
+                     ("clara", "Clara"),
+                     ("vincent", "Vincent")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "runway", "field": "voice"}},),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
 }
 
 _TYPES = ("toggle", "select", "int", "number", "text")
@@ -1246,8 +1467,20 @@ def validate_schema(video=None, image=None, audio=None):
                 raise ValueError(f"{kind} {lane} prompt cap is bad")
             inputs = entry.get("inputs")
             if inputs is not None:
+                # Audio lanes carried no inputs at all until
+                # the 2026-12-19 reference wave proved three
+                # of the five original lanes take reference
+                # media on their wired routes; audio inputs
+                # now declare references with per kind caps,
+                # per kind minimums and a one kind at a time
+                # rule, each read from the provider's own
+                # schema for the lane.
                 allowed = ({"references"} if kind == "image" else
-                           set() if kind == "audio" else
+                           {"references", "reference_total",
+                            "max_images", "max_videos", "max_audios",
+                            "min_audios", "min_videos",
+                            "exclusive_refs"}
+                           if kind == "audio" else
                            {"end_frame", "references", "reference_total"})
                 if not isinstance(inputs, dict) or set(inputs) - allowed:
                     raise ValueError(
@@ -1271,6 +1504,19 @@ def validate_schema(video=None, image=None, audio=None):
                         or isinstance(total, bool) or total <= 0):
                     raise ValueError(
                         f"{kind} {lane} reference total is bad")
+                for cap_key in ("max_images", "max_videos",
+                                "max_audios", "min_audios",
+                                "min_videos"):
+                    cap = inputs.get(cap_key)
+                    if cap is not None and (
+                            not isinstance(cap, int)
+                            or isinstance(cap, bool) or cap <= 0):
+                        raise ValueError(
+                            f"{kind} {lane} {cap_key} is bad")
+                if "exclusive_refs" in inputs and not isinstance(
+                        inputs["exclusive_refs"], bool):
+                    raise ValueError(
+                        f"{kind} {lane} exclusive refs is bad")
             ids = []
             legacies = []
             for record in entry.get("controls") or ():
@@ -1328,6 +1574,12 @@ def _public(kind, lane, registry=None):
                                     else list(inputs["references"]))
         if inputs.get("reference_total"):
             served["reference_total"] = inputs["reference_total"]
+        for cap_key in ("max_images", "max_videos", "max_audios",
+                        "min_audios", "min_videos"):
+            if inputs.get(cap_key):
+                served[cap_key] = inputs[cap_key]
+        if inputs.get("exclusive_refs"):
+            served["exclusive_refs"] = True
         out["inputs"] = served
     if entry is not None and entry.get("prompt_max"):
         out["prompt_max_chars"] = entry["prompt_max"]
