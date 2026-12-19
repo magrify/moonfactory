@@ -5006,6 +5006,83 @@ AUDIO_LANES = {
         "prompt_optional": True, "takes_lyrics": False,
         "prompt_label": "Recording to convert",
     },
+    # Studio reorganization lanes (2026-12-19): the Sonilo
+    # combined and music routes and the three Seed Audio 1.5
+    # endpoints the first audio wave left unwired, each read
+    # from the provider's own schema and price pages that
+    # day. Sonilo bills per second of video on fal at $0.009
+    # for both video routes and $0.0018 per output second
+    # for text sound effects. Seed dubbing is $0.60 a minute,
+    # translation $0.90 a minute and stem separation $0.05
+    # a minute of source audio on fal.
+    "sonilo_sfx_video": {
+        "label": "Sonilo Finished Video with Sound", "provider": "fal",
+        "endpoint": "sonilo/v1.1/video-to-video-sound-effects",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.9,
+        "max_output_seconds": 180,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Video to add sound to",
+    },
+    "sonilo_music_video": {
+        "label": "Sonilo Video Soundtrack", "provider": "fal",
+        "endpoint": "sonilo/v1.1/video-to-video-music",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.9,
+        "max_output_seconds": 360,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Video to score",
+    },
+    "sonilo_text_sfx": {
+        "label": "Sonilo Sound Effects", "provider": "fal",
+        "endpoint": "sonilo/v1.1/text-to-sound-effects",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.18,
+        "max_output_seconds": 180,
+        "takes_lyrics": False,
+        "prompt_label": "Describe the sound",
+    },
+    "seed_dubbing": {
+        "label": "Seed Audio Dubbing", "provider": "fal",
+        "endpoint": "bytedance/seed-audio-1.5/video-dubbing",
+        "kind": "speech",
+        "unit": "output_second", "raw_cents": 1.0,
+        "max_output_seconds": 360,
+        "takes_lyrics": False,
+        "prompt_label": "Every word spoken in the video",
+    },
+    "seed_translation": {
+        "label": "Seed Audio Translation", "provider": "fal",
+        "endpoint": "bytedance/seed-audio-1.5/video-translation",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 1.5,
+        "max_output_seconds": 360,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Video to translate",
+    },
+    "seed_stems": {
+        "label": "Seed Audio Stem Splitter", "provider": "fal",
+        "endpoint": "bytedance/seed-audio-1.5/stem-separation",
+        "kind": "music",
+        "unit": "input_second", "raw_cents": 0.0834,
+        "max_input_seconds": 360,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Recording to split",
+    },
+    # A utility, never a shelf lane: converting one finished
+    # Suno song or stem to WAV on Kie costs $0.002 a request
+    # (0.4 credits at half a cent, docs.kie.ai read
+    # 2026-12-19). It rides the audio job pipeline under its
+    # own name so the charge, the poll and the delivery are
+    # the same machinery as every other audio job.
+    "suno_wav": {
+        "label": "Suno WAV Conversion", "provider": "kie",
+        "endpoint": "ai-music-api/convert-to-wav-format",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 0.2,
+        "utility": True,
+        "prompt_optional": True, "takes_lyrics": False,
+    },
 }
 
 

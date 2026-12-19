@@ -577,8 +577,14 @@ let __bootError = null;
 process.on('unhandledRejection', e => { __bootError = e; });
 """ + lib_script + """
 setTimeout(() => {
-  const want = ['/api/config', '/api/me', '/api/jobs',
-    '/api/characters'];
+  // Superseded 2026-12-19 by the studio reorganization:
+  // the library reads the config a second time so its job
+  // cards can build their Use In menus from the same
+  // capability registry the studio serves. The boot still
+  // has to complete clean and render every section, which
+  // is what the rest of this harness keeps pinning.
+  const want = ['/api/config', '/api/config', '/api/me',
+    '/api/jobs', '/api/characters'];
   if (__bootError) {
     console.error('library boot failed', __bootError); process.exit(1);
   }

@@ -909,6 +909,24 @@ _SEED_SAMPLE_RATES = (
     (32000, "32000 Hz"), (44100, "44100 Hz"), (48000, "48000 Hz"),
 )
 
+# The thirty target languages in the Seed Audio video
+# translation schema on fal, read 2026-12-19. The value is
+# the exact code the endpoint takes.
+_SEED_TRANSLATION_LANGUAGES = (
+    ("zh", "Chinese"), ("en", "English"), ("ja", "Japanese"),
+    ("ko", "Korean"), ("de", "German"), ("fr", "French"),
+    ("pt-BR", "Portuguese Brazil"), ("th", "Thai"),
+    ("id", "Indonesian"), ("vi", "Vietnamese"),
+    ("ms", "Malay"), ("fil", "Filipino"), ("it", "Italian"),
+    ("ru", "Russian"), ("nl", "Dutch"), ("pl", "Polish"),
+    ("tr", "Turkish"), ("sv", "Swedish"),
+    ("es-ES", "Spanish Spain"), ("es-MX", "Spanish Mexico"),
+    ("ar", "Arabic"), ("pt-PT", "Portuguese Portugal"),
+    ("fi", "Finnish"), ("da", "Danish"), ("no", "Norwegian"),
+    ("cs", "Czech"), ("hu", "Hungarian"), ("el", "Greek"),
+    ("ro", "Romanian"), ("hi", "Hindi"),
+)
+
 
 def _seed_audio_controls():
     return (
@@ -942,10 +960,17 @@ def _seed_audio_controls():
 
 
 def _suno_model_control():
+    # The V6 family as Kie documents it (docs.kie.ai, read
+    # 2026-12-19): V6, V6 Mini, V6 Wild, V6.1 and V6.1 Wild.
+    # The V4 and V5 lines are deprecated there and stay out.
+    # A MIDI reference rides only V6.1, V6.1 Wild and V6
+    # Wild; the create path refuses any other pairing rather
+    # than letting Kie swap the model on its own.
     return {"id": "suno_model", "type": "select", "label": "Model",
             "default": "V6", "send_default": True,
             "options": (("V6", "V6"), ("V6_MINI", "V6 Mini"),
-                        ("V6_WILD", "V6 Wild")),
+                        ("V6_WILD", "V6 Wild"), ("V6_1", "V6.1"),
+                        ("V6_1_WILD", "V6.1 Wild")),
             "billing": {"kind": "included"},
             "submit": {"builder": "kie", "field": "model"}}
 
@@ -1082,12 +1107,7 @@ AUDIO_CONTROLS = {
          "default": False, "send_default": True,
          "billing": {"kind": "included"},
          "submit": {"builder": "kie", "field": "instrumental"}},
-        {"id": "suno_model", "type": "select", "label": "Model",
-         "default": "V6", "send_default": True,
-         "options": (("V6", "V6"), ("V6_MINI", "V6 Mini"),
-                     ("V6_WILD", "V6 Wild")),
-         "billing": {"kind": "included"},
-         "submit": {"builder": "kie", "field": "model"}},
+        _suno_model_control(),
         {"id": "title", "type": "text", "label": "Song title",
          "optional": True, "max_chars": 80, "gate_text": True,
          "billing": {"kind": "included"},
@@ -1137,10 +1157,15 @@ AUDIO_CONTROLS = {
         # generate endpoint takes up to 5 images, 1 video and
         # audio clips as references, 10 attachments in all
         # (docs.kie.ai). Custom mode takes none, and the
-        # create path refuses the mix.
-        "inputs": {"references": ("images", "videos", "audios"),
+        # create path refuses the mix. A MIDI file rides as
+        # one more kind (2026-12-19): at most one, and only
+        # on V6.1, V6.1 Wild and V6 Wild, which the create
+        # path enforces by refusal, never by a silent swap.
+        "inputs": {"references": ("images", "videos", "audios",
+                                  "midis"),
                    "reference_total": 10,
-                   "max_images": 5, "max_videos": 1},
+                   "max_images": 5, "max_videos": 1,
+                   "max_midis": 1},
         "prompt_max": 3000},
     "minimax_music2": {"controls": (
         {"id": "sample_rate", "type": "select",
@@ -1277,6 +1302,11 @@ AUDIO_CONTROLS = {
     # the same words in the picked voice out, billed per
     # second of the recording. The submit builder shapes the
     # voice object Runway takes, so no apply step runs here.
+    # The studio reorganization (2026-12-19) widens it to the
+    # shape Runway's current reference documents: the media
+    # object takes a video as well as a recording, and the
+    # background noise switch rides along. One file in all,
+    # of either kind.
     "runway_sts": {"controls": (
         {"id": "voice", "type": "select", "label": "New voice",
          "default": "victoria", "send_default": True,
@@ -1284,11 +1314,136 @@ AUDIO_CONTROLS = {
                      ("clara", "Clara"),
                      ("vincent", "Vincent")),
          "billing": {"kind": "included"},
-         "submit": {"builder": "runway", "field": "voice"}},),
+         "submit": {"builder": "runway", "field": "voice"}},
+        {"id": "remove_background_noise", "type": "toggle",
+         "label": "Take out background noise",
+         "help": "The new voice comes through cleaner.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "runway",
+                    "field": "removeBackgroundNoise"}}),
+        "inputs": {"references": ("audios", "videos"),
+                   "reference_total": 1,
+                   "max_audios": 1, "max_videos": 1,
+                   "min_total": 1},
+        "prompt_max": 5000},
+    # Sonilo combined route (2026-12-19): the same input as
+    # the sound track lane, and the call returns the finished
+    # video plus the same track as its own file. fal caps the
+    # input video at three minutes on this route.
+    "sonilo_sfx_video": {"controls": (
+        {"id": "audio_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("aac", "AAC"), ("flac", "FLAC")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "audio_format"}},
+        {"id": "keep_speech_vocal", "type": "toggle",
+         "label": "Keep voices in the sound",
+         "help": "Speech in the video stays in the result.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "keep_speech_vocal"}}),
+        "inputs": {"references": ("videos",),
+                   "reference_total": 1,
+                   "max_videos": 1, "min_videos": 1},
+        "prompt_max": 5000},
+    # Sonilo soundtrack route (2026-12-19): a video in, the
+    # finished video back with a score written to its cuts.
+    "sonilo_music_video": {"controls": (),
+        "inputs": {"references": ("videos",),
+                   "reference_total": 1,
+                   "max_videos": 1, "min_videos": 1},
+        "prompt_max": 5000},
+    # Sonilo text sound effects (2026-12-19): words in, one
+    # sound out, its length picked here up to three minutes.
+    "sonilo_text_sfx": {"controls": (
+        {"id": "duration", "type": "number",
+         "label": "Length in seconds",
+         "help": "How long the sound runs.",
+         "optional": True, "min": 0.5, "max": 180,
+         "step": 0.5,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "duration"}},
+        {"id": "audio_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("wav", "WAV"), ("mp3", "MP3"),
+                     ("aac", "AAC"), ("flac", "FLAC")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "audio_format"}}),
+        "inputs": {}, "prompt_max": 5000},
+    # Seed Audio video dubbing (2026-12-19): the video and
+    # every word spoken in it are required, voice clips are
+    # welcome, and what comes back is a timed voice track,
+    # never a finished video.
+    "seed_dubbing": {"controls": _seed_audio_controls(),
+        "inputs": {"references": ("videos", "audios"),
+                   "reference_total": 7,
+                   "max_videos": 1, "min_videos": 1,
+                   "max_audios": 6},
+        "prompt_max": 10000},
+    # Seed Audio video translation (2026-12-19): a video of
+    # Chinese or English speech and one target language are
+    # required. A subtitle file in the target language may
+    # ride along. The glossaries field the endpoint also
+    # takes stays unwired: it needs a term list editor, and
+    # the registry records it as a known gap.
+    "seed_translation": {"controls": (
+        {"id": "target_language", "type": "select",
+         "label": "New language",
+         "default": "es-ES", "send_default": True,
+         "options": _SEED_TRANSLATION_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "target_language"}},
+        {"id": "dialogue_enhancement", "type": "select",
+         "label": "Clearer speech", "optional": True,
+         "options": (("off", "Off"), ("low", "Low"),
+                     ("medium", "Medium"), ("high", "High")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "dialogue_enhancement"}},
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("ogg_opus", "Ogg Opus"), ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "output_format"}},
+        {"id": "sample_rate", "type": "select",
+         "label": "Sample rate", "optional": True,
+         "options": _SEED_SAMPLE_RATES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "sample_rate"}}),
+        "inputs": {"references": ("videos", "files"),
+                   "reference_total": 2,
+                   "max_videos": 1, "min_videos": 1,
+                   "max_files": 1},
+        "prompt_max": 5000},
+    # Seed Audio stem separation (2026-12-19): one recording
+    # in, prompt guided tracks out. The tracks are made
+    # again by the model, not lifted out of the source, and
+    # the registry says so wherever the two splitters meet.
+    "seed_stems": {"controls": (
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("ogg_opus", "Ogg Opus"), ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "output_format"}},
+        {"id": "sample_rate", "type": "select",
+         "label": "Sample rate", "optional": True,
+         "options": _SEED_SAMPLE_RATES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "sample_rate"}}),
         "inputs": {"references": ("audios",),
                    "reference_total": 1,
                    "max_audios": 1, "min_audios": 1},
-        "prompt_max": 5000},
+        "prompt_max": 10000},
+    # The WAV conversion utility runs off its source job, not
+    # off composer settings, so it declares no controls.
+    "suno_wav": {"controls": (), "inputs": {},
+                 "prompt_max": 5000},
 }
 
 _TYPES = ("toggle", "select", "int", "number", "text")
@@ -1475,10 +1630,17 @@ def validate_schema(video=None, image=None, audio=None):
                 # per kind minimums and a one kind at a time
                 # rule, each read from the provider's own
                 # schema for the lane.
+                # The studio reorganization (2026-12-19) adds
+                # two more reference kinds (MIDI files and
+                # plain files such as subtitles), their caps,
+                # and a minimum counted across all kinds for
+                # lanes that take one file of either of two
+                # kinds, the voice changer being the first.
                 allowed = ({"references"} if kind == "image" else
                            {"references", "reference_total",
                             "max_images", "max_videos", "max_audios",
-                            "min_audios", "min_videos",
+                            "max_midis", "max_files",
+                            "min_audios", "min_videos", "min_total",
                             "exclusive_refs"}
                            if kind == "audio" else
                            {"end_frame", "references", "reference_total"})
@@ -1495,7 +1657,8 @@ def validate_schema(video=None, image=None, audio=None):
                 elif not isinstance(refs or (), tuple) \
                         or len(set(refs or ())) != len(refs or ()) \
                         or not set(refs or ()) <= {"images", "videos",
-                                                   "audios"}:
+                                                   "audios", "midis",
+                                                   "files"}:
                     raise ValueError(
                         f"{kind} {lane} references are not supported")
                 total = inputs.get("reference_total")
@@ -1505,8 +1668,9 @@ def validate_schema(video=None, image=None, audio=None):
                     raise ValueError(
                         f"{kind} {lane} reference total is bad")
                 for cap_key in ("max_images", "max_videos",
-                                "max_audios", "min_audios",
-                                "min_videos"):
+                                "max_audios", "max_midis",
+                                "max_files", "min_audios",
+                                "min_videos", "min_total"):
                     cap = inputs.get(cap_key)
                     if cap is not None and (
                             not isinstance(cap, int)
@@ -1575,7 +1739,8 @@ def _public(kind, lane, registry=None):
         if inputs.get("reference_total"):
             served["reference_total"] = inputs["reference_total"]
         for cap_key in ("max_images", "max_videos", "max_audios",
-                        "min_audios", "min_videos"):
+                        "max_midis", "max_files",
+                        "min_audios", "min_videos", "min_total"):
             if inputs.get(cap_key):
                 served[cap_key] = inputs[cap_key]
         if inputs.get("exclusive_refs"):
