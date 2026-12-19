@@ -13701,6 +13701,35 @@ def api():
         return FileResponse(path, media_type=types[name],
                             headers={"Cache-Control": "public, max-age=86400"})
 
+    @web.get("/cinematic/{name}")
+    def cinematic_file(name: str):
+        # The cinematic redesign kit (2026-12-18): the DM Sans
+        # and Lora fonts and the moonlit sky artwork the
+        # approved design reference ships, served from this
+        # origin and allowlisted by name like the icons and
+        # lottie files above. The scene and stills sheets ride
+        # along for inspiration examples only; no page logic
+        # reads them.
+        types = {"DMSans_400Regular.woff": "font/woff",
+                 "DMSans_700Bold.woff": "font/woff",
+                 "Lora_400Regular_Italic.woff": "font/woff",
+                 "sky.webp": "image/webp",
+                 "sky-square.webp": "image/webp",
+                 "scenes.webp": "image/webp",
+                 "stills.webp": "image/webp"}
+        if name not in types:
+            raise HTTPException(status_code=404,
+                                detail="no such file")
+        path = Path("/platform/cinematic") / name
+        if not path.exists():
+            path = Path(__file__).parent / "cinematic" / name
+        if not path.exists():
+            raise HTTPException(status_code=404,
+                                detail="file missing")
+        return FileResponse(path, media_type=types[name],
+                            headers={"Cache-Control":
+                                     "public, max-age=86400"})
+
     @web.get("/healthz")
     def healthz():
         return {"ok": True}
@@ -40406,6 +40435,13 @@ def refresh_provider_rates():
 
 _CSS = """
 <style>
+  /* Cinematic redesign kit fonts (2026-12-18): DM Sans for
+     the interface, Lora italic for the one headline word the
+     reference sets in it. Served from /cinematic, the
+     allowlisted asset route in app.py. */
+  @font-face{font-family:"DM";src:url(/cinematic/DMSans_400Regular.woff) format("woff");font-weight:400;font-display:swap}
+  @font-face{font-family:"DM";src:url(/cinematic/DMSans_700Bold.woff) format("woff");font-weight:700;font-display:swap}
+  @font-face{font-family:"Lora";src:url(/cinematic/Lora_400Regular_Italic.woff) format("woff");font-weight:400;font-style:italic;font-display:swap}
   :root{
     --ink:#f4f4f1; --gray:#b8b8c0; --faint:#92929c;
     --line:#26262e; --line-strong:#3a3a46; --bg:#0c0c0f; --card:#17171d;
@@ -40882,6 +40918,214 @@ _CSS = """
   .composer-row .pchip b{white-space:nowrap}
   @media(max-width:700px){
     .composer-row .pchip-k{display:none}
+  }
+
+  /* ============================================================
+     Cinematic redesign (2026-12-18). The approved design
+     reference (Reference.html in the agent kit) decides
+     appearance; every value below is read from its CSS.
+     This layer restyles the existing studio: same elements,
+     same ids, same handlers. The brand mark, wordmark,
+     favicon and logo colors are the production ones and are
+     not touched here. Earlier rounds' rules stay above; this
+     section wins where they disagree on presentation.
+     ============================================================ */
+  :root{
+    --page:#08080c; --edge:rgba(225,220,255,.125); --tint:#c5b1ff;
+    --bg:#08080c; --card:#16161f;
+    --ink:#faf9ff; --gray:#b4b2bf; --faint:#a9a7b7;
+    --line:rgba(225,220,255,.14); --line-strong:rgba(225,220,255,.3);
+    --inset:#0d0d15; --seg-bg:rgba(255,255,255,.05);
+    --seg-on:rgba(198,173,255,.16);
+    --sky-h:clamp(468px,36vw,635px);
+    --card-shadow:0 18px 56px rgba(3,2,11,.38);
+    --float-shadow:0 20px 100px rgba(0,0,0,.6);
+  }
+  body{font-family:"DM",Arial,sans-serif;letter-spacing:-.015em;background:var(--page)}
+  button,input,textarea,select{letter-spacing:inherit}
+  :focus-visible{outline:2px solid #d3beff;outline-offset:3px}
+  main{max-width:1180px;padding:6px clamp(18px,4vw,64px) 90px;position:relative;z-index:1}
+
+  /* The moonlit sky: supplied wide artwork, square artwork
+     at phone widths, dimmed off the Create view exactly as
+     the reference dims it on its other pages. */
+  .mf-sky{position:absolute;inset:0 0 auto;height:var(--sky-h);z-index:0;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(5,5,14,.59) 0%,transparent 24%,transparent 67%,var(--page) 100%),url(/cinematic/sky.webp) center/100% 100% no-repeat}
+  .mf-sky.mf-sky-dim{opacity:.23;height:330px;background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
+
+  /* Mast: the production brand component in the left cell,
+     the reference center navigation, the account cluster on
+     the right with the real balance as a pill. */
+  header{position:relative;z-index:5}
+  header:has(.mast-nav){display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+    height:76px;margin-bottom:0;padding-bottom:0;border-bottom:0;gap:10px}
+  header nav{justify-self:end}
+  .logo{font-size:1.44rem;letter-spacing:-.06em}
+  header nav.mast-nav{justify-self:center;display:flex;gap:34px;align-items:center;height:100%}
+  .mast-nav a,.mast-nav button{display:inline-flex;align-items:center;gap:8px;height:100%;
+    font-size:.95rem;color:#b9b8c6;position:relative;background:none;border:0;cursor:pointer;
+    font:inherit;text-decoration:none;padding:0}
+  .mast-nav a svg,.mast-nav button svg{width:19px;height:19px;flex:none}
+  .mast-nav [aria-current]{color:#fff}
+  .mast-nav [aria-current] svg{color:var(--tint)}
+  .mast-nav [aria-current]:after{content:"";position:absolute;bottom:11px;left:0;right:0;height:2px;
+    background:#cdb9ff;border-radius:3px;box-shadow:0 0 14px rgba(171,148,251,.5)}
+  .mast-nav a:hover,.mast-nav button:hover{color:#fff}
+  .mf-balance{display:inline-flex;align-items:center;gap:8px;height:37px;padding:0 15px;border-radius:30px;
+    border:1px solid var(--edge);background:rgba(248,246,255,.043);color:var(--ink);
+    font-size:.92rem;letter-spacing:-.01em;font-variant-numeric:tabular-nums;cursor:pointer;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.02);font-family:inherit}
+  .mf-balance svg{color:var(--tint);flex:none}
+  .mf-balance:hover{background:rgba(255,255,255,.09)}
+  .logo{white-space:nowrap}
+  header nav a{white-space:nowrap}
+  .mf-balance[hidden]{display:none}
+
+  /* Hero: the one headline, italic "create?" in Lora. */
+  .mf-hero{display:flex;flex-direction:column;align-items:center;text-align:center;
+    padding-top:clamp(4px,calc(var(--sky-h)*.36 - 114px),200px)}
+  .mf-hero h1{font-size:clamp(2.6rem,3.9vw,4rem);line-height:1.15;font-weight:400;
+    letter-spacing:-.063em;white-space:nowrap;text-shadow:0 2px 28px rgba(9,5,23,.33);margin:0}
+  .mf-hero h1 em{font-family:"Lora",Georgia,serif;font-style:italic;font-size:1.015em;
+    line-height:1.15;color:#d1bdff;letter-spacing:-.065em}
+
+  /* Composer: one translucent midnight surface. */
+  .composer-card{max-width:880px}
+  .composer{background:linear-gradient(125deg,rgba(33,32,45,.96),rgba(18,18,26,.97) 70%);
+    border:1px solid rgba(226,222,255,.26);border-radius:26px;padding:20px;
+    box-shadow:0 18px 56px rgba(3,2,11,.38),inset 0 1px 1px rgba(255,255,255,.04),0 0 0 4px rgba(214,198,255,.04);
+    backdrop-filter:blur(22px);margin-top:32px}
+  .composer:focus-within{border-color:rgba(205,180,255,.58);
+    box-shadow:0 8px 64px rgba(75,36,139,.21),0 0 0 4px rgba(190,166,255,.07)}
+  .composer .composer-prompt{font-size:1.14rem;line-height:1.5;letter-spacing:-.02em;min-height:83px}
+  .composer textarea::placeholder{color:#a9a7b7;opacity:1}
+  .composer-row{gap:9px;margin-top:14px;flex-wrap:wrap}
+  .cbtn{width:43px;height:43px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);color:var(--ink)}
+  .cbtn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.07);color:var(--ink)}
+  .cbtn-wide{width:auto;height:43px;border-radius:14px;padding:0 15px;font-size:.92rem;font-weight:400;letter-spacing:-.02em}
+  .composer-row .pchip{height:43px;border-radius:14px;background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.07);padding:0 15px;font-size:.92rem;color:var(--ink);gap:10px}
+  .composer-row .pchip-k{color:var(--gray);font-size:.82rem;font-weight:400}
+  .sendbtn{width:47px;height:47px;background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%);color:#160e2b;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 3px 20px rgba(152,117,255,.09)}
+  .sendbtn:hover{box-shadow:0 1px 26px rgba(191,155,255,.31),inset 0 1px 1px rgba(255,255,255,.8);transform:none;filter:brightness(1.06)}
+  #create.mf-generate,#create.btn.gen{background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%);color:#160e2b;
+    font-weight:700;min-height:47px;border-radius:14px;padding:0 23px;font-size:.98rem;
+    letter-spacing:-.025em;border:0;white-space:nowrap;width:auto;
+    box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 3px 20px rgba(152,117,255,.09)}
+  #create.mf-generate:hover,#create.btn.gen:hover{filter:brightness(1.06);
+    box-shadow:0 1px 26px rgba(191,155,255,.31),inset 0 1px 1px rgba(255,255,255,.8)}
+  .composer-row #create{margin-left:8px}
+  #attach-sheet{border-top:1px solid rgba(255,255,255,.07)}
+  .drop{border:1.5px dashed rgba(192,181,222,.31);border-radius:14px;background:rgba(173,150,255,.03)}
+
+  /* Tabs and the mode switch go quiet, reference style. */
+  .tabs{margin:14px 0 4px}
+  .tabs .seg{background:rgba(255,255,255,.05);border-color:var(--edge)}
+  .composer-card .mode-toggle{display:inline-flex;background:rgba(255,255,255,.05);
+    border:1px solid var(--edge);border-radius:999px;padding:3px;gap:2px}
+  .composer-card .mode-toggle .btn{border-radius:999px}
+  .composer-card .mode-toggle .btn:not(.secondary){background:rgba(198,173,255,.16);color:#decfff;box-shadow:none}
+
+  /* The Make a movie fold as the reference extras row. */
+  .mf-extras{max-width:880px;margin:14px auto 0;border:0;background:none;box-shadow:none;padding:0;text-align:center}
+  .mf-extras>summary{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 4px;
+    font-size:.9rem;color:#c6c3d0;cursor:pointer;list-style:none}
+  .mf-extras>summary::-webkit-details-marker{display:none}
+  .mf-extras>summary:hover{color:#fff}
+  .mf-extras>*:not(summary){text-align:left}
+  details.mf-extras{border-top:0}
+  details.mf-extras>summary{font-weight:400}
+  .composer .mode-toggle{margin:0 0 12px}
+
+  /* Latest models: the curated rail as the reference
+     poster grid. Tiles are the studio's own model cards;
+     only their frame changes. */
+  .models{max-width:1280px;margin:clamp(44px,4.1vw,73px) auto 0}
+  .models-head{margin-bottom:14px;align-items:center}
+  .models-head h3{font-size:1.52rem;letter-spacing:-.045em;line-height:1.2}
+  .models-head a{font-size:.93rem;color:#c6c3cc;font-weight:400}
+  .models .showcase-rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:20px 16px;overflow:visible;padding:14px 0 0;scroll-snap-type:none}
+  .models .scard{flex:none;width:auto;aspect-ratio:1.39;border-radius:18px;border:0;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+  .models .scard:hover{transform:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+  .models .scard .scard-label{font-size:1.1rem;font-weight:700;letter-spacing:-.03em;
+    line-height:1.2;padding:30px 15px 13px}
+  .models .scard .mtile-letter{font-size:54px}
+  .models .scard img{transition:transform .55s cubic-bezier(.2,.66,.3,1)}
+  .models .scard:hover img{transform:scale(1.055)}
+
+  /* Panels become the reference sheets. */
+  .panel{background:#181820;border:1px solid rgba(255,255,255,.14);border-radius:24px;
+    box-shadow:0 20px 100px rgba(0,0,0,.6)}
+  .overlay{background:rgba(4,3,11,.76);backdrop-filter:blur(6px)}
+
+  /* Mobile bottom navigation (reference, 740px and below):
+     the studio's real destinations. */
+  .mf-bottomnav{display:none}
+  @media(max-width:1100px){
+    .models .showcase-rail{gap:14px}
+    .models .scard{aspect-ratio:1.12}
+    .mast-nav{gap:21px}
+  }
+  @media(max-width:920px){
+    .mast-nav{gap:18px}
+    .wordmark,.logo{font-size:1.26rem}
+  }
+  @media(max-width:800px){
+    .composer{padding:15px}
+    .models .scard{aspect-ratio:.88}
+  }
+  @media(max-width:740px){
+    :root{--sky-h:clamp(365px,101vw,505px)}
+    .mf-sky{background:linear-gradient(transparent 65%,var(--page)),url(/cinematic/sky-square.webp) center top/100% 100% no-repeat}
+    .mf-sky.mf-sky-dim{background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
+    body{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
+    header{height:62px}
+    .logo{font-size:1.22rem}
+    header nav.mast-nav{display:none}
+    .mf-balance{height:33px;padding:0 11px;font-size:.88rem;gap:6px}
+    .tabs{display:none}
+    .mf-hero{padding-top:clamp(4px,calc(var(--sky-h)*.3 - 40px),150px)}
+    .mf-hero h1{font-size:clamp(1.65rem,7.95vw,2.75rem);letter-spacing:-.065em}
+    .composer{margin-top:22px;border-radius:22px;padding:13px}
+    .composer .composer-prompt{font-size:1.055rem;min-height:71px;line-height:1.4}
+    .composer-row{display:flex;flex-wrap:wrap;gap:9px 8px}
+    .cbtn{width:42px;height:42px}
+    .composer-row .prompt-chips{display:contents}
+    .composer-row .pchip{flex:1 1 auto;justify-content:center}
+    .composer-row #create{flex:1 1 100%;width:100%;min-height:47px;font-size:1.025rem;margin-left:0}
+    .sendbtn{width:42px;height:42px;margin-left:auto}
+    .models{margin-top:27px}
+    .models-head h3{font-size:1.29rem}
+    .models .showcase-rail{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    .models .scard{aspect-ratio:1.09;border-radius:15px}
+    .models .scard .scard-label{font-size:.98rem;padding:22px 11px 10px}
+    .overlay{align-items:flex-end;padding:0}
+    .panel{border-radius:23px 23px 0 0;border-bottom:0;max-width:none;width:100%;
+      margin-top:0;max-height:91dvh;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+    .mf-bottomnav{display:flex;position:fixed;z-index:70;bottom:0;left:0;right:0;
+      justify-content:space-evenly;min-height:64px;padding:7px 0 calc(7px + env(safe-area-inset-bottom));
+      background:rgba(14,14,21,.93);backdrop-filter:blur(23px);border-top:1px solid rgba(255,255,255,.075)}
+    .mf-bottomnav button,.mf-bottomnav a{width:20%;height:50px;display:inline-flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:4px;font-size:.79rem;color:#a5a3b0;
+      background:none;border:0;cursor:pointer;font-family:inherit;text-decoration:none}
+    .mf-bottomnav svg{width:21px;height:21px;flex:none}
+    .mf-bottomnav [aria-current]{color:#d1bcff}
+  }
+  @media(max-width:510px){
+    .models .scard{aspect-ratio:.94}
+  }
+  @media(max-width:390px){
+    .composer{padding:12px}
+  }
+  @media(max-width:360px){
+    .logo{font-size:1.08rem}
+    .mf-balance{font-size:.79rem;padding:0 8px}
+    .mf-hero h1{font-size:7.95vw}
+    .models .scard{aspect-ratio:.82}
+    .models .showcase-rail{gap:9px}
   }
 </style>
 """
@@ -42174,10 +42418,11 @@ APP_HTML = (
 <meta name="apple-mobile-web-app-title" content="Moonfactory">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
-</head><body><main>
+</head><body><div class="mf-sky" aria-hidden="true"></div><main>
 <header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav><a href="/gallery">Gallery</a><a href="#" id="nav-signin">Sign in</a><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
+  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</a><a href="/library"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg>Library</a></nav>
+  <nav><a href="/gallery">Gallery</a><a href="#" id="nav-signin">Sign in</a><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
 </header>
 
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -42234,6 +42479,7 @@ APP_HTML = (
   </div></div>
 
   <div id="create-pane">
+  <div class="mf-hero"><h1>What will you <em>create?</em></h1></div>
   <div class="composer-card">
     <div class="mode-toggle">
       <button class="btn" id="mode-video" type="button">Video</button>
@@ -43664,6 +43910,7 @@ APP_HTML = (
   </div>
 </div>
 </main>
+<nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
 <footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
 <script>
 const $ = id => document.getElementById(id);
@@ -44950,6 +45197,8 @@ function restoreCreateForm(d) {
 function showGuestStudio() {
   currentUser = null;
   $('nav-signin').style.display = '';
+  const guestBal = $('mast-balance');
+  if (guestBal) guestBal.hidden = true;
   $('composer-note').textContent = 'Build your video first. When you hit Create, you sign in. Your video then starts.';
   $('jobs').innerHTML = '<p class="muted">Your videos will show up here once you make one.</p>';
   showTab('create');
@@ -45075,6 +45324,12 @@ function showStudio(u) {
     note.style.display = ''; note.textContent = 'The free plan never refills.';
   }
   $('stat-balance').textContent = '$' + (u.balance_cents / 100).toFixed(2);
+  const mastBal = $('mast-balance');
+  if (mastBal) {
+    mastBal.hidden = false;
+    $('mast-balance-v').textContent = '$' + (u.balance_cents / 100).toFixed(2);
+    mastBal.setAttribute('aria-label', 'Your balance, $' + (u.balance_cents / 100).toFixed(2) + '. Open billing');
+  }
   $('pw-current-row').style.display = u.has_password ? '' : 'none';
   $('pw-note').textContent = u.has_password ? '' : 'No password yet. Set one to sign in with email too.';
   const alert = $('account-alert');
@@ -51507,6 +51762,70 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+</script>
+
+<script>
+// Cinematic redesign (2026-12-18): presentation wiring only.
+// Every element this block touches is an existing studio
+// control with its existing handlers. It moves two of them
+// into the reference layout (the Generate button into the
+// composer action row, the Make a movie fold under the
+// composer as the extras row), points the mast balance chip
+// at the existing Billing panel, and keeps the mobile
+// bottom navigation, the mast Create item and the sky state
+// in step with the studio tabs.
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+  var row = document.querySelector('.composer-row');
+  var gen = byId('create');
+  if (row && gen) {
+    gen.classList.add('mf-generate');
+    row.appendChild(gen);
+  }
+  var card = document.querySelector('.composer-card');
+  var fold = byId('mf1-fold');
+  if (card && fold && card.parentNode) {
+    card.parentNode.insertBefore(fold, card.nextSibling);
+    fold.classList.add('mf-extras');
+  }
+  var comp = document.querySelector('.composer');
+  var mtog = document.querySelector('.composer-card .mode-toggle');
+  if (comp && mtog) comp.insertBefore(mtog, comp.firstChild);
+  var bal = byId('mast-balance');
+  if (bal) bal.addEventListener('click', function () {
+    if (typeof openPanel === 'function') openPanel('panel-billing');
+    if (typeof closeProfileMenu === 'function') closeProfileMenu();
+  });
+  var sky = document.querySelector('.mf-sky');
+  function markNav(id) {
+    document.querySelectorAll('.mf-bottomnav [data-mfnav]').forEach(function (b) {
+      if (b.getAttribute('data-mfnav') === id) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+    var mc = byId('mast-create');
+    if (mc) {
+      if (id === 'tab-create') mc.setAttribute('aria-current', 'page');
+      else mc.removeAttribute('aria-current');
+    }
+    if (sky) sky.classList.toggle('mf-sky-dim', id !== 'tab-create');
+  }
+  ['tab-create', 'tab-clip', 'tab-clone'].forEach(function (id) {
+    var t = byId(id);
+    if (t) t.addEventListener('click', function () { markNav(id); });
+  });
+  document.querySelectorAll('.mf-bottomnav [data-mfnav]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = byId(b.getAttribute('data-mfnav'));
+      if (t) { t.click(); window.scrollTo(0, 0); }
+    });
+  });
+  var mc = byId('mast-create');
+  if (mc) mc.addEventListener('click', function () {
+    var t = byId('tab-create');
+    if (t) t.click();
+    window.scrollTo(0, 0);
+  });
+})();
 </script>
 </body></html>"""
 )

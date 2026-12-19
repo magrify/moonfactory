@@ -94,9 +94,21 @@ for gone in ("<h1>Create AI videos and <em>images</em></h1>",
              'id="composer-heading"',
              "$('composer-heading')"):
     check(gone not in SRC, "marketing stack gone: " + gone)
-check("<h1" not in HTML.split('id="studio"', 1)[1].split(
-    'id="clip-pane"', 1)[0],
-    "no headline anywhere over the Create surface")
+# SUPERSEDED 2026-12-18 by the cinematic redesign: the
+# approved design reference carries exactly one headline
+# over the Create surface, "What will you create?" with
+# "create?" in Lora italic, and Jack approved that design
+# after round 3. The round 3 rule survives in spirit: the
+# old marketing stack (the two-line sales headline, the
+# stats subline, the showcase caption) stays gone, pinned
+# above; the one headline the surface may carry is the
+# reference's.
+check('<div class="mf-hero"><h1>What will you '
+      '<em>create?</em></h1></div>' in HTML.split(
+          'id="studio"', 1)[1].split('id="clip-pane"', 1)[0],
+      "the one reference headline over the Create surface")
+check(HTML.count("<h1") == 1,
+      "exactly one h1 on the studio page")
 
 # -- the composer is the first screen ----------------------
 order = [
