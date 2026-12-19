@@ -55918,8 +55918,25 @@ if ('serviceWorker' in navigator) {
 # is renamed or dropped — only its URL gains the hash.
 # ---------------------------------------------------------------------------
 
+def _logo_dir():
+    """Where the logo files live. In the deployed image the
+    kit is mounted at /platform/cinematic and this module
+    runs from a different root, so the __file__-relative
+    path finds nothing there — the logo route's own lookup
+    order, platform mount first, is the one that works in
+    both worlds."""
+    for cand in (Path("/platform/cinematic/logos"),
+                 Path(__file__).parent / "cinematic" / "logos"):
+        try:
+            if cand.is_dir():
+                return cand
+        except Exception:
+            pass
+    return Path(__file__).parent / "cinematic" / "logos"
+
+
 def _logo_file_map():
-    base = Path(__file__).parent / "cinematic" / "logos"
+    base = _logo_dir()
     hashed = {}
     plain = {}
     try:

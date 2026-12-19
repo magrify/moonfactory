@@ -78,6 +78,18 @@ check("_LOGO_HASHED.get(lab, lab + \".svg\")" in src,
       "the server tile builder reads the same map")
 check("_LOGO_PLAIN_BY_HASHED.get(name, name)" in src,
       "the logo route resolves hashed names back to files")
+# The deployed image mounts the kit at /platform/cinematic
+# and runs this module from a different root, so a map built
+# from the __file__-relative path alone comes up empty in
+# production (verified live 2026-12-19: hashed names 404'd
+# and the page kept its plain names). The builder must look
+# at the platform mount first, the route's own order.
+_map_src = src[src.index("def _logo_dir()"):
+               src.index("_LOGO_HASHED, _LOGO_PLAIN_BY_HASHED")]
+check('Path("/platform/cinematic/logos")' in _map_src
+      and _map_src.index('Path("/platform/cinematic/logos")')
+      < _map_src.index('Path(__file__)'),
+      "the map builder checks the platform mount first")
 
 # The transformed page's script blocks still parse: the map
 # block and the guarded resolver calls are real JS the
