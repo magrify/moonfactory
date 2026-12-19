@@ -13505,8 +13505,11 @@ def api():
             # of waiting on the client-side gallery fetch.
             # The ETag follows the tiles, so a changed rail
             # is a fresh page and an unchanged one still
-            # answers 304.
-            html_text, etag = _seeded_studio_shell(
+            # answers 304. Perf fix (2026-12-18): the seeded
+            # shell is served from the shell cache, never
+            # computed inside the request; see
+            # _studio_shell_cached below.
+            html_text, etag = _studio_shell_cached(
                 html_text, etag)
         headers = {"ETag": etag, "Cache-Control": cache_control}
         if request.headers.get("if-none-match") == etag:
@@ -36704,7 +36707,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # flagged or unjudged upload refuses creation outright
     # (see classify_input_images and input_gate_refusal).
 
-    def gallery_visible(job: dict, owner=None) -> bool:
+    def gallery_visible(job: dict, owner=None,
+                        hold_active=None) -> bool:
         # Finished images list alongside finished clips (Jack,
         # 2026-11-17): an image a customer made is finished work
         # the same way a clip is, under the same rules.
@@ -36714,7 +36718,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # (security fix, 2026-11-27): visibility used to be
         # computed from the record's flags alone, so a held
         # job whose removed flag was cleared re-listed.
-        if legal_hold_active(job.get("id") or ""):
+        # A caller that already fetched the hold records in
+        # one batch (the gallery serve path, perf fix
+        # 2026-12-18) passes the verdict in; everyone else
+        # gets the store read as before. The rule is the
+        # same either way.
+        if hold_active is None:
+            hold_active = legal_hold_active(job.get("id") or "")
+        if hold_active:
             return False
         # A short's AI pictures are scenes inside the short, not
         # work of their own: they never list here or in the
@@ -37103,12 +37114,62 @@ document.getElementById('login').addEventListener('submit', async event => {{
         re-checked against the live job record on the way
         out, exactly like the media routes already do. An
         opt-out, a removal, or a hold therefore leaves the
-        listing on the next read, not the next rebuild."""
+        listing on the next read, not the next rebuild.
+
+        Perf fix (2026-12-18): the re-check itself is
+        unchanged, but the records it reads are fetched in
+        batches, not one store round trip per item per
+        store. The serial form paid three round trips per
+        item (job, legal hold, owner) and measured 46
+        seconds on a 62 item feed, which also hogged the
+        single web container and slowed every other route.
+        The batched form fetches the jobs, the hold records
+        and the distinct owners with _dict_get_many and
+        passes the verdicts in; gallery_visible applies
+        exactly the rules it applied to serially fetched
+        records."""
+        items = list(items or [])
+        if not items:
+            return []
+        records = _dict_get_many(
+            jobs, [it.get("id") or "" for it in items])
+        pairs = [(it, job) for it, job in zip(items, records)
+                 if job]
+        if not pairs:
+            return []
+        holds = _dict_get_many(
+            legal_holds, [job.get("id") or "" for _, job in pairs])
+        held = {
+            job.get("id") or ""
+            for (_, job), hold in zip(pairs, holds)
+            if hold and not hold.get("released")}
+        owner_ids = []
+        seen_owners = set()
+        for _, job in pairs:
+            uid = job.get("user_id")
+            if uid not in seen_owners:
+                seen_owners.add(uid)
+                owner_ids.append(uid)
+        owners = _dict_get_many(
+            users, [f"id:{uid}" for uid in owner_ids])
+        owner_by_id = dict(zip(owner_ids, owners))
         out = []
-        for item in items or []:
-            job = jobs.get(item.get("id") or "")
-            if job and gallery_visible(job):
-                out.append(item)
+        for it, job in pairs:
+            owner = owner_by_id.get(job.get("user_id"))
+            if owner is None:
+                # A missing owner record fails the verdict
+                # closed inside gallery_visible either way;
+                # calling without the argument keeps that
+                # path byte-identical to the serial form.
+                visible = gallery_visible(
+                    job, hold_active=(
+                        (job.get("id") or "") in held))
+            else:
+                visible = gallery_visible(
+                    job, owner,
+                    hold_active=((job.get("id") or "") in held))
+            if visible:
+                out.append(it)
         return out
 
     @web.get("/api/gallery")
@@ -37208,6 +37269,67 @@ document.getElementById('login').addEventListener('submit', async event => {{
             '<span class="scard-label">'
             f'{_html.escape(tile["label"])}</span></button>')
         return "".join(parts)
+
+    # -- the seeded studio shell, cached (perf fix,
+    # 2026-12-18) -------------------------------------------
+    # The seeded shell used to be computed inside every
+    # page request, before the ETag check: a meta read, a
+    # 100 record batch fetch, and a serial owner and hold
+    # read for every gallery item the visibility verdict
+    # touched. Measured live, the studio page's time to
+    # first byte ran 32 to 68 seconds whenever the store
+    # was slow, and even a 304 revalidation paid the whole
+    # computation. The seed now lives behind this cache:
+    # a fresh entry serves (and 304s) with zero store
+    # reads, a stale entry serves while one background
+    # thread recomputes it, and a cold container waits at
+    # most STUDIO_SHELL_COLD_WAIT_SECONDS for the first
+    # computation before serving the plain shell, which is
+    # the page exactly as it shipped before the seeding
+    # existed. The rail can lag the feed by the cache
+    # window; the page never waits on the gallery store.
+    STUDIO_SHELL_CACHE_SECONDS = 45
+    STUDIO_SHELL_COLD_WAIT_SECONDS = 2.0
+    _studio_shell_cache = {
+        "html": None, "etag": None, "at": 0.0,
+        "refreshing": False, "thread": None}
+
+    def _studio_shell_kick():
+        cache = _studio_shell_cache
+        if cache["refreshing"]:
+            return
+        cache["refreshing"] = True
+
+        def work():
+            try:
+                html, etag = _seeded_studio_shell(
+                    APP_HTML, APP_ETAG)
+                cache["html"] = html
+                cache["etag"] = etag
+                cache["at"] = time.time()
+            except Exception:
+                pass
+            finally:
+                cache["refreshing"] = False
+
+        thread = threading.Thread(target=work, daemon=True)
+        cache["thread"] = thread
+        thread.start()
+
+    def _studio_shell_cached(fallback_html, fallback_etag):
+        cache = _studio_shell_cache
+        if cache["html"] is not None:
+            if time.time() - cache["at"] \
+                    >= STUDIO_SHELL_CACHE_SECONDS:
+                _studio_shell_kick()
+            return cache["html"], cache["etag"]
+        _studio_shell_kick()
+        thread = cache["thread"]
+        if thread is not None:
+            thread.join(STUDIO_SHELL_COLD_WAIT_SECONDS)
+        if cache["html"] is not None:
+            return cache["html"], cache["etag"]
+        return fallback_html, fallback_etag
 
     def _seeded_studio_shell(html_text, etag):
         """The studio shell with the curated model rail
