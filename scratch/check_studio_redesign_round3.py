@@ -272,7 +272,7 @@ _seed_funcs = {}
 _seed_lists = {}
 for _node in ast.walk(TREE):
     if isinstance(_node, ast.FunctionDef) and _node.name in (
-            "_mf_hue", "_model_tile_html", "_seeded_studio_shell"):
+            "_mf_hue", "_mf_lab", "_model_tile_html", "_seeded_studio_shell"):
         _seed_funcs[_node.name] = ast.get_source_segment(
             SRC, _node)
     if isinstance(_node, ast.Assign) and getattr(
@@ -305,7 +305,10 @@ _ns = {
     "gallery_visible": lambda job: bool(job and job.get("v")),
 }
 _ns.update(_seed_lists)
-for _name in ("_mf_hue", "_model_tile_html",
+# Fix batch 2 (2026-12-18): _model_tile_html now calls the
+# _mf_lab helper for the tile's brand mark, so the harness
+# execs it alongside the transform's other dependencies.
+for _name in ("_mf_hue", "_mf_lab", "_model_tile_html",
               "_seeded_studio_shell"):
     exec(_seed_funcs[_name], _ns)
 _seeded, _etag = _ns["_seeded_studio_shell"](HTML, "etag0")
@@ -317,22 +320,27 @@ _tiles = re.findall(
 _by_id = {}
 for _t in _tiles:
     _by_id[re.search(r'data-mf-model="([^"]+)"', _t).group(1)] = _t
-check(len(_tiles) == 14, "one tile per featured model")
-check('<img src="/gallery/j1/thumb"' in _by_id["seedance"]
-      and '<img src="/gallery/j2/thumb"' in _by_id["soul_id"],
+# Fix batch 2 (2026-12-18): 13, not 14. Soul ID left the
+# featured lists on Jack's call: it is the character system,
+# reached through Characters, not a pickable model tile.
+check(len(_tiles) == 13, "one tile per featured model")
+check('<img src="/gallery/j1/thumb"' in _by_id["seedance"],
       "tiles take the newest visible output per model")
-check("Soul ID · $" not in _seeded
-      and 'data-mf-label="Soul ID"' in _by_id["soul_id"],
-      "the price fragment never reaches a tile label")
-check("mtile-letter" in _by_id["kling3"],
+check("soul_id" not in _by_id
+      and "Soul ID · $" not in _seeded,
+      "Soul ID is not a tile and the price fragment never "
+      "reaches the rail")
+check("mtile-letter" in _by_id["kling3"]
+      and "/gallery/j3/thumb" not in _by_id["kling3"]
+      and "logos/kling.svg" in _by_id["kling3"],
       "an invisible job's output never surfaces; "
-      "the model wears its letter tile")
+      "the model wears its lab logo tile")
 _model_seed = json.loads(re.search(
     r"window\.MF_MODEL_SEED = (\[.*?\]);", _seeded, re.S
 ).group(1))
 _badges = {t["id"]: t["badges"] for t in _model_seed}
 check(["Free clips", "free"] in _badges["wan2.2"]
-      and ["New", "new"] in _badges["soul_id"]
+      and "soul_id" not in _badges
       and ["Free", "free"] in _badges["house"],
       "seeded badges are the honest New and Free set")
 

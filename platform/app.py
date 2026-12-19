@@ -13737,6 +13737,27 @@ def api():
                             headers={"Cache-Control":
                                      "public, max-age=86400"})
 
+    @web.get("/cinematic/logos/{name}")
+    def cinematic_logo(name: str):
+        # Fix batch 2 (2026-12-18): the labs' real brand
+        # marks for the model pickers and tiles, self-hosted
+        # like the rest of the kit. Sourced from the simple
+        # icons and LobeHub icon sets and the providers' own
+        # published assets; a lab with no sourced mark is
+        # simply absent here and its rows keep a letter tile.
+        if not name.endswith(".svg") or "/" in name or ".." in name:
+            raise HTTPException(status_code=404,
+                                detail="no such file")
+        path = Path("/platform/cinematic/logos") / name
+        if not path.exists():
+            path = Path(__file__).parent / "cinematic" / "logos" / name
+        if not path.exists():
+            raise HTTPException(status_code=404,
+                                detail="file missing")
+        return FileResponse(path, media_type="image/svg+xml",
+                            headers={"Cache-Control":
+                                     "public, max-age=86400"})
+
     @web.get("/healthz")
     def healthz():
         return {"ok": True}
@@ -37255,8 +37276,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         "seedance", "kling45_preview", "pixverse_v7", "omni11",
         "veo3_fast", "kling3", "flux31_video_fast", "seedance2",
         "wan2.2"]
+    # Fix batch 2 (2026-12-18): Soul ID is out of the
+    # featured tiles. It is the character system, reached
+    # through Characters, not a model a customer picks cold.
     _MF_FEATURED_IMAGE = [
-        "nano_banana_pro", "soul_id", "soul2", "flux_lora",
+        "nano_banana_pro", "soul2", "flux_lora",
         "house"]
     _MF_NEW_VIDEO = {
         "kling45_preview", "pixverse_v7", "flux31_video",
@@ -37271,6 +37295,31 @@ document.getElementById('login').addEventListener('submit', async event => {{
         for ch in str(model_id):
             h = (h * 31 + ord(ch)) % 360
         return 214 + (h % 44)
+
+    def _mf_lab(model_id):
+        """The lab behind a model id, for the tile's brand
+        mark (fix batch 2, 2026-12-18). Mirrors mfLabFor in
+        the page script for the ids a server tile can carry.
+        None means no real mark could be sourced, and the
+        tile keeps its letter."""
+        mid = str(model_id or "")
+        if mid == "house":
+            return "moonfactory"
+        if mid.startswith(("veo", "omni", "nano_banana")):
+            return "gemini"
+        if mid.startswith("grok"):
+            return "xai"
+        if mid.startswith(("seedance", "seedream", "seed_audio")):
+            return "bytedance"
+        if mid.startswith("kling"):
+            return "kling"
+        if mid.startswith("flux"):
+            return "flux"
+        if mid.startswith("wan"):
+            return "alibaba"
+        if mid.startswith("pixverse"):
+            return "pixverse"
+        return None
 
     def _model_tile_html(tile):
         """One curated model tile rendered on the server
@@ -37300,10 +37349,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if tile.get("media") != "image":
                 parts.append('<span class="playbadge">▶</span>')
         else:
-            letter = (tile["label"] or "?").strip()[:1].upper()
-            parts.append(
-                '<span class="mtile-letter">'
-                f"{_html.escape(letter)}</span>")
+            # Fix batch 2 (2026-12-18): a tile with no output
+            # yet wears its lab's real logo on the gradient;
+            # the letter stays only where no mark was sourced.
+            lab = _mf_lab(tile["id"])
+            if lab:
+                parts.append(
+                    '<span class="mtile-letter">'
+                    f'<img class="mtile-logo" src="/cinematic/logos/'
+                    f'{lab}.svg" alt="" loading="lazy"></span>')
+            else:
+                letter = (tile["label"] or "?").strip()[:1].upper()
+                parts.append(
+                    '<span class="mtile-letter">'
+                    f"{_html.escape(letter)}</span>")
         if tile.get("badges"):
             bb = "".join(
                 f'<span class="mbadge {cls}">'
@@ -40780,6 +40839,11 @@ _CSS = """
   .foot-links{display:flex;flex-wrap:wrap;gap:12px 28px}
   .foot-links a{color:var(--faint);text-decoration:none;padding:6px 0}
   .foot-links a:hover{color:var(--ink)}
+  /* Fix batch 2 (2026-12-18): the copyright line sits at
+     the footer's bottom right (Jack, approved in chat). */
+  .foot-copy{align-self:flex-end;text-align:right;font-size:12.5px;
+    white-space:nowrap}
+  .foot-copy a{color:var(--gray)}
   /* Accessibility pass (2026-11-18, audit F1/F4/F5): a
      visually hidden utility for the live regions, one focus
      ring that reads on the dark theme for every interactive
@@ -40967,6 +41031,13 @@ _CSS = """
   header:has(.mast-nav){display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
     height:76px;margin-bottom:0;padding-bottom:0;border-bottom:0;gap:10px}
   header nav{justify-self:end}
+  /* Fix batch 2 (2026-12-18): the account cluster (balance chip
+     + avatar) is pinned to the last grid column explicitly. When
+     the center mast-nav hides at phone width, grid auto-placement
+     used to drop this nav into the auto center column and leave
+     dead space at the right edge (it shifted further left when
+     the header Gallery link came out in fix batch 1). */
+  header nav:not(.mast-nav){grid-column:3;justify-self:end}
   .logo{font-size:1.44rem;letter-spacing:-.06em}
   header nav.mast-nav{justify-self:center;display:flex;gap:34px;align-items:center;height:100%}
   .mast-nav a,.mast-nav button{display:inline-flex;align-items:center;gap:8px;height:100%;
@@ -41085,6 +41156,10 @@ _CSS = """
     .models .scard{aspect-ratio:.88}
   }
   @media(max-width:740px){
+    /* The copyright line never wraps (Jack, 2026-12-18):
+       it shrinks to fit the phone footer on one line. */
+    .foot-copy{font-size:10.5px}
+    footer{padding-left:16px;padding-right:16px}
     :root{--sky-h:clamp(365px,101vw,505px)}
     .mf-sky{background:linear-gradient(transparent 65%,var(--page)),url(/cinematic/sky-square.webp) center top/100% 100% no-repeat}
     .mf-sky.mf-sky-dim{background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
@@ -41196,6 +41271,31 @@ _CSS = """
   .mf-pick-name{flex:1;min-width:0;font-weight:600}
   .mf-pick-free{flex:none;font-size:11px;font-weight:700;letter-spacing:.05em;
     color:#0d2b18;background:#7ee2a8;border-radius:999px;padding:3px 8px}
+  /* Fix batch 2 (2026-12-18): real lab logos in the picker
+     rows and on the model tiles, and the designed picker
+     every model choice uses. A picker row's mark carries the
+     lab's own brand mark; a tile with no output yet carries
+     it on the gradient instead of a bare giant letter. */
+  .mf-pick-mark img.mf-pick-logo{width:23px;height:23px;object-fit:contain}
+  .mtile-letter img.mtile-logo{width:52px;height:52px;object-fit:contain}
+  .mf-state-select{display:none !important}
+  .mf-state-label{display:none !important}
+  .mf-dpick-chip{display:inline-flex;align-items:center;gap:8px;max-width:100%;
+    padding:8px 13px;border:1px solid var(--line);border-radius:12px;
+    background:var(--seg-bg);color:var(--ink);font:inherit;font-size:.92rem;
+    cursor:pointer;text-align:left}
+  .mf-dpick-chip:hover{border-color:var(--line-strong)}
+  .mf-dpick-chip .mf-pick-mark{width:26px;height:26px;border-radius:7px;
+    font-size:12px}
+  .mf-dpick-chip .mf-pick-mark img.mf-pick-logo{width:17px;height:17px}
+  .mf-dpick-chip-name{flex:1 1 auto;min-width:0;font-weight:600;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mf-dpick-panel{flex:1 1 100%;width:100%;max-height:330px;overflow-y:auto;
+    margin-top:8px;padding:10px;border:1px solid var(--line);
+    border-radius:14px;background:var(--seg-bg)}
+  .mf-dpick-panel[hidden]{display:none}
+  .mf-dpick-panel .mf-pick-row{margin-bottom:6px}
+  .mf-dpick-panel .mf-tier-head:first-child{margin-top:2px}
   /* Improve my prompt sits in the composer flow now, so it
      rides as one compact row (label, model list, button)
      instead of a stacked block: the composer keeps its
@@ -41395,7 +41495,7 @@ _INFO_HEADER = """<header>
   <nav><a href="/gallery">Gallery</a><a href="/">Studio</a></nav>
 </header>"""
 
-_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>"""
+_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>"""
 
 
 def _info_page(title: str, description: str, body: str) -> str:
@@ -44055,7 +44155,7 @@ APP_HTML = (
 </div>
 </main>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
+<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
 const $ = id => document.getElementById(id);
 let cfg = { pow_required: true, pow_difficulty_bits: 18, turnstile_site_key: null };
@@ -51423,7 +51523,7 @@ const MF_NEW_IMAGE = ['soul_id', 'flux_lora'];
 const MF_FEATURED_VIDEO = ['seedance', 'kling45_preview',
   'pixverse_v7', 'omni11', 'veo3_fast', 'kling3',
   'flux31_video_fast', 'seedance2', 'wan2.2'];
-const MF_FEATURED_IMAGE = ['nano_banana_pro', 'soul_id',
+const MF_FEATURED_IMAGE = ['nano_banana_pro',
   'soul2', 'flux_lora', 'house'];
 let mfThumbs = {};
 function mfHue(id) {
@@ -51564,15 +51664,37 @@ function mfBuildRails(cfgd) {
 function mfLetterTile(t) {
   const s = document.createElement('span');
   s.className = 'mtile-letter';
-  const big = document.createElement('span');
-  big.className = 'mtile-letter-big';
-  big.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
+  // Fix batch 2 (2026-12-18): a model with no output yet
+  // wears its lab's real logo on the tile, not a bare giant
+  // letter. The letter survives only for a lab whose mark
+  // could not be sourced.
+  const lab = (typeof window !== 'undefined' && window.mfLabFor)
+    ? window.mfLabFor(t.id) : null;
+  if (lab) {
+    const limg = document.createElement('img');
+    limg.className = 'mtile-logo';
+    limg.src = '/cinematic/logos/' + lab + '.svg';
+    limg.alt = '';
+    limg.loading = 'lazy';
+    limg.decoding = 'async';
+    limg.addEventListener('error', () => {
+      limg.replaceWith(mfLetterSpan(t));
+    });
+    s.appendChild(limg);
+  } else {
+    s.appendChild(mfLetterSpan(t));
+  }
   const name = document.createElement('span');
   name.className = 'mtile-letter-name';
   name.textContent = t.label || '';
-  s.appendChild(big);
   s.appendChild(name);
   return s;
+}
+function mfLetterSpan(t) {
+  const big = document.createElement('span');
+  big.className = 'mtile-letter-big';
+  big.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
+  return big;
 }
 function mfModelTile(t) {
   // One curated model tile (redesign round 3, 2026-12-18),
@@ -51674,7 +51796,7 @@ function mfRefreshModelThumbs() {
   // picker cards make. A failed trade removes the image
   // and the letter tile underneath stays.
   document.querySelectorAll('.mtile').forEach(b => {
-    if (b.querySelector('img')) return;
+    if (b.querySelector('img:not(.mtile-logo)')) return;
     const thumb = mfThumbs[b.dataset.mfLabel || ''];
     if (!thumb) return;
     const letter = b.querySelector('.mtile-letter');
@@ -52528,6 +52650,12 @@ if ('serviceWorker' in navigator) {
     data.video.push({ id: DRAMA_ID, label: 'Short drama',
       price: null, tier: 0, free: false, available: true });
     (cfgd.image_models || []).forEach(function (m) {
+      // Fix batch 2 (2026-12-18): Soul ID is not a picker
+      // entry. It is the character system, picked through a
+      // saved character in this same flow; the lane stays in
+      // the config and in the hidden select, so a character
+      // pick still routes generation to it exactly as before.
+      if (m.id === 'soul_id') return;
       var p = (m.price_cents === null || m.price_cents === undefined)
         ? null : Number(m.price_cents);
       data.image.push({ id: m.id, label: m.label, price: p,
@@ -52573,9 +52701,26 @@ if ('serviceWorker' in navigator) {
     mark.style.background = 'linear-gradient(135deg,hsl(' + hue
       + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
     var letter = (e.label || '?').trim().charAt(0).toUpperCase();
+    // Fix batch 2 (2026-12-18): the row's mark is the lab's
+    // real logo, the YouArt pattern. A lab with no sourced
+    // mark falls back to the gallery thumb, then the letter.
+    var lab = (typeof window !== 'undefined'
+      && window.mfLabFor) ? window.mfLabFor(e.id) : null;
     var thumb = (typeof mfThumbs !== 'undefined')
       ? mfThumbs[e.label] : null;
-    if (thumb) {
+    if (lab) {
+      var limg = document.createElement('img');
+      limg.className = 'mf-pick-logo';
+      limg.src = '/cinematic/logos/' + lab + '.svg';
+      limg.alt = '';
+      limg.loading = 'lazy';
+      limg.decoding = 'async';
+      limg.addEventListener('error', function () {
+        limg.remove();
+        mark.textContent = letter;
+      });
+      mark.appendChild(limg);
+    } else if (thumb) {
       var img = document.createElement('img');
       img.src = thumb;
       img.alt = '';
@@ -52827,6 +52972,387 @@ if ('serviceWorker' in navigator) {
   mfSyncPlus();
 })();
 </script>
+<script>
+// Fix batch 2 (2026-12-18), from Jack's on-device pass over
+// fix batch 1:
+//  - Every model picker follows the YouArt pattern: a
+//    designed panel of full-width rows, the lab's real logo
+//    and a clean model name, nothing else. No native select
+//    offers a model choice anywhere: the enhance (prompt
+//    improvement) selector in all three modes, the Clone
+//    model list and the movie makers' model lists all ride
+//    the designed chip and panel built here, over their
+//    existing selects kept as hidden state, so every id,
+//    payload key and handler is untouched.
+//  - Enhance names are cleaned at this presentation layer
+//    only: raw variant tokens (FP8, Abliterated, Heretic,
+//    E2EE, 1017) never reach a customer. Ids and the
+//    /api/prompt-help payload keep the real model id of
+//    the user's pick, and the default stays Nemotron 3
+//    Ultra 550B, the registry default in llm_providers.
+//  - The Image and Audio prompts move into the composer
+//    ahead of the model row, mirroring Video's order.
+//  - Soul ID is out of the picker and the featured tiles
+//    (in mfPickerData and the featured lists): it is the
+//    character system, reached through Characters.
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+
+  // ---- Lab marks ---------------------------------------
+  // The lab behind a catalog model id. Several models
+  // share one lab mark, the way YouArt's picker does it.
+  // null means no real mark could be sourced for that lab;
+  // its rows and tiles keep the letter, never a fake logo.
+  window.mfLabFor = function (id) {
+    if (!id) return null;
+    if (id === 'house' || id === 'soul_id') return 'moonfactory';
+    if (typeof TITLE_CARDS_ID !== 'undefined'
+      && (id === TITLE_CARDS_ID || id === SHORTS_ID
+        || id === DRAMA_ID)) return 'moonfactory';
+    if (typeof MOTION_TEMPLATES !== 'undefined'
+      && MOTION_TEMPLATES.some(function (t) { return t.id === id; }))
+      return 'moonfactory';
+    var p = function (s) { return id.indexOf(s) === 0; };
+    if (p('veo') || p('omni') || p('nano_banana')) return 'gemini';
+    if (p('grok')) return 'xai';
+    if (p('seedance') || p('seedream') || p('seed_audio'))
+      return 'bytedance';
+    if (p('kling')) return 'kling';
+    if (p('flux')) return 'flux';
+    if (p('wan')) return 'alibaba';
+    if (p('qwen') || p('zimage')) return 'qwen';
+    if (p('minimax') || p('h3_') || p('h3-')) return 'minimax';
+    if (p('hailuo')) return 'hailuo';
+    if (p('hunyuan')) return 'hunyuan';
+    if (p('ltx')) return 'lightricks';
+    if (p('pixverse')) return 'pixverse';
+    if (p('pika')) return 'pika';
+    if (p('vidu')) return 'vidu';
+    if (p('luma')) return 'luma';
+    if (p('runway')) return 'runway';
+    if (p('midjourney')) return 'midjourney';
+    if (p('gpt_image')) return 'openai';
+    if (p('mai_image')) return 'microsoft';
+    if (p('krea')) return 'krea';
+    if (p('sdxl')) return 'stability';
+    if (p('elevenlabs')) return 'elevenlabs';
+    if (p('open_suno')) return 'suno';
+    return null;
+  };
+  function mfDraftLab(id) {
+    var s = String(id || '').toLowerCase();
+    if (s.indexOf('nemotron') >= 0) return 'nvidia';
+    if (s.indexOf('gemma') >= 0) return 'google';
+    if (s.indexOf('gemini') >= 0) return 'gemini';
+    if (s.indexOf('kimi') >= 0 || s.indexOf('moonshot') >= 0)
+      return 'moonshot';
+    if (s.indexOf('glm') >= 0 || s.indexOf('z-ai') >= 0)
+      return 'zhipu';
+    if (s.indexOf('deepseek') >= 0) return 'deepseek';
+    if (s.indexOf('claude') >= 0) return 'anthropic';
+    if (s.indexOf('gpt-') >= 0 || s.indexOf('openai') >= 0)
+      return 'openai';
+    if (s.indexOf('grok') >= 0) return 'xai';
+    if (s.indexOf('llama') >= 0) return 'meta';
+    if (s.indexOf('qwen') >= 0) return 'qwen';
+    return null;
+  }
+
+  // ---- Clean enhance names ------------------------------
+  function mfCleanDraftName(label) {
+    var raw = String(label || '');
+    var lead = /^abliterated\\b/i.test(raw.trim())
+      ? 'Abliteration ' : '';
+    var n = raw.replace(/\\(E2EE\\)/gi, ' ')
+      .replace(/\\bFP8\\b/gi, ' ')
+      .replace(/\\bAbliterated\\b/gi, ' ')
+      .replace(/\\bHeretic\\b/gi, ' ')
+      .replace(/\\b1017\\b/g, ' ')
+      .replace(/GLM-(\\d)/g, 'GLM $1')
+      .replace(/\\s+/g, ' ').trim();
+    if (lead && n.indexOf('Abliteration') !== 0)
+      n = (lead + n).trim();
+    return n || raw;
+  }
+  function mfProviderTag(id) {
+    var s = String(id || '');
+    var at = s.indexOf(':');
+    if (at < 0) return 'Silk';
+    var map = { venice: 'Venice', openrouter: 'OpenRouter',
+      numes: 'Numes', refuseless: 'Refuseless', morph: 'Morph',
+      gemini: 'Google', deepseek: 'DeepSeek' };
+    var pre = s.slice(0, at);
+    return map[pre] || (pre.charAt(0).toUpperCase() + pre.slice(1));
+  }
+  // Display names for one draft select: cleaned, with a
+  // provider tag only where two picks in the same group
+  // would otherwise read identically.
+  function mfDraftNames(sel) {
+    var items = [];
+    sel.querySelectorAll('option').forEach(function (o) {
+      if (o.dataset.tierSep) return;
+      var g = (o.parentElement
+        && o.parentElement.tagName === 'OPTGROUP')
+        ? o.parentElement.label : '';
+      items.push({ v: o.value, name: mfCleanDraftName(o.textContent),
+        key: g + '|' + mfCleanDraftName(o.textContent) });
+    });
+    var counts = {};
+    items.forEach(function (i) {
+      counts[i.key] = (counts[i.key] || 0) + 1;
+    });
+    items.forEach(function (i) {
+      if (counts[i.key] > 1) {
+        i.name += ' · ' + mfProviderTag(i.v);
+        i.key += '|' + i.name;
+      }
+    });
+    var counts2 = {};
+    items.forEach(function (i) {
+      counts2[i.key] = (counts2[i.key] || 0) + 1;
+    });
+    var seen = {};
+    var out = {};
+    items.forEach(function (i) {
+      if (counts2[i.key] > 1) {
+        seen[i.key] = (seen[i.key] || 0) + 1;
+        if (seen[i.key] > 1) i.name += ' ' + seen[i.key];
+      }
+      out[i.v] = i.name;
+    });
+    return out;
+  }
+
+  // ---- The designed picker ------------------------------
+  // A chip showing the current pick and a panel of logo
+  // rows, over a select that stays in the DOM as state.
+  var mfOpenPanels = [];
+  function mfCloseDesignedPanels(except) {
+    mfOpenPanels.forEach(function (p) {
+      if (p !== except) p.hidden = true;
+    });
+    mfOpenPanels = except ? [except] : [];
+    document.querySelectorAll('.mf-dpick-chip').forEach(
+      function (c) {
+        c.setAttribute('aria-expanded',
+          String(c.getAttribute('aria-controls')
+            && !byId(c.getAttribute('aria-controls')).hidden));
+      });
+  }
+  function mfMarkEl(lab, letterText) {
+    var mark = document.createElement('span');
+    mark.className = 'mf-pick-mark';
+    if (lab) {
+      var img = document.createElement('img');
+      img.className = 'mf-pick-logo';
+      img.src = '/cinematic/logos/' + lab + '.svg';
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', function () {
+        img.remove();
+        mark.textContent = letterText;
+      });
+      mark.appendChild(img);
+    } else {
+      mark.textContent = letterText;
+    }
+    return mark;
+  }
+  function mfDesignedPicker(sel, opts) {
+    if (!sel || sel.dataset.mfDesigned) return;
+    sel.dataset.mfDesigned = '1';
+    sel.classList.add('mf-state-select');
+    var lab = document.querySelector(
+      'label[for="' + sel.id + '"]');
+    if (lab) lab.classList.add('mf-state-label');
+    var prev = sel.previousElementSibling;
+    if (prev && prev.tagName === 'LABEL' && prev !== lab)
+      prev.classList.add('mf-state-label');
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'mf-dpick-chip';
+    chip.id = sel.id + '-chip';
+    chip.setAttribute('aria-haspopup', 'listbox');
+    chip.setAttribute('aria-expanded', 'false');
+    var panel = document.createElement('div');
+    panel.className = 'mf-dpick-panel';
+    panel.id = sel.id + '-panel';
+    panel.hidden = true;
+    panel.setAttribute('role', 'listbox');
+    chip.setAttribute('aria-controls', panel.id);
+    sel.parentNode.insertBefore(chip, sel.nextSibling);
+    sel.parentNode.insertBefore(panel, chip.nextSibling);
+
+    function names() {
+      return opts.names ? opts.names(sel) : null;
+    }
+    function displayName(o, map) {
+      if (map && map[o.value] !== undefined) return map[o.value];
+      return opts.nameFor
+        ? opts.nameFor(o) : String(o.textContent || '');
+    }
+    function syncChip() {
+      var o = sel.options[sel.selectedIndex];
+      var map = names();
+      chip.textContent = '';
+      if (!o) {
+        var nm0 = document.createElement('span');
+        nm0.className = 'mf-dpick-chip-name';
+        nm0.textContent = opts.emptyText || 'Pick a model';
+        chip.appendChild(nm0);
+        return;
+      }
+      var name = displayName(o, map);
+      chip.appendChild(mfMarkEl(
+        opts.labFor ? opts.labFor(o.value, name) : null,
+        (name || '?').trim().charAt(0).toUpperCase()));
+      var nm = document.createElement('span');
+      nm.className = 'mf-dpick-chip-name';
+      nm.textContent = name;
+      chip.appendChild(nm);
+    }
+    function buildPanel() {
+      var map = names();
+      panel.textContent = '';
+      function row(o) {
+        if (o.dataset.tierSep) {
+          var th = document.createElement('div');
+          th.className = 'mf-tier-head';
+          th.textContent = o.textContent;
+          panel.appendChild(th);
+          return;
+        }
+        var name = displayName(o, map);
+        var off = o.disabled
+          || (opts.unavailable && opts.unavailable(o));
+        if (opts.nameFor) name = name.replace(/\\s*\\(unavailable\\)\\s*$/, '');
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'mf-pick-row';
+        b.dataset.mfPick = o.value;
+        b.setAttribute('role', 'option');
+        if (o.value === sel.value) b.classList.add('on');
+        if (off) b.disabled = true;
+        b.appendChild(mfMarkEl(
+          opts.labFor ? opts.labFor(o.value, name) : null,
+          (name || '?').trim().charAt(0).toUpperCase()));
+        var nm = document.createElement('span');
+        nm.className = 'mf-pick-name';
+        nm.textContent = name
+          + (off ? ' (unavailable)' : '');
+        b.appendChild(nm);
+        b.addEventListener('click', function () {
+          sel.value = o.value;
+          sel.dispatchEvent(new Event('change',
+            { bubbles: true }));
+          syncChip();
+          panel.hidden = true;
+          mfCloseDesignedPanels(null);
+        });
+        panel.appendChild(b);
+      }
+      [].forEach.call(sel.children, function (node) {
+        if (node.tagName === 'OPTGROUP') {
+          var h = document.createElement('div');
+          h.className = 'mf-tier-head';
+          h.textContent = node.label;
+          panel.appendChild(h);
+          [].forEach.call(node.children, row);
+        } else if (node.tagName === 'OPTION') {
+          row(node);
+        }
+      });
+    }
+    chip.addEventListener('click', function () {
+      if (panel.hidden) {
+        mfCloseDesignedPanels(panel);
+        syncChip();
+        buildPanel();
+        panel.hidden = false;
+        chip.setAttribute('aria-expanded', 'true');
+      } else {
+        panel.hidden = true;
+        chip.setAttribute('aria-expanded', 'false');
+        mfCloseDesignedPanels(null);
+      }
+    });
+    sel.addEventListener('change', syncChip);
+    if (window.MutationObserver) {
+      new MutationObserver(syncChip).observe(sel,
+        { childList: true });
+    }
+    syncChip();
+  }
+
+  // The enhance selector in every mode it serves: Video,
+  // Image (generate and edit), Audio, and the Shorts and
+  // Drama script helpers riding the same list.
+  ['prompt-draft-model', 'image-draft-model',
+   'image-edit-draft-model', 'short-draft-model',
+   'drama-draft-model', 'audio-draft-model']
+    .forEach(function (id) {
+      mfDesignedPicker(byId(id), {
+        labFor: function (v) { return mfDraftLab(v); },
+        names: mfDraftNames,
+        emptyText: 'Pick a model'
+      });
+    });
+
+  // The Clone model list and the movie makers' model
+  // lists: catalog models, lab logos, the same panel.
+  ['ec-model', 'mf1-model', 'mf2-model'].forEach(function (id) {
+    mfDesignedPicker(byId(id), {
+      labFor: function (v) { return window.mfLabFor(v); },
+      unavailable: function (o) {
+        return /\\(unavailable\\)\\s*$/.test(o.textContent || '');
+      },
+      emptyText: 'Pick a model'
+    });
+  });
+
+  // ---- Prompt first in Image and Audio ------------------
+  // Video's composer order is mode switch, prompt, then
+  // the model row with Generate. The Image and Audio
+  // prompt wraps move to the same place: ahead of the
+  // composer row, shown only in their own mode.
+  var comp = byId('composer');
+  var crow = comp ? comp.querySelector('.composer-row') : null;
+  var ipw = byId('image-gen-prompt-wrap');
+  var apw = byId('audio-gen-prompt-wrap');
+  if (comp && crow) {
+    if (ipw) comp.insertBefore(ipw, crow);
+    if (apw) comp.insertBefore(apw, crow);
+  }
+  function mfSyncMovedPrompts() {
+    if (apw) apw.style.display = audioMode ? '' : 'none';
+    if (ipw) {
+      if (!imageMode) {
+        ipw.style.display = 'none';
+      } else {
+        var l = (typeof imageLane === 'function')
+          ? imageLane() : null;
+        ipw.style.display = (l && l.edit) ? 'none' : '';
+      }
+    }
+  }
+  if (typeof setImageMode === 'function') {
+    var mfPrevSetImage = setImageMode;
+    setImageMode = function (on) {
+      mfPrevSetImage(on);
+      mfSyncMovedPrompts();
+    };
+  }
+  if (typeof setAudioMode === 'function') {
+    var mfPrevSetAudio = setAudioMode;
+    setAudioMode = function (on) {
+      mfPrevSetAudio(on);
+      mfSyncMovedPrompts();
+    };
+  }
+  mfSyncMovedPrompts();
+})();
+</script>
 </body></html>"""
 )
 
@@ -52860,7 +53386,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav></footer>
+<footer><span class="foot-brand"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg>Moonfactory</span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -53501,7 +54027,7 @@ async function loadJobs(keepPages) {
         '<a href="/">Studio</a><a href="/help">Help</a>'
         '<a href="/terms">Terms</a><a href="/privacy">Privacy</a>'
         '<a href="/acceptable-use">Acceptable use</a>'
-        '<a href="/support">Support</a></nav></footer>\n'
+        '<a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>\n'
         "<script>\n" + script + "</script>\n"
         "</body></html>")
 

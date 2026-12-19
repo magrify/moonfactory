@@ -44,6 +44,9 @@ const server = http.createServer((req, res) => {
   if (p.startsWith('/api/')) return send(res, 404, '{"detail":"not backed locally"}');
   if (p === '/sw.js') return send(res, 200, '', 'text/javascript');
   if (p === '/manifest.webmanifest') return send(res, 200, '{"name":"Moonfactory","icons":[]}');
+  if (p.startsWith('/cinematic/logos/')) {
+    return sendFile(res, path.join(ROOT, 'platform', 'cinematic', 'logos', path.basename(p)));
+  }
   if (p.startsWith('/cinematic/')) {
     return sendFile(res, path.join(ROOT, 'platform', 'cinematic', path.basename(p)));
   }

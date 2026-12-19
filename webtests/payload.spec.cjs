@@ -273,4 +273,40 @@ test.describe('submission through a stubbed test backend', () => {
     await expect(page.locator('#job-msg')).not.toHaveText('');
     await expect(page.locator('#create')).toBeEnabled();
   });
+  test('soul id: character-driven image job still resolves to the lane', async ({ page }) => {
+    // Fix batch 2 (2026-12-18): Soul ID left the picker and
+    // the tiles, but the lane stays in the hidden select and
+    // the character flow routes to it exactly as before.
+    // This drives the same state path: the lane picked in
+    // the image select (what a saved character pick sets)
+    // plus a character in the character select.
+    await page.click('#mode-image');
+    await page.waitForTimeout(400);
+    const setup = await page.evaluate(() => {
+      const sel = document.getElementById('image-model');
+      const has = [...sel.options].some(o => o.value === 'soul_id');
+      if (has) {
+        sel.value = 'soul_id';
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      const cs = document.getElementById('image-character');
+      const o = document.createElement('option');
+      o.value = 'char-test'; o.textContent = 'Test Character';
+      cs.appendChild(o);
+      cs.value = 'char-test';
+      cs.dispatchEvent(new Event('change', { bubbles: true }));
+      const lane = (window.cfg && cfg.image_models || [])
+        .find(m => m.id === 'soul_id');
+      return { has, refs: !!(lane && lane.inputs
+        && lane.inputs.references) };
+    });
+    expect(setup.has).toBe(true);
+    await page.waitForTimeout(300);
+    await page.fill('#image-gen-prompt', 'Portrait of my character');
+    const d = await build(page);
+    expect(d).not.toBeNull();
+    expect(d.kind).toBe('image');
+    expect(d.body.image_model).toBe('soul_id');
+    if (setup.refs) expect(d.body.character_id).toBe('char-test');
+  });
 });

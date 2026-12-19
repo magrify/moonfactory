@@ -181,15 +181,23 @@ test.describe('fix batch 1 — phone', () => {
       !!document.getElementById('prompt-help-wrap')
         .closest('.mf-panel'));
     expect(inPanel).toBe(false);
-    await expect(page.locator('#prompt-draft-model')).toBeVisible();
+    // Superseded in part by fix batch 2 (2026-12-18): the
+    // draft-model selects are hidden state now; the visible
+    // control is the designed picker chip that batch 2 builds
+    // over each select. The batch 2 block below asserts the
+    // chips and panels in full.
+    await expect(page.locator('#prompt-draft-model')).toBeHidden();
+    await expect(page.locator('#prompt-draft-model-chip')).toBeVisible();
     await expect(page.locator('#prompt-help-btn')).toBeVisible();
     // Image: its own improve control (already the pattern).
     await id(page, 'mode-image').tap();
-    await expect(page.locator('#image-draft-model')).toBeVisible();
+    await expect(page.locator('#image-draft-model')).toBeHidden();
+    await expect(page.locator('#image-draft-model-chip')).toBeVisible();
     await expect(page.locator('#image-help-btn')).toBeVisible();
     // Audio: now carries one too, wired for its prompt field.
     await id(page, 'mode-audio').tap();
-    await expect(page.locator('#audio-draft-model')).toBeVisible();
+    await expect(page.locator('#audio-draft-model')).toBeHidden();
+    await expect(page.locator('#audio-draft-model-chip')).toBeVisible();
     await expect(page.locator('#audio-help-btn')).toBeVisible();
   });
 
@@ -337,10 +345,339 @@ test.describe('fix batch 1 — the plus follows the model (item 9)', () => {
     await expect(plus(page)).toBeVisible();
   });
 
-  test('audio: no current lane takes references, so no plus', async ({ page }) => {
+  test('audio: the plus follows each lane\u2019s declared references', async ({ page }) => {
+    // Superseded by the audio reference wave (2026-12-18,
+    // fix batch 2 run): the batch 1 premise "no current lane
+    // takes references" stopped being true when the config
+    // gained reference-capable audio lanes. The default
+    // ElevenLabs v3 declares no inputs, so no plus; Open
+    // Suno declares reference inputs, so the plus shows.
     await id(page, 'mode-audio').tap();
     await expect(plus(page)).toBeHidden();
     await pickFromPanel(page, 'open_suno');
+    await expect(plus(page)).toBeVisible();
+    await pickFromPanel(page, 'elevenlabs_v3');
     await expect(plus(page)).toBeHidden();
+  });
+});
+
+// ---------------------------------------------------------------
+// Fix batch 2 (2026-12-18): every model picker follows the
+// YouArt pattern (designed panel, real lab logo, clean name);
+// the enhance selector is designed in all three modes with
+// cleaned names; the Image and Audio prompts lead the
+// composer; Soul ID is out of the picker and the tiles; the
+// account cluster is pinned to the mast's right edge; the
+// footer copyright line sits on one line at the bottom right.
+test.describe('fix batch 2 — phone', () => {
+  test.use({ viewport: { width: 393, height: 852 }, hasTouch: true });
+
+  const DRAFT_DEFAULT = 'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free';
+  const JUNK = /FP8|Abliterated|Heretic|E2EE|1017/;
+
+  test('enhance: designed picker, clean names, default, payload carries the pick', async ({ page }) => {
+    const helps = [];
+    await stubSignedIn(page);
+    await page.route('**/api/prompt-help', async route => {
+      helps.push(route.request().postDataJSON() || {});
+      await route.fulfill({ status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ text: 'A sharper, richer prompt',
+          unchanged: false, draft_model: DRAFT_DEFAULT }) });
+    });
+    await boot(page);
+    // No visible native select offers the enhance list.
+    await expect(page.locator(
+      'select#prompt-draft-model:visible, select#image-draft-model:visible, select#audio-draft-model:visible'))
+      .toHaveCount(0);
+    // The chip shows the house default, Nemotron 3 Ultra 550B.
+    const chip = page.locator('#prompt-draft-model-chip');
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText('Nemotron 3 Ultra 550B');
+    // The panel: full list, clean names, lab logos, no junk.
+    await chip.tap();
+    const panel = page.locator('#prompt-draft-model-panel');
+    await expect(panel).toBeVisible();
+    const rows = panel.locator('.mf-pick-row');
+    await expect(rows).toHaveCount(44);
+    expect(await panel.innerText()).not.toMatch(JUNK);
+    const nemRow = panel.locator('[data-mf-pick="' + DRAFT_DEFAULT + '"]');
+    await expect(nemRow.locator('img.mf-pick-logo'))
+      .toHaveAttribute('src', /\/cinematic\/logos\/nvidia\.svg$/);
+    const gemRow = panel.locator('[data-mf-pick="openrouter:google/gemma-4-31b-it:free"]');
+    await expect(gemRow.locator('img.mf-pick-logo'))
+      .toHaveAttribute('src', /\/cinematic\/logos\/google\.svg$/);
+    // Improve with the default: the request carries the
+    // default id and the prompt is replaced.
+    await page.locator('#prompt-draft-model-panel').evaluate(p => { p.hidden = true; });
+    await page.fill('#prompt', 'a cat on a roof');
+    await page.locator('#prompt-help-btn').tap();
+    await expect.poll(() => helps.length).toBe(1);
+    expect(helps[0].draft_model).toBe(DRAFT_DEFAULT);
+    await expect(page.locator('#prompt'))
+      .toHaveValue('A sharper, richer prompt');
+    // Pick a different model in the panel: the next request
+    // carries that pick, proving the selector still works.
+    await chip.tap();
+    await panel.locator('[data-mf-pick="gemini:gemini-3.8-flash"]').tap();
+    await expect(page.locator('#prompt-draft-model-chip'))
+      .toContainText('Gemini 3.8 Flash');
+    expect(await page.evaluate(() =>
+      document.getElementById('prompt-draft-model').value))
+      .toBe('gemini:gemini-3.8-flash');
+    await page.fill('#prompt', 'a dog in snow');
+    await page.locator('#prompt-help-btn').tap();
+    await expect.poll(() => helps.length).toBe(2);
+    expect(helps[1].draft_model).toBe('gemini:gemini-3.8-flash');
+    await expect(page.locator('#prompt'))
+      .toHaveValue('A sharper, richer prompt');
+  });
+
+  test('enhance: image and audio carry the same designed selector', async ({ page }) => {
+    await boot(page);
+    await id(page, 'mode-image').tap();
+    const ichip = page.locator('#image-draft-model-chip');
+    await expect(ichip).toBeVisible();
+    await expect(ichip).toContainText('Nemotron 3 Ultra 550B');
+    await ichip.tap();
+    const ipanel = page.locator('#image-draft-model-panel');
+    await expect(ipanel.locator('.mf-pick-row')).toHaveCount(44);
+    expect(await ipanel.innerText()).not.toMatch(JUNK);
+    await id(page, 'mode-audio').tap();
+    const achip = page.locator('#audio-draft-model-chip');
+    await expect(achip).toBeVisible();
+    await expect(achip).toContainText('Nemotron 3 Ultra 550B');
+    await achip.tap();
+    const apanel = page.locator('#audio-draft-model-panel');
+    await expect(apanel.locator('.mf-pick-row')).toHaveCount(44);
+    expect(await apanel.innerText()).not.toMatch(JUNK);
+  });
+
+  test('composer order: prompt above model row above Generate, every mode', async ({ page }) => {
+    await boot(page);
+    const tops = () => page.evaluate(() => {
+      const y = i => document.getElementById(i)
+        .getBoundingClientRect().top;
+      const mode = document.getElementById('image-gen-prompt-wrap')
+        .offsetParent !== null ? 'image'
+        : document.getElementById('audio-gen-prompt-wrap')
+          .offsetParent !== null ? 'audio' : 'video';
+      const pid = mode === 'image' ? 'image-gen-prompt'
+        : mode === 'audio' ? 'audio-gen-prompt' : 'prompt';
+      return { mode, prompt: y(pid), chip: y('chip-model'),
+        create: y('create') };
+    });
+    let t = await tops();
+    expect(t.mode).toBe('video');
+    expect(t.prompt).toBeLessThan(t.chip);
+    expect(t.chip).toBeLessThan(t.create);
+    await id(page, 'mode-image').tap();
+    t = await tops();
+    expect(t.mode).toBe('image');
+    expect(t.prompt).toBeLessThan(t.chip);
+    expect(t.chip).toBeLessThan(t.create);
+    await id(page, 'mode-audio').tap();
+    t = await tops();
+    expect(t.mode).toBe('audio');
+    expect(t.prompt).toBeLessThan(t.chip);
+    expect(t.chip).toBeLessThan(t.create);
+    await id(page, 'mode-video').tap();
+    const wraps = await page.evaluate(() => ({
+      img: document.getElementById('image-gen-prompt-wrap')
+        .offsetParent !== null,
+      aud: document.getElementById('audio-gen-prompt-wrap')
+        .offsetParent !== null }));
+    expect(wraps).toEqual({ img: false, aud: false });
+  });
+
+  test('generation pickers: rows carry real lab logos that serve 200', async ({ page }) => {
+    await boot(page);
+    const want = {
+      video: { seedance: 'bytedance', veo3: 'gemini', grok: 'xai',
+        kling3: 'kling', flux31_video: 'flux', minimax_h3: 'minimax',
+        ltx25: 'lightricks', runway_gen45: 'runway', pika22: 'pika',
+        vidu_q3: 'vidu', luma_ray32: 'luma', hunyuan15: 'hunyuan',
+        pixverse_v6: 'pixverse', 'wan2.2': 'alibaba' },
+      image: { nano_banana_pro: 'gemini', flux2_pro: 'flux',
+        gpt_image2: 'openai', mai_image27: 'microsoft',
+        midjourney_v7: 'midjourney', sdxl_ovh: 'stability',
+        krea2_verite: 'krea', house: 'moonfactory',
+        seedream55: 'bytedance', qwen_image20: 'qwen' },
+      audio: { elevenlabs_v3: 'elevenlabs', open_suno: 'suno',
+        seed_audio_15: 'bytedance', minimax_music2: 'minimax' },
+    };
+    for (const mode of ['video', 'image', 'audio']) {
+      if (mode !== 'video') await id(page, 'mode-' + mode).tap();
+      await id(page, 'choose-model').tap();
+      const list = page.locator('[data-mf-picker="' + mode + '"]');
+      await expect(list).toBeVisible();
+      for (const [mid, lab] of Object.entries(want[mode])) {
+        const img = list.locator('[data-mf-pick="' + mid
+          + '"] img.mf-pick-logo');
+        await expect(img, mode + ':' + mid).toHaveCount(1);
+        await expect(img).toHaveAttribute('src',
+          new RegExp('/cinematic/logos/' + lab + '\\.svg$'));
+        const src = await img.getAttribute('src');
+        const resp = await page.request.get(
+          new URL(src, target).href);
+        expect(resp.status(), mode + ':' + mid + ' logo').toBe(200);
+      }
+      await page.locator('#model-panel [data-close-panel]').tap();
+      await expect(page.locator('#model-panel')).toBeHidden();
+    }
+  });
+
+  test('soul id: no picker row, no tile, lane stays in the hidden select', async ({ page }) => {
+    await boot(page);
+    await id(page, 'mode-image').tap();
+    await id(page, 'choose-model').tap();
+    await expect(page.locator(
+      '[data-mf-picker="image"] [data-mf-pick="soul_id"]'))
+      .toHaveCount(0);
+    await expect(page.locator('.mtile[data-mf-model="soul_id"]'))
+      .toHaveCount(0);
+    const inSelect = await page.evaluate(() =>
+      [...document.getElementById('image-model').options]
+        .some(o => o.value === 'soul_id'));
+    expect(inSelect).toBe(true);
+  });
+
+  test('tiles: no-output tiles wear the lab logo, media still wins', async ({ page }) => {
+    await boot(page);
+    const tiles = await page.evaluate(() =>
+      [...document.querySelectorAll('.mtile')].map(t => ({
+        id: t.dataset.mfModel,
+        logo: (t.querySelector('img.mtile-logo') || {})
+          .getAttribute ? t.querySelector('img.mtile-logo')
+            .getAttribute('src') : null,
+        media: !!t.querySelector('img:not(.mtile-logo)'),
+        letter: !!t.querySelector('.mtile-letter-big'),
+      })));
+    expect(tiles.length).toBeGreaterThan(5);
+    const byIdMap = Object.fromEntries(tiles.map(t => [t.id, t]));
+    // Featured tiles in this preview carry no gallery media,
+    // so the sourced labs show their marks.
+    expect(byIdMap.seedance.logo).toMatch(/logos\/bytedance\.svg$/);
+    expect(byIdMap.kling3.logo).toMatch(/logos\/kling\.svg$/);
+    expect(byIdMap.house.logo).toMatch(/logos\/moonfactory\.svg$/);
+    // Higgsfield (Soul 2.0) has no sourced mark: letter stays.
+    expect(byIdMap.soul2.logo).toBeNull();
+    expect(byIdMap.soul2.letter).toBe(true);
+    // A tile never carries both a real output and the logo.
+    for (const t of tiles) {
+      if (t.media) expect(t.logo).toBeNull();
+    }
+    const resp = await page.request.get(new URL(
+      '/cinematic/logos/bytedance.svg', target).href);
+    expect(resp.status()).toBe(200);
+  });
+
+  test('mast: account cluster pinned to the right edge (phone)', async ({ page }) => {
+    await stubSignedIn(page);
+    await boot(page);
+    await expect(page.locator('#mast-balance')).toBeVisible();
+    await expect(page.locator('#avatar')).toBeVisible();
+    const m = await page.evaluate(() => {
+      const h = document.querySelector('header')
+        .getBoundingClientRect();
+      const a = document.getElementById('avatar')
+        .getBoundingClientRect();
+      return { edge: h.right, avatarRight: a.right };
+    });
+    expect(Math.abs(m.edge - m.avatarRight)).toBeLessThanOrEqual(4);
+  });
+
+  test('footer: copyright line, dofollow Magrify link, one line (phone)', async ({ page }) => {
+    await boot(page);
+    const f = await page.evaluate(() => {
+      const el = document.querySelector('.foot-copy');
+      const a = el.querySelector('a');
+      const r = el.getBoundingClientRect();
+      return { text: el.textContent, href: a.getAttribute('href'),
+        rel: a.getAttribute('rel'), h: r.height,
+        sw: el.scrollWidth, cw: el.clientWidth };
+    });
+    expect(f.text).toBe('© 2026 Moonfactory. All rights reserved. A Magrify company');
+    expect(f.href).toBe('https://magrify.com');
+    expect(f.rel === null || !/nofollow/.test(f.rel)).toBe(true);
+    expect(f.h).toBeLessThan(20);
+    expect(f.sw).toBeLessThanOrEqual(f.cw + 1);
+  });
+
+  test('clone and movie model lists ride the designed picker', async ({ page }) => {
+    await boot(page);
+    // The movie maker sits in the Create pane: its model
+    // list rides the designed picker too.
+    await page.evaluate(() => {
+      const f = document.getElementById('mf1-fold');
+      if (f) f.open = true;
+    });
+    await page.waitForTimeout(400);
+    await expect(page.locator('select#mf1-model:visible'))
+      .toHaveCount(0);
+    const mf1Chip = page.locator('#mf1-model-chip');
+    await expect(mf1Chip).toBeVisible();
+    await mf1Chip.scrollIntoViewIfNeeded();
+    await mf1Chip.tap();
+    const mf1Panel = page.locator('#mf1-model-panel');
+    await expect(mf1Panel).toBeVisible();
+    expect(await mf1Panel.locator('.mf-pick-row').count())
+      .toBeGreaterThan(50);
+    const mseed = mf1Panel.locator('[data-mf-pick="seedance"] img.mf-pick-logo');
+    await expect(mseed).toHaveAttribute('src', /logos\/bytedance\.svg$/);
+    // The Clone pane's model list, same treatment.
+    await page.evaluate(() => {
+      document.getElementById('tab-clone').click();
+    });
+    await page.waitForTimeout(400);
+    await expect(page.locator('select#ec-model:visible'))
+      .toHaveCount(0);
+    const ecChip = page.locator('#ec-model-chip');
+    await expect(ecChip).toBeVisible();
+    await ecChip.scrollIntoViewIfNeeded();
+    await ecChip.tap();
+    const ecPanel = page.locator('#ec-model-panel');
+    await expect(ecPanel).toBeVisible();
+    expect(await ecPanel.locator('.mf-pick-row').count())
+      .toBeGreaterThan(10);
+    const seed = ecPanel.locator('[data-mf-pick="seedance"] img.mf-pick-logo');
+    await expect(seed).toHaveAttribute('src', /logos\/bytedance\.svg$/);
+  });
+
+  test('naming: no raw variant tokens in visible studio text', async ({ page }) => {
+    await boot(page);
+    await id(page, 'choose-model').tap();
+    await expect(page.locator('#model-panel')).toBeVisible();
+    const visible = await page.evaluate(() => document.body.innerText);
+    expect(visible).not.toMatch(JUNK);
+  });
+});
+
+test.describe('fix batch 2 — desktop', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('mast: account cluster pinned to the right edge (desktop)', async ({ page }) => {
+    await stubSignedIn(page);
+    await boot(page);
+    await expect(page.locator('#avatar')).toBeVisible();
+    const m = await page.evaluate(() => {
+      const h = document.querySelector('header')
+        .getBoundingClientRect();
+      const a = document.getElementById('avatar')
+        .getBoundingClientRect();
+      return { edge: h.right, avatarRight: a.right };
+    });
+    expect(Math.abs(m.edge - m.avatarRight)).toBeLessThanOrEqual(4);
+  });
+
+  test('footer: copyright line on one line (desktop)', async ({ page }) => {
+    await boot(page);
+    const f = await page.evaluate(() => {
+      const el = document.querySelector('.foot-copy');
+      const r = el.getBoundingClientRect();
+      return { h: r.height, sw: el.scrollWidth, cw: el.clientWidth };
+    });
+    expect(f.h).toBeLessThan(22);
+    expect(f.sw).toBeLessThanOrEqual(f.cw + 1);
   });
 });
