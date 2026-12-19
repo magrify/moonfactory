@@ -104,6 +104,21 @@ await worker.fetch(new Request("https://moonfactory.app/api/config"));
 check(![...store.keys()].some((k) => k.includes("/api/config")),
   "a Set-Cookie response is never cached");
 
+// Perf round 4: the config payload carries a five minute
+// fresh life (the shell keeps its minute), so the serial
+// config trip after the shell stops hitting the origin on
+// most loads.
+originResponse = () => new Response("cfg", { status: 200 });
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/api/config"));
+check(seen !== null &&
+  resp.headers.get("Cache-Control") === "public, max-age=300",
+  "config carries its five minute cache life to the browser");
+seen = null;
+resp = await worker.fetch(new Request("https://moonfactory.app/api/config"));
+check(seen === null && (await resp.text()) === "cfg",
+  "config second load is served from the edge");
+
 // Perf round 2: the gallery payload caches like the other
 // public startup payloads.
 originResponse = () => new Response("feed", { status: 200 });

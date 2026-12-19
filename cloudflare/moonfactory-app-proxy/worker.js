@@ -18,11 +18,30 @@ const APEX = "moonfactory.app";
 // visible within a minute, the same minute the app itself
 // caches its rate table. Nothing else caches, ever: no
 // account, job, media, checkout, webhook or worker traffic.
+//
+// Perf round 4 (2026-12-19): /api/config alone takes a five
+// minute fresh life. The measured load chain showed the
+// config fetch, fired only after the shell arrives, paying a
+// 1.1-1.4s origin trip on most loads because a 60s fresh life
+// per edge location lapses between visits; five minutes
+// covers the gap between one visitor's loads while the hour
+// of stale-while-revalidate behind it stays as it was. The
+// cost is bounded and read-only: a deploy's catalog or a
+// rate refresh can take up to five minutes to show at one
+// location, and nothing that charges reads this payload —
+// quotes and job creates are uncached endpoints that price
+// at the origin. The shell document keeps its 60s: it IS
+// the app code, its edge key is the path alone with no
+// deploy cache-buster in the app, so a longer fresh life
+// would strand visitors on pre-deploy code after every
+// deploy and mask the live check each deploy runs. Its
+// stale window already shields the common case; the shell's
+// real cost is its size, which is the app split's job.
 const EDGE_CACHE = {
   "/": 60, "/library": 60, "/gallery": 300, "/pricing": 60,
   "/terms": 300, "/privacy": 300, "/acceptable-use": 300,
   "/support": 300, "/api-docs": 300, "/help": 300,
-  "/api/config": 60, "/api/effects": 60,
+  "/api/config": 300, "/api/effects": 60,
   "/api/camera-presets": 60, "/api/gallery": 60,
   "/favicon.ico": 86400, "/manifest.webmanifest": 86400,
   "/og-card.png": 86400,
@@ -52,7 +71,8 @@ const EDGE_CACHE_PREFIXES = ["/icons/", "/lottie/", "/help/",
 // seconds past its fresh life while one background fetch
 // refreshes it, so a visitor never waits on the origin for a
 // listed surface unless the location has been silent longer
-// than the stale window. The fresh lives above are unchanged,
+// than the stale window. The fresh lives above are unchanged
+// (round 4's config life is the one exception, noted there),
 // so a deploy or a rate refresh still lands within a minute
 // for the next load after the refresh fires.
 const EDGE_STALE = 3600;

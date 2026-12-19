@@ -50,6 +50,20 @@ session can see different prices. Account, job, media,
 checkout, webhook and worker traffic never caches. A deploy
 is visible within a minute.
 
+Perf round 4 (2026-12-19) gave the config payload a five
+minute fresh life, the one exception to the minute above:
+the measured load chain showed the config fetch, fired only
+after the shell arrives, paying a full origin trip on most
+loads because a minute per edge location lapses between
+visits. Nothing that charges reads the cached config (quotes
+and creates price at the origin), so the bounded cost is a
+catalog or rate refresh taking up to five minutes to show at
+one location. The shell document deliberately keeps its
+minute: it is the app code itself, keyed by path alone with
+no deploy cache-buster, and a longer life would strand
+visitors on pre-deploy code and mask each deploy's live
+check.
+
 Perf round 2 (2026-12-18) added two things. Stale while
 revalidate: an aged copy is served on sight for up to an
 hour past its fresh life while one background fetch
