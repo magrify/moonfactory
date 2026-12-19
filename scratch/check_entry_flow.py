@@ -105,8 +105,16 @@ check('id="tab-tryit"' not in HTML and "Try It" not in HTML,
       "no Try It markup ships in the studio page")
 check('<button class="btn" id="tab-create">Create</button>' in HTML,
       "the Create tab paints active")
-check('<h2 id="composer-heading">Create</h2>' in HTML,
-      "the composer heading paints as Create")
+# Studio redesign round 3 (2026-12-18): the card heading
+# over the composer is gone. The composer is the page
+# now, the shape Higgsfield, YouArt and BeatAPI share,
+# and a heading above the prompt was one of the stacked
+# text layers Jack ordered cut. This pin replaces the
+# one that pinned the heading's first paint.
+check('id="composer-heading"' not in HTML
+      and '<div class="composer" id="composer">' in HTML,
+      "no card heading over the composer; the composer "
+      "itself is the first paint")
 check("Build your video first. When you hit Create, you sign in"
       in HTML,
       "the guest composer note is part of the first paint")

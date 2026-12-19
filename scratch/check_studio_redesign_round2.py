@@ -29,6 +29,17 @@ markup order, the copy, the seed wiring in source, and
 dry-runs the serve-time seed transform against APP_HTML
 with fake items to prove the needles land.
 
+Correction (2026-12-18, studio redesign round 3): the
+rail this file seeded with raw gallery outputs is now a
+curated set of model tiles, the composer note moved
+under the composer, and the start image zone and the
+reference tray open inside the composer's attach sheet.
+The panel order and copy pins below follow the new
+shape where they had to; the seed transform itself is
+pinned in check_studio_redesign_round3.py, and this
+file keeps the pins round 2 still owns (prompt first,
+the copy cuts, the slim drop zones, the two clocks).
+
 Run:  mf-venv python scratch/check_studio_redesign_round2.py
 """
 import json
@@ -64,9 +75,13 @@ check(HTML.index('id="prompt-chips"') < HTML.index('id="dropzone"'),
       "the chips ride with the composer, above the attachments")
 
 # -- the stacked paragraphs are gone from the top ---------
-check(HTML.index('id="composer-note"') < HTML.index('id="mode-video"')
+# Round 3 (2026-12-18): the note now sits under the
+# composer as one small line, so it reads after the mode
+# toggle in the page, still far above the value strip.
+check(HTML.index('id="mode-video"') < HTML.index('id="composer-note"')
       < HTML.index('id="value-strip"'),
-      "no value strip stacked under the composer note")
+      "the note is one small line under the composer, "
+      "not a paragraph stacked over it")
 check(HTML.index('id="house-price"') < HTML.index('id="value-strip"')
       < HTML.index('id="create"'),
       "value strip sits at the quote, above the Create button")
@@ -84,64 +99,38 @@ check("padding:18px 16px" in SRC and "padding:30px 20px" not in SRC,
       "drop zones are slimmed down")
 
 # -- first paint imagery: the serve-time seed --------------
+# Round 3 (2026-12-18): the seed now carries curated
+# model tiles (window.MF_MODEL_SEED) beside the gallery
+# feed, and the tile renderer is _model_tile_html. The
+# transform itself is pinned in the round 3 check; the
+# pins here keep round 2's guarantees (first paint, two
+# clocks, no double build).
 for frag in ("def _seeded_studio_shell(",
-             "def _showcase_tile_html(",
+             "def _model_tile_html(",
              "html_text is APP_HTML",
              "window.MF_GALLERY_SEED = ",
+             "window.MF_MODEL_SEED = ",
              "_gallery_visible_items",
              "gallery_visible(job)"):
     check(frag in SRC, "seed wiring present: " + frag)
 check("if (window.MF_GALLERY_SEED && window.MF_GALLERY_SEED.length)"
-      in SRC, "the page script consumes the seed")
+      in SRC, "the page script consumes the gallery seed")
 check("mfIndexThumbs(window.MF_GALLERY_SEED)" in SRC
-      and "mfBuildShowcase(window.MF_GALLERY_SEED)" in SRC,
-      "seed feeds the thumb index and the showcase")
+      and "mfBuildShowcase(window.MF_MODEL_SEED)" in SRC,
+      "seed feeds the thumb index and the model rail")
 check("if (rail.children.length) return;" in SRC,
       "server rendered tiles are never built twice")
 check("function mfRefreshCardThumbs()" in SRC
       and "mfRefreshCardThumbs();" in SRC,
       "late gallery thumbs trade letter tiles up in place")
-check(SRC.count("fetch('/api/config')") >= 1
-      and SRC.count("fetch('/api/gallery')") >= 1
-      and "Promise.all([" not in SRC.split(
-          "window.MF_GALLERY_SEED", 1)[1].split(
-          "</script>", 1)[0],
+_boot = SRC.split("mfBindServerTiles();", 1)[1].split(
+    "</script>", 1)[0]
+check("fetch('/api/config')" in _boot
+      and "fetch('/api/gallery')" in _boot
+      and "Promise.all([" not in _boot,
       "config and gallery fetches run on their own clocks")
-
-# -- dry run: the seed transform lands on the real shell ---
-fake = [
-    {"id": "job1", "kind": "video", "model": "Seedance 2.5",
-     "thumb_url": "/files/a.jpg", "file_url": "/files/a.mp4"},
-    {"id": "job2", "kind": "image", "model": "Nano Banana Pro",
-     "thumb_url": "/files/b.jpg", "file_url": "/files/b.jpg"},
-]
-cards = "".join(
-    '<a class="scard" href="/gallery">'
-    f'<img src="{it["thumb_url"]}" alt="" loading="lazy" '
-    'decoding="async">'
-    + ("" if it["kind"] == "image"
-       else '<span class="playbadge">▶</span>')
-    + f'<span class="scard-label">{it["model"]}</span></a>'
-    for it in fake)
-seeded = HTML.replace(
-    'showcase-rail" style="display:none"></div>',
-    'showcase-rail">' + cards + "</div>", 1)
-seeded = seeded.replace(
-    'showcase-cap" style="display:none">', 'showcase-cap">', 1)
-seed = json.dumps(fake).replace("</", "<\\/")
-seeded = seeded.replace(
-    "</section>",
-    "</section>\n  <script>window.MF_GALLERY_SEED = "
-    + seed + ";</script>", 1)
-check(seeded != HTML and 'id="showcase-rail">' in seeded
-      and seeded.count('class="scard"') == 2,
-      "the seed transform renders the rail into the shell")
-check("window.MF_GALLERY_SEED = [" in seeded
-      and seeded.index('id="showcase-rail"')
-      < seeded.index("window.MF_GALLERY_SEED"),
-      "the seed script rides under the showcase section")
-check('id="showcase-rail" style="display:none"' not in seeded,
-      "the seeded rail is not hidden")
+check('showcase-rail" style="display:none"></div>' in HTML,
+      "the shell carries the hidden rail the seed fills")
 
 if failures:
     print("\n%d pin(s) failed" % len(failures))
