@@ -49,7 +49,7 @@ LOGOS = ROOT / "platform" / "cinematic" / "logos"
 disk = {p.name[:-len(".svg")]: p.read_bytes()
         for p in sorted(LOGOS.glob("*.svg"))}
 
-check(len(disk) == 34, f"34 logo files on disk ({len(disk)})")
+check(len(disk) == 43, f"43 logo files on disk ({len(disk)})")
 check(set(app._LOGO_HASHED) == set(disk),
       "the hash map covers every logo on disk, no more, no less")
 bad = [stem for stem, body in disk.items()
@@ -132,7 +132,7 @@ try:
                 and "86400" in r.headers.get("cache-control", "")):
             wrong.append(stem)
     check(not wrong,
-          f"route serves all 34 hashed names byte-identical "
+          f"route serves all 43 hashed names byte-identical "
           f"with the day cache ({wrong})")
     r = client.get("/cinematic/logos/gemini.svg")
     check(r.status_code == 200 and r.content == disk["gemini"],

@@ -55,6 +55,12 @@ WHITE_OK = {
             "official color artwork found",
     "lightricks": "mark ships monochrome in the LobeHub set",
     "recraft": "mark ships monochrome in both icon sets",
+    "sonilo": "Sonilo's mark ships white on dark in Sonilo's "
+              "own UI (logo-labs pass, 2026-12-19)",
+    "vidlab": "VidLab's mark is white on black by brand "
+              "(logo-labs pass, 2026-12-19)",
+    "vidra": "Vidra is VidLab's own model and wears VidLab's "
+             "white-on-black mark (logo-labs pass, 2026-12-19)",
 }
 
 # Brand color values that must appear in each treated file.
@@ -75,6 +81,13 @@ MUST_CARRY = {
     "alibaba": ["#FF6A00"],
     "moonshot": ["#027AFF"],
     "fal": ["#EC0648"],
+    # Logo-labs pass (2026-12-19): the new labs' brand colors.
+    "skyreels": ["#4D5EFF", "#00FFCE"],
+    "longcat": ["#29E154"],
+    "happyhorse": ["#FF6A00"],
+    "happywan": ["#FF6A00"],
+    "higgsfield": ["#D1FE17"],
+    "magi": ["#8E612A"],
 }
 
 fails = []
@@ -87,12 +100,13 @@ def check(cond, msg):
 
 
 files = {p.stem: p.read_text() for p in LOGOS.glob("*.svg")}
-check(len(files) == 34, f"expected 34 logo files, found {len(files)}")
+check(len(files) == 43, f"expected 43 logo files, found {len(files)}")
 
 for name, text in sorted(files.items()):
     fills = set(re.findall(r'fill="([^"]+)"', text))
     stops = set(re.findall(r'stop-color="([^"]+)"', text))
-    colors = {c.upper() for c in fills | stops}
+    strokes = set(re.findall(r'stroke="([^"]+)"', text))
+    colors = {c.upper() for c in fills | stops | strokes}
     if name in WHITE_OK:
         continue
     if name == "moonfactory":

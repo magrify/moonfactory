@@ -38673,7 +38673,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return "gemini"
         if mid.startswith("grok"):
             return "xai"
-        if mid.startswith(("seedance", "seedream", "seed_audio")):
+        if mid.startswith(("seedance", "seedream", "seed_audio",
+                           "seed_dubbing", "seed_translation",
+                           "seed_stems")):
             return "bytedance"
         if mid.startswith("kling"):
             return "kling"
@@ -38683,6 +38685,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return "alibaba"
         if mid.startswith("pixverse"):
             return "pixverse"
+        if mid.startswith(("open_suno", "suno_")):
+            return "suno"
+        if mid.startswith("sonilo"):
+            return "sonilo"
+        if mid.startswith("vidlab") or mid == "ugc_image1":
+            return "vidlab"
+        if mid.startswith("skyreels"):
+            return "skyreels"
+        if mid.startswith("happyhorse"):
+            return "happyhorse"
+        if mid.startswith("happywan"):
+            return "happywan"
+        if mid.startswith("vidra"):
+            return "vidra"
+        if mid.startswith("magi"):
+            return "magi"
+        if mid == "soul2":
+            return "higgsfield"
+        if mid.startswith("longcat"):
+            return "longcat"
+        if mid == "stock":
+            return "moonfactory"
         return None
 
     def _model_tile_html(tile):
@@ -53229,7 +53253,7 @@ function mfBuildRails(cfgd) {
     };
     for (const id of MF_FEATURED_VIDEO) push(byId[id]);
     const rest = cfgd.models
-      .filter(m => m.available && m.picker_class !== 'uncensored')
+      .filter(m => m.available)
       .sort((a, b) => (a.rate_cents_per_second ?? 1e9)
         - (b.rate_cents_per_second ?? 1e9));
     for (const m of rest) {
@@ -53258,8 +53282,7 @@ function mfBuildRails(cfgd) {
       if (m && !seen.has(m.id)) { seen.add(m.id); picked.push(m); }
     };
     for (const id of MF_FEATURED_IMAGE) push(byId[id]);
-    const rest = cfgd.image_models
-      .filter(m => m.picker_class !== 'uncensored')
+    const rest = cfgd.image_models.slice()
       .sort((a, b) => (a.price_cents ?? 1e9) - (b.price_cents ?? 1e9));
     for (const m of rest) {
       if (picked.length >= 10) break;
@@ -54633,7 +54656,9 @@ if ('serviceWorker' in navigator) {
     var p = function (s) { return id.indexOf(s) === 0; };
     if (p('veo') || p('omni') || p('nano_banana')) return 'gemini';
     if (p('grok')) return 'xai';
-    if (p('seedance') || p('seedream') || p('seed_audio'))
+    if (p('seedance') || p('seedream') || p('seed_audio')
+      || p('seed_dubbing') || p('seed_translation')
+      || p('seed_stems'))
       return 'bytedance';
     if (p('kling')) return 'kling';
     if (p('flux')) return 'flux';
@@ -54654,7 +54679,17 @@ if ('serviceWorker' in navigator) {
     if (p('krea')) return 'krea';
     if (p('sdxl')) return 'stability';
     if (p('elevenlabs')) return 'elevenlabs';
-    if (p('open_suno')) return 'suno';
+    if (p('open_suno') || p('suno_')) return 'suno';
+    if (p('sonilo')) return 'sonilo';
+    if (p('vidlab') || id === 'ugc_image1') return 'vidlab';
+    if (p('skyreels')) return 'skyreels';
+    if (p('happyhorse')) return 'happyhorse';
+    if (p('happywan')) return 'happywan';
+    if (p('vidra')) return 'vidra';
+    if (p('magi')) return 'magi';
+    if (id === 'soul2') return 'higgsfield';
+    if (p('longcat')) return 'longcat';
+    if (id === 'stock') return 'moonfactory';
     return null;
   };
   function mfDraftLab(id) {

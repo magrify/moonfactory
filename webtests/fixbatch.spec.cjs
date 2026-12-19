@@ -502,13 +502,20 @@ test.describe('fix batch 2 — phone', () => {
         kling3: 'kling', flux31_video: 'flux', minimax_h3: 'minimax',
         ltx25: 'lightricks', runway_gen45: 'runway', pika22: 'pika',
         vidu_q3: 'vidu', luma_ray32: 'luma', hunyuan15: 'hunyuan',
-        pixverse_v6: 'pixverse', 'wan2.2': 'alibaba' },
+        pixverse_v6: 'pixverse', 'wan2.2': 'alibaba',
+        skyreels_v4_fast: 'skyreels', happywan: 'happywan',
+        happyhorse: 'happyhorse', vidra3: 'vidra', magi2: 'magi',
+        vidlab15: 'vidlab', grok_unc: 'xai' },
       image: { nano_banana_pro: 'gemini', flux2_pro: 'flux',
         gpt_image2: 'openai', mai_image27: 'microsoft',
         midjourney_v7: 'midjourney', sdxl_ovh: 'stability',
         krea2_verite: 'krea', house: 'moonfactory',
-        seedream55: 'bytedance', qwen_image20: 'qwen' },
+        seedream55: 'bytedance', qwen_image20: 'qwen',
+        soul2: 'higgsfield', longcat: 'longcat',
+        stock: 'moonfactory', ugc_image1: 'vidlab' },
       audio: { elevenlabs_v3: 'elevenlabs', open_suno: 'suno',
+        suno_cover: 'suno', suno_stems: 'suno',
+        sonilo_sfx: 'sonilo',
         seed_audio_15: 'bytedance', minimax_music2: 'minimax' },
     };
     for (const mode of ['video', 'image', 'audio']) {
@@ -566,9 +573,9 @@ test.describe('fix batch 2 — phone', () => {
     expect(byIdMap.seedance.logo).toMatch(/logos\/bytedance-[0-9a-f]{12}\.svg$/);
     expect(byIdMap.kling3.logo).toMatch(/logos\/kling-[0-9a-f]{12}\.svg$/);
     expect(byIdMap.house.logo).toMatch(/logos\/moonfactory-[0-9a-f]{12}\.svg$/);
-    // Higgsfield (Soul 2.0) has no sourced mark: letter stays.
-    expect(byIdMap.soul2.logo).toBeNull();
-    expect(byIdMap.soul2.letter).toBe(true);
+    // Soul 2.0 wears its lab's mark: Higgsfield (logo-labs
+    // pass, 2026-12-19).
+    expect(byIdMap.soul2.logo).toMatch(/logos\/higgsfield-[0-9a-f]{12}\.svg$/);
     // A tile never carries both a real output and the logo.
     for (const t of tiles) {
       if (t.media) expect(t.logo).toBeNull();
