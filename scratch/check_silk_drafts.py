@@ -324,9 +324,13 @@ check("run_in_threadpool(\n                    shorts.improve_prompt, text, draf
       "the endpoint passes the pick to the help writer, "
       "off the event loop under its time budget (2026-11-28)")
 check("async function promptHelp(" in SRC, "the help action exists")
-check(SRC.count("promptHelp('") == 4,
+check(SRC.count("promptHelp('") == 5,
       "all three prompt fields and the shorts script wire "
       "the help action")
+# Superseded 2026-12-18 (fix batch 1, item 5): the count was
+# 4 until Audio got its own improve control wired to the same
+# help action for the audio prompt field, per Jack's ruling
+# that Enhance is an option inside each mode, not a mode.
 # Motion, title cards, shorts, drama, the video restore,
 # Image mode, and Audio mode. Image was the missing list,
 # so it showed the video prompt beside the image form

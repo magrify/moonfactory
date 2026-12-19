@@ -41168,6 +41168,55 @@ _CSS = """
   .mtile-letter-name{font-size:10.5px;font-weight:700;letter-spacing:.09em;
     text-transform:uppercase;color:rgba(255,255,255,.66);padding:0 10px;text-align:center}
   .mf-dur-slider{width:100%;margin:6px 0 2px;accent-color:var(--accent)}
+  /* Fix batch 1 (2026-12-18): the profile panels scroll
+     inside themselves so their last control is always
+     reachable; the model state selects stay out of sight
+     (the panel rows are the picker); the one model picker
+     reads as clean price rows under $ tier headings. */
+  .overlay .panel{max-height:calc(100dvh - 48px);overflow-y:auto;
+    overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .mf-model-state{display:none !important}
+  .mf-picker-search{margin:2px 0 6px}
+  .mf-picker-search input{width:100%}
+  .mf-tier-head{font-size:13px;font-weight:700;letter-spacing:.07em;
+    color:rgba(235,235,245,.55);margin:16px 0 8px}
+  .mf-picker-list > .mf-tier-head:first-child{margin-top:4px}
+  .mf-pick-row{display:flex;align-items:center;gap:11px;width:100%;
+    text-align:left;padding:9px 11px;margin:0 0 8px;cursor:pointer;
+    border:1px solid var(--line);border-radius:14px;
+    background:var(--seg-bg);color:var(--ink);font:inherit}
+  .mf-pick-row:hover{border-color:var(--line-strong)}
+  .mf-pick-row.on{border-color:var(--accent);background:var(--seg-on)}
+  .mf-pick-row:disabled{opacity:.55;cursor:default}
+  .mf-pick-row.mf-pick-flash{border-color:var(--accent)}
+  .mf-pick-mark{width:36px;height:36px;border-radius:9px;flex:none;
+    overflow:hidden;display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:15px;color:#fff}
+  .mf-pick-mark img{width:100%;height:100%;object-fit:cover;display:block}
+  .mf-pick-name{flex:1;min-width:0;font-weight:600}
+  .mf-pick-free{flex:none;font-size:11px;font-weight:700;letter-spacing:.05em;
+    color:#0d2b18;background:#7ee2a8;border-radius:999px;padding:3px 8px}
+  /* Improve my prompt sits in the composer flow now, so it
+     rides as one compact row (label, model list, button)
+     instead of a stacked block: the composer keeps its
+     first-screen shape at phone heights. */
+  #prompt-help-wrap,#audio-help-wrap{display:flex;flex-wrap:wrap;
+    align-items:center;gap:8px}
+  /* The button already reads Improve my prompt, so the
+     wrap's own label stays for assistive tech only and the
+     row is the model list plus the button. */
+  #prompt-help-wrap .flabel,#audio-help-wrap .flabel{position:absolute;
+    width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);
+    white-space:nowrap;margin:0}
+  #prompt-help-wrap select,#audio-help-wrap select{flex:1 1 0;
+    width:auto;min-width:0}
+  #prompt-help-wrap p,#audio-help-wrap p{margin:0;flex:0 0 auto}
+  #prompt-help-wrap .btn,#audio-help-wrap .btn{white-space:nowrap;
+    padding:8px 10px;font-size:13px}
+  #prompt-help-msg,#audio-help-msg{flex:1 0 100%}
+  @media(max-width:740px){
+    .overlay .panel{max-height:94dvh}
+  }
   .mast-nav .mf-tabbtn[aria-current]{color:#fff}
   @media(max-width:740px){
     /* The panels are sheets over the composer on phones:
@@ -42506,7 +42555,7 @@ APP_HTML = (
 <header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
   <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</a><a href="/library"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg>Library</a></nav>
-  <nav><a href="/gallery">Gallery</a><a href="#" id="nav-signin">Sign in</a><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
+  <nav><a href="#" id="nav-signin">Sign in</a><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
 </header>
 
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -42569,7 +42618,6 @@ APP_HTML = (
       <button class="btn" id="mode-video" type="button" data-testid="mode-video">Video</button>
       <button class="btn secondary" id="mode-image" type="button" data-testid="mode-image">Image</button>
       <button class="btn secondary" id="mode-audio" type="button" data-testid="mode-audio">Audio</button>
-      <button class="btn secondary mf-enhance-btn" id="enhance-btn" type="button" aria-expanded="false" aria-controls="enhance-panel">Enhance</button>
     </div>
 
     <div class="composer" id="composer" data-testid="composer">
@@ -42636,10 +42684,6 @@ APP_HTML = (
       <div class="mf-panel" id="settings-panel" data-testid="settings-panel" hidden>
         <div class="mf-panel-head"><span>Settings</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
         <div class="mf-panel-body" id="settings-panel-body"></div>
-      </div>
-      <div class="mf-panel" id="enhance-panel" hidden>
-        <div class="mf-panel-head"><span>Improve my prompt</span><button type="button" class="btn secondary mf-panel-close" data-close-panel>Done</button></div>
-        <div class="mf-panel-body" id="enhance-panel-body"></div>
       </div>
     </div>
     <p class="muted" id="composer-note">Build your video first. When you hit Create, you sign in. Your video then starts.</p>
@@ -42841,13 +42885,13 @@ APP_HTML = (
       </div>
       <div id="image-ref-wrap" style="display:none">
         <label class="flabel" for="image-ref-file" id="image-ref-label">Reference pictures</label>
-        <input id="image-ref-file" type="file" accept="image/png,image/jpeg">
+        <input id="image-ref-file" type="file" accept="image/png,image/jpeg" style="display:none">
         <div id="image-ref-preview"></div>
         <p class="muted" id="image-ref-note"></p>
       </div>
       <div id="image-edit-wrap" style="display:none">
         <label class="flabel" for="image-edit-file">Image to edit (PNG or JPEG)</label>
-        <input id="image-edit-file" type="file" accept="image/png,image/jpeg">
+        <input id="image-edit-file" type="file" accept="image/png,image/jpeg" style="display:none">
         <p class="muted">This model edits one uploaded image. The size stays the same.</p>
         <label class="flabel" for="image-edit-prompt">What should change in your image</label>
         <textarea id="image-edit-prompt" rows="3" placeholder="change the jacket to black leather, keep the face, the pose and the room exactly the same"></textarea>
@@ -45773,6 +45817,11 @@ function buildSegButtons(box, sel, values, labelFn, onPick) {
     b.onclick = () => {
       if (sel.disabled) return;
       sel.value = v;
+      // A pick is a change like any other: the select's own
+      // change listeners (the quote, the composer summary)
+      // must hear it, or the panel shows a length the form
+      // never adopted (fix batch 1, 2026-12-18).
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
       box.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
       if (onPick) onPick();
     };
@@ -51820,6 +51869,26 @@ if (typeof renderDrop === 'function') {
     mfSyncSheet();
   };
 }
+// A reference that lands through the plus has to be visible
+// the moment it lands: the lane ref render is the one place
+// every add and remove passes through, so the sheet sync
+// rides it (fix batch 1, 2026-12-18: a picked reference used
+// to render inside the still closed sheet, and the attach
+// read as if nothing had happened).
+if (typeof renderLaneRefs === 'function') {
+  const mfRenderLaneRefs = renderLaneRefs;
+  renderLaneRefs = function () {
+    mfRenderLaneRefs();
+    mfSyncSheet();
+  };
+}
+if (typeof renderMagi2Refs === 'function') {
+  const mfRenderMagi2Refs = renderMagi2Refs;
+  renderMagi2Refs = function () {
+    mfRenderMagi2Refs();
+    mfSyncSheet();
+  };
+}
 function mfPlusTap() {
   // One tap on the plus, straight to the operating system's
   // own file selection, synchronously from the gesture: no
@@ -52025,7 +52094,6 @@ if ('serviceWorker' in navigator) {
   if (!composer) return;
   var modelBody = byId('model-panel-body');
   var settingsBody = byId('settings-panel-body');
-  var enhanceBody = byId('enhance-panel-body');
 
   // The model panel: picker row, its note, and the card rail.
   var modelSel = byId('model');
@@ -52043,10 +52111,20 @@ if ('serviceWorker' in navigator) {
    'api-opts', 'house-price', 'value-strip', 'botcheck2']
     .forEach(function (id) { move(byId(id), settingsBody); });
 
-  // The Enhance panel: the real prompt improvement workflow
-  // and the MAGI-2 prompt tools.
-  move(byId('prompt-help-wrap'), enhanceBody);
-  move(byId('magi2-tools'), enhanceBody);
+  // Improve my prompt is an option inside the video mode,
+  // not a separate mode or panel (fix batch 1, 2026-12-18):
+  // the real prompt improvement workflow and the MAGI-2
+  // prompt tools sit in the composer under the prompt,
+  // the same shape the Image editor already had.
+  var promptCount = byId('prompt-count');
+  var helpWrap = byId('prompt-help-wrap');
+  if (promptCount && promptCount.parentNode && helpWrap) {
+    promptCount.parentNode.insertBefore(
+      helpWrap, promptCount.nextSibling);
+    var magiTools = byId('magi2-tools');
+    if (magiTools) promptCount.parentNode.insertBefore(
+      magiTools, helpWrap.nextSibling);
+  }
 
   // MAGI-2 references join the other media in the strip.
   move(byId('magi2-refs'), byId('attach-sheet'));
@@ -52129,8 +52207,7 @@ if ('serviceWorker' in navigator) {
 
   // Panels: one open at a time, in place, focus returned.
   var openers = { 'model-panel': byId('chip-model'),
-    'settings-panel': byId('chip-settings'),
-    'enhance-panel': byId('enhance-btn') };
+    'settings-panel': byId('chip-settings') };
   var lastFocus = null;
   function closePanels() {
     Object.keys(openers).forEach(function (id) {
@@ -52145,25 +52222,14 @@ if ('serviceWorker' in navigator) {
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
   }
   window.mfTogglePanel = function (id) {
-    // In Image and Audio modes the mode's own model and
-    // settings controls already sit inside the composer as
-    // the mode editor, so the chips point at them in place
-    // instead of opening the video panels.
-    if ((imageMode || audioMode) && id !== 'enhance-panel') {
+    // In Image and Audio modes the settings chip points at
+    // the mode's own settings inside the composer editor,
+    // in place. The model chip opens the one model panel
+    // in every mode: the panel shows the active mode's
+    // picker (fix batch 1, 2026-12-18).
+    if ((imageMode || audioMode) && id === 'settings-panel') {
       closePanels();
-      if (id === 'model-panel') {
-        focusInPlace(byId(imageMode ? 'image-model' : 'audio-model'));
-      } else if (id === 'settings-panel') {
-        focusInPlace(byId(imageMode ? 'image-size' : 'audio-gen-prompt'));
-      }
-      return;
-    }
-    if (id === 'enhance-panel' && (imageMode || audioMode)) {
-      // Image carries its own improvement workflow inside
-      // its editor; Audio has none. The video panel stays
-      // a video tool.
-      closePanels();
-      if (imageMode) focusInPlace(byId('image-draft-model'));
+      focusInPlace(byId(imageMode ? 'image-size' : 'audio-gen-prompt'));
       return;
     }
     var p = byId(id);
@@ -52192,11 +52258,6 @@ if ('serviceWorker' in navigator) {
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closePanels();
   });
-  var enhanceBtn = byId('enhance-btn');
-  if (enhanceBtn) enhanceBtn.addEventListener('click', function () {
-    window.mfTogglePanel('enhance-panel');
-  });
-
   // The active prompt hook follows the active mode; switching
   // modes also closes any open panel.
   function syncActivePrompt() {
@@ -52209,21 +52270,17 @@ if ('serviceWorker' in navigator) {
     var el = byId(id);
     if (el) el.setAttribute('data-testid', 'active-prompt');
   }
-  function syncEnhanceBtn() {
-    var b = byId('enhance-btn');
-    if (b) b.style.display = audioMode ? 'none' : '';
-  }
   if (typeof setImageMode === 'function') {
     var mfSetImage = setImageMode;
     setImageMode = function (on) {
-      mfSetImage(on); closePanels(); syncActivePrompt(); syncEnhanceBtn();
+      mfSetImage(on); closePanels(); syncActivePrompt();
       if (window.mfSyncChips) mfSyncChips();
     };
   }
   if (typeof setAudioMode === 'function') {
     var mfSetAudio = setAudioMode;
     setAudioMode = function (on) {
-      mfSetAudio(on); closePanels(); syncActivePrompt(); syncEnhanceBtn();
+      mfSetAudio(on); closePanels(); syncActivePrompt();
       if (window.mfSyncChips) mfSyncChips();
     };
   }
@@ -52358,6 +52415,416 @@ if ('serviceWorker' in navigator) {
 
   if (window.mfSyncSheet) mfSyncSheet();
   if (window.mfSyncChips) mfSyncChips();
+})();
+</script>
+<script>
+// Fix batch 1 (2026-12-18), from on-device testing of the
+// composer repair. One model picker per mode, in the panel,
+// as price-ordered rows under $ tier headings; the plus
+// renders only when the active model takes references; the
+// Image and Audio editors lead with their prompt; Audio gets
+// its own improve control; the duplicate card rails are gone
+// and the Latest models tiles open the one picker instead of
+// picking. Items 1 (duration change event), 2 (reference
+// sheet sync), 3 (header Gallery link) and 4 (panel scroll)
+// live with the code they fix.
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+
+  // The profile and library overlays live inside the page
+  // main, whose own stacking context (z-index 1) sits under
+  // the bottom navigation (z-index 70): the overlays' own
+  // z-index 80 never got to compete, so a panel's bottom
+  // controls rendered beneath the nav and could not be
+  // tapped. Overlays are top-level UI. At body level their
+  // z-index holds, the open sheet covers the nav, and with
+  // the panel scrolling inside itself every control down
+  // to the last one is reachable (item 4).
+  document.querySelectorAll('.overlay').forEach(function (o) {
+    document.body.appendChild(o);
+  });
+
+  // The duplicate card rails go as pickers. Their artwork
+  // lives on inside the one picker, on the rows.
+  ['image-rail-wrap', 'video-rail-wrap'].forEach(function (rid) {
+    var e = byId(rid);
+    if (e) e.remove();
+  });
+
+  // The model selects are state now, not controls: the
+  // panel rows are the picker in every mode.
+  [['model', '.row'], ['image-model', '.grow'],
+   ['audio-model', '.row']].forEach(function (pair) {
+    var sel = byId(pair[0]);
+    var box = sel ? sel.closest(pair[1]) : null;
+    if (box) box.classList.add('mf-model-state');
+  });
+
+  // Image and Audio lead with the text prompt, settings
+  // beneath, the same shape as Video.
+  var imgOpts = byId('image-opts');
+  var ipw = byId('image-gen-prompt-wrap');
+  if (imgOpts && ipw) imgOpts.insertBefore(ipw, imgOpts.firstChild);
+  var audOpts = byId('audio-opts');
+  var apw = byId('audio-gen-prompt-wrap');
+  if (audOpts && apw) audOpts.insertBefore(apw, audOpts.firstChild);
+
+  // Audio's own improve control, the Image editor's shape:
+  // a prompt-enhance model list cloned from the video one
+  // (one list to maintain) and the real prompt improvement
+  // workflow aimed at the audio prompt.
+  if (audOpts && apw && !byId('audio-draft-model')) {
+    var helpWrap = document.createElement('div');
+    helpWrap.id = 'audio-help-wrap';
+    helpWrap.innerHTML =
+      '<label class="flabel" for="audio-draft-model">Improve my prompt</label>'
+      + '<select id="audio-draft-model"></select>'
+      + '<p><button class="btn secondary" id="audio-help-btn" type="button">Improve my prompt</button></p>'
+      + '<p id="audio-help-msg"></p>';
+    audOpts.insertBefore(helpWrap, apw.nextSibling);
+    var srcSel = byId('prompt-draft-model');
+    var dstSel = byId('audio-draft-model');
+    if (srcSel && dstSel) dstSel.innerHTML = srcSel.innerHTML;
+    var helpBtn = byId('audio-help-btn');
+    if (helpBtn) helpBtn.addEventListener('click', function (e) {
+      promptHelp('audio-gen-prompt', 'audio-draft-model',
+        'audio', 'audio-help-msg', e.target);
+    });
+  }
+
+  // ---- The one picker ------------------------------------
+  // Tier bands, from each model's real customer price.
+  // Video rides the server's own price_tier (its published
+  // bands over the per-second rate: $ under 5 cents a
+  // second, $$ under 12, $$$ under 25, $$$$ above). Image
+  // bands run on the per-image price in cents: $ to 2, $$
+  // to 5, $$$ to 10, $$$$ above. Audio bands run on the
+  // per-song price in cents: $ to 10, $$ to 25, $$$ to 75,
+  // $$$$ above. Free lanes sit in the $ tier with a Free
+  // tag. Unpriced entries sort last with no heading.
+  var TIER_HEADS = { 1: '$', 2: '$$', 3: '$$$', 4: '$$$$' };
+  function mfModeNow() {
+    return imageMode ? 'image' : audioMode ? 'audio' : 'video';
+  }
+  function mfPickerData(cfgd) {
+    var data = { video: [], image: [], audio: [] };
+    (cfgd.models || []).forEach(function (m) {
+      var free = m.id === FREE_VIDEO_MODEL;
+      data.video.push({ id: m.id, label: m.label,
+        price: free ? 0
+          : (m.rate_cents_per_second === undefined
+            ? null : m.rate_cents_per_second),
+        tier: free ? 1 : (m.price_tier || 0),
+        free: free, available: m.available !== false });
+    });
+    data.video.push({ id: TITLE_CARDS_ID, label: 'Title cards',
+      price: 0, tier: 1, free: true, available: true });
+    data.video.push({ id: SHORTS_ID, label: 'Faceless shorts',
+      price: 0, tier: 1, free: true, available: true });
+    (MOTION_TEMPLATES || []).forEach(function (t) {
+      data.video.push({ id: t.id, label: t.name, price: 0,
+        tier: 1, free: true, available: true });
+    });
+    data.video.push({ id: DRAMA_ID, label: 'Short drama',
+      price: null, tier: 0, free: false, available: true });
+    (cfgd.image_models || []).forEach(function (m) {
+      var p = (m.price_cents === null || m.price_cents === undefined)
+        ? null : Number(m.price_cents);
+      data.image.push({ id: m.id, label: m.label, price: p,
+        tier: p === null ? 0 : p <= 2 ? 1 : p <= 5 ? 2
+          : p <= 10 ? 3 : 4,
+        free: !!m.free || p === 0,
+        available: m.available !== false });
+    });
+    (cfgd.audio_models || []).forEach(function (m) {
+      var p = (m.price_cents === null || m.price_cents === undefined)
+        ? null : Number(m.price_cents);
+      data.audio.push({ id: m.id, label: m.label, price: p,
+        tier: p === null ? 0 : p <= 10 ? 1 : p <= 25 ? 2
+          : p <= 75 ? 3 : 4,
+        free: p === 0, available: m.available !== false });
+    });
+    Object.keys(data).forEach(function (mode) {
+      data[mode].sort(function (a, b) {
+        var ta = a.tier || 5, tb = b.tier || 5;
+        if (ta !== tb) return ta - tb;
+        var pa = (a.price === null || a.price === undefined)
+          ? Infinity : a.price;
+        var pb = (b.price === null || b.price === undefined)
+          ? Infinity : b.price;
+        if (pa !== pb) return pa - pb;
+        return String(a.label).localeCompare(String(b.label));
+      });
+    });
+    return data;
+  }
+  function mfMakeRow(mode, e) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mf-pick-row';
+    b.dataset.mfPick = e.id;
+    b.dataset.label = e.label;
+    b.dataset.price = (e.price === null || e.price === undefined)
+      ? '' : String(e.price);
+    if (e.available === false) b.disabled = true;
+    var mark = document.createElement('span');
+    mark.className = 'mf-pick-mark';
+    var hue = mfHue(e.id);
+    mark.style.background = 'linear-gradient(135deg,hsl(' + hue
+      + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
+    var letter = (e.label || '?').trim().charAt(0).toUpperCase();
+    var thumb = (typeof mfThumbs !== 'undefined')
+      ? mfThumbs[e.label] : null;
+    if (thumb) {
+      var img = document.createElement('img');
+      img.src = thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', function () {
+        img.remove();
+        mark.textContent = letter;
+      });
+      mark.appendChild(img);
+    } else {
+      mark.textContent = letter;
+    }
+    var nm = document.createElement('span');
+    nm.className = 'mf-pick-name';
+    nm.textContent = e.label
+      + (e.available === false ? ' (unavailable)' : '');
+    b.appendChild(mark);
+    b.appendChild(nm);
+    if (e.free) {
+      var f = document.createElement('span');
+      f.className = 'mf-pick-free';
+      f.textContent = 'Free';
+      b.appendChild(f);
+    }
+    b.addEventListener('click', function () { mfPickRow(mode, e.id); });
+    return b;
+  }
+  function mfPickRow(mode, id) {
+    if (mode === 'video') {
+      selectCatalogModel(id);
+    } else {
+      var sel = byId(mode === 'image'
+        ? 'image-model' : 'audio-model');
+      if (sel && [...sel.options].some(function (o) {
+        return o.value === id;
+      })) {
+        sel.value = id;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    mfSyncPicker();
+    var done = document.querySelector(
+      '#model-panel [data-close-panel]');
+    if (done) done.click();
+  }
+  function mfSyncPicker() {
+    var mode = mfModeNow();
+    document.querySelectorAll('.mf-picker-list')
+      .forEach(function (list) {
+        var mine = list.dataset.mfPicker === mode;
+        list.style.display = mine ? '' : 'none';
+        if (!mine) return;
+        var sel = byId(mode === 'video'
+          ? 'model' : mode + '-model');
+        var cur = sel ? sel.value : '';
+        list.dataset.current = cur;
+        list.querySelectorAll('[data-mf-pick]')
+          .forEach(function (r) {
+            r.classList.toggle('on', r.dataset.mfPick === cur);
+          });
+      });
+  }
+  function mfFilterPicker() {
+    var search = byId('model-search');
+    var q = String((search && search.value) || '')
+      .trim().toLowerCase();
+    document.querySelectorAll('.mf-picker-list')
+      .forEach(function (list) {
+        if (list.style.display === 'none') return;
+        var head = null, headHas = false;
+        [...list.children].forEach(function (el) {
+          if (el.classList.contains('mf-tier-head')) {
+            if (head && !headHas) head.style.display = 'none';
+            head = el;
+            headHas = false;
+            el.style.display = '';
+            return;
+          }
+          var hit = !q || (el.dataset.label || '')
+            .toLowerCase().includes(q);
+          el.style.display = hit ? '' : 'none';
+          if (hit) headHas = true;
+        });
+        if (head && !headHas) head.style.display = 'none';
+      });
+  }
+  function mfBuildPickers(cfgd) {
+    var body = byId('model-panel-body');
+    if (!body || byId('mf-pickers')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'mf-pickers';
+    var searchDiv = document.createElement('div');
+    searchDiv.className = 'mf-picker-search';
+    var search = byId('model-search');
+    if (search) searchDiv.appendChild(search);
+    wrap.appendChild(searchDiv);
+    var data = mfPickerData(cfgd);
+    ['video', 'image', 'audio'].forEach(function (mode) {
+      var list = document.createElement('div');
+      list.className = 'mf-picker-list';
+      list.dataset.mfPicker = mode;
+      var lastTier = -1;
+      data[mode].forEach(function (e) {
+        var t = e.tier || 0;
+        if (t !== lastTier) {
+          if (t >= 1 && t <= 4) {
+            var h = document.createElement('div');
+            h.className = 'mf-tier-head';
+            h.dataset.mfTier = TIER_HEADS[t];
+            h.textContent = TIER_HEADS[t];
+            list.appendChild(h);
+          }
+          lastTier = t;
+        }
+        list.appendChild(mfMakeRow(mode, e));
+      });
+      wrap.appendChild(list);
+    });
+    body.insertBefore(wrap, body.firstChild);
+    mfSyncPicker();
+    mfFilterPicker();
+  }
+  if (typeof mfBuildRails === 'function') {
+    var mfBuildRailsOrig = mfBuildRails;
+    mfBuildRails = function (cfgd) {
+      mfBuildRailsOrig(cfgd);
+      try { mfBuildPickers(cfgd); } catch (err) {
+        if (window.console) console.warn('picker build', err);
+      }
+      mfSyncPlus();
+    };
+  }
+  var mfSearch = byId('model-search');
+  if (mfSearch) mfSearch.addEventListener('input', mfFilterPicker);
+
+  // The Latest models tiles are a doorway to the one
+  // picker now, never a second way to choose: a tap opens
+  // the panel on the tile's mode with its row in view.
+  if (typeof mfPickCard === 'function') {
+    mfPickCard = function (kind, id) {
+      if (kind === 'image') {
+        if (!imageMode) setImageMode(true);
+      } else {
+        if (imageMode) setImageMode(false);
+        if (audioMode) setAudioMode(false);
+      }
+      var comp = byId('composer');
+      if (comp) comp.scrollIntoView(
+        { behavior: 'smooth', block: 'start' });
+      var p = byId('model-panel');
+      if (p && p.hidden && window.mfTogglePanel) {
+        window.mfTogglePanel('model-panel');
+      }
+      mfSyncPicker();
+      var row = document.querySelector(
+        '[data-mf-picker="' + kind + '"] [data-mf-pick="'
+        + id + '"]');
+      if (row) {
+        row.scrollIntoView({ block: 'nearest' });
+        row.classList.add('mf-pick-flash');
+        setTimeout(function () {
+          row.classList.remove('mf-pick-flash');
+        }, 1600);
+      }
+    };
+  }
+
+  // ---- The plus follows the model (item 9) ---------------
+  // The plus renders only when the active model actually
+  // accepts reference inputs, read from the same capability
+  // definitions the attach flow itself uses: the lane's
+  // declared inputs for API lanes, the image lane's edit
+  // and reference flags, and the known reference forms for
+  // the house and MAGI-2 lanes. A lane that declares its
+  // inputs and offers nothing attachable gets no plus. A
+  // legacy lane with no declaration keeps the generic start
+  // image form it has always had.
+  function mfPlusApplies() {
+    if (imageMode) {
+      var l = (typeof imageLane === 'function')
+        ? imageLane() : null;
+      return !!(l && (l.edit
+        || (l.inputs && l.inputs.references)));
+    }
+    if (audioMode) {
+      var a = (typeof audioLane === 'function')
+        ? audioLane() : null;
+      return !!(a && a.inputs && a.inputs.references);
+    }
+    var sel = byId('model');
+    var id = sel ? sel.value : '';
+    if (id === 'magi2') return true;
+    if (typeof isMotionTemplate === 'function'
+      && isMotionTemplate(id)) return false;
+    if (id === TITLE_CARDS_ID || id === SHORTS_ID
+      || id === DRAMA_ID) return false;
+    if (typeof isHouseModel === 'function'
+      && isHouseModel(id)) return true;
+    if (typeof MOTION_MODELS !== 'undefined'
+      && MOTION_MODELS.includes(id)) return true;
+    var e = (typeof laneEntry === 'function')
+      ? laneEntry() : null;
+    var inp = (typeof laneInputs === 'function')
+      ? laneInputs(e) : {};
+    if (inp && ((inp.references && inp.references.length)
+      || inp.end_frame)) return true;
+    if (e && e.inputs !== undefined) return false;
+    return true;
+  }
+  function mfSyncPlus() {
+    var ab = byId('attach-btn');
+    if (ab) ab.style.display = mfPlusApplies() ? '' : 'none';
+  }
+  if (typeof mfSyncChips === 'function') {
+    var mfSyncChipsOrig = mfSyncChips;
+    mfSyncChips = function () {
+      mfSyncChipsOrig();
+      mfSyncPicker();
+      mfSyncPlus();
+      // The chip label lookup knows catalog models only;
+      // the template picks (title cards, motion templates)
+      // ride the same select, so name the chip from the
+      // picked option when the catalog has no label for it.
+      var cv = byId('chip-model-v');
+      if (cv && !imageMode && !audioMode
+        && !cv.textContent.trim()) {
+        var ms = byId('model');
+        var opt = (ms && ms.options)
+          ? ms.options[ms.selectedIndex] : null;
+        if (opt && !opt.dataset.tierSep) {
+          cv.textContent = opt.textContent;
+        }
+      }
+    };
+  }
+  // The video model's changes reach the chip sync through
+  // updateModelUI; the Image and Audio selects have their
+  // own update paths that never call it, so the picker and
+  // the plus listen to all three selects directly.
+  ['model', 'image-model', 'audio-model'].forEach(function (sid) {
+    var s = byId(sid);
+    if (s) s.addEventListener('change', function () {
+      mfSyncPicker();
+      mfSyncPlus();
+    });
+  });
+  mfSyncPicker();
+  mfSyncPlus();
 })();
 </script>
 </body></html>"""
