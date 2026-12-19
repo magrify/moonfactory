@@ -1,0 +1,3967 @@
+{
+ "audio_models": [
+  {
+   "id": "elevenlabs_v3",
+   "label": "ElevenLabs v3",
+   "kind": "speech",
+   "unit": "1000_characters",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 12.5,
+   "rate_cents": 12.5,
+   "max_output_seconds": null,
+   "prompt_optional": false,
+   "takes_lyrics": false,
+   "prompt_label": "Words to speak",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "voice",
+     "type": "select",
+     "label": "Voice",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "Rachel",
+       "label": "Rachel"
+      },
+      {
+       "value": "Aria",
+       "label": "Aria"
+      },
+      {
+       "value": "Roger",
+       "label": "Roger"
+      },
+      {
+       "value": "Sarah",
+       "label": "Sarah"
+      },
+      {
+       "value": "Laura",
+       "label": "Laura"
+      },
+      {
+       "value": "Charlie",
+       "label": "Charlie"
+      },
+      {
+       "value": "George",
+       "label": "George"
+      },
+      {
+       "value": "Callum",
+       "label": "Callum"
+      },
+      {
+       "value": "River",
+       "label": "River"
+      },
+      {
+       "value": "Liam",
+       "label": "Liam"
+      },
+      {
+       "value": "Charlotte",
+       "label": "Charlotte"
+      },
+      {
+       "value": "Alice",
+       "label": "Alice"
+      },
+      {
+       "value": "Matilda",
+       "label": "Matilda"
+      },
+      {
+       "value": "Will",
+       "label": "Will"
+      },
+      {
+       "value": "Jessica",
+       "label": "Jessica"
+      },
+      {
+       "value": "Eric",
+       "label": "Eric"
+      },
+      {
+       "value": "Chris",
+       "label": "Chris"
+      },
+      {
+       "value": "Brian",
+       "label": "Brian"
+      },
+      {
+       "value": "Daniel",
+       "label": "Daniel"
+      },
+      {
+       "value": "Lily",
+       "label": "Lily"
+      },
+      {
+       "value": "Bill",
+       "label": "Bill"
+      }
+     ]
+    },
+    {
+     "id": "language_code",
+     "type": "select",
+     "label": "Language",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "en",
+       "label": "English"
+      },
+      {
+       "value": "es",
+       "label": "Spanish"
+      },
+      {
+       "value": "fr",
+       "label": "French"
+      },
+      {
+       "value": "de",
+       "label": "German"
+      },
+      {
+       "value": "it",
+       "label": "Italian"
+      },
+      {
+       "value": "pt",
+       "label": "Portuguese"
+      },
+      {
+       "value": "zh",
+       "label": "Chinese"
+      },
+      {
+       "value": "ja",
+       "label": "Japanese"
+      },
+      {
+       "value": "ko",
+       "label": "Korean"
+      },
+      {
+       "value": "hi",
+       "label": "Hindi"
+      },
+      {
+       "value": "ar",
+       "label": "Arabic"
+      },
+      {
+       "value": "ru",
+       "label": "Russian"
+      },
+      {
+       "value": "nl",
+       "label": "Dutch"
+      },
+      {
+       "value": "pl",
+       "label": "Polish"
+      },
+      {
+       "value": "sv",
+       "label": "Swedish"
+      },
+      {
+       "value": "tr",
+       "label": "Turkish"
+      },
+      {
+       "value": "id",
+       "label": "Indonesian"
+      },
+      {
+       "value": "uk",
+       "label": "Ukrainian"
+      },
+      {
+       "value": "cs",
+       "label": "Czech"
+      },
+      {
+       "value": "el",
+       "label": "Greek"
+      },
+      {
+       "value": "fi",
+       "label": "Finnish"
+      },
+      {
+       "value": "da",
+       "label": "Danish"
+      },
+      {
+       "value": "no",
+       "label": "Norwegian"
+      },
+      {
+       "value": "ro",
+       "label": "Romanian"
+      }
+     ]
+    },
+    {
+     "id": "stability",
+     "type": "number",
+     "label": "Stability",
+     "help": "Higher holds one tone. Lower moves more.",
+     "optional": true,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "apply_text_normalization",
+     "type": "select",
+     "label": "Reading numbers and dates",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "auto",
+       "label": "Let the model decide"
+      },
+      {
+       "value": "on",
+       "label": "Always read them out"
+      },
+      {
+       "value": "off",
+       "label": "Read them as written"
+      }
+     ]
+    },
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3_44100_128",
+       "label": "MP3 standard"
+      },
+      {
+       "value": "mp3_44100_192",
+       "label": "MP3 high"
+      },
+      {
+       "value": "mp3_44100_64",
+       "label": "MP3 small"
+      },
+      {
+       "value": "mp3_22050_32",
+       "label": "MP3 smallest"
+      }
+     ]
+    }
+   ],
+   "inputs": {},
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "voice"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "seed_audio_15",
+   "label": "Seed Audio 1.5",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 112.5,
+   "rate_cents": 0.3125,
+   "max_output_seconds": 360,
+   "prompt_optional": false,
+   "takes_lyrics": false,
+   "prompt_label": "Describe the sound",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "ogg_opus",
+       "label": "Ogg Opus"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    },
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": 8000,
+       "label": "8000 Hz"
+      },
+      {
+       "value": 16000,
+       "label": "16000 Hz"
+      },
+      {
+       "value": 24000,
+       "label": "24000 Hz"
+      },
+      {
+       "value": 32000,
+       "label": "32000 Hz"
+      },
+      {
+       "value": 44100,
+       "label": "44100 Hz"
+      },
+      {
+       "value": 48000,
+       "label": "48000 Hz"
+      }
+     ]
+    },
+    {
+     "id": "speed",
+     "type": "number",
+     "label": "Speed",
+     "help": "One is normal speed.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "volume",
+     "type": "number",
+     "label": "Volume",
+     "help": "One is normal volume.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "pitch",
+     "type": "int",
+     "label": "Pitch shift",
+     "help": "Semitones up or down. Zero is the natural pitch.",
+     "optional": true,
+     "min": -12,
+     "max": 12,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios",
+     "images"
+    ],
+    "reference_total": 6,
+    "max_images": 1,
+    "max_audios": 6,
+    "exclusive_refs": true
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "music",
+    "voice",
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "seed_audio_10",
+   "label": "Seed Audio 1.0",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 46.875,
+   "rate_cents": 0.390625,
+   "max_output_seconds": 120,
+   "prompt_optional": false,
+   "takes_lyrics": false,
+   "prompt_label": "Describe the sound",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "ogg_opus",
+       "label": "Ogg Opus"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    },
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": 8000,
+       "label": "8000 Hz"
+      },
+      {
+       "value": 16000,
+       "label": "16000 Hz"
+      },
+      {
+       "value": 24000,
+       "label": "24000 Hz"
+      },
+      {
+       "value": 32000,
+       "label": "32000 Hz"
+      },
+      {
+       "value": 44100,
+       "label": "44100 Hz"
+      },
+      {
+       "value": 48000,
+       "label": "48000 Hz"
+      }
+     ]
+    },
+    {
+     "id": "speed",
+     "type": "number",
+     "label": "Speed",
+     "help": "One is normal speed.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "volume",
+     "type": "number",
+     "label": "Volume",
+     "help": "One is normal volume.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "pitch",
+     "type": "int",
+     "label": "Pitch shift",
+     "help": "Semitones up or down. Zero is the natural pitch.",
+     "optional": true,
+     "min": -12,
+     "max": 12,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios",
+     "images"
+    ],
+    "reference_total": 3,
+    "max_images": 1,
+    "max_audios": 3,
+    "exclusive_refs": true
+   },
+   "prompt_max_chars": 2048,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "music",
+    "voice",
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "open_suno",
+   "label": "Open Suno",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": false,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "custom_mode",
+     "type": "toggle",
+     "label": "Custom mode",
+     "help": "Write your own style and lyrics.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    },
+    {
+     "id": "instrumental",
+     "type": "toggle",
+     "label": "Instrumental only",
+     "help": "Music with no singing.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    },
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": true,
+     "max_chars": 80,
+     "group": "details"
+    },
+    {
+     "id": "style",
+     "type": "text",
+     "label": "Style",
+     "help": "The sound you want, in a few words.",
+     "optional": true,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "negative_tags",
+     "type": "text",
+     "label": "Leave out",
+     "help": "Sounds the song should avoid.",
+     "optional": true,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "vocal_gender",
+     "type": "select",
+     "label": "Singer",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "f",
+       "label": "Female voice"
+      },
+      {
+       "value": "m",
+       "label": "Male voice"
+      }
+     ]
+    },
+    {
+     "id": "duration",
+     "type": "int",
+     "label": "Target length in seconds",
+     "help": "Custom mode only. The model aims for it.",
+     "optional": true,
+     "min": 10,
+     "max": 360,
+     "group": "details"
+    },
+    {
+     "id": "style_weight",
+     "type": "number",
+     "label": "Style strength",
+     "help": "Custom mode only. Higher follows the style harder.",
+     "optional": true,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "weirdness_constraint",
+     "type": "number",
+     "label": "Surprise",
+     "help": "Custom mode only. Higher takes more chances.",
+     "optional": true,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "audio_weight",
+     "type": "number",
+     "label": "Audio weight",
+     "help": "Custom mode only. How hard the sound leans on the words.",
+     "optional": true,
+     "min": 0,
+     "max": 1,
+     "step": 0.05,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "images",
+     "videos",
+     "audios",
+     "midis"
+    ],
+    "reference_total": 10,
+    "max_images": 5,
+    "max_videos": 1,
+    "max_midis": 1
+   },
+   "prompt_max_chars": 3000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "music"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "minimax_music2",
+   "label": "MiniMax Music 2.0",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 3.75,
+   "rate_cents": 3.75,
+   "max_output_seconds": null,
+   "prompt_optional": false,
+   "takes_lyrics": true,
+   "prompt_label": "Style",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "8000",
+       "label": "8000 Hz"
+      },
+      {
+       "value": "16000",
+       "label": "16000 Hz"
+      },
+      {
+       "value": "22050",
+       "label": "22050 Hz"
+      },
+      {
+       "value": "24000",
+       "label": "24000 Hz"
+      },
+      {
+       "value": "32000",
+       "label": "32000 Hz"
+      },
+      {
+       "value": "44100",
+       "label": "44100 Hz"
+      }
+     ]
+    },
+    {
+     "id": "bitrate",
+     "type": "select",
+     "label": "Bitrate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "32000",
+       "label": "32 kbps"
+      },
+      {
+       "value": "64000",
+       "label": "64 kbps"
+      },
+      {
+       "value": "128000",
+       "label": "128 kbps"
+      },
+      {
+       "value": "256000",
+       "label": "256 kbps"
+      }
+     ]
+    },
+    {
+     "id": "format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "flac",
+       "label": "FLAC"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    }
+   ],
+   "inputs": {},
+   "prompt_max_chars": 300,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "music"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_cover",
+   "label": "Suno Cover",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "instrumental",
+     "type": "toggle",
+     "label": "Instrumental only",
+     "help": "Music with no singing.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    },
+    {
+     "id": "style",
+     "type": "text",
+     "label": "Style",
+     "help": "The sound you want, in a few words.",
+     "optional": true,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": true,
+     "max_chars": 80,
+     "group": "details"
+    },
+    {
+     "id": "negative_tags",
+     "type": "text",
+     "label": "Leave out",
+     "help": "Sounds the song should avoid.",
+     "optional": true,
+     "max_chars": 1000,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_extend_upload",
+   "label": "Suno Extend a Song",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "instrumental",
+     "type": "toggle",
+     "label": "Instrumental only",
+     "help": "Music with no singing.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    },
+    {
+     "id": "continue_at",
+     "type": "number",
+     "label": "Extend from second",
+     "help": "Where the new part begins, in seconds.",
+     "optional": true,
+     "min": 0,
+     "group": "details"
+    },
+    {
+     "id": "style",
+     "type": "text",
+     "label": "Style",
+     "help": "The sound you want, in a few words.",
+     "optional": true,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": true,
+     "max_chars": 100,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_add_vocals",
+   "label": "Suno Add Vocals",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": false,
+     "max_chars": 100,
+     "group": "details"
+    },
+    {
+     "id": "style",
+     "type": "text",
+     "label": "Style",
+     "help": "The sound you want, in a few words.",
+     "optional": false,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "negative_tags",
+     "type": "text",
+     "label": "Leave out",
+     "help": "Sounds the song should avoid.",
+     "optional": false,
+     "max_chars": 200,
+     "group": "details"
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    },
+    {
+     "id": "vocal_gender",
+     "type": "select",
+     "label": "Singer",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "f",
+       "label": "Female voice"
+      },
+      {
+       "value": "m",
+       "label": "Male voice"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_add_instrumental",
+   "label": "Suno Add Instrumental",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": false,
+     "max_chars": 100,
+     "group": "details"
+    },
+    {
+     "id": "tags",
+     "type": "text",
+     "label": "Style tags",
+     "help": "The sounds to add, in a few words.",
+     "max_chars": 1000,
+     "group": "details",
+     "optional": false
+    },
+    {
+     "id": "negative_tags",
+     "type": "text",
+     "label": "Leave out",
+     "help": "Sounds the song should avoid.",
+     "optional": false,
+     "max_chars": 200,
+     "group": "details"
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_mashup",
+   "label": "Suno Mashup",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 7.5,
+   "rate_cents": 7.5,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": true,
+   "prompt_label": "Song idea",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "style",
+     "type": "text",
+     "label": "Style",
+     "help": "The sound you want, in a few words.",
+     "optional": false,
+     "max_chars": 1000,
+     "group": "details"
+    },
+    {
+     "id": "title",
+     "type": "text",
+     "label": "Song title",
+     "optional": false,
+     "max_chars": 100,
+     "group": "details"
+    },
+    {
+     "id": "suno_model",
+     "type": "select",
+     "label": "Model",
+     "default": "V6",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "V6",
+       "label": "V6"
+      },
+      {
+       "value": "V6_MINI",
+       "label": "V6 Mini"
+      },
+      {
+       "value": "V6_WILD",
+       "label": "V6 Wild"
+      },
+      {
+       "value": "V6_1",
+       "label": "V6.1"
+      },
+      {
+       "value": "V6_1_WILD",
+       "label": "V6.1 Wild"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 2,
+    "max_audios": 2,
+    "min_audios": 2
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "suno_stems",
+   "label": "Suno Stem Splitter",
+   "kind": "music",
+   "unit": "generation",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 6.25,
+   "rate_cents": 6.25,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Song to split",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "type",
+     "type": "select",
+     "label": "Split",
+     "default": "separate_vocal",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "separate_vocal",
+       "label": "Vocals plus backing"
+      },
+      {
+       "value": "split_stem_advanced",
+       "label": "One stem only"
+      },
+      {
+       "value": "split_stem",
+       "label": "All stems"
+      }
+     ]
+    },
+    {
+     "id": "stem_name",
+     "type": "select",
+     "label": "Stem",
+     "help": "For the one stem split only.",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "Lead Vocal",
+       "label": "Lead Vocal"
+      },
+      {
+       "value": "Drum Kit",
+       "label": "Drum Kit"
+      },
+      {
+       "value": "Kick",
+       "label": "Kick"
+      },
+      {
+       "value": "Snare",
+       "label": "Snare"
+      },
+      {
+       "value": "Risers",
+       "label": "Risers"
+      },
+      {
+       "value": "Bass",
+       "label": "Bass"
+      },
+      {
+       "value": "Backing Vocals",
+       "label": "Backing Vocals"
+      },
+      {
+       "value": "Piano",
+       "label": "Piano"
+      },
+      {
+       "value": "Electric Guitar",
+       "label": "Electric Guitar"
+      },
+      {
+       "value": "Percussion",
+       "label": "Percussion"
+      },
+      {
+       "value": "String Section",
+       "label": "String Section"
+      },
+      {
+       "value": "Synth",
+       "label": "Synth"
+      },
+      {
+       "value": "Acoustic Guitar",
+       "label": "Acoustic Guitar"
+      },
+      {
+       "value": "Sound Effects",
+       "label": "Sound Effects"
+      },
+      {
+       "value": "Synth Pad",
+       "label": "Synth Pad"
+      },
+      {
+       "value": "Synth Bass",
+       "label": "Synth Bass"
+      },
+      {
+       "value": "Guitar",
+       "label": "Guitar"
+      },
+      {
+       "value": "Brass Section",
+       "label": "Brass Section"
+      },
+      {
+       "value": "Organ",
+       "label": "Organ"
+      },
+      {
+       "value": "Electronic Drum Kit",
+       "label": "Electronic Drum Kit"
+      },
+      {
+       "value": "Lead Electric Guitar",
+       "label": "Lead Electric Guitar"
+      },
+      {
+       "value": "Synth Keys",
+       "label": "Synth Keys"
+      },
+      {
+       "value": "Rhythm Electric Guitar",
+       "label": "Rhythm Electric Guitar"
+      },
+      {
+       "value": "Electric Piano",
+       "label": "Electric Piano"
+      },
+      {
+       "value": "Upright Bass",
+       "label": "Upright Bass"
+      },
+      {
+       "value": "Keyboards",
+       "label": "Keyboards"
+      },
+      {
+       "value": "Distorted Electric Guitar",
+       "label": "Distorted Electric Guitar"
+      },
+      {
+       "value": "Synth Strings",
+       "label": "Synth Strings"
+      },
+      {
+       "value": "Synth Lead",
+       "label": "Synth Lead"
+      },
+      {
+       "value": "Woodwinds",
+       "label": "Woodwinds"
+      },
+      {
+       "value": "Rhythm Acoustic Guitar",
+       "label": "Rhythm Acoustic Guitar"
+      },
+      {
+       "value": "Flute",
+       "label": "Flute"
+      },
+      {
+       "value": "Harp",
+       "label": "Harp"
+      },
+      {
+       "value": "Tambourine",
+       "label": "Tambourine"
+      },
+      {
+       "value": "Trumpet",
+       "label": "Trumpet"
+      },
+      {
+       "value": "Arpeggiator",
+       "label": "Arpeggiator"
+      },
+      {
+       "value": "Accordion",
+       "label": "Accordion"
+      },
+      {
+       "value": "Fiddle",
+       "label": "Fiddle"
+      },
+      {
+       "value": "Pedal Steel Guitar",
+       "label": "Pedal Steel Guitar"
+      },
+      {
+       "value": "Synth Voice",
+       "label": "Synth Voice"
+      },
+      {
+       "value": "Violin",
+       "label": "Violin"
+      },
+      {
+       "value": "Digital Piano",
+       "label": "Digital Piano"
+      },
+      {
+       "value": "Synth Brass",
+       "label": "Synth Brass"
+      },
+      {
+       "value": "Mandolin",
+       "label": "Mandolin"
+      },
+      {
+       "value": "Choir",
+       "label": "Choir"
+      },
+      {
+       "value": "Banjo",
+       "label": "Banjo"
+      },
+      {
+       "value": "Bells",
+       "label": "Bells"
+      },
+      {
+       "value": "Clarinet",
+       "label": "Clarinet"
+      },
+      {
+       "value": "Tenor Saxophone",
+       "label": "Tenor Saxophone"
+      },
+      {
+       "value": "Trombone",
+       "label": "Trombone"
+      },
+      {
+       "value": "Shaker",
+       "label": "Shaker"
+      },
+      {
+       "value": "French Horn",
+       "label": "French Horn"
+      },
+      {
+       "value": "Glockenspiel",
+       "label": "Glockenspiel"
+      },
+      {
+       "value": "Electric Bass",
+       "label": "Electric Bass"
+      },
+      {
+       "value": "Cello",
+       "label": "Cello"
+      },
+      {
+       "value": "Timpani",
+       "label": "Timpani"
+      },
+      {
+       "value": "Harmonica",
+       "label": "Harmonica"
+      },
+      {
+       "value": "Marimba",
+       "label": "Marimba"
+      },
+      {
+       "value": "Vibraphone",
+       "label": "Vibraphone"
+      },
+      {
+       "value": "Lap Steel Guitar",
+       "label": "Lap Steel Guitar"
+      },
+      {
+       "value": "Saxophone",
+       "label": "Saxophone"
+      },
+      {
+       "value": "Orchestra",
+       "label": "Orchestra"
+      },
+      {
+       "value": "Horns",
+       "label": "Horns"
+      },
+      {
+       "value": "Cymbals",
+       "label": "Cymbals"
+      },
+      {
+       "value": "Hand Clap",
+       "label": "Hand Clap"
+      },
+      {
+       "value": "Oboe",
+       "label": "Oboe"
+      },
+      {
+       "value": "Celesta",
+       "label": "Celesta"
+      },
+      {
+       "value": "Congas",
+       "label": "Congas"
+      },
+      {
+       "value": "Drone",
+       "label": "Drone"
+      },
+      {
+       "value": "Alto Saxophone",
+       "label": "Alto Saxophone"
+      },
+      {
+       "value": "Double Bass",
+       "label": "Double Bass"
+      },
+      {
+       "value": "Ukulele",
+       "label": "Ukulele"
+      },
+      {
+       "value": "Harpsichord",
+       "label": "Harpsichord"
+      },
+      {
+       "value": "Baritone Saxophone",
+       "label": "Baritone Saxophone"
+      },
+      {
+       "value": "Xylophone",
+       "label": "Xylophone"
+      },
+      {
+       "value": "Tuba",
+       "label": "Tuba"
+      },
+      {
+       "value": "Bass Guitar",
+       "label": "Bass Guitar"
+      },
+      {
+       "value": "Whistle",
+       "label": "Whistle"
+      },
+      {
+       "value": "Lead Guitar",
+       "label": "Lead Guitar"
+      },
+      {
+       "value": "Rhodes",
+       "label": "Rhodes"
+      },
+      {
+       "value": "808",
+       "label": "808"
+      },
+      {
+       "value": "Bongos",
+       "label": "Bongos"
+      },
+      {
+       "value": "Bassoon",
+       "label": "Bassoon"
+      },
+      {
+       "value": "Cowbell",
+       "label": "Cowbell"
+      },
+      {
+       "value": "Viola",
+       "label": "Viola"
+      },
+      {
+       "value": "Sitar",
+       "label": "Sitar"
+      },
+      {
+       "value": "Steel Drums",
+       "label": "Steel Drums"
+      },
+      {
+       "value": "Piccolo",
+       "label": "Piccolo"
+      },
+      {
+       "value": "Theremin",
+       "label": "Theremin"
+      },
+      {
+       "value": "Bagpipes",
+       "label": "Bagpipes"
+      },
+      {
+       "value": "Hi-Hat",
+       "label": "Hi Hat"
+      },
+      {
+       "value": "Music Box",
+       "label": "Music Box"
+      },
+      {
+       "value": "Melodica",
+       "label": "Melodica"
+      },
+      {
+       "value": "Tabla",
+       "label": "Tabla"
+      },
+      {
+       "value": "Koto",
+       "label": "Koto"
+      },
+      {
+       "value": "Djembe",
+       "label": "Djembe"
+      },
+      {
+       "value": "Taiko",
+       "label": "Taiko"
+      },
+      {
+       "value": "Didgeridoo",
+       "label": "Didgeridoo"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "archive",
+     "note": "Every stem in one zip"
+    }
+   ],
+   "stem_kind": "extracted"
+  },
+  {
+   "id": "sonilo_sfx",
+   "label": "Sonilo Video Sound Effects",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 540.0,
+   "rate_cents": 1.125,
+   "max_output_seconds": 480,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Describe the sound",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "audio_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "aac",
+       "label": "AAC"
+      },
+      {
+       "value": "flac",
+       "label": "FLAC"
+      }
+     ]
+    },
+    {
+     "id": "keep_speech_vocal",
+     "type": "toggle",
+     "label": "Keep voices in the sound",
+     "help": "Speech in the video stays in the result.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    }
+   ],
+   "inputs": {
+    "references": [
+     "videos"
+    ],
+    "reference_total": 1,
+    "max_videos": 1,
+    "min_videos": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "runway_sts",
+   "label": "Voice Changer",
+   "kind": "speech",
+   "unit": "input_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 0.4168,
+   "rate_cents": 0.41674999999999995,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Recording to convert",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "voice",
+     "type": "select",
+     "label": "New voice",
+     "default": "victoria",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "victoria",
+       "label": "Victoria"
+      },
+      {
+       "value": "clara",
+       "label": "Clara"
+      },
+      {
+       "value": "vincent",
+       "label": "Vincent"
+      }
+     ]
+    },
+    {
+     "id": "remove_background_noise",
+     "type": "toggle",
+     "label": "Take out background noise",
+     "help": "The new voice comes through cleaner.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios",
+     "videos"
+    ],
+    "reference_total": 1,
+    "max_videos": 1,
+    "max_audios": 1,
+    "min_total": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "voice"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    },
+    {
+     "kind": "video",
+     "note": "A video in gives the video back"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "sonilo_sfx_video",
+   "label": "Sonilo Finished Video with Sound",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 202.5,
+   "rate_cents": 1.125,
+   "max_output_seconds": 180,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Video to add sound to",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "audio_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "aac",
+       "label": "AAC"
+      },
+      {
+       "value": "flac",
+       "label": "FLAC"
+      }
+     ]
+    },
+    {
+     "id": "keep_speech_vocal",
+     "type": "toggle",
+     "label": "Keep voices in the sound",
+     "help": "Speech in the video stays in the result.",
+     "default": false,
+     "send_default": true,
+     "group": "details",
+     "optional": false
+    }
+   ],
+   "inputs": {
+    "references": [
+     "videos"
+    ],
+    "reference_total": 1,
+    "max_videos": 1,
+    "min_videos": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "video"
+    },
+    {
+     "kind": "audio",
+     "note": "The same track as its own file, included"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "sonilo_music_video",
+   "label": "Sonilo Video Soundtrack",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 405.0,
+   "rate_cents": 1.125,
+   "max_output_seconds": 360,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Video to score",
+   "controls_version": 1,
+   "control_fields": [],
+   "inputs": {
+    "references": [
+     "videos"
+    ],
+    "reference_total": 1,
+    "max_videos": 1,
+    "min_videos": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "video"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "sonilo_text_sfx",
+   "label": "Sonilo Sound Effects",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 40.5,
+   "rate_cents": 0.22499999999999998,
+   "max_output_seconds": 180,
+   "prompt_optional": false,
+   "takes_lyrics": false,
+   "prompt_label": "Describe the sound",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "duration",
+     "type": "number",
+     "label": "Length in seconds",
+     "help": "How long the sound runs.",
+     "optional": true,
+     "min": 0.5,
+     "max": 180,
+     "step": 0.5,
+     "group": "details"
+    },
+    {
+     "id": "audio_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "aac",
+       "label": "AAC"
+      },
+      {
+       "value": "flac",
+       "label": "FLAC"
+      }
+     ]
+    }
+   ],
+   "inputs": {},
+   "prompt_max_chars": 5000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "sound_effects"
+   ],
+   "outputs": [
+    {
+     "kind": "audio"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "seed_dubbing",
+   "label": "Seed Audio Dubbing",
+   "kind": "speech",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 450.0,
+   "rate_cents": 1.25,
+   "max_output_seconds": 360,
+   "prompt_optional": false,
+   "takes_lyrics": false,
+   "prompt_label": "Every word spoken in the video",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "ogg_opus",
+       "label": "Ogg Opus"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    },
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": 8000,
+       "label": "8000 Hz"
+      },
+      {
+       "value": 16000,
+       "label": "16000 Hz"
+      },
+      {
+       "value": 24000,
+       "label": "24000 Hz"
+      },
+      {
+       "value": 32000,
+       "label": "32000 Hz"
+      },
+      {
+       "value": 44100,
+       "label": "44100 Hz"
+      },
+      {
+       "value": 48000,
+       "label": "48000 Hz"
+      }
+     ]
+    },
+    {
+     "id": "speed",
+     "type": "number",
+     "label": "Speed",
+     "help": "One is normal speed.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "volume",
+     "type": "number",
+     "label": "Volume",
+     "help": "One is normal volume.",
+     "optional": true,
+     "min": 0.5,
+     "max": 2,
+     "step": 0.05,
+     "group": "details"
+    },
+    {
+     "id": "pitch",
+     "type": "int",
+     "label": "Pitch shift",
+     "help": "Semitones up or down. Zero is the natural pitch.",
+     "optional": true,
+     "min": -12,
+     "max": 12,
+     "group": "details"
+    }
+   ],
+   "inputs": {
+    "references": [
+     "videos",
+     "audios"
+    ],
+    "reference_total": 7,
+    "max_videos": 1,
+    "max_audios": 6,
+    "min_videos": 1
+   },
+   "prompt_max_chars": 10000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "voice"
+   ],
+   "outputs": [
+    {
+     "kind": "audio",
+     "note": "A voice track timed to the video, not a finished video"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "seed_translation",
+   "label": "Seed Audio Translation",
+   "kind": "scene",
+   "unit": "output_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 675.0,
+   "rate_cents": 1.875,
+   "max_output_seconds": 360,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Video to translate",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "target_language",
+     "type": "select",
+     "label": "New language",
+     "default": "es-ES",
+     "send_default": true,
+     "group": "details",
+     "optional": false,
+     "options": [
+      {
+       "value": "zh",
+       "label": "Chinese"
+      },
+      {
+       "value": "en",
+       "label": "English"
+      },
+      {
+       "value": "ja",
+       "label": "Japanese"
+      },
+      {
+       "value": "ko",
+       "label": "Korean"
+      },
+      {
+       "value": "de",
+       "label": "German"
+      },
+      {
+       "value": "fr",
+       "label": "French"
+      },
+      {
+       "value": "pt-BR",
+       "label": "Portuguese Brazil"
+      },
+      {
+       "value": "th",
+       "label": "Thai"
+      },
+      {
+       "value": "id",
+       "label": "Indonesian"
+      },
+      {
+       "value": "vi",
+       "label": "Vietnamese"
+      },
+      {
+       "value": "ms",
+       "label": "Malay"
+      },
+      {
+       "value": "fil",
+       "label": "Filipino"
+      },
+      {
+       "value": "it",
+       "label": "Italian"
+      },
+      {
+       "value": "ru",
+       "label": "Russian"
+      },
+      {
+       "value": "nl",
+       "label": "Dutch"
+      },
+      {
+       "value": "pl",
+       "label": "Polish"
+      },
+      {
+       "value": "tr",
+       "label": "Turkish"
+      },
+      {
+       "value": "sv",
+       "label": "Swedish"
+      },
+      {
+       "value": "es-ES",
+       "label": "Spanish Spain"
+      },
+      {
+       "value": "es-MX",
+       "label": "Spanish Mexico"
+      },
+      {
+       "value": "ar",
+       "label": "Arabic"
+      },
+      {
+       "value": "pt-PT",
+       "label": "Portuguese Portugal"
+      },
+      {
+       "value": "fi",
+       "label": "Finnish"
+      },
+      {
+       "value": "da",
+       "label": "Danish"
+      },
+      {
+       "value": "no",
+       "label": "Norwegian"
+      },
+      {
+       "value": "cs",
+       "label": "Czech"
+      },
+      {
+       "value": "hu",
+       "label": "Hungarian"
+      },
+      {
+       "value": "el",
+       "label": "Greek"
+      },
+      {
+       "value": "ro",
+       "label": "Romanian"
+      },
+      {
+       "value": "hi",
+       "label": "Hindi"
+      }
+     ]
+    },
+    {
+     "id": "dialogue_enhancement",
+     "type": "select",
+     "label": "Clearer speech",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "off",
+       "label": "Off"
+      },
+      {
+       "value": "low",
+       "label": "Low"
+      },
+      {
+       "value": "medium",
+       "label": "Medium"
+      },
+      {
+       "value": "high",
+       "label": "High"
+      }
+     ]
+    },
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "ogg_opus",
+       "label": "Ogg Opus"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    },
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": 8000,
+       "label": "8000 Hz"
+      },
+      {
+       "value": 16000,
+       "label": "16000 Hz"
+      },
+      {
+       "value": 24000,
+       "label": "24000 Hz"
+      },
+      {
+       "value": 32000,
+       "label": "32000 Hz"
+      },
+      {
+       "value": 44100,
+       "label": "44100 Hz"
+      },
+      {
+       "value": 48000,
+       "label": "48000 Hz"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "videos",
+     "files"
+    ],
+    "reference_total": 2,
+    "max_videos": 1,
+    "max_files": 1,
+    "min_videos": 1
+   },
+   "prompt_max_chars": 5000,
+   "modes": [
+    "video",
+    "audio"
+   ],
+   "categories": [
+    "voice"
+   ],
+   "outputs": [
+    {
+     "kind": "video"
+    },
+    {
+     "kind": "audio",
+     "note": "The dubbed track on its own, included"
+    },
+    {
+     "kind": "subtitle",
+     "note": "Subtitles in the new language, included"
+    },
+    {
+     "kind": "subtitle",
+     "note": "Subtitles in the first language, included"
+    }
+   ],
+   "stem_kind": null
+  },
+  {
+   "id": "seed_stems",
+   "label": "Seed Audio Stem Splitter",
+   "kind": "music",
+   "unit": "input_second",
+   "paid_only": true,
+   "free": false,
+   "price_cents": 0.1043,
+   "rate_cents": 0.10425000000000001,
+   "max_output_seconds": null,
+   "prompt_optional": true,
+   "takes_lyrics": false,
+   "prompt_label": "Recording to split",
+   "controls_version": 1,
+   "control_fields": [
+    {
+     "id": "output_format",
+     "type": "select",
+     "label": "File type",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": "mp3",
+       "label": "MP3"
+      },
+      {
+       "value": "wav",
+       "label": "WAV"
+      },
+      {
+       "value": "ogg_opus",
+       "label": "Ogg Opus"
+      },
+      {
+       "value": "pcm",
+       "label": "PCM"
+      }
+     ]
+    },
+    {
+     "id": "sample_rate",
+     "type": "select",
+     "label": "Sample rate",
+     "optional": true,
+     "group": "details",
+     "options": [
+      {
+       "value": 8000,
+       "label": "8000 Hz"
+      },
+      {
+       "value": 16000,
+       "label": "16000 Hz"
+      },
+      {
+       "value": 24000,
+       "label": "24000 Hz"
+      },
+      {
+       "value": 32000,
+       "label": "32000 Hz"
+      },
+      {
+       "value": 44100,
+       "label": "44100 Hz"
+      },
+      {
+       "value": 48000,
+       "label": "48000 Hz"
+      }
+     ]
+    }
+   ],
+   "inputs": {
+    "references": [
+     "audios"
+    ],
+    "reference_total": 1,
+    "max_audios": 1,
+    "min_audios": 1
+   },
+   "prompt_max_chars": 10000,
+   "modes": [
+    "audio"
+   ],
+   "categories": [
+    "remix"
+   ],
+   "outputs": [
+    {
+     "kind": "archive",
+     "note": "Every track in one zip"
+    }
+   ],
+   "stem_kind": "regenerated"
+  }
+ ],
+ "studio": {
+  "registry_models": [
+   {
+    "id": "elevenlabs_v3",
+    "label": "ElevenLabs v3",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "voice"
+    ],
+    "inputs": {
+     "slots": [],
+     "total_max": null,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "1000_characters",
+     "utility": false,
+     "price_cents": 12.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "seed_audio_15",
+    "label": "Seed Audio 1.5",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "music",
+     "voice",
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Reference audio",
+       "required": false,
+       "max_count": 6
+      },
+      {
+       "kind": "images",
+       "role": "Reference image",
+       "required": false,
+       "max_count": 1
+      }
+     ],
+     "total_max": 6,
+     "exclusive": true,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 0.3125
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "seed_audio_10",
+    "label": "Seed Audio 1.0",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "music",
+     "voice",
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Reference audio",
+       "required": false,
+       "max_count": 3
+      },
+      {
+       "kind": "images",
+       "role": "Reference image",
+       "required": false,
+       "max_count": 1
+      }
+     ],
+     "total_max": 3,
+     "exclusive": true,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 0.3907
+    },
+    "stem_kind": null,
+    "prompt_max": 2048,
+    "wav_available": false
+   },
+   {
+    "id": "open_suno",
+    "label": "Open Suno",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "music"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "images",
+       "role": "Reference image",
+       "required": false,
+       "max_count": 5
+      },
+      {
+       "kind": "videos",
+       "role": "Reference video",
+       "required": false,
+       "max_count": 1
+      },
+      {
+       "kind": "audios",
+       "role": "Reference audio",
+       "required": false,
+       "max_count": null
+      },
+      {
+       "kind": "midis",
+       "role": "Melody file",
+       "required": false,
+       "max_count": 1
+      }
+     ],
+     "total_max": 10,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 3000,
+    "wav_available": true
+   },
+   {
+    "id": "minimax_music2",
+    "label": "MiniMax Music 2.0",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "music"
+    ],
+    "inputs": {
+     "slots": [],
+     "total_max": null,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 3.75
+    },
+    "stem_kind": null,
+    "prompt_max": 300,
+    "wav_available": false
+   },
+   {
+    "id": "suno_cover",
+    "label": "Suno Cover",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Song to cover",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "suno_extend_upload",
+    "label": "Suno Extend a Song",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Song to extend",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "suno_add_vocals",
+    "label": "Suno Add Vocals",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Song to sing over",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "suno_add_instrumental",
+    "label": "Suno Add Instrumental",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Song to build on",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "suno_mashup",
+    "label": "Suno Mashup",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Songs to mash up",
+       "required": true,
+       "max_count": 2,
+       "min_count": 2
+      }
+     ],
+     "total_max": 2,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 7.5
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "suno_stems",
+    "label": "Suno Stem Splitter",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Song to split",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "archive",
+      "note": "Every stem in one zip"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": false,
+     "price_cents": 6.25
+    },
+    "stem_kind": "extracted",
+    "prompt_max": 5000,
+    "wav_available": true
+   },
+   {
+    "id": "sonilo_sfx",
+    "label": "Sonilo Video Sound Effects",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "videos",
+       "role": "Video to add sound to",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 1.125
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "runway_sts",
+    "label": "Voice Changer",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "voice"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Recording to convert",
+       "required": false,
+       "max_count": 1,
+       "required_any": true
+      },
+      {
+       "kind": "videos",
+       "role": "Video to convert",
+       "required": false,
+       "max_count": 1,
+       "required_any": true
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": 1
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     },
+     {
+      "kind": "video",
+      "note": "A video in gives the video back"
+     }
+    ],
+    "pricing": {
+     "unit": "input_second",
+     "utility": false,
+     "price_cents": 0.4168
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "sonilo_sfx_video",
+    "label": "Sonilo Finished Video with Sound",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "videos",
+       "role": "Video to add sound to",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "video"
+     },
+     {
+      "kind": "audio",
+      "note": "The same track as its own file, included"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 1.125
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "sonilo_music_video",
+    "label": "Sonilo Video Soundtrack",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "videos",
+       "role": "Video to score",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "video"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 1.125
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "sonilo_text_sfx",
+    "label": "Sonilo Sound Effects",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "sound_effects"
+    ],
+    "inputs": {
+     "slots": [],
+     "total_max": null,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 0.225
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "seed_dubbing",
+    "label": "Seed Audio Dubbing",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "voice"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "videos",
+       "role": "Video to dub",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      },
+      {
+       "kind": "audios",
+       "role": "Voice reference",
+       "required": false,
+       "max_count": 6
+      }
+     ],
+     "total_max": 7,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio",
+      "note": "A voice track timed to the video, not a finished video"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 1.25
+    },
+    "stem_kind": null,
+    "prompt_max": 10000,
+    "wav_available": false
+   },
+   {
+    "id": "seed_translation",
+    "label": "Seed Audio Translation",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "categories": [
+     "voice"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "videos",
+       "role": "Video to translate",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      },
+      {
+       "kind": "files",
+       "role": "Subtitle file",
+       "required": false,
+       "max_count": 1
+      }
+     ],
+     "total_max": 2,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "video"
+     },
+     {
+      "kind": "audio",
+      "note": "The dubbed track on its own, included"
+     },
+     {
+      "kind": "subtitle",
+      "note": "Subtitles in the new language, included"
+     },
+     {
+      "kind": "subtitle",
+      "note": "Subtitles in the first language, included"
+     }
+    ],
+    "pricing": {
+     "unit": "output_second",
+     "utility": false,
+     "price_cents": 1.875
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": false
+   },
+   {
+    "id": "seed_stems",
+    "label": "Seed Audio Stem Splitter",
+    "modes": [
+     "audio"
+    ],
+    "categories": [
+     "remix"
+    ],
+    "inputs": {
+     "slots": [
+      {
+       "kind": "audios",
+       "role": "Recording to split",
+       "required": true,
+       "max_count": 1,
+       "min_count": 1
+      }
+     ],
+     "total_max": 1,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "archive",
+      "note": "Every track in one zip"
+     }
+    ],
+    "pricing": {
+     "unit": "input_second",
+     "utility": false,
+     "price_cents": 0.1043
+    },
+    "stem_kind": "regenerated",
+    "prompt_max": 10000,
+    "wav_available": false
+   },
+   {
+    "id": "suno_wav",
+    "label": "Suno WAV Conversion",
+    "modes": [
+     "audio"
+    ],
+    "categories": [],
+    "inputs": {
+     "slots": [],
+     "total_max": null,
+     "exclusive": false,
+     "min_total": null
+    },
+    "outputs": [
+     {
+      "kind": "audio"
+     }
+    ],
+    "pricing": {
+     "unit": "generation",
+     "utility": true,
+     "price_cents": 0.25
+    },
+    "stem_kind": null,
+    "prompt_max": 5000,
+    "wav_available": true
+   }
+  ],
+  "workflows": [
+   {
+    "id": "make_song",
+    "title": "Make a song",
+    "modes": [
+     "audio"
+    ],
+    "category": "music",
+    "output_kind": "audio",
+    "models": [
+     "open_suno",
+     "minimax_music2"
+    ],
+    "suggest_when": [
+     "images",
+     "audios",
+     "midis"
+    ],
+    "slots": [
+     {
+      "kind": "images",
+      "role": "Reference image",
+      "required": false,
+      "max_count": 5
+     },
+     {
+      "kind": "videos",
+      "role": "Reference video",
+      "required": false,
+      "max_count": 1
+     },
+     {
+      "kind": "audios",
+      "role": "Reference audio",
+      "required": false,
+      "max_count": null
+     },
+     {
+      "kind": "midis",
+      "role": "Melody file",
+      "required": false,
+      "max_count": 1
+     }
+    ]
+   },
+   {
+    "id": "score_scene",
+    "title": "Compose a scene",
+    "modes": [
+     "audio"
+    ],
+    "category": "music",
+    "output_kind": "audio",
+    "models": [
+     "seed_audio_15",
+     "seed_audio_10"
+    ],
+    "suggest_when": [
+     "images",
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "images",
+      "role": "Reference image",
+      "required": false,
+      "max_count": 1
+     },
+     {
+      "kind": "audios",
+      "role": "Reference audio",
+      "required": false,
+      "max_count": 6
+     }
+    ]
+   },
+   {
+    "id": "speak_text",
+    "title": "Speak text",
+    "modes": [
+     "audio"
+    ],
+    "category": "voice",
+    "output_kind": "audio",
+    "models": [
+     "elevenlabs_v3"
+    ],
+    "suggest_when": [],
+    "slots": []
+   },
+   {
+    "id": "voice_scene",
+    "title": "Voice a scene",
+    "modes": [
+     "audio"
+    ],
+    "category": "voice",
+    "output_kind": "audio",
+    "models": [
+     "seed_audio_15",
+     "seed_audio_10"
+    ],
+    "suggest_when": [
+     "images",
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "images",
+      "role": "Reference image",
+      "required": false,
+      "max_count": 1
+     },
+     {
+      "kind": "audios",
+      "role": "Reference audio",
+      "required": false,
+      "max_count": 6
+     }
+    ]
+   },
+   {
+    "id": "change_voice",
+    "title": "Change the voice",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "category": "voice",
+    "output_kind": "audio",
+    "models": [
+     "runway_sts"
+    ],
+    "suggest_when": [
+     "audios",
+     "videos"
+    ],
+    "slots": [
+     {
+      "kind": "videos",
+      "role": "Video to convert",
+      "required": false,
+      "max_count": 1,
+      "required_any": true
+     },
+     {
+      "kind": "audios",
+      "role": "Recording to convert",
+      "required": false,
+      "max_count": 1,
+      "required_any": true
+     }
+    ]
+   },
+   {
+    "id": "dub_video",
+    "title": "Dub a video",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "category": "voice",
+    "output_kind": "audio",
+    "models": [
+     "seed_dubbing"
+    ],
+    "suggest_when": [
+     "videos"
+    ],
+    "slots": [
+     {
+      "kind": "videos",
+      "role": "Video to dub",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     },
+     {
+      "kind": "audios",
+      "role": "Voice reference",
+      "required": false,
+      "max_count": 6
+     }
+    ]
+   },
+   {
+    "id": "translate_video",
+    "title": "Translate a video",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "category": "voice",
+    "output_kind": "video",
+    "models": [
+     "seed_translation"
+    ],
+    "suggest_when": [
+     "videos"
+    ],
+    "slots": [
+     {
+      "kind": "videos",
+      "role": "Video to translate",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     },
+     {
+      "kind": "files",
+      "role": "Subtitle file",
+      "required": false,
+      "max_count": 1
+     }
+    ]
+   },
+   {
+    "id": "sound_for_video",
+    "title": "Add sound to a video",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "category": "sound_effects",
+    "output_kind": "video",
+    "models": [
+     "sonilo_sfx_video",
+     "sonilo_sfx"
+    ],
+    "suggest_when": [
+     "videos"
+    ],
+    "slots": [
+     {
+      "kind": "videos",
+      "role": "Video to add sound to",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "soundtrack_video",
+    "title": "Score a video",
+    "modes": [
+     "video",
+     "audio"
+    ],
+    "category": "sound_effects",
+    "output_kind": "video",
+    "models": [
+     "sonilo_music_video"
+    ],
+    "suggest_when": [
+     "videos"
+    ],
+    "slots": [
+     {
+      "kind": "videos",
+      "role": "Video to score",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "sound_from_words",
+    "title": "Sound from words",
+    "modes": [
+     "audio"
+    ],
+    "category": "sound_effects",
+    "output_kind": "audio",
+    "models": [
+     "sonilo_text_sfx"
+    ],
+    "suggest_when": [],
+    "slots": []
+   },
+   {
+    "id": "sound_scene",
+    "title": "Sound a scene",
+    "modes": [
+     "audio"
+    ],
+    "category": "sound_effects",
+    "output_kind": "audio",
+    "models": [
+     "seed_audio_15",
+     "seed_audio_10"
+    ],
+    "suggest_when": [
+     "images",
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "images",
+      "role": "Reference image",
+      "required": false,
+      "max_count": 1
+     },
+     {
+      "kind": "audios",
+      "role": "Reference audio",
+      "required": false,
+      "max_count": 6
+     }
+    ]
+   },
+   {
+    "id": "cover_song",
+    "title": "Cover a song",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "models": [
+     "suno_cover"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Song to cover",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "extend_song",
+    "title": "Extend a song",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "models": [
+     "suno_extend_upload"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Song to extend",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "add_vocals",
+    "title": "Add vocals",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "models": [
+     "suno_add_vocals"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Song to sing over",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "add_instrumental",
+    "title": "Add instrumental",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "models": [
+     "suno_add_instrumental"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Song to build on",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "mashup_songs",
+    "title": "Mash up two songs",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "models": [
+     "suno_mashup"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Songs to mash up",
+      "required": true,
+      "max_count": 2,
+      "min_count": 2
+     }
+    ]
+   },
+   {
+    "id": "split_stems",
+    "title": "Split stems",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "archive",
+    "models": [
+     "suno_stems",
+     "seed_stems"
+    ],
+    "suggest_when": [
+     "audios"
+    ],
+    "note": "Suno lifts the tracks out of the song. Seed Audio makes its tracks again, so they sound close but are not the original parts.",
+    "slots": [
+     {
+      "kind": "audios",
+      "role": "Song to split",
+      "required": true,
+      "max_count": 1,
+      "min_count": 1
+     }
+    ]
+   },
+   {
+    "id": "chain_split_extend",
+    "title": "Split, then extend",
+    "modes": [
+     "audio"
+    ],
+    "category": "remix",
+    "output_kind": "audio",
+    "chain": "split_extend",
+    "models": [],
+    "suggest_when": [
+     "audios"
+    ],
+    "slots": []
+   },
+   {
+    "id": "chain_song_cover",
+    "title": "Song, then cover",
+    "modes": [
+     "audio"
+    ],
+    "category": "music",
+    "output_kind": "audio",
+    "chain": "song_cover",
+    "models": [],
+    "suggest_when": [],
+    "slots": []
+   }
+  ],
+  "audio_categories": [
+   {
+    "id": "music",
+    "label": "Music"
+   },
+   {
+    "id": "voice",
+    "label": "Voice"
+   },
+   {
+    "id": "sound_effects",
+    "label": "Sound effects"
+   },
+   {
+    "id": "remix",
+    "label": "Remix"
+   }
+  ],
+  "chains": [
+   {
+    "id": "split_extend",
+    "title": "Split stems, then extend one",
+    "category": "remix",
+    "steps": [
+     {
+      "lane": "suno_stems",
+      "title": "Split the stems"
+     },
+     {
+      "lane": "suno_extend_upload",
+      "title": "Extend the first stem"
+     }
+    ]
+   },
+   {
+    "id": "song_cover",
+    "title": "Make a song, then cover it",
+    "category": "music",
+    "steps": [
+     {
+      "lane": "open_suno",
+      "title": "Make the song"
+     },
+     {
+      "lane": "suno_cover",
+      "title": "Cover the song"
+     }
+    ]
+   }
+  ]
+ }
+}

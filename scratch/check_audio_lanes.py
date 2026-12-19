@@ -80,12 +80,23 @@ TREE = ast.parse(SRC)
 
 # --- The lane table -------------------------------------------------
 LANES = pricing.AUDIO_LANES
+# Studio reorganization supersession (2026-12-19): the
+# thirteen lane pin above grew by the lanes the Phase 1
+# audit proved reachable and unwired: the Sonilo combined
+# and soundtrack routes, Sonilo text sound effects, Seed
+# Audio dubbing, translation and stem separation, and the
+# WAV conversion utility. The thirteen original lanes are
+# unchanged in name, route and price.
 check(set(LANES) == {"elevenlabs_v3", "seed_audio_15",
                      "seed_audio_10", "open_suno",
                      "minimax_music2", "suno_cover",
                      "suno_extend_upload", "suno_add_vocals",
                      "suno_add_instrumental", "suno_mashup",
-                     "suno_stems", "sonilo_sfx", "runway_sts"},
+                     "suno_stems", "sonilo_sfx", "runway_sts",
+                     "sonilo_sfx_video", "sonilo_music_video",
+                     "sonilo_text_sfx", "seed_dubbing",
+                     "seed_translation", "seed_stems",
+                     "suno_wav"},
       f"audio lane set drifted: {sorted(LANES)}")
 EXPECTED = {
     # lane: (label, provider, endpoint, unit, raw cents)
@@ -125,6 +136,29 @@ EXPECTED = {
                    "output_second", 0.9),
     "runway_sts": ("Voice Changer", "runway", "speech_to_speech",
                    "input_second", 0.3334),
+    # Reorganization lanes (2026-12-19), each read from the
+    # provider's own schema and price pages that day.
+    "sonilo_sfx_video": ("Sonilo Finished Video with Sound", "fal",
+                         "sonilo/v1.1/video-to-video-sound-effects",
+                         "output_second", 0.9),
+    "sonilo_music_video": ("Sonilo Video Soundtrack", "fal",
+                           "sonilo/v1.1/video-to-video-music",
+                           "output_second", 0.9),
+    "sonilo_text_sfx": ("Sonilo Sound Effects", "fal",
+                        "sonilo/v1.1/text-to-sound-effects",
+                        "output_second", 0.18),
+    "seed_dubbing": ("Seed Audio Dubbing", "fal",
+                     "bytedance/seed-audio-1.5/video-dubbing",
+                     "output_second", 1.0),
+    "seed_translation": ("Seed Audio Translation", "fal",
+                         "bytedance/seed-audio-1.5/video-translation",
+                         "output_second", 1.5),
+    "seed_stems": ("Seed Audio Stem Splitter", "fal",
+                   "bytedance/seed-audio-1.5/stem-separation",
+                   "input_second", 0.0834),
+    "suno_wav": ("Suno WAV Conversion", "kie",
+                 "ai-music-api/convert-to-wav-format",
+                 "generation", 0.2),
 }
 for lane_id, (label, provider, endpoint, unit, raw) in EXPECTED.items():
     lane = LANES[lane_id]
@@ -247,19 +281,30 @@ s10 = declared("seed_audio_10")
 check(s10.get("max_audios") == 3 and s10.get("exclusive_refs") is True,
       f"Seed Audio 1.0 declaration drifted: {s10}")
 osuno = declared("open_suno")
-check(osuno.get("references") == ["images", "videos", "audios"]
+# Superseded 2026-12-19 by the studio reorganization: a
+# MIDI file is a fourth reference kind on Open Suno, capped
+# at one, its model lock enforced at create.
+check(osuno.get("references") == ["images", "videos", "audios", "midis"]
       and osuno.get("max_images") == 5 and osuno.get("max_videos") == 1
+      and osuno.get("max_midis") == 1
       and osuno.get("reference_total") == 10,
       f"Open Suno declaration drifted: {osuno}")
 for lane_id, minimum in (("suno_cover", 1), ("suno_extend_upload", 1),
                          ("suno_add_vocals", 1),
                          ("suno_add_instrumental", 1),
-                         ("suno_mashup", 2), ("suno_stems", 1),
-                         ("runway_sts", 1)):
+                         ("suno_mashup", 2), ("suno_stems", 1)):
     decl = declared(lane_id)
     check(decl.get("references") == ["audios"]
           and decl.get("min_audios") == minimum,
           f"{lane_id} declaration drifted: {decl}")
+# Superseded 2026-12-19: the voice changer takes a video
+# as well as a recording, one file in all, its minimum
+# counted across both kinds as Runway's reference defines.
+sts_decl = declared("runway_sts")
+check(sts_decl.get("references") == ["audios", "videos"]
+      and sts_decl.get("min_total") == 1
+      and sts_decl.get("reference_total") == 1,
+      f"runway_sts declaration drifted: {sts_decl}")
 check(declared("sonilo_sfx").get("min_videos") == 1,
       "Sonilo must require its video")
 try:
@@ -298,7 +343,7 @@ for needle in ('@web.post("/api/audio/quote")',
     check(needle in SRC, f"app source lost the audio pin: {needle}")
 
 # --- Mocked submit, poll, settle, fail -------------------------------
-WANTED = {"_audio_ext", "_submit_provider_audio",
+WANTED = {"_audio_ext", "_fal_audio_delivery", "_submit_provider_audio",
           "_settle_provider_audio", "_fail_provider_audio",
           "mirror_provider_audio", "_audio_file_seconds",
           "_kie_audio_input", "_kie_host_ref",
@@ -385,7 +430,17 @@ ns = {
     "_AUDIO_REF_FIELDS": (
         ("images", "reference_image_urls", "image"),
         ("videos", "reference_video_urls", "video"),
-        ("audios", "reference_audio_urls", "audio")),
+        ("audios", "reference_audio_urls", "audio"),
+        ("midis", "reference_midi_urls", "midi"),
+        ("files", "reference_file_urls", "file")),
+    "_AUDIO_REF_DATA_PREFIXES": {
+        "images": ("data:image/",),
+        "videos": ("data:video/",),
+        "audios": ("data:audio/",),
+        "midis": ("data:audio/midi", "data:audio/mid",
+                  "data:application/octet-stream"),
+        "files": ("data:text/", "data:application/"),
+    },
     "KIE_BASE": "https://api.kie.ai",
     "FILES_DIR": TMP,
     "_fal_headers": lambda: {"Authorization": "Key test"},
@@ -650,9 +705,16 @@ ns["_submit_provider_audio"](job, "")
 url, sent = fake.posts[-1]
 check(url == "https://api.dev.runwayml.com/v1/speech_to_speech",
       f"Voice Changer submit url drifted: {url}")
+# Superseded 2026-12-19 by the studio reorganization:
+# Runway's current reference defines the media object, not
+# the flat audioUri the first wave sent, so the pin below
+# asserts the documented shape, audio type for a recording.
 check(sent.get("model") == "eleven_multilingual_sts_v2"
-      and sent.get("audioUri") == "data:audio/mpeg;base64,AAAA"
-      and (sent.get("voice") or {}).get("presetId") == "victoria",
+      and (sent.get("media") or {}).get("type") == "audio"
+      and (sent.get("media") or {}).get("uri")
+      == "data:audio/mpeg;base64,AAAA"
+      and (sent.get("voice") or {}).get("presetId") == "victoria"
+      and sent.get("removeBackgroundNoise") is False,
       f"Voice Changer payload drifted: {sent}")
 check(job.get("provider_task_id") == "rtask-1",
       "the Runway task id must stick")

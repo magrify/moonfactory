@@ -57,6 +57,7 @@ import modal
 sys.path.insert(0, "/platform")
 import pricing  # noqa: E402
 import controls  # noqa: E402
+import registry  # noqa: E402
 import spicy_image_quotes  # noqa: E402
 import clipping  # noqa: E402
 import fun_camera  # noqa: E402
@@ -8524,7 +8525,8 @@ _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
 _AUDIO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "audio_model", "controls", "lyrics", "prompt",
     "reference_audio_seconds", "reference_audio_urls",
-    "reference_image_urls", "reference_video_urls"))
+    "reference_file_urls", "reference_image_urls",
+    "reference_midi_urls", "reference_video_urls"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
     "quoted_source_minutes", "quoted_source_seconds",
@@ -14032,8 +14034,20 @@ def api():
                      if lane["kind"] == "scene"
                      else "Style" if mid == "minimax_music2"
                      else "Song idea"),
-                 **controls.public_audio(mid)}
+                 **controls.public_audio(mid),
+                 # The registry's view of the same lane
+                 # (2026-12-19): where it may appear and
+                 # what it hands back, so the composer,
+                 # the categories and the Use In menus all
+                 # read one source.
+                 "modes": registry.model_entry(mid)["modes"],
+                 "categories": registry.model_entry(
+                     mid)["categories"],
+                 "outputs": registry.model_entry(mid)["outputs"],
+                 "stem_kind": registry.model_entry(
+                     mid).get("stem_kind")}
                 for mid, lane in pricing.AUDIO_LANES.items()
+                if not lane.get("utility")
             ],
             "effects": {
                 "paid_only": True,
@@ -14045,6 +14059,14 @@ def api():
                 ],
             },
             "models": model_entries,
+            # The studio capability registry (2026-12-19):
+            # every model with its slots and outputs, every
+            # workflow with its category and models, and the
+            # chains, served once so the composer, the
+            # pickers, the plus, the suggestions and the Use
+            # In menus all read the same source the backend
+            # validates against.
+            "studio": registry.config_section(),
             # The Clip picking brain's fallback chain (free
             # OpenRouter models, llm_providers.py) is internal
             # plumbing: it is not served here. Customers pick video
@@ -18451,6 +18473,11 @@ document.getElementById('go').onclick = async () => {{
             job["poll_final_signature"] = signature
             job["last_poll"] = 0
             jobs[job["id"]] = job
+        if job.get("kind") == "chain":
+            return mirror_chain(job)
+        if job.get("kind") == "audio" \
+                and job.get("midi_state") == "pending":
+            _poll_stem_midi(job)
         if job.get("kind") == "audio" and job.get("audio_model"):
             return mirror_provider_audio(job)
         if job.get("kind") == "image" and job.get("image_model"):
@@ -18603,6 +18630,11 @@ document.getElementById('go').onclick = async () => {{
                 else MODEL_LABELS.get(job.get("model") or DEFAULT_MODEL, "Wan 2.2")
             ),
             "model_id": job.get("model") or DEFAULT_MODEL,
+            # The audio lane id rides along (2026-12-19) so
+            # the studio and the library can offer the lane's
+            # own follow ups, the WAV conversion among them,
+            # without guessing from the label.
+            "audio_model": job.get("audio_model") or "",
             # The display duration (duration fix, 2026-11-27):
             # the stamped length when the record carries one,
             # else the length the provider reported or the
@@ -18646,6 +18678,31 @@ document.getElementById('go').onclick = async () => {{
             "native_speech": lane_audio(
                 job.get("model") or DEFAULT_MODEL)["native_speech"],
             "kind": job.get("kind") or "generation",
+            # Studio reorganization surfaces (2026-12-19):
+            # the extra files a job delivered at its one
+            # price, its extracted melody state, and a chain
+            # parent's steps with their own states and
+            # prices, so the studio and the library can show
+            # progress and offer every file onward.
+            "extra_assets": [
+                {"name": item.get("name"),
+                 "ext": item.get("ext"),
+                 "kind": item.get("kind"),
+                 "url": f"/api/jobs/{job['id']}/extra/"
+                        f"{item.get('name')}"}
+                for item in job.get("extra_assets") or []
+            ] if job.get("status") == "done" else [],
+            "midi_state": job.get("midi_state"),
+            "chain": job.get("chain"),
+            "chain_steps": [
+                {"lane": step.get("lane"),
+                 "title": step.get("title"),
+                 "status": step.get("status"),
+                 "job_id": step.get("job_id"),
+                 "price_cents": step.get("price_cents")}
+                for step in job.get("chain_steps") or []
+            ] if job.get("kind") == "chain" else None,
+            "chain_total_cents": job.get("chain_total_cents"),
             "stage": job.get("stage"),
             "hook": job.get("hook"),
             "made_character_id": job.get("made_character_id"),
@@ -27316,7 +27373,23 @@ document.getElementById('login').addEventListener('submit', async event => {{
     _AUDIO_REF_FIELDS = (
         ("images", "reference_image_urls", "image"),
         ("videos", "reference_video_urls", "video"),
-        ("audios", "reference_audio_urls", "audio"))
+        ("audios", "reference_audio_urls", "audio"),
+        ("midis", "reference_midi_urls", "midi"),
+        ("files", "reference_file_urls", "file"))
+
+    # The data URI prefixes each reference kind may arrive
+    # under. A MIDI file's own media types are audio typed,
+    # and a subtitle file is plain text; both are checked
+    # against their real shapes below rather than the noun
+    # the field is named with.
+    _AUDIO_REF_DATA_PREFIXES = {
+        "images": ("data:image/",),
+        "videos": ("data:video/",),
+        "audios": ("data:audio/",),
+        "midis": ("data:audio/midi", "data:audio/mid",
+                  "data:application/octet-stream"),
+        "files": ("data:text/", "data:application/"),
+    }
 
     def _audio_references(body: dict, lane_id: str) -> dict:
         """The reference media one audio create carries,
@@ -27351,14 +27424,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise HTTPException(
                     status_code=422,
                     detail=f"this model does not take {noun} files")
+            prefixes = _AUDIO_REF_DATA_PREFIXES[kind]
             for item in items:
                 if item == "data:attached" \
                         or item.startswith("https://") \
-                        or item.startswith(f"data:{noun}/"):
+                        or any(item.startswith(p) for p in prefixes):
                     if len(item) > 48_000_000:
                         raise HTTPException(
                             status_code=422,
                             detail="that file is too large to attach here")
+                    if kind == "midis" and item.startswith("data:"):
+                        # Kie's own rule for a MIDI reference:
+                        # the file must be a real MIDI file,
+                        # which starts with the MThd header
+                        # (docs.kie.ai, read 2026-12-19).
+                        try:
+                            encoded = item.partition(",")[2]
+                            head = base64.b64decode(
+                                encoded[:16] or b"")
+                        except Exception:  # noqa: BLE001
+                            head = b""
+                        if not head.startswith(b"MThd"):
+                            raise HTTPException(
+                                status_code=422,
+                                detail="that file is not a MIDI file")
                     continue
                 raise HTTPException(
                     status_code=422,
@@ -27397,6 +27486,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise HTTPException(
                     status_code=422,
                     detail=f"attach the {noun} file this model works on first")
+        # A lane that takes one file of either of two kinds
+        # (the voice changer takes a recording or a video)
+        # declares its minimum across all kinds.
+        min_total = decl.get("min_total")
+        if min_total:
+            total = sum(len(refs.get(kind) or [])
+                        for kind in ("images", "videos", "audios",
+                                     "midis", "files"))
+            if total < min_total:
+                raise HTTPException(
+                    status_code=422,
+                    detail="attach the file this model works on first")
 
     def _probe_audio_seconds(value: str) -> float:
         """The length of one attached recording, probed from
@@ -27441,13 +27542,18 @@ document.getElementById('login').addEventListener('submit', async event => {{
         studio sends in place of an attached file, so it reads
         the length the studio measured on that same file; the
         create that follows probes the real bytes."""
-        audios = refs.get("audios") or []
+        # An input second lane prices the file it works on:
+        # the recording on the lanes that take one, or the
+        # video on the voice changer when a video rides.
+        audios = refs.get("audios") or refs.get("videos") or []
         if not audios:
             return 0.0
         value = audios[0]
         if value == "data:attached":
             try:
-                seconds = float(body.get("reference_audio_seconds") or 0)
+                seconds = float(body.get("reference_audio_seconds")
+                                or body.get("reference_video_seconds")
+                                or 0)
             except (TypeError, ValueError):
                 seconds = 0.0
         else:
@@ -27487,7 +27593,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         cap = entry.get("prompt_max") or 10000
         lyrics = (body.get("lyrics") or "").strip()
         has_refs = any(refs[kind] for kind in
-                       ("images", "videos", "audios"))
+                       ("images", "videos", "audios", "midis",
+                        "files"))
         if not prompt:
             if not (lane.get("prompt_optional")
                     or (lane_id == "open_suno"
@@ -27530,10 +27637,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
         the one stem split needs its stem named."""
         if lane_id == "open_suno" and picked.get("custom_mode") \
                 and any(refs.get(kind) for kind in
-                        ("images", "videos", "audios")):
+                        ("images", "videos", "audios", "midis")):
             raise HTTPException(
                 status_code=422,
                 detail="reference files need custom mode off")
+        if lane_id == "open_suno" and refs.get("midis"):
+            # Kie silently substitutes V6 Wild when a MIDI
+            # file rides any other model (docs.kie.ai, read
+            # 2026-12-19). A silent model swap is refused
+            # here instead: the registry names the versions
+            # a melody file may ride, and the create names
+            # the rule in the open.
+            allowed = (registry.model_entry("open_suno")
+                       .get("limits") or {}).get("midi_models") or []
+            if picked.get("suno_model") not in allowed:
+                raise HTTPException(
+                    status_code=422,
+                    detail="a melody file needs the V6.1 or "
+                           "V6 Wild model picked")
         if lane_id == "suno_stems" \
                 and picked.get("type") == "split_stem_advanced" \
                 and not picked.get("stem_name"):
@@ -27692,10 +27813,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
             **({"audio_lyrics": lyrics} if lyrics else {}),
             **({"audio_refs": {
                 kind: list(refs[kind])
-                for kind in ("images", "videos", "audios")
+                for kind in ("images", "videos", "audios",
+                             "midis", "files")
                 if refs.get(kind)}} if any(
                     refs.get(kind)
-                    for kind in ("images", "videos", "audios"))
+                    for kind in ("images", "videos", "audios",
+                                 "midis", "files"))
                else {}),
         }
         pricing.debit_balance_exact(user, charge)
@@ -27740,6 +27863,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         ext = {"audio/mpeg": "mp3", "audio/wav": "wav",
                "audio/x-wav": "wav", "audio/mp4": "m4a",
                "audio/ogg": "ogg", "audio/flac": "flac",
+               "audio/midi": "mid", "audio/mid": "mid",
+               "text/plain": "srt",
                "image/jpeg": "jpg", "image/png": "png",
                "image/webp": "webp", "image/bmp": "bmp",
                "video/mp4": "mp4", "video/quicktime": "mov",
@@ -27796,7 +27921,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 inp["video_urls"] = hosted["videos"]
             if hosted.get("audios"):
                 inp["audio_urls"] = hosted["audios"]
+            if hosted.get("midis"):
+                # The model was already checked against the
+                # registry's melody versions at create, so
+                # the version that rides here is the one the
+                # customer picked, never a provider swap.
+                inp["midi_urls"] = hosted["midis"]
             return inp
+        if model_id == "suno_wav":
+            # The conversion reads its source from the job
+            # the customer picked, by the task and track ids
+            # that job's own settle recorded.
+            source = job.get("wav_source") or {}
+            return {"task_id": source.get("task_id") or "",
+                    "audio_id": source.get("audio_id") or ""}
         if model_id == "suno_mashup":
             inp = {"upload_url_list": hosted.get("audios") or []}
         elif model_id == "suno_stems":
@@ -27829,6 +27967,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                            "lyrics_prompt": job.get("audio_lyrics") or ""}
             elif job["audio_model"] == "sonilo_sfx":
                 payload = {"video_url": (refs.get("videos") or [""])[0]}
+                if prompt:
+                    payload["prompt"] = prompt
+            elif job["audio_model"] in ("sonilo_sfx_video",
+                                        "sonilo_music_video"):
+                # The combined and soundtrack routes take the
+                # same input shape as the sound track lane:
+                # the video, and words only when the customer
+                # wrote some (fal schemas, read 2026-12-19).
+                payload = {"video_url": (refs.get("videos") or [""])[0]}
+                if prompt:
+                    payload["prompt"] = prompt
+            elif job["audio_model"] == "sonilo_text_sfx":
+                payload = {"prompt": prompt}
+            elif job["audio_model"] == "seed_dubbing":
+                # The prompt is every word spoken in the
+                # video, and the schema wants it beside the
+                # video and any voice clips.
+                payload = {"prompt": prompt,
+                           "video_url": (refs.get("videos") or [""])[0]}
+                if refs.get("audios"):
+                    payload["audio_urls"] = list(refs["audios"])
+            elif job["audio_model"] == "seed_translation":
+                payload = {"video_url": (refs.get("videos") or [""])[0]}
+                if refs.get("files"):
+                    payload["subtitle_url"] = refs["files"][0]
+            elif job["audio_model"] == "seed_stems":
+                payload = {"audio_url": (refs.get("audios") or [""])[0]}
                 if prompt:
                     payload["prompt"] = prompt
             else:
@@ -27878,22 +28043,33 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 raise RuntimeError("audio submit returned no task id")
             job["provider_task_id"] = task_id
         elif provider == "runway":
-            # Runway's own task API (docs.dev.runwayml.com,
-            # read 2026-12-19): speech to speech takes the
-            # recording as a link or a data URL and the new
-            # voice as a preset pick, and answers with a task
-            # id the mirror polls.
+            # Runway's own task API, in the shape its current
+            # reference and OpenAPI document define (read
+            # 2026-12-19): a media object whose type follows
+            # the attached file, so a video converts its
+            # speech and comes back as a video, the new voice
+            # as a preset pick, and the noise switch the
+            # reference documents. The first audio wave sent
+            # the older flat audioUri shape; this is the
+            # migration that reference calls for.
             refs = job.get("audio_refs") or {}
+            if refs.get("videos"):
+                media = {"type": "video", "uri": refs["videos"][0]}
+            else:
+                media = {"type": "audio",
+                         "uri": (refs.get("audios") or [""])[0]}
             headers = {**_api_headers("runway"),
                        "X-Runway-Version": "2024-11-06"}
             resp = requests.post(
                 f"https://api.dev.runwayml.com/v1/{endpoint}",
                 headers=headers,
                 json={"model": "eleven_multilingual_sts_v2",
-                      "audioUri": (refs.get("audios") or [""])[0],
+                      "media": media,
                       "voice": {"type": "runway-preset",
                                 "presetId": picked.get("voice")
-                                or "victoria"}},
+                                or "victoria"},
+                      "removeBackgroundNoise": bool(
+                          picked.get("remove_background_noise"))},
                 timeout=30)
             if resp.status_code not in (200, 201, 202):
                 raise RuntimeError(
@@ -27921,7 +28097,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return {"ogg_opus": "ogg"}.get(fmt, fmt)
         tail = (url or "").split("?", 1)[0].rsplit(".", 1)
         if len(tail) == 2 and tail[1].lower() in (
-                "mp3", "wav", "flac", "ogg", "opus", "m4a"):
+                "mp3", "wav", "flac", "ogg", "opus", "m4a",
+                "mp4", "mov", "webm", "srt", "mid"):
             return tail[1].lower()
         return "mp3"
 
@@ -27942,7 +28119,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return 0.0
 
     def _settle_provider_audio(job: dict, audio_url: str,
-                               headers=None):
+                               headers=None, extra_files=None):
         """Download a finished audio job onto the Volume and
         settle it. The balance moved at submit: a fixed price
         lane only books its raw cost, and an output second lane
@@ -27950,8 +28127,27 @@ document.getElementById('login').addEventListener('submit', async event => {{
         not use, so the final charge is the exact price of the
         seconds that landed. A stem split delivers several
         files at once, so its settle packs every stem into
-        one zip the job serves as its file."""
+        one zip the job serves as its file. Extra files ride
+        beside the main one at no extra charge when the
+        provider hands them back in the same answer: the
+        Sonilo combined route's own audio track, and a video
+        translation's dubbed track and both subtitle files.
+        They are stored under the job's id with their own
+        names, listed on the job, and served by the extra
+        file route, so each one is an asset in its own right."""
         stem_urls = [audio_url] + list(job.get("audio_extra_urls") or [])
+        # The provider address of the main file stays on the
+        # job: a chain step that builds on this job binds to
+        # it, so the next step starts from the delivered
+        # result with no re upload.
+        job["provider_result_url"] = audio_url
+        extra_blobs = []
+        for extra in extra_files or []:
+            got = requests.get(extra["url"], timeout=120,
+                               headers=headers)
+            if got.status_code != 200:
+                raise RuntimeError("finished audio download failed")
+            extra_blobs.append((extra, got.content))
         parts = None
         resp = None
         if len(stem_urls) > 1:
@@ -28003,6 +28199,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 out_path = FILES_DIR / f"{job['id']}.{ext}"
                 out_path.write_bytes(resp.content)
                 delivered = len(resp.content)
+            if extra_blobs:
+                landed = []
+                for extra, blob in extra_blobs:
+                    eext = extra.get("ext") or _audio_ext(
+                        job, extra["url"])
+                    epath = FILES_DIR / (
+                        f"{job['id']}--{extra['name']}.{eext}")
+                    epath.write_bytes(blob)
+                    landed.append({"name": extra["name"],
+                                   "ext": eext,
+                                   "kind": extra.get("kind")
+                                   or "audio",
+                                   "bytes": len(blob)})
+                job["extra_assets"] = landed
             data_volume.commit()
             job["audio_ext"] = ext
             job["bytes"] = delivered
@@ -28071,6 +28281,233 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         and record.get("free_tier") is not True),
                     platform_slot=False)
 
+    def _fal_audio_delivery(job: dict, payload: dict):
+        """What one finished fal audio answer carries, as
+        (main file address, extra files). Most lanes hand
+        back one audio file. The reorganization lanes hand
+        back more, and the settle stores all of it: the
+        Sonilo combined route's finished video is the main
+        file and its own audio track rides as an extra, a
+        translation's dubbed video is the main file with the
+        dubbed track and both subtitle files as extras, and
+        a Seed stem split's tracks pack into the zip the
+        stem settle already makes. Extra files cost nothing
+        more: the provider returned them in the same answer
+        at the same price."""
+        def _url(node):
+            if isinstance(node, dict):
+                return node.get("url")
+            return None
+        model_id = job.get("audio_model")
+        if model_id == "seed_stems":
+            stems = payload.get("stems") or []
+            urls = [_url(stem.get("audio"))
+                    for stem in stems if isinstance(stem, dict)]
+            urls = [u for u in urls if u]
+            if not urls:
+                return None, []
+            if len(urls) > 1:
+                job["audio_extra_urls"] = urls[1:]
+            return urls[0], []
+        if model_id == "sonilo_sfx_video":
+            video = _url(payload.get("video"))
+            if not video:
+                return None, []
+            extras = []
+            track = _url(payload.get("audio"))
+            if track:
+                extras.append({"name": "track", "url": track,
+                               "kind": "audio"})
+            return video, extras
+        if model_id == "sonilo_music_video":
+            return _url(payload.get("video")), []
+        if model_id == "seed_translation":
+            video = _url(payload.get("video"))
+            if not video:
+                return None, []
+            extras = []
+            track = _url(payload.get("audio"))
+            if track:
+                extras.append({"name": "track", "url": track,
+                               "kind": "audio"})
+            subs = _url(payload.get("subtitles"))
+            if subs:
+                extras.append({"name": "subtitles", "url": subs,
+                               "kind": "subtitle", "ext": "srt"})
+            source_subs = _url(payload.get("source_subtitles"))
+            if source_subs:
+                extras.append({"name": "subtitles-source",
+                               "url": source_subs,
+                               "kind": "subtitle", "ext": "srt"})
+            return video, extras
+        return _url(payload.get("audio")), []
+
+    def _midi_varlen(value: int) -> bytes:
+        """One MIDI variable length quantity."""
+        out = [value & 0x7F]
+        value >>= 7
+        while value:
+            out.append(0x80 | (value & 0x7F))
+            value >>= 7
+        return bytes(reversed(out))
+
+    def _midi_file_bytes(instruments) -> bytes:
+        """A standard MIDI file built from Kie's extracted
+        note data. Kie hands the notes back as structured
+        data (pitch, start, end, velocity per instrument)
+        and no file; the file the customer downloads is
+        rendered here from those notes, one track per
+        instrument, at 480 ticks a quarter note and a
+        120 beat tempo, so a second is 960 ticks."""
+        def track_bytes(events):
+            body = b""
+            last = 0
+            for tick, blob in events:
+                body += _midi_varlen(max(0, tick - last)) + blob
+                last = tick
+            body += _midi_varlen(0) + b"\xff\x2f\x00"
+            return b"MTrk" + len(body).to_bytes(4, "big") + body
+        tracks = []
+        tempo = [(0, b"\xff\x51\x03" + (500000).to_bytes(3, "big"))]
+        tracks.append(track_bytes(tempo))
+        for idx, instrument in enumerate(instruments or []):
+            if not isinstance(instrument, dict):
+                continue
+            channel = idx % 16
+            if channel == 9:
+                channel = 10
+            events = []
+            name = str(instrument.get("name") or "Track")
+            raw = name.encode("ascii", "ignore")[:32]
+            if raw:
+                events.append((0, b"\xff\x03" + bytes([len(raw)]) + raw))
+            for note in instrument.get("notes") or []:
+                if not isinstance(note, dict):
+                    continue
+                try:
+                    pitch = int(note.get("pitch") or 0)
+                    start = float(note.get("start") or 0)
+                    end = float(note.get("end") or 0)
+                    velocity = float(note.get("velocity") or 0.8)
+                except (TypeError, ValueError):
+                    continue
+                if not 0 <= pitch <= 127 or end <= start:
+                    continue
+                vel = max(1, min(127, round(velocity * 127)))
+                on = round(start * 960)
+                off = round(end * 960)
+                events.append((on, bytes(
+                    [0x90 | channel, pitch, vel])))
+                events.append((off, bytes(
+                    [0x80 | channel, pitch, 0])))
+            events.sort(key=lambda item: (item[0],
+                                          1 if item[1][:1] == b"\x90"
+                                          else 0))
+            tracks.append(track_bytes(events))
+        header = b"MThd" + (6).to_bytes(4, "big") \
+            + (1).to_bytes(2, "big") \
+            + len(tracks).to_bytes(2, "big") \
+            + (480).to_bytes(2, "big")
+        return header + b"".join(tracks)
+
+    def _start_stem_midi(job: dict):
+        """Ask Kie for the free MIDI notes of a finished
+        stem split (docs.kie.ai, read 2026-12-19: the
+        endpoint is free, takes the split's task id and one
+        stem's id, and answers with note data, not a file).
+        The ask is a bonus on a delivered job: any failure
+        marks the extra unavailable and never touches the
+        split or its charge."""
+        try:
+            inp = {"task_id": job.get("provider_task_id") or ""}
+            stem_ids = job.get("kie_stem_ids") or []
+            if stem_ids:
+                inp["audio_id"] = stem_ids[0]
+            resp = requests.post(
+                f"{KIE_BASE}/api/v1/jobs/createTask",
+                headers=_api_headers("kie"),
+                json={"model": "ai-music-api/generate-midi-from-audio",
+                      "input": inp},
+                timeout=30)
+            data = (resp.json() or {}).get("data") or {}
+            task_id = data.get("taskId") or data.get("task_id") \
+                or data.get("id")
+            if resp.status_code in (200, 201, 202) and task_id:
+                job["midi_state"] = "pending"
+                job["midi_task_id"] = task_id
+                job["midi_last_poll"] = 0
+            else:
+                job["midi_state"] = "unavailable"
+        except Exception:  # noqa: BLE001
+            job["midi_state"] = "unavailable"
+        jobs[job["id"]] = job
+
+    def _poll_stem_midi(job: dict):
+        """Read the MIDI task on the job read cadence. When
+        the notes land, the file is rendered from them and
+        stored as the job's own melody file: downloadable,
+        listed as an extra asset, and attachable anywhere a
+        melody file fits. When Kie finds no notes the state
+        says so plainly, and the split stands either way."""
+        if job.get("midi_state") != "pending":
+            return job
+        if _now() - float(job.get("midi_last_poll") or 0) <= 8:
+            return job
+        job["midi_last_poll"] = _now()
+        jobs[job["id"]] = job
+        try:
+            resp = requests.get(
+                f"{KIE_BASE}/api/v1/midi/record-info",
+                params={"taskId": job.get("midi_task_id")},
+                headers=_api_headers("kie"), timeout=15)
+            if resp.status_code != 200:
+                return job
+            data = (resp.json() or {}).get("data") or {}
+            state = data.get("state") or data.get("status") or ""
+            flag = data.get("successFlag")
+            instruments = None
+            for node in (data.get("midiData") or {},
+                         data.get("response") or {}, data):
+                if isinstance(node, dict) \
+                        and isinstance(node.get("instruments"), list):
+                    instruments = node["instruments"]
+                    break
+            if instruments is None and data.get("resultJson"):
+                try:
+                    parsed = json.loads(data["resultJson"]) or {}
+                    instruments = (parsed.get("midiData") or {}).get(
+                        "instruments") or parsed.get("instruments")
+                except Exception:  # noqa: BLE001
+                    instruments = None
+            done = state in ("success", "SUCCESS") or flag == 1
+            failed = state in ("fail", "FAIL", "FAILED") \
+                or flag in (2, 3)
+            if done:
+                notes = [inst for inst in instruments or []
+                         if isinstance(inst, dict)
+                         and inst.get("notes")]
+                if notes:
+                    blob = _midi_file_bytes(notes)
+                    FILES_DIR.mkdir(parents=True, exist_ok=True)
+                    (FILES_DIR / f"{job['id']}--melody.mid").write_bytes(
+                        blob)
+                    data_volume.commit()
+                    job["midi_state"] = "done"
+                    landed = list(job.get("extra_assets") or [])
+                    landed.append({"name": "melody", "ext": "mid",
+                                   "kind": "midi",
+                                   "bytes": len(blob)})
+                    job["extra_assets"] = landed
+                else:
+                    job["midi_state"] = "empty"
+                jobs[job["id"]] = job
+            elif failed:
+                job["midi_state"] = "unavailable"
+                jobs[job["id"]] = job
+        except Exception:  # noqa: BLE001
+            jobs[job["id"]] = job
+        return job
+
     def mirror_provider_audio(job: dict) -> dict:
         """Poll an audio job on the standard cadence. Any
         provider failure refunds the charge in full."""
@@ -28094,11 +28531,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             headers=_fal_headers(), timeout=30)
                         body = got.json() or {}
                         payload = body.get("data") or body
-                        audio = payload.get("audio") or {}
-                        url = audio.get("url") \
-                            if isinstance(audio, dict) else None
+                        url, extras = _fal_audio_delivery(
+                            job, payload)
                         if url:
-                            _settle_provider_audio(job, url)
+                            _settle_provider_audio(
+                                job, url, extra_files=extras)
                         else:
                             _fail_provider_audio(
                                 job, "the audio came back empty, nothing was charged")
@@ -28124,6 +28561,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         if tracks and isinstance(tracks[0], dict):
                             url = tracks[0].get("audioUrl") \
                                 or tracks[0].get("audio_url")
+                            if tracks[0].get("id"):
+                                # The track's own id on Kie:
+                                # the WAV conversion and the
+                                # MIDI extraction both address
+                                # a track by it.
+                                job["kie_track_id"] = tracks[0]["id"]
+                        origin = (response.get("resultObject")
+                                  or {}).get("origin_data") or []
+                        stem_ids = [item.get("id") for item in origin
+                                    if isinstance(item, dict)
+                                    and item.get("id")]
+                        if stem_ids:
+                            job["kie_stem_ids"] = stem_ids
                         raw = data.get("resultJson")
                         if raw:
                             try:
@@ -28149,6 +28599,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                 float(credits) * 0.5
                         if url:
                             _settle_provider_audio(job, url)
+                            if job.get("audio_model") == "suno_stems" \
+                                    and job.get("status") == "done" \
+                                    and not job.get("midi_state"):
+                                # The free extra Kie hands
+                                # back for a finished split:
+                                # the notes of its stems as
+                                # MIDI data, at zero credits
+                                # (docs.kie.ai, read
+                                # 2026-12-19). It starts here
+                                # and lands as its own file on
+                                # the job. A failure here never
+                                # touches the split itself.
+                                _start_stem_midi(job)
                         else:
                             _fail_provider_audio(
                                 job, "the audio came back empty, nothing was charged")
@@ -28185,6 +28648,419 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if job.get("status") in ("queued", "running"):
                 jobs[job["id"]] = job
         return job
+
+    # --- Studio chains (2026-12-19) -------------------------
+    # A chain is a goal that honestly takes two generations,
+    # run as one parent job in the same ledger. Each step is
+    # a normal audio job with its own charge, settle and
+    # refund. The quote prices every step before anything
+    # runs, the create refuses a total that differs from the
+    # quote, and a step that was never confirmed never
+    # starts: nothing paid ever begins silently. A failed
+    # step stops the chain with the finished steps delivered
+    # and usable, and a resume re quotes the steps that
+    # remain and asks for that total again.
+
+    _CHAIN_FIELDS = frozenset(("chain", "steps",
+                               "quoted_total_cents"))
+    _CHAIN_BIND_PLACEHOLDER = "https://example.invalid/chain-step"
+
+    def _chain_ref_field(kind: str) -> str:
+        for plural, field, _noun in _AUDIO_REF_FIELDS:
+            if plural == kind:
+                return field
+        return "reference_audio_urls"
+
+    def _chain_plan(user: dict, chain_id: str,
+                    step_bodies) -> dict:
+        """Price a chain without running anything: every
+        step quoted through the audio quote core, a bound
+        step quoted with a stand in reference of the kind it
+        will receive, since the flat priced steps quote the
+        same with the real file as with the stand in."""
+        chain = registry.CHAINS.get(chain_id or "")
+        if not chain:
+            raise HTTPException(status_code=400,
+                                detail="unknown chain")
+        if not isinstance(step_bodies, list) \
+                or len(step_bodies) != len(chain["steps"]):
+            raise HTTPException(
+                status_code=422,
+                detail="this chain needs its steps in order")
+        plan = []
+        total = 0.0
+        for spec, body in zip(chain["steps"], step_bodies):
+            if not isinstance(body, dict) \
+                    or body.get("audio_model") != spec["lane"]:
+                raise HTTPException(
+                    status_code=422,
+                    detail="the steps do not match this chain")
+            quote_body = dict(body)
+            if spec.get("bind"):
+                quote_body[_chain_ref_field(spec["bind"]["kind"])] = [
+                    _CHAIN_BIND_PLACEHOLDER]
+            quoted = quote_audio_core(user, quote_body)
+            total += float(quoted["price_cents"])
+            plan.append({"lane": spec["lane"],
+                         "title": spec["title"],
+                         "price_cents": quoted["price_cents"]})
+        return {"chain": chain_id, "title": chain["title"],
+                "steps": plan,
+                "total_cents": pricing.exact_cents(total)}
+
+    @web.post("/api/chains/quote")
+    async def quote_chain(request: Request,
+                          mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        body = await request.json()
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422,
+                                detail="bad request")
+        return _chain_plan(user, str(body.get("chain") or ""),
+                           body.get("steps"))
+
+    def _chain_scrub_body(body: dict) -> dict:
+        """A stored step body keeps which links rode along,
+        never the uploaded bytes, the same hygiene the audio
+        create applies to its own job record."""
+        clean = dict(body)
+        for _plural, field, _noun in _AUDIO_REF_FIELDS:
+            values = clean.get(field)
+            if isinstance(values, list):
+                clean[field] = [
+                    "data:attached" if isinstance(v, str)
+                    and v.startswith("data:") else v
+                    for v in values]
+        return clean
+
+    def _chain_submit_step(user: dict, parent: dict,
+                           index: int, ip: str) -> str:
+        """Submit one chain step as the normal audio job it
+        is. A bound step starts from the earlier step's
+        delivered provider address, recorded on that job at
+        its settle, so nothing is downloaded or re uploaded
+        anywhere in the chain."""
+        steps = parent["chain_steps"]
+        step = steps[index]
+        body = dict(step["body"])
+        chain = registry.CHAINS[parent["chain"]]
+        spec = chain["steps"][index]
+        if spec.get("bind"):
+            source = steps[spec["bind"]["from_step"]]
+            source_job = jobs.get(source.get("job_id") or "") or {}
+            result_url = source_job.get("provider_result_url")
+            if not result_url:
+                raise HTTPException(
+                    status_code=409,
+                    detail="the earlier step has no file to build on")
+            body[_chain_ref_field(spec["bind"]["kind"])] = [result_url]
+        made = create_audio_core(user, body, ip)
+        step["job_id"] = made["job_id"]
+        step["status"] = "running"
+        step["body"] = _chain_scrub_body(body)
+        return made["job_id"]
+
+    def create_chain_core(user: dict, body: dict, ip: str):
+        """Make a chain after its confirm: the plan is
+        priced again here, and a total that differs from
+        the one the customer confirmed refuses the whole
+        chain before any step runs or any charge lands."""
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422,
+                                detail="bad request")
+        unknown = set(body) - _CHAIN_FIELDS \
+            - _COMMON_CREATE_FIELDS - {"idempotency_key"}
+        if unknown:
+            raise HTTPException(
+                status_code=422,
+                detail="unknown fields: "
+                       + ", ".join(sorted(unknown)))
+        plan = _chain_plan(user, str(body.get("chain") or ""),
+                           body.get("steps"))
+        quoted_total = body.get("quoted_total_cents")
+        if quoted_total is None or pricing.exact_cents(
+                float(quoted_total)) != plan["total_cents"]:
+            raise HTTPException(
+                status_code=422,
+                detail="the price changed since the quote, "
+                       "check it and confirm again")
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=402,
+                detail="audio models need a payment first")
+        chain_id = plan["chain"]
+        parent = {
+            "id": uuid.uuid4().hex[:16], "user_id": user["id"],
+            "kind": "chain", "lane": "audio", "chain": chain_id,
+            "model": chain_id, "prompt": plan["title"],
+            "status": "running", "created_at": _now(),
+            "last_poll": 0, "created_ip": ip,
+            "chain_total_cents": plan["total_cents"],
+            "chain_steps": [
+                {"lane": step["lane"], "title": step["title"],
+                 "price_cents": step["price_cents"],
+                 "body": dict(raw), "status": "queued",
+                 "job_id": None}
+                for step, raw in zip(plan["steps"], body["steps"])],
+            "step_index": 0, "error": None, "free_tier": False,
+        }
+        _chain_submit_step(user, parent, 0, ip)
+        jobs[parent["id"]] = parent
+        _index_job(parent)
+        save_user(user)
+        return {"job_id": parent["id"], "status": "running",
+                "total_cents": plan["total_cents"]}
+
+    @web.post("/api/chains")
+    async def create_chain(request: Request,
+                           mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("chaincreate", user["id"], 10):
+            raise HTTPException(status_code=429,
+                                detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(
+                status_code=403,
+                detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(
+                status_code=403,
+                detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403,
+                                detail="bot check failed")
+        return _idempotent_create(
+            user, "chain", body,
+            lambda: create_chain_core(
+                user, body, client_ip(request)))
+
+    def mirror_chain(job: dict) -> dict:
+        """Move a chain along on the read cadence: mirror
+        the running step, and when it lands, submit the next
+        step from its result. When a step fails the chain
+        stops with the finished steps delivered; nothing
+        further is charged, and a resume is the customer's
+        own confirmed choice."""
+        if job["status"] not in ("queued", "running"):
+            return job
+        if _now() - job.get("last_poll", 0) <= 4:
+            return job
+        job["last_poll"] = _now()
+        jobs[job["id"]] = job
+        steps = job.get("chain_steps") or []
+        index = int(job.get("step_index") or 0)
+        if index >= len(steps):
+            job["status"] = "done"
+            jobs[job["id"]] = job
+            return job
+        step = steps[index]
+        step_job = jobs.get(step.get("job_id") or "")
+        if step_job is None:
+            job["status"] = "error"
+            job["error"] = "a step of this chain went missing"
+            jobs[job["id"]] = job
+            return job
+        if step_job.get("kind") == "audio":
+            mirror_provider_audio(step_job)
+        step["status"] = step_job.get("status")
+        if step_job.get("status") == "done":
+            if index == len(steps) - 1:
+                job["status"] = "done"
+            else:
+                user = users.get(f"id:{job['user_id']}")
+                if user is None:
+                    job["status"] = "error"
+                    job["error"] = "the account for this chain is gone"
+                else:
+                    try:
+                        _chain_submit_step(
+                            user, job, index + 1,
+                            job.get("created_ip") or "")
+                        job["step_index"] = index + 1
+                    except HTTPException as exc:
+                        job["status"] = "error"
+                        job["error"] = str(exc.detail)
+                    except Exception:  # noqa: BLE001
+                        job["status"] = "error"
+                        job["error"] = "the next step could not start"
+        elif step_job.get("status") == "error":
+            job["status"] = "error"
+            job["error"] = step_job.get("error") \
+                or "a step of this chain failed"
+        jobs[job["id"]] = job
+        return job
+
+    @web.post("/api/chains/{chain_job_id}/resume/quote")
+    async def quote_chain_resume(chain_job_id: str,
+                                 request: Request,
+                                 mf_session: str = Cookie(default="")):
+        """Price what a resume would run, and nothing more:
+        the remaining steps of a stopped chain, quoted again
+        so the confirm screen shows today's prices before
+        the customer agrees to any of them."""
+        user = require_user(request, mf_session)
+        parent = jobs.get(chain_job_id)
+        if not parent or parent.get("user_id") != user["id"] \
+                or parent.get("kind") != "chain":
+            raise HTTPException(status_code=404,
+                                detail="unknown chain")
+        if parent.get("status") != "error":
+            raise HTTPException(
+                status_code=409,
+                detail="this chain is not stopped")
+        steps = parent.get("chain_steps") or []
+        index = int(parent.get("step_index") or 0)
+        remaining = [dict(step["body"]) for step in steps[index:]]
+        return _chain_plan(user, parent["chain"], remaining)
+
+    @web.post("/api/chains/{chain_job_id}/resume")
+    async def resume_chain(chain_job_id: str, request: Request,
+                           mf_session: str = Cookie(default="")):
+        """Resume a stopped chain from its failed step. The
+        remaining steps are quoted again and the resume runs
+        only against the total the customer confirms now, so
+        a resumed chain never charges a price nobody saw."""
+        user = require_user(request, mf_session)
+        parent = jobs.get(chain_job_id)
+        if not parent or parent.get("user_id") != user["id"] \
+                or parent.get("kind") != "chain":
+            raise HTTPException(status_code=404,
+                                detail="unknown chain")
+        if parent.get("status") != "error":
+            raise HTTPException(
+                status_code=409,
+                detail="this chain is not stopped")
+        body = await request.json()
+        steps = parent.get("chain_steps") or []
+        index = int(parent.get("step_index") or 0)
+        remaining = [dict(step["body"]) for step in steps[index:]]
+        plan = _chain_plan(user, parent["chain"], remaining)
+        quoted_total = body.get("quoted_total_cents") \
+            if isinstance(body, dict) else None
+        if quoted_total is None or pricing.exact_cents(
+                float(quoted_total)) != plan["total_cents"]:
+            raise HTTPException(
+                status_code=422,
+                detail="the price changed since the quote, "
+                       "check it and confirm again")
+        steps[index]["status"] = "queued"
+        parent["error"] = None
+        parent["status"] = "running"
+        _chain_submit_step(user, parent, index,
+                           client_ip(request))
+        jobs[parent["id"]] = parent
+        save_user(user)
+        return {"job_id": parent["id"], "status": "running",
+                "total_cents": plan["total_cents"]}
+
+    # --- The WAV conversion utility (2026-12-19) -----------
+    # A finished Suno song or stem converts to WAV on Kie
+    # for $0.002 a request. It is a utility on the source
+    # job, priced and charged like any audio job, and never
+    # a composer lane.
+
+    def create_wav_core(user: dict, body: dict, ip: str):
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=422,
+                                detail="bad request")
+        source = jobs.get(str(body.get("job_id") or ""))
+        if not source or source.get("user_id") != user["id"] \
+                or source.get("kind") != "audio":
+            raise HTTPException(status_code=404,
+                                detail="unknown job")
+        if source.get("status") != "done":
+            raise HTTPException(
+                status_code=409,
+                detail="that job has not finished yet")
+        if source.get("provider") != "kie" \
+                or not source.get("provider_task_id") \
+                or not source.get("kie_track_id"):
+            raise HTTPException(
+                status_code=422,
+                detail="that file cannot be converted to WAV")
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=402,
+                detail="audio models need a payment first")
+        bill = _audio_bill(user, "suno_wav", "", None, {})
+        raw = bill["raw_cents"]
+        charge = bill["charge_cents"]
+        reload_state = {}
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            attempt_auto_reload(user, reload_state)
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            raise HTTPException(
+                status_code=402,
+                detail=reload_fail_detail(
+                    reload_state,
+                    "this conversion would pass what you have paid in. Top up first"))
+        if not is_owner(user):
+            if pricing.balance_total_cents(user) < charge:
+                attempt_auto_reload(
+                    user, reload_state,
+                    needed_cents=pricing.customer_debit_cents(charge))
+            if pricing.balance_total_cents(user) < charge:
+                raise HTTPException(
+                    status_code=402,
+                    detail=reload_fail_detail(
+                        reload_state,
+                        "your balance is too low for this conversion. Top up first"))
+        job_id = uuid.uuid4().hex[:16]
+        job = {
+            "id": job_id, "user_id": user["id"], "kind": "audio",
+            "lane": "audio", "audio_model": "suno_wav",
+            "provider": "kie", "model": "suno_wav",
+            "prompt": "", "status": "running",
+            "created_at": _now(), "last_poll": 0,
+            "created_ip": ip,
+            "audio_raw_cents": raw, "audio_charge_cents": charge,
+            "audio_hold": False, "free_tier": False,
+            "controls": {}, "controls_version": controls.CONTROLS_VERSION,
+            "error": None,
+            "wav_source": {
+                "task_id": source["provider_task_id"],
+                "audio_id": source["kie_track_id"]},
+            "source_job_id": source["id"],
+        }
+        pricing.debit_balance_exact(user, charge)
+        save_user(user)
+        jobs[job_id] = job
+        _index_job(job)
+        try:
+            _submit_provider_audio(job, "")
+        except Exception:
+            _fail_provider_audio(
+                job, "the conversion is unavailable right now, nothing was charged")
+            raise HTTPException(status_code=503,
+                                detail=MODEL_UNAVAILABLE)
+        count_generation(user)
+        job["generation_counted"] = True
+        jobs[job_id] = job
+        save_user(user)
+        return {"job_id": job_id, "status": "running",
+                "charged_cents": charge}
+
+    @web.post("/api/audio/wav")
+    async def create_wav(request: Request,
+                         mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("wavcreate", user["id"], 10):
+            raise HTTPException(status_code=429,
+                                detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(
+                status_code=403,
+                detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(
+                status_code=403,
+                detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403,
+                                detail="bot check failed")
+        return create_wav_core(user, body, client_ip(request))
 
     @web.post("/api/images/quote")
     async def quote_image(request: Request, mf_session: str = Cookie(default="")):
@@ -30614,6 +31490,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 {"mp3": "audio/mpeg", "wav": "audio/wav",
                  "flac": "audio/flac", "ogg": "audio/ogg",
                  "opus": "audio/opus", "m4a": "audio/mp4",
+                 "aac": "audio/aac", "mp4": "video/mp4",
+                 "mov": "video/quicktime", "webm": "video/webm",
                  "pcm": "application/octet-stream"}.get(
                      ext, "audio/mpeg"),
                 filename=f"moonfactory-{job_id}.{ext}",
@@ -30634,6 +31512,51 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return _serve_file(
             ensure_web_file(job, out_path), "video/mp4",
             filename=f"moonfactory-{job_id}.mp4",
+            cache_control=_media_cache(job), inline=True)
+
+    @web.get("/api/jobs/{job_id}/extra/{name}")
+    def job_extra_file(job_id: str, name: str, request: Request,
+                       mf_session: str = Cookie(default="")):
+        """One extra file a finished job delivered beside
+        its main file (2026-12-19): the owner's own job
+        only, the name read off the job's own extra asset
+        list, so a name the job never delivered is a plain
+        404. These are the files the registry promises at
+        one price: a combined Sonilo job's own sound track,
+        a translation's dubbed track and subtitle files, and
+        a stem split's extracted melody file."""
+        user = require_user(request, mf_session)
+        job = jobs.get(job_id)
+        if not job or job.get("user_id") != user["id"]:
+            raise HTTPException(status_code=404, detail="unknown job")
+        job = mirror_status(job)
+        if job["status"] != "done":
+            raise HTTPException(
+                status_code=409, detail=f"job status is {job['status']}")
+        entry = next((item for item in job.get("extra_assets") or []
+                      if item.get("name") == name), None)
+        if not entry:
+            raise HTTPException(status_code=404,
+                                detail="unknown extra file")
+        ext = entry.get("ext") or "mp3"
+        path = FILES_DIR / f"{job_id}--{name}.{ext}"
+        if not path.exists():
+            try:
+                data_volume.reload()
+            except Exception:  # noqa: BLE001
+                pass
+        if not path.exists():
+            raise HTTPException(status_code=404,
+                                detail="the file is missing")
+        return _serve_file(
+            path,
+            {"mp3": "audio/mpeg", "wav": "audio/wav",
+             "flac": "audio/flac", "ogg": "audio/ogg",
+             "opus": "audio/opus", "m4a": "audio/mp4",
+             "aac": "audio/aac", "mp4": "video/mp4",
+             "srt": "text/plain", "mid": "audio/midi",
+             "midi": "audio/midi"}.get(ext, "application/octet-stream"),
+            filename=f"moonfactory-{job_id}-{name}.{ext}",
             cache_control=_media_cache(job), inline=True)
 
     @web.get("/api/jobs/{job_id}/gif")
@@ -51884,7 +52807,8 @@ let audioRefs = [];
 let audioRefsModel = '';
 let audioRefFileKind = 'audio';
 const AUDIO_REF_KINDS = [['images', 'image', 'Image'],
-  ['videos', 'video', 'Video'], ['audios', 'audio', 'Audio']];
+  ['videos', 'video', 'Video'], ['audios', 'audio', 'Audio'],
+  ['midis', 'midi', 'MIDI file'], ['files', 'file', 'Subtitle file']];
 function audioRefKinds(lane) {
   const refs = (lane && lane.inputs && lane.inputs.references) || [];
   return AUDIO_REF_KINDS.filter(([plural]) => refs.includes(plural));
@@ -51998,6 +52922,8 @@ function pickAudioRefFile(kind) {
   input.accept = kind === 'image'
     ? 'image/png,image/jpeg,image/webp,image/bmp'
     : kind === 'video' ? 'video/mp4,video/webm,video/quicktime'
+    : kind === 'midi' ? '.mid,.midi,audio/midi,audio/mid'
+    : kind === 'file' ? '.srt,.vtt,.txt,text/plain'
     : 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/ogg,audio/flac';
   input.value = ''; input.click();
 }
@@ -52010,13 +52936,30 @@ function audioRefSeconds(dataUrl) {
     el.src = dataUrl;
   });
 }
+function audioRefVideoSeconds(dataUrl) {
+  return new Promise(res => {
+    const el = document.createElement('video');
+    el.preload = 'metadata';
+    el.onloadedmetadata = () => res(isFinite(el.duration) ? el.duration : '');
+    el.onerror = () => res('');
+    el.src = dataUrl;
+  });
+}
 async function readAudioRefFile(kind, f) {
   if (!f) return;
-  if (!String(f.type || '').startsWith(kind + '/')) {
+  const ftype = String(f.type || '');
+  const fname = String(f.name || '').toLowerCase();
+  const typeOk = kind === 'midi'
+    ? /midi/.test(ftype) || /[.]midi?$/.test(fname)
+    : kind === 'file'
+      ? ftype.startsWith('text/') || /[.](srt|vtt|txt)$/.test(fname)
+      : ftype.startsWith(kind + '/');
+  if (!typeOk) {
     msg('job-msg', 'That file is not a ' + kind + ' file.', 'err');
     return;
   }
-  if (f.size > (kind === 'image' ? 10 : 25) * 1024 * 1024) {
+  if (f.size > ((kind === 'midi' || kind === 'file') ? 2
+      : kind === 'image' ? 10 : 25) * 1024 * 1024) {
     msg('job-msg', 'That file is too large for a reference here. Paste a link instead.', 'err');
     return;
   }
@@ -52027,6 +52970,7 @@ async function readAudioRefFile(kind, f) {
   });
   let seconds = '';
   if (kind === 'audio') seconds = await audioRefSeconds(String(dataUrl));
+  if (kind === 'video') seconds = await audioRefVideoSeconds(String(dataUrl));
   addAudioRef(kind + 's', String(dataUrl), f.name, seconds);
 }
 $('audio-ref-file').addEventListener('change', () => {
@@ -52045,7 +52989,9 @@ function audioRefFields(quote) {
   const fields = {};
   for (const [plural, field] of [['images', 'reference_image_urls'],
       ['videos', 'reference_video_urls'],
-      ['audios', 'reference_audio_urls']]) {
+      ['audios', 'reference_audio_urls'],
+      ['midis', 'reference_midi_urls'],
+      ['files', 'reference_file_urls']]) {
     const refs = audioRefs.filter(r => r.kind === plural);
     if (refs.length) fields[field] = refs.map(r =>
       quote && r.value.startsWith('data:') ? 'data:attached' : r.value);
@@ -52053,6 +52999,9 @@ function audioRefFields(quote) {
   const secs = audioRefs.filter(r => r.kind === 'audios')
     .reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
   if (secs > 0) fields.reference_audio_seconds = secs;
+  const vsecs = audioRefs.filter(r => r.kind === 'videos')
+    .reduce((sum, r) => sum + (Number(r.seconds) || 0), 0);
+  if (vsecs > 0) fields.reference_video_seconds = vsecs;
   return fields;
 }
 function audioBody(quote) {
@@ -53973,6 +54922,920 @@ if ('serviceWorker' in navigator) {
   mfSyncMovedPrompts();
 })();
 </script>
+<style>
+.mf-cat-head { margin-top: 10px; }
+.mf-workflow-tag { margin-left: auto; font-size: 11px; opacity: .65; }
+.reorg-note { margin: 4px 0 0; }
+.reorg-suggest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.reorg-suggest:empty { display: none; }
+.reorg-parked { margin-top: 8px; }
+.reorg-usein { position: relative; display: inline-block; margin-left: 6px; }
+.reorg-usein-menu { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.reorg-sheet-wrap { position: fixed; inset: 0; background: rgba(4,6,14,.72); z-index: 90; display: flex; align-items: flex-end; justify-content: center; }
+.reorg-sheet { background: #101527; color: #eef; border: 1px solid rgba(255,255,255,.14); border-radius: 16px 16px 0 0; padding: 18px; width: min(560px, 100%); max-height: 82vh; overflow: auto; }
+.reorg-sheet .rowline { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+.reorg-sheet .actions { display: flex; gap: 8px; margin-top: 14px; }
+</style>
+<script>
+// Studio reorganization (2026-12-19): one capability
+// registry drives the audio categories, the workflow
+// picker, the suggestions under the composer, the Use In
+// menu on every finished piece, and the two step chains
+// with their confirm sheet. The registry arrives in the
+// config payload as cfg.studio, served from the backend
+// registry, so this page keeps no second copy of what a
+// model takes or hands back. On the library page only the
+// card pieces run, and a Use In tap there carries the
+// piece to the studio through session storage.
+(function () {
+  'use strict';
+  var byId = function (id) { return document.getElementById(id); };
+  var IN_STUDIO = typeof setAudioMode === 'function'
+    && !!byId('audio-model');
+  var CATS = [
+    { id: 'music', label: 'Music' },
+    { id: 'voice', label: 'Voice' },
+    { id: 'sound_effects', label: 'Sound effects' },
+    { id: 'remix', label: 'Remix' }];
+  var state = { category: '', workflow: '' };
+  var parked = [];
+  var restoring = false;
+  var panelBuilt = false;
+
+  function studio() {
+    return (typeof cfg !== 'undefined' && cfg && cfg.studio)
+      || null;
+  }
+  function wfById(id) {
+    var st = studio(); if (!st) return null;
+    return (st.workflows || []).find(function (w) {
+      return w.id === id; }) || null;
+  }
+  function chainById(id) {
+    var st = studio(); if (!st) return null;
+    return (st.chains || []).find(function (c) {
+      return c.id === id; }) || null;
+  }
+  function regModel(id) {
+    var st = studio(); if (!st) return null;
+    return (st.registry_models || []).find(function (m) {
+      return m.id === id; }) || null;
+  }
+  function laneCfg(id) {
+    var list = (typeof cfg !== 'undefined' && cfg
+      && cfg.audio_models) || [];
+    return list.find(function (m) { return m.id === id; })
+      || null;
+  }
+  function laneLabel(id) {
+    var m = laneCfg(id);
+    return m ? m.label : id;
+  }
+  function priceText(cents) {
+    if (typeof audioPriceText === 'function')
+      return audioPriceText(cents);
+    return (Number(cents) / 100).toFixed(2);
+  }
+  function noteMsg(text, kind) {
+    if (typeof msg === 'function' && byId('job-msg'))
+      msg('job-msg', text, kind);
+  }
+  function acceptsKind(laneId, kind) {
+    var m = laneCfg(laneId);
+    var refs = (m && m.inputs && m.inputs.references) || [];
+    return refs.indexOf(kind) >= 0;
+  }
+  function workflowLanes(w) {
+    if (w.chain) {
+      var ch = chainById(w.chain);
+      return ch ? ch.steps.map(function (s) { return s.lane; })
+        : [];
+    }
+    return w.models || [];
+  }
+  function workflowAccepts(w, kinds) {
+    var lanes = workflowLanes(w);
+    return kinds.every(function (k) {
+      return lanes.some(function (id) {
+        return acceptsKind(id, k); });
+    });
+  }
+  function attachedKinds() {
+    var ks = [];
+    if (typeof audioRefs !== 'undefined') {
+      audioRefs.forEach(function (r) {
+        if (ks.indexOf(r.kind) < 0) ks.push(r.kind); });
+    }
+    parked.forEach(function (r) {
+      if (ks.indexOf(r.kind) < 0) ks.push(r.kind); });
+    return ks;
+  }
+
+  // ---- Category and workflow selectors ------------------
+  function buildPanel() {
+    if (panelBuilt || !IN_STUDIO || !studio()) return;
+    var sel = byId('audio-model');
+    var row = sel.closest('.row') || sel.parentElement;
+    if (!row || !row.parentElement) return;
+    panelBuilt = true;
+    var wrap = document.createElement('div');
+    wrap.id = 'reorg-panel';
+    var catRow = document.createElement('div');
+    catRow.className = 'row';
+    var catLabel = document.createElement('label');
+    catLabel.className = 'flabel';
+    catLabel.setAttribute('for', 'reorg-category');
+    catLabel.textContent = 'Category';
+    var catSel = document.createElement('select');
+    catSel.id = 'reorg-category';
+    var all = document.createElement('option');
+    all.value = ''; all.textContent = 'All categories';
+    catSel.appendChild(all);
+    CATS.forEach(function (c) {
+      var o = document.createElement('option');
+      o.value = c.id; o.textContent = c.label;
+      catSel.appendChild(o);
+    });
+    catRow.appendChild(catLabel);
+    catRow.appendChild(catSel);
+    var wfRow = document.createElement('div');
+    wfRow.className = 'row';
+    var wfLabel = document.createElement('label');
+    wfLabel.className = 'flabel';
+    wfLabel.setAttribute('for', 'reorg-workflow');
+    wfLabel.textContent = 'Making';
+    var wfSel = document.createElement('select');
+    wfSel.id = 'reorg-workflow';
+    var none = document.createElement('option');
+    none.value = ''; none.textContent = 'Just the model';
+    wfSel.appendChild(none);
+    CATS.forEach(function (c) {
+      var group = document.createElement('optgroup');
+      group.label = c.label;
+      (studio().workflows || []).filter(function (w) {
+        return w.category === c.id;
+      }).forEach(function (w) {
+        var o = document.createElement('option');
+        o.value = w.id;
+        o.textContent = w.chain
+          ? w.title + ' in two steps' : w.title;
+        group.appendChild(o);
+      });
+      if (group.children.length) wfSel.appendChild(group);
+    });
+    wfRow.appendChild(wfLabel);
+    wfRow.appendChild(wfSel);
+    var note = document.createElement('p');
+    note.id = 'reorg-note';
+    note.className = 'muted reorg-note';
+    note.style.display = 'none';
+    var suggest = document.createElement('div');
+    suggest.id = 'reorg-suggest';
+    suggest.className = 'reorg-suggest';
+    wrap.appendChild(catRow);
+    wrap.appendChild(wfRow);
+    wrap.appendChild(note);
+    wrap.appendChild(suggest);
+    row.parentElement.insertBefore(wrap, row);
+    catSel.addEventListener('change', function () {
+      state.category = catSel.value;
+      if (state.workflow) {
+        var w = wfById(state.workflow);
+        if (w && w.category !== state.category) {
+          state.workflow = '';
+          wfSel.value = '';
+          hideNote();
+        }
+      }
+      if (typeof buildAudioModels === 'function')
+        buildAudioModels();
+    });
+    wfSel.addEventListener('change', function () {
+      applyWorkflow(wfSel.value);
+    });
+  }
+  function hideNote() {
+    var note = byId('reorg-note');
+    if (note) note.style.display = 'none';
+  }
+  function showNote(text) {
+    var note = byId('reorg-note');
+    if (!note) return;
+    note.textContent = text;
+    note.style.display = '';
+  }
+  function allowedLanes() {
+    if (state.workflow) {
+      var w = wfById(state.workflow);
+      if (w) return workflowLanes(w);
+    }
+    if (state.category) {
+      return ((typeof cfg !== 'undefined' && cfg
+        && cfg.audio_models) || [])
+        .filter(function (m) {
+          return (m.categories || [])
+            .indexOf(state.category) >= 0;
+        }).map(function (m) { return m.id; });
+    }
+    return null;
+  }
+  function recommendFor(w) {
+    var kinds = attachedKinds();
+    var models = w.models || [];
+    for (var i = 0; i < models.length; i++) {
+      var id = models[i];
+      if (kinds.every(function (k) {
+        return acceptsKind(id, k); })) return id;
+    }
+    return models[0];
+  }
+  function setAudioModel(id) {
+    var sel = byId('audio-model');
+    if (!sel) return;
+    var has = Array.prototype.some.call(sel.options,
+      function (o) { return o.value === id; });
+    if (has && sel.value !== id) {
+      sel.value = id;
+      sel.dispatchEvent(new Event('change',
+        { bubbles: true }));
+    }
+  }
+  function applyWorkflow(id) {
+    var w = id ? wfById(id) : null;
+    state.workflow = id || '';
+    var wfSel = byId('reorg-workflow');
+    if (wfSel && wfSel.value !== state.workflow)
+      wfSel.value = state.workflow;
+    if (w) {
+      state.category = w.category;
+      var catSel = byId('reorg-category');
+      if (catSel) catSel.value = w.category;
+    }
+    if (typeof buildAudioModels === 'function')
+      buildAudioModels();
+    if (!w) { hideNote(); renderSuggestions(); return; }
+    var target = w.chain
+      ? workflowLanes(w)[0] : recommendFor(w);
+    if (target) setAudioModel(target);
+    if (w.chain) {
+      showNote(w.title + '. Two steps with one confirm. '
+        + 'You see every price before anything runs.');
+    } else if (target) {
+      showNote(w.title + '. Model picked for it is '
+        + laneLabel(target) + '. Change it any time.');
+    }
+    renderSuggestions();
+  }
+  if (IN_STUDIO && typeof buildAudioModels === 'function') {
+    var origBuildModels = buildAudioModels;
+    buildAudioModels = function () {
+      origBuildModels();
+      var allowed = allowedLanes();
+      if (!allowed) return;
+      var sel = byId('audio-model');
+      if (!sel) return;
+      Array.prototype.slice.call(sel.options).forEach(
+        function (o) {
+          if (allowed.indexOf(o.value) < 0) o.remove();
+        });
+      var has = Array.prototype.some.call(sel.options,
+        function (o) { return o.value === sel.value; });
+      if (!has && sel.options.length) {
+        sel.value = sel.options[0].value;
+        if (typeof buildAudioForm === 'function')
+          buildAudioForm();
+      }
+    };
+  }
+
+  // ---- Suggestions under the composer -------------------
+  function renderSuggestions() {
+    var box = byId('reorg-suggest');
+    if (!box) return;
+    var st = studio();
+    var kinds = attachedKinds();
+    if (!st || !kinds.length) { box.innerHTML = ''; return; }
+    var hits = (st.workflows || []).filter(function (w) {
+      return w.id !== state.workflow
+        && (w.suggest_when || []).some(function (k) {
+          return kinds.indexOf(k) >= 0; })
+        && workflowAccepts(w, kinds);
+    });
+    box.innerHTML = '';
+    if (!hits.length) return;
+    var label = document.createElement('span');
+    label.className = 'muted';
+    label.textContent = 'This file also works in';
+    box.appendChild(label);
+    hits.slice(0, 4).forEach(function (w) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary';
+      b.textContent = w.title;
+      b.addEventListener('click', function () {
+        if (typeof audioMode !== 'undefined' && !audioMode)
+          setAudioMode(true);
+        applyWorkflow(w.id);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  // ---- Attachment parking -------------------------------
+  function renderParked() {
+    var wrap = byId('audio-refs');
+    if (!wrap) return;
+    var strip = byId('reorg-parked');
+    if (!parked.length) {
+      if (strip) strip.remove();
+      return;
+    }
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'reorg-parked';
+      strip.className = 'reorg-parked';
+      wrap.appendChild(strip);
+    }
+    strip.innerHTML = '';
+    var note = document.createElement('span');
+    note.className = 'muted';
+    note.textContent = 'Kept from another model. ';
+    strip.appendChild(note);
+    parked.forEach(function (p, idx) {
+      var chip = document.createElement('span');
+      chip.textContent = p.name + ' ';
+      var del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn secondary';
+      del.textContent = 'Remove';
+      del.addEventListener('click', function () {
+        parked.splice(idx, 1);
+        renderParked();
+        renderSuggestions();
+      });
+      chip.appendChild(del);
+      strip.appendChild(chip);
+    });
+    var tail = document.createElement('span');
+    tail.className = 'muted';
+    tail.textContent = ' Switch back or pick a workflow '
+      + 'that takes them and they come back on their own.';
+    strip.appendChild(tail);
+  }
+  if (IN_STUDIO && typeof renderAudioRefs === 'function') {
+    var origRenderRefs = renderAudioRefs;
+    renderAudioRefs = function () {
+      var lane = (typeof audioLane === 'function')
+        ? audioLane() : null;
+      if (!restoring && lane && typeof audioRefsModel
+          !== 'undefined' && audioRefsModel
+          && audioRefsModel !== lane.id
+          && typeof audioRefs !== 'undefined'
+          && audioRefs.length) {
+        audioRefs.forEach(function (r) {
+          if (!parked.some(function (p) {
+            return p.value === r.value; })) parked.push(r);
+        });
+      }
+      origRenderRefs();
+      if (lane && !restoring) {
+        restoring = true;
+        var restoredAny = false;
+        parked = parked.filter(function (p) {
+          var decl = lane.inputs || {};
+          if ((decl.references || []).indexOf(p.kind) < 0)
+            return true;
+          var cap = decl['max_' + p.kind];
+          if (cap && audioRefs.filter(function (r) {
+            return r.kind === p.kind; }).length >= cap)
+            return true;
+          if (decl.reference_total
+              && audioRefs.length >= decl.reference_total)
+            return true;
+          if (decl.exclusive_refs && audioRefs.some(
+            function (r) { return r.kind !== p.kind; }))
+            return true;
+          audioRefs.push(p);
+          restoredAny = true;
+          return false;
+        });
+        restoring = false;
+        if (restoredAny) {
+          origRenderRefs();
+          if (typeof refreshAudioQuote === 'function')
+            refreshAudioQuote();
+        }
+      }
+      renderParked();
+      renderSuggestions();
+    };
+  }
+  if (IN_STUDIO && typeof addAudioRef === 'function') {
+    var origAddRef = addAudioRef;
+    addAudioRef = function (plural, value, name, seconds) {
+      var ok = origAddRef(plural, value, name, seconds);
+      if (ok) renderSuggestions();
+      return ok;
+    };
+  }
+
+  // ---- The pickers go category first --------------------
+  function workflowRow(w) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'mf-pick-row mf-workflow-row';
+    b.dataset.mfWorkflow = w.id;
+    b.dataset.label = w.title;
+    var nm = document.createElement('span');
+    nm.className = 'mf-pick-name';
+    nm.textContent = w.title;
+    b.appendChild(nm);
+    var tag = document.createElement('span');
+    tag.className = 'mf-workflow-tag';
+    tag.textContent = w.chain ? 'Two steps' : 'Goal';
+    b.appendChild(tag);
+    b.addEventListener('click', function () {
+      if (typeof audioMode !== 'undefined' && !audioMode)
+        setAudioMode(true);
+      applyWorkflow(w.id);
+      var comp = byId('composer');
+      if (comp) comp.scrollIntoView(
+        { behavior: 'smooth', block: 'start' });
+      var done = document.querySelector(
+        '#model-panel [data-close-panel]');
+      if (done) done.click();
+    });
+    return b;
+  }
+  function reorgPickers() {
+    var st = studio(); if (!st) return;
+    var list = document.querySelector(
+      '[data-mf-picker="audio"]');
+    if (list && !list.dataset.reorgCats) {
+      list.dataset.reorgCats = '1';
+      var rows = {};
+      list.querySelectorAll('[data-mf-pick]').forEach(
+        function (r) { rows[r.dataset.mfPick] = r; });
+      while (list.firstChild) list.removeChild(list.firstChild);
+      CATS.forEach(function (c) {
+        var head = document.createElement('div');
+        head.className = 'mf-tier-head mf-cat-head';
+        head.textContent = c.label;
+        list.appendChild(head);
+        (st.workflows || []).filter(function (w) {
+          return w.category === c.id;
+        }).forEach(function (w) {
+          list.appendChild(workflowRow(w));
+        });
+        ((typeof cfg !== 'undefined' && cfg
+          && cfg.audio_models) || []).forEach(function (m) {
+          if ((m.categories || []).indexOf(c.id) < 0
+              || !rows[m.id]) return;
+          if (!rows[m.id].parentNode
+              && !rows[m.id].dataset.reorgPlaced) {
+            rows[m.id].dataset.reorgPlaced = '1';
+            list.appendChild(rows[m.id]);
+          } else {
+            // One lane can sit in more than one category,
+            // Seed Audio in three of them. The extra rows
+            // are copies with the same pick wired by hand,
+            // since a cloned node keeps no listeners.
+            var copy = rows[m.id].cloneNode(true);
+            copy.addEventListener('click', function () {
+              var sel = byId('audio-model');
+              if (sel) {
+                sel.value = m.id;
+                sel.dispatchEvent(new Event('change',
+                  { bubbles: true }));
+              }
+              var done = document.querySelector(
+                '#model-panel [data-close-panel]');
+              if (done) done.click();
+            });
+            list.appendChild(copy);
+          }
+        });
+      });
+      Object.keys(rows).forEach(function (id) {
+        if (!rows[id].dataset.reorgPlaced)
+          list.appendChild(rows[id]);
+      });
+    }
+    var vlist = document.querySelector(
+      '[data-mf-picker="video"]');
+    if (vlist && !vlist.dataset.reorgCross) {
+      vlist.dataset.reorgCross = '1';
+      var cross = (st.workflows || []).filter(function (w) {
+        return (w.modes || []).indexOf('video') >= 0;
+      });
+      if (cross.length) {
+        var head = document.createElement('div');
+        head.className = 'mf-tier-head mf-cat-head';
+        head.textContent = 'Sound for your video';
+        vlist.appendChild(head);
+        cross.forEach(function (w) {
+          vlist.appendChild(workflowRow(w));
+        });
+      }
+    }
+  }
+  if (typeof mfBuildRails === 'function') {
+    var origRails = mfBuildRails;
+    mfBuildRails = function (cfgd) {
+      origRails(cfgd);
+      try { reorgPickers(); } catch (e) { /* pickers stay */ }
+    };
+  }
+
+  // ---- Use In -------------------------------------------
+  function assetKind(job) {
+    if (job.kind === 'image') return 'images';
+    if (job.kind === 'audio') return 'audios';
+    return 'videos';
+  }
+  function useInTargets(kind) {
+    var st = studio(); if (!st) return [];
+    return (st.workflows || []).filter(function (w) {
+      return (w.suggest_when || []).indexOf(kind) >= 0
+        || workflowAccepts(w, [kind]);
+    });
+  }
+  async function carryTo(workflowId, url, kind, name) {
+    if (!IN_STUDIO) {
+      try {
+        sessionStorage.setItem('mf-usein', JSON.stringify(
+          { workflow: workflowId, url: url, kind: kind,
+            name: name }));
+      } catch (e) { /* storage off */ }
+      location.href = '/';
+      return;
+    }
+    var resp = await fetch(url);
+    var blob = await resp.blob();
+    var dataUrl = await new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(r.result); };
+      r.onerror = rej;
+      r.readAsDataURL(blob);
+    });
+    if (typeof audioMode !== 'undefined' && !audioMode)
+      setAudioMode(true);
+    applyWorkflow(workflowId);
+    var seconds = '';
+    if (kind === 'audios'
+        && typeof audioRefSeconds === 'function')
+      seconds = await audioRefSeconds(String(dataUrl));
+    if (kind === 'videos'
+        && typeof audioRefVideoSeconds === 'function')
+      seconds = await audioRefVideoSeconds(String(dataUrl));
+    if (typeof addAudioRef === 'function')
+      addAudioRef(kind, String(dataUrl), name, seconds);
+    var comp = byId('composer');
+    if (comp) comp.scrollIntoView(
+      { behavior: 'smooth', block: 'start' });
+  }
+  function useInMenu(job) {
+    var wrap = document.createElement('span');
+    wrap.className = 'reorg-usein';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn secondary';
+    btn.textContent = 'Use in';
+    var menu = document.createElement('span');
+    menu.className = 'reorg-usein-menu';
+    menu.style.display = 'none';
+    var kind = assetKind(job);
+    useInTargets(kind).forEach(function (w) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary';
+      b.textContent = w.title;
+      b.addEventListener('click', function () {
+        carryTo(w.id, '/api/jobs/' + job.id + '/file',
+          kind, job.id + '.' + (job.ext || 'bin'));
+      });
+      menu.appendChild(b);
+    });
+    if (job.midi_state === 'done') {
+      useInTargets('midis').forEach(function (w) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn secondary';
+        b.textContent = w.title + ' with its melody file';
+        b.addEventListener('click', function () {
+          carryTo(w.id, '/api/jobs/' + job.id
+            + '/extra/melody', 'midis', 'melody.mid');
+        });
+        menu.appendChild(b);
+      });
+    }
+    if (!menu.children.length) return null;
+    btn.addEventListener('click', function () {
+      menu.style.display = menu.style.display === 'none'
+        ? '' : 'none';
+    });
+    wrap.appendChild(btn);
+    wrap.appendChild(menu);
+    return wrap;
+  }
+  function chainLines(job) {
+    var box = document.createElement('div');
+    (job.chain_steps || []).forEach(function (s) {
+      var line = document.createElement('div');
+      line.className = 'muted';
+      line.textContent = s.title + ' with '
+        + laneLabel(s.lane) + '. ' + s.status + '. $'
+        + priceText(s.price_cents || 0);
+      box.appendChild(line);
+    });
+    var total = document.createElement('div');
+    total.className = 'muted';
+    total.textContent = 'Total $'
+      + priceText(job.chain_total_cents || 0);
+    box.appendChild(total);
+    if (job.status === 'error') {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn secondary';
+      b.textContent = 'Resume this chain';
+      b.addEventListener('click', function () {
+        openChainSheet(null, null, job.id);
+      });
+      box.appendChild(b);
+    }
+    return box;
+  }
+  function enhanceCards(box, jobs) {
+    var cards = box.children;
+    jobs.forEach(function (j, i) {
+      var card = cards[i];
+      if (!card) return;
+      if (j.kind === 'chain') {
+        card.appendChild(chainLines(j));
+        return;
+      }
+      if (j.status !== 'done') return;
+      (j.extra_assets || []).forEach(function (x) {
+        var a = document.createElement('a');
+        a.className = 'btn secondary';
+        a.href = x.url;
+        a.setAttribute('download', '');
+        a.textContent = 'Download ' + x.name;
+        card.appendChild(document.createElement('br'));
+        card.appendChild(a);
+      });
+      if (j.midi_state === 'pending') {
+        var p = document.createElement('div');
+        p.className = 'muted';
+        p.textContent = 'Your free melody file is on its way.';
+        card.appendChild(p);
+      }
+      var entry = j.audio_model ? regModel(j.audio_model)
+        : null;
+      if (j.kind === 'audio' && entry
+          && entry.wav_available
+          && j.audio_model !== 'suno_wav'
+          && typeof api === 'function') {
+        var wav = document.createElement('button');
+        wav.type = 'button';
+        wav.className = 'btn secondary';
+        wav.textContent = 'Get the WAV file for $'
+          + priceText(0.25);
+        wav.addEventListener('click', async function () {
+          wav.disabled = true;
+          try {
+            await api('/api/audio/wav', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ job_id: j.id }) });
+            noteMsg('Your WAV conversion is running. '
+              + 'It lands in your library below.', 'ok');
+            if (typeof loadJobs === 'function') loadJobs();
+          } catch (e) {
+            noteMsg(typeof errText === 'function'
+              ? errText(e) : 'That could not start.', 'err');
+            wav.disabled = false;
+          }
+        });
+        card.appendChild(document.createElement('br'));
+        card.appendChild(wav);
+      }
+      var menu = useInMenu(j);
+      if (menu) card.appendChild(menu);
+    });
+  }
+  if (typeof renderJobCards === 'function') {
+    var origCards = renderJobCards;
+    renderJobCards = function (box, jobs) {
+      origCards(box, jobs);
+      try { enhanceCards(box, jobs); }
+      catch (e) { /* cards stay as they were */ }
+    };
+  }
+
+  // ---- Chains -------------------------------------------
+  function closeChainSheet() {
+    var old = byId('reorg-sheet');
+    if (old) old.remove();
+  }
+  async function openChainSheet(chainId, bodies, resumeId) {
+    closeChainSheet();
+    var wrapEl = document.createElement('div');
+    wrapEl.id = 'reorg-sheet';
+    wrapEl.className = 'reorg-sheet-wrap';
+    var sheet = document.createElement('div');
+    sheet.className = 'reorg-sheet';
+    sheet.innerHTML = '';
+    var head = document.createElement('strong');
+    head.textContent = 'Checking every step price';
+    sheet.appendChild(head);
+    wrapEl.appendChild(sheet);
+    document.body.appendChild(wrapEl);
+    var plan;
+    try {
+      if (resumeId) {
+        plan = await api('/api/chains/' + resumeId
+          + '/resume/quote', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}' });
+      } else {
+        // The quote rides the same placeholder the audio
+        // quote sends in place of an attached file, so a
+        // price check never uploads bytes. The create that
+        // follows a confirm sends the real files.
+        var quoteBodies = bodies.map(function (b) {
+          var copy = JSON.parse(JSON.stringify(b));
+          ['reference_image_urls', 'reference_video_urls',
+           'reference_audio_urls', 'reference_midi_urls',
+           'reference_file_urls'].forEach(function (f) {
+            if (Array.isArray(copy[f])) {
+              copy[f] = copy[f].map(function (v) {
+                return typeof v === 'string'
+                  && v.indexOf('data:') === 0
+                  ? 'data:attached' : v;
+              });
+            }
+          });
+          return copy;
+        });
+        plan = await api('/api/chains/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            { chain: chainId, steps: quoteBodies }) });
+      }
+    } catch (e) {
+      head.textContent = typeof errText === 'function'
+        ? errText(e) : 'The prices could not be checked.';
+      var close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'btn secondary';
+      close.textContent = 'Close';
+      close.addEventListener('click', closeChainSheet);
+      sheet.appendChild(close);
+      return;
+    }
+    sheet.innerHTML = '';
+    var title = document.createElement('strong');
+    title.textContent = plan.title || 'Your steps';
+    sheet.appendChild(title);
+    (plan.steps || []).forEach(function (s, i) {
+      var line = document.createElement('div');
+      line.className = 'rowline';
+      var left = document.createElement('span');
+      left.textContent = 'Step ' + (i + 1) + '. ' + s.title
+        + ' with ' + laneLabel(s.lane);
+      var right = document.createElement('span');
+      right.textContent = '$' + priceText(s.price_cents);
+      line.appendChild(left);
+      line.appendChild(right);
+      sheet.appendChild(line);
+    });
+    var totalLine = document.createElement('div');
+    totalLine.className = 'rowline';
+    var tl = document.createElement('span');
+    tl.textContent = 'Total';
+    var tr = document.createElement('span');
+    tr.textContent = '$' + priceText(plan.total_cents);
+    totalLine.appendChild(tl);
+    totalLine.appendChild(tr);
+    sheet.appendChild(totalLine);
+    var note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'Nothing runs until you confirm. '
+      + 'Each step is charged only when it starts. '
+      + 'Finished steps stay yours if a later step fails.';
+    sheet.appendChild(note);
+    var actions = document.createElement('div');
+    actions.className = 'actions';
+    var confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.className = 'btn';
+    confirm.textContent = 'Confirm and run';
+    confirm.addEventListener('click', async function () {
+      confirm.disabled = true;
+      try {
+        if (resumeId) {
+          await api('/api/chains/' + resumeId + '/resume', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(
+              { quoted_total_cents: plan.total_cents }) });
+        } else {
+          await api('/api/chains', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chain: chainId,
+              steps: bodies,
+              quoted_total_cents: plan.total_cents }) });
+        }
+        closeChainSheet();
+        noteMsg('Your steps are running. '
+          + 'Watch them land below.', 'ok');
+        if (typeof loadJobs === 'function') loadJobs();
+      } catch (e) {
+        confirm.disabled = false;
+        noteMsg(typeof errText === 'function'
+          ? errText(e) : 'That could not start.', 'err');
+      }
+    });
+    var cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'btn secondary';
+    cancel.textContent = 'Not now';
+    cancel.addEventListener('click', closeChainSheet);
+    actions.appendChild(confirm);
+    actions.appendChild(cancel);
+    sheet.appendChild(actions);
+  }
+  if (IN_STUDIO && typeof buildAudio === 'function'
+      && typeof fireAudio === 'function') {
+    var origBuildAudio = buildAudio;
+    buildAudio = function () {
+      var w = state.workflow ? wfById(state.workflow)
+        : null;
+      if (!w || !w.chain) return origBuildAudio();
+      var ch = chainById(w.chain);
+      if (!ch) return origBuildAudio();
+      var first = origBuildAudio();
+      if (!first) return null;
+      var bodies = ch.steps.map(function (s, i) {
+        if (i === 0) return first.body;
+        return { audio_model: s.lane,
+          prompt: first.body.prompt || '', controls: {} };
+      });
+      return { kind: 'audio', msgId: 'job-msg',
+        body: first.body, chain: w.chain, bodies: bodies };
+    };
+    var origFireAudio = fireAudio;
+    fireAudio = function (d) {
+      if (d && d.chain) {
+        openChainSheet(d.chain, d.bodies, null);
+        return;
+      }
+      return origFireAudio(d);
+    };
+  }
+
+  // ---- Config arrival and the library carry -------------
+  function onConfig() {
+    buildPanel();
+    try { reorgPickers(); } catch (e) { /* pickers stay */ }
+    if (!IN_STUDIO) return;
+    var raw = null;
+    try {
+      raw = sessionStorage.getItem('mf-usein');
+      if (raw) sessionStorage.removeItem('mf-usein');
+    } catch (e) { /* storage off */ }
+    if (raw) {
+      try {
+        var carry = JSON.parse(raw);
+        carryTo(carry.workflow, carry.url, carry.kind,
+          carry.name);
+      } catch (e) { /* a bad carry is dropped */ }
+    }
+  }
+  if (typeof mfOnConfig === 'function') {
+    var origOnConfig = mfOnConfig;
+    mfOnConfig = function () {
+      origOnConfig();
+      try { onConfig(); } catch (e) { /* studio still runs */ }
+    };
+  }
+  if (studio()) {
+    try { onConfig(); } catch (e) { /* studio still runs */ }
+  }
+  if (!IN_STUDIO && typeof loadJobs === 'function') {
+    fetch('/api/config').then(function (r) {
+      return r.json();
+    }).then(function (c) {
+      if (typeof cfg !== 'undefined') cfg = c;
+      try { onConfig(); } catch (e) { /* library still runs */ }
+    }).catch(function () { /* signed out is fine */ });
+  }
+})();
+// End of the studio reorganization block.
+</script>
 </body></html>"""
 )
 
@@ -54568,6 +56431,16 @@ async function loadJobs(keepPages) {
         "$('jobs').addEventListener('click', jobBoxClick);",
         "$('image-jobs').addEventListener('click', jobBoxClick);",
         _CHARACTERS_LIBRARY_JS,
+        # The studio reorganization's card pieces (2026-12-19):
+        # Use In menus, extra asset downloads, the WAV utility
+        # and chain progress ride the library cards too. The
+        # block guards every studio only surface, so on this
+        # page only the card pieces run. It sits last so the
+        # card builder above keeps its own shape, and its
+        # renderJobCards wrap is in place before the boot
+        # below renders the first section.
+        block("// Studio reorganization (2026-12-19)",
+              "// End of the studio reorganization block."),
         """(async () => {
   try { cfg = await api('/api/config'); } catch (e) {}
   try { const u = await api('/api/me'); if (u.is_owner) botExempt = true; } catch (e) {}
