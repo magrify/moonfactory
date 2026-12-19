@@ -13527,6 +13527,17 @@ def api():
             # _studio_shell_cached below.
             html_text, etag = _studio_shell_cached(
                 html_text, etag)
+            # Perf round 4 (2026-12-19): the seeded shell goes
+            # out split — its big style sheet and its trailing
+            # script blocks ride as separate /cinematic assets
+            # (day-cached at the edge) instead of inline, so a
+            # repeat visit stops re-downloading and re-parsing
+            # the whole app inside the document. The transform
+            # is a pure function of the page source, computed
+            # once at module load; see _studio_split_plan
+            # below. The ETag is the seeded shell's own, so a
+            # 304 still means the exact bytes did not change.
+            html_text = _split_studio_shell(html_text, etag)
         headers = {"ETag": etag, "Cache-Control": cache_control}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
@@ -13734,6 +13745,17 @@ def api():
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
+        # Perf round 4 (2026-12-19): the studio shell's split
+        # assets (its style sheet and script blocks, lifted out
+        # of the document at module load; see _studio_split_plan
+        # below) serve from memory under their content-hashed
+        # names, with the same day-long life as the kit files.
+        asset = _STUDIO_ASSETS.get(name)
+        if asset is not None:
+            body, media_type = asset
+            return Response(body, media_type=media_type,
+                            headers={"Cache-Control":
+                                     "public, max-age=86400"})
         if name not in types:
             raise HTTPException(status_code=404,
                                 detail="no such file")
@@ -56733,3 +56755,119 @@ APP_ETAG = _page_etag(APP_HTML)
 GALLERY_ETAG = _page_etag(GALLERY_HTML)
 LIBRARY_ETAG = _page_etag(LIBRARY_HTML)
 AUTH_ETAG = _page_etag(AUTH_HTML)
+
+
+# ---------------------------------------------------------------------------
+# Studio shell split (perf round 4, 2026-12-19).
+#
+# The studio document crossed 590KB, almost all of it the one
+# big style sheet in its head and the script blocks at the end
+# of its body, and every load — first or fiftieth — downloaded
+# and parsed all of it inside the document, because the
+# document itself is only ever revalidated, never long-cached.
+# The split serves those blocks as separate files under
+# /cinematic/, the route the edge already caches for a day:
+# the document keeps the markup, the seed data and one small
+# late style block, and references each lifted block by a
+# content-hashed name, so a repeat visit fetches the small
+# document alone and takes the code and the sheet from cache.
+#
+# APP_HTML itself is NOT touched: the page builders that slice
+# the library, gallery and auth pages out of it at load keep
+# reading the full inline source, and the seeded shell is
+# seeded exactly as before. The split is a serve-time
+# transform of the seeded document only, in _shell_page.
+#
+# Semantics are preserved block by block. The style sheet is
+# replaced where it sat, so the cascade order is unchanged.
+# Each script block becomes its own file, loaded with a plain
+# script tag in the same position and the same order — no
+# async, no defer, no merging — so execution order and the
+# per-block error isolation the separate tags always gave are
+# exactly what they were inline. Two things stay inline on
+# purpose: the seed script the seeding step injects (it is
+# per-rail data, a few hundred bytes, and belongs with the
+# document) and the reorganization's small style block late
+# in the body (about a kilobyte; its cascade position between
+# script blocks is load-bearing and its size buys nothing).
+#
+# The plan is verified as it is built: every lifted block must
+# occur in the page, and expanding the split document's tags
+# back into their blocks must reproduce APP_HTML byte for
+# byte. Any doubt at all and the plan is empty and the shell
+# serves inline, exactly as it did before this round.
+# ---------------------------------------------------------------------------
+
+def _studio_split_plan():
+    import re as _re
+    assets = {}
+    blocks = []
+
+    def _asset(body, ext, media_type):
+        digest = hashlib.sha256(
+            body.encode("utf-8")).hexdigest()[:12]
+        name = "studio-" + digest + "." + ext
+        assets[name] = (body.encode("utf-8"), media_type)
+        return name
+
+    try:
+        # The one big style sheet in the head.
+        styles = _re.findall(r"<style>.*?</style>", APP_HTML,
+                             _re.S)
+        big = [s for s in styles if len(s) > 50000]
+        if len(big) != 1 or APP_HTML.count(big[0]) != 1:
+            return {}, []
+        sheet = big[0]
+        name = _asset(sheet[len("<style>"):-len("</style>")],
+                      "css", "text/css")
+        blocks.append((sheet, '<link rel="stylesheet" href='
+                              '"/cinematic/' + name + '">'))
+        # Every attribute-free script block, in document order.
+        for m in _re.finditer(r"<script>(.*?)</script>",
+                              APP_HTML, _re.S):
+            body = m.group(1)
+            if not body.strip():
+                continue
+            name = _asset(body, "js", "text/javascript")
+            blocks.append((m.group(0), '<script src='
+                           '"/cinematic/' + name + '"></script>'))
+        if len(blocks) < 2:
+            return {}, []
+        # Round-trip proof: split, then expand the tags back;
+        # anything but a byte-identical page voids the plan.
+        split = APP_HTML
+        for block, tag in blocks:
+            split = split.replace(block, tag)
+        back = split
+        for block, tag in blocks:
+            back = back.replace(tag, block)
+        if back != APP_HTML:
+            return {}, []
+    except Exception:
+        return {}, []
+    return assets, blocks
+
+
+_STUDIO_ASSETS, _STUDIO_SPLIT_BLOCKS = _studio_split_plan()
+_STUDIO_SPLIT_MEMO = {}
+
+
+def _split_studio_shell(html_text, etag):
+    """The seeded studio shell with its big blocks lifted
+    into /cinematic assets (perf round 4). Memoized on the
+    seeded ETag: the seeded shell is itself cached, and its
+    split is a pure function of it. A shell whose blocks are
+    not found verbatim (the unseeded fallback differs only in
+    the rail markup, never in the blocks) splits the same
+    way; a block that is missing leaves the document as it
+    was rather than breaking it."""
+    hit = _STUDIO_SPLIT_MEMO.get(etag)
+    if hit is not None:
+        return hit
+    out = html_text
+    for block, tag in _STUDIO_SPLIT_BLOCKS:
+        out = out.replace(block, tag)
+    if len(_STUDIO_SPLIT_MEMO) > 8:
+        _STUDIO_SPLIT_MEMO.clear()
+    _STUDIO_SPLIT_MEMO[etag] = out
+    return out
