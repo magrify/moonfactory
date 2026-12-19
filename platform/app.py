@@ -1060,6 +1060,12 @@ image = (
     .add_local_file(
         str(Path(__file__).parent / "lottie" / "play-hollow.json"),
         "/platform/lottie/play-hollow.json")
+    # The cinematic redesign kit assets (fonts and sky art)
+    # ride into the image like the icons and lottie files
+    # above; without this the /cinematic route 404s live
+    # (found in the 2026-12-18 deploy verification).
+    .add_local_dir(str(Path(__file__).parent / "cinematic"),
+                   "/platform/cinematic")
 )
 
 

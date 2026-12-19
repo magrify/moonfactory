@@ -70,6 +70,9 @@ def check(cond, msg):
 # -- kit assets: route, files, font faces ------------------
 check('@web.get("/cinematic/{name}")' in SRC,
       "cinematic asset route exists")
+check('.add_local_dir(str(Path(__file__).parent / "cinematic"),' in SRC
+      and '"/platform/cinematic")' in SRC,
+      "cinematic assets ride into the Modal image (else the route 404s live)")
 for name in ("DMSans_400Regular.woff", "DMSans_700Bold.woff",
              "Lora_400Regular_Italic.woff", "sky.webp",
              "sky-square.webp", "scenes.webp", "stills.webp"):
