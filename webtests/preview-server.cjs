@@ -46,7 +46,11 @@ const server = http.createServer((req, res) => {
   if (p === '/sw.js') return send(res, 200, '', 'text/javascript');
   if (p === '/manifest.webmanifest') return send(res, 200, '{"name":"Moonfactory","icons":[]}');
   if (p.startsWith('/cinematic/logos/')) {
-    return sendFile(res, path.join(ROOT, 'platform', 'cinematic', 'logos', path.basename(p)));
+    // Hashed logos (2026-12-19): the app references each mark
+    // as <lab>-<sha256[:12]>.svg; the file on disk keeps the
+    // plain name, so strip the hash segment to resolve it.
+    const base = path.basename(p).replace(/-[0-9a-f]{12}\.svg$/, '.svg');
+    return sendFile(res, path.join(ROOT, 'platform', 'cinematic', 'logos', base));
   }
   if (p.startsWith('/cinematic/')) {
     return sendFile(res, path.join(ROOT, 'platform', 'cinematic', path.basename(p)));

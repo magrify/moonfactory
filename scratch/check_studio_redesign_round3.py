@@ -303,6 +303,9 @@ _ns = {
     "_dict_get_many": lambda store, ids: [store.get(i)
                                           for i in ids],
     "gallery_visible": lambda job: bool(job and job.get("v")),
+    # Hashed logos (2026-12-19): _model_tile_html reads the
+    # content-hash map for the tile's mark URL.
+    "_LOGO_HASHED": app._LOGO_HASHED,
 }
 _ns.update(_seed_lists)
 # Fix batch 2 (2026-12-18): _model_tile_html now calls the
@@ -332,7 +335,8 @@ check("soul_id" not in _by_id
       "reaches the rail")
 check("mtile-letter" in _by_id["kling3"]
       and "/gallery/j3/thumb" not in _by_id["kling3"]
-      and "logos/kling.svg" in _by_id["kling3"],
+      and ("logos/" + app._LOGO_HASHED["kling"])
+      in _by_id["kling3"],
       "an invisible job's output never surfaces; "
       "the model wears its lab logo tile")
 _model_seed = json.loads(re.search(
@@ -351,6 +355,12 @@ if node:
     for node_ in ast.walk(TREE):
         if isinstance(node_, ast.Assign) and getattr(
                 node_.targets[0], "id", "") == "APP_HTML":
+            # The hashed-logo pass (2026-12-19) rebinds
+            # APP_HTML by calling _hashed_logo_page on the
+            # literal; the rebuild wants the literal itself,
+            # never the call.
+            if isinstance(node_.value, ast.Call):
+                continue
             html_assign = node_
     parts = []
 

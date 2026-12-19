@@ -10,6 +10,7 @@
 //  - screenshots of the Audio and Video pickers at phone
 //    width land in the fix batch 3 shots folder.
 const { test, expect } = require('playwright/test');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const target = process.env.MOONFACTORY_TEST_URL || 'http://localhost:3210/';
@@ -40,8 +41,15 @@ test.describe('fix batch 3 — logo colors', () => {
         'deepseek.svg': ['#4D6BFE'],
       };
       for (const [name, colors] of Object.entries(want)) {
+        // Hashed logos (2026-12-19): the app references each
+        // mark under its content hash; fetch the name the app
+        // itself would build for the file on disk.
+        const diskBuf = fs.readFileSync(path.join(LOGO_DIR, name));
+        const hashed = name.replace(/\.svg$/, '-'
+          + crypto.createHash('sha256').update(diskBuf)
+            .digest('hex').slice(0, 12) + '.svg');
         const resp = await page.request.get(
-          new URL('/cinematic/logos/' + name, target).href);
+          new URL('/cinematic/logos/' + hashed, target).href);
         expect(resp.status(), name).toBe(200);
         const body = await resp.text();
         const disk = fs.readFileSync(path.join(LOGO_DIR, name),

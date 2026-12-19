@@ -13780,6 +13780,12 @@ def api():
         if not name.endswith(".svg") or "/" in name or ".." in name:
             raise HTTPException(status_code=404,
                                 detail="no such file")
+        # Hashed logos (2026-12-19): the app's own references
+        # carry the mark's content hash in the name (see
+        # _logo_file_map where APP_HTML is defined); resolve a
+        # hashed name back to the file it names. A plain name
+        # still serves, for anything already holding one.
+        name = _LOGO_PLAIN_BY_HASHED.get(name, name)
         path = Path("/platform/cinematic/logos") / name
         if not path.exists():
             path = Path(__file__).parent / "cinematic" / "logos" / name
@@ -38715,7 +38721,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 parts.append(
                     '<span class="mtile-letter">'
                     f'<img class="mtile-logo" src="/cinematic/logos/'
-                    f'{lab}.svg" alt="" loading="lazy"></span>')
+                    f'{_LOGO_HASHED.get(lab, lab + ".svg")}"'
+                    f' alt="" loading="lazy"></span>')
             else:
                 letter = (tile["label"] or "?").strip()[:1].upper()
                 parts.append(
@@ -55880,6 +55887,91 @@ if ('serviceWorker' in navigator) {
 </script>
 </body></html>"""
 )
+
+
+# ---------------------------------------------------------------------------
+# Hashed lab logos (2026-12-19).
+#
+# Fix batch 3 put the labs' real brand colors into the logo
+# files and the files served correctly, but they ride under
+# plain names (/cinematic/logos/gemini.svg) on a day-long
+# cache, so every cache between us and a visitor — the edge,
+# and the phone in their pocket — kept serving the old white
+# glyphs under the same URL until its own copy expired. An
+# edge purge clears the edge; it cannot clear a phone. The
+# studio's code and sheet solved this in perf round 4 by
+# riding under content-hashed names; the logos now do the
+# same. Each mark's URL carries the first 12 hex of its
+# bytes' SHA-256, so a changed logo is a new URL and no cache
+# anywhere can serve a stale one. The day-long cache life
+# stays: under a hashed name it is safe.
+#
+# The map is built once, here, from the files on disk. The
+# page script learns it from the small block the pass below
+# sets ahead of mfLabFor (window.MF_LOGO_FILES, resolved by
+# window.mfLogoSrc with the plain name as its fallback), and
+# the three spots that built a logo URL inline now go
+# through it. The server-side tile builder reads the same
+# map in Python (_LOGO_HASHED). The logo route serves the
+# hashed names, and the plain ones for anything already
+# holding them. The artwork itself is untouched, and no mark
+# is renamed or dropped — only its URL gains the hash.
+# ---------------------------------------------------------------------------
+
+def _logo_file_map():
+    base = Path(__file__).parent / "cinematic" / "logos"
+    hashed = {}
+    plain = {}
+    try:
+        names = sorted(p.name for p in base.glob("*.svg"))
+    except Exception:
+        names = []
+    for name in names:
+        try:
+            body = (base / name).read_bytes()
+        except Exception:
+            continue
+        stem = name[:-len(".svg")]
+        hashed_name = (stem + "-"
+                       + hashlib.sha256(body).hexdigest()[:12]
+                       + ".svg")
+        hashed[stem] = hashed_name
+        plain[hashed_name] = name
+    return hashed, plain
+
+
+_LOGO_HASHED, _LOGO_PLAIN_BY_HASHED = _logo_file_map()
+
+
+def _hashed_logo_page(html_text):
+    """APP_HTML with its lab logos riding under their
+    content-hashed names (see the note above). The map block
+    is set immediately ahead of mfLabFor — the one function
+    every logo URL builder already sits beside — and the
+    three inline URL builds call mfLogoSrc, guarded so a
+    page slice that somehow lacks the block keeps the plain
+    name exactly as before. Any anchor missing, or a count
+    off, leaves the page untouched rather than half-moved."""
+    anchor = "window.mfLabFor = function (id) {"
+    old = "'/cinematic/logos/' + lab + '.svg'"
+    if (not _LOGO_HASHED or html_text.count(anchor) != 1
+            or html_text.count(old) != 3):
+        return html_text
+    block = ("window.MF_LOGO_FILES = "
+             + json.dumps(_LOGO_HASHED, sort_keys=True) + ";\n"
+             "  window.mfLogoSrc = function (lab) {\n"
+             "    return '/cinematic/logos/'\n"
+             "      + (window.MF_LOGO_FILES[lab]\n"
+             "         || (lab + '.svg'));\n"
+             "  };\n  ")
+    out = html_text.replace(anchor, block + anchor)
+    out = out.replace(
+        old, "(window.mfLogoSrc ? window.mfLogoSrc(lab)\n"
+             "        : '/cinematic/logos/' + lab + '.svg')")
+    return out
+
+
+APP_HTML = _hashed_logo_page(APP_HTML)
 
 
 GALLERY_HTML = (

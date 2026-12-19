@@ -408,10 +408,10 @@ test.describe('fix batch 2 — phone', () => {
     expect(await panel.innerText()).not.toMatch(JUNK);
     const nemRow = panel.locator('[data-mf-pick="' + DRAFT_DEFAULT + '"]');
     await expect(nemRow.locator('img.mf-pick-logo'))
-      .toHaveAttribute('src', /\/cinematic\/logos\/nvidia\.svg$/);
+      .toHaveAttribute('src', /\/cinematic\/logos\/nvidia-[0-9a-f]{12}\.svg$/);
     const gemRow = panel.locator('[data-mf-pick="openrouter:google/gemma-4-31b-it:free"]');
     await expect(gemRow.locator('img.mf-pick-logo'))
-      .toHaveAttribute('src', /\/cinematic\/logos\/google\.svg$/);
+      .toHaveAttribute('src', /\/cinematic\/logos\/google-[0-9a-f]{12}\.svg$/);
     // Improve with the default: the request carries the
     // default id and the prompt is replaced.
     await page.locator('#prompt-draft-model-panel').evaluate(p => { p.hidden = true; });
@@ -521,7 +521,8 @@ test.describe('fix batch 2 — phone', () => {
           + '"] img.mf-pick-logo');
         await expect(img, mode + ':' + mid).toHaveCount(1);
         await expect(img).toHaveAttribute('src',
-          new RegExp('/cinematic/logos/' + lab + '\\.svg$'));
+          new RegExp('/cinematic/logos/' + lab
+            + '-[0-9a-f]{12}\\.svg$'));
         const src = await img.getAttribute('src');
         const resp = await page.request.get(
           new URL(src, target).href);
@@ -562,9 +563,9 @@ test.describe('fix batch 2 — phone', () => {
     const byIdMap = Object.fromEntries(tiles.map(t => [t.id, t]));
     // Featured tiles in this preview carry no gallery media,
     // so the sourced labs show their marks.
-    expect(byIdMap.seedance.logo).toMatch(/logos\/bytedance\.svg$/);
-    expect(byIdMap.kling3.logo).toMatch(/logos\/kling\.svg$/);
-    expect(byIdMap.house.logo).toMatch(/logos\/moonfactory\.svg$/);
+    expect(byIdMap.seedance.logo).toMatch(/logos\/bytedance-[0-9a-f]{12}\.svg$/);
+    expect(byIdMap.kling3.logo).toMatch(/logos\/kling-[0-9a-f]{12}\.svg$/);
+    expect(byIdMap.house.logo).toMatch(/logos\/moonfactory-[0-9a-f]{12}\.svg$/);
     // Higgsfield (Soul 2.0) has no sourced mark: letter stays.
     expect(byIdMap.soul2.logo).toBeNull();
     expect(byIdMap.soul2.letter).toBe(true);
@@ -573,7 +574,7 @@ test.describe('fix batch 2 — phone', () => {
       if (t.media) expect(t.logo).toBeNull();
     }
     const resp = await page.request.get(new URL(
-      '/cinematic/logos/bytedance.svg', target).href);
+      byIdMap.seedance.logo, target).href);
     expect(resp.status()).toBe(200);
   });
 
@@ -639,7 +640,7 @@ test.describe('fix batch 2 — phone', () => {
     expect(await mf1Panel.locator('.mf-pick-row').count())
       .toBeGreaterThan(50);
     const mseed = mf1Panel.locator('[data-mf-pick="seedance"] img.mf-pick-logo');
-    await expect(mseed).toHaveAttribute('src', /logos\/bytedance\.svg$/);
+    await expect(mseed).toHaveAttribute('src', /logos\/bytedance-[0-9a-f]{12}\.svg$/);
     // The Clone pane's model list, same treatment.
     await page.evaluate(() => {
       document.getElementById('tab-clone').click();
@@ -656,7 +657,7 @@ test.describe('fix batch 2 — phone', () => {
     expect(await ecPanel.locator('.mf-pick-row').count())
       .toBeGreaterThan(10);
     const seed = ecPanel.locator('[data-mf-pick="seedance"] img.mf-pick-logo');
-    await expect(seed).toHaveAttribute('src', /logos\/bytedance\.svg$/);
+    await expect(seed).toHaveAttribute('src', /logos\/bytedance-[0-9a-f]{12}\.svg$/);
   });
 
   test('naming: no raw variant tokens in visible studio text', async ({ page }) => {

@@ -215,6 +215,12 @@ if node:
     for node_ in ast.walk(TREE):
         if isinstance(node_, ast.Assign) and getattr(
                 node_.targets[0], "id", "") == "APP_HTML":
+            # The hashed-logo pass (2026-12-19) rebinds
+            # APP_HTML by calling _hashed_logo_page on the
+            # literal; the rebuild wants the literal itself,
+            # never the call.
+            if isinstance(node_.value, ast.Call):
+                continue
             html_assign = node_
     check(html_assign is not None, "APP_HTML assignment found")
     # Rebuild the page the way the module does: string
