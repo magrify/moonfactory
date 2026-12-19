@@ -950,7 +950,7 @@ def _dict_get_many(store, keys) -> list:
     if len(keys) <= 1:
         return [store.get(k) for k in keys]
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ThreadPoolExecutor(max_workers=32) as pool:
         return list(pool.map(store.get, keys))
 
 
@@ -37131,18 +37131,27 @@ document.getElementById('login').addEventListener('submit', async event => {{
         items = list(items or [])
         if not items:
             return []
-        records = _dict_get_many(
-            jobs, [it.get("id") or "" for it in items])
+        ids = [it.get("id") or "" for it in items]
+        # The hold records are keyed by the same ids as the
+        # job records, so the two batches fetch at the same
+        # time; only the owners wait on the job records,
+        # since their keys come from the records themselves.
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            fut_records = pool.submit(_dict_get_many, jobs, ids)
+            fut_holds = pool.submit(
+                _dict_get_many, legal_holds, ids)
+            records = fut_records.result()
+            holds = fut_holds.result()
         pairs = [(it, job) for it, job in zip(items, records)
                  if job]
         if not pairs:
             return []
-        holds = _dict_get_many(
-            legal_holds, [job.get("id") or "" for _, job in pairs])
         held = {
             job.get("id") or ""
-            for (_, job), hold in zip(pairs, holds)
-            if hold and not hold.get("released")}
+            for (_, job), hold in zip(
+                zip(items, records), holds)
+            if job and hold and not hold.get("released")}
         owner_ids = []
         seen_owners = set()
         for _, job in pairs:

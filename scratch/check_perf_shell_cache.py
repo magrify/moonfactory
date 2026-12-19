@@ -74,7 +74,11 @@ check("hold_active=None" in gv
       "gallery_visible takes a prefetched hold verdict "
       "and reads the store exactly as before without one")
 items = func_src("_gallery_visible_items")
-check(items.count("_dict_get_many(") >= 3,
+# The jobs and holds batches are submitted to a thread
+# pool by reference (pool.submit(_dict_get_many, ...)),
+# so the pin counts mentions, not call sites (perf fix
+# follow-up, 2026-12-18).
+check(items.count("_dict_get_many") >= 3,
       "the re-check batch-fetches jobs, holds and owners")
 check("jobs.get(" not in items and "users.get(" not in items
       and "legal_holds.get(" not in items,
