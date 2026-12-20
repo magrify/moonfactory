@@ -55414,8 +55414,8 @@ const paths = {
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   file: '<path d="M5 3h10l4 4v14H5zM9 11h6m-6 4h6"/>',
-  start: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 8v8m4-8 6 4-6 4z"/>',
-  end: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M17 8v8M7 8l6 4-6 4z"/>',
+  start: '<path d="M5 5v14" stroke-width="3"/><path d="m20 6-10 6 10 6z"/>',
+  end: '<path d="m4 6 10 6-10 6z"/><path d="M19 5v14" stroke-width="3"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
   motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>'
 };
@@ -56002,10 +56002,18 @@ function strip() {
     if (t) head = btn('task', ic('grid') + esc(t.name) + ic('down'), 'mini task');
   } else if (mode === 0 && !x.template && !x.shorts && !x.drama) {
     const mv = (s.raw['Camera moves'] || []).length;
+    // QA audit L2 (2026-12-19): the tool chips name what
+    // they do and show what a change did — Motion carries
+    // its count, Look its first chosen value, Music &
+    // speech an On marker when a music prompt or a spoken
+    // line is set.
+    const lk = Object.values(s.look || {}).filter(Boolean);
+    const fbk = fieldsByKey();
+    const sndOn = keyRaw(fbk, 'music_prompt') || keyRaw(fbk, 'speech_script');
     tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
-      + btn('edit:Look', ic('wand') + 'Look', 'mini')
-      + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
-      + btn('soundtrack', 'Video audio tools', 'mini');
+      + btn('edit:Look', ic('wand') + 'Look' + (lk.length ? ' · ' + esc(lk[0]) : ''), 'mini')
+      + btn('edit:Sound', ic('audio') + 'Music & speech' + (sndOn ? ' · On' : ''), 'mini')
+      + btn('soundtrack', 'Video sound tools', 'mini');
     if (videoCharOk(x))
       charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
@@ -56022,15 +56030,21 @@ function strip() {
   // in just before the first Reference segment, filled or
   // empty; a lane with no Reference segment keeps it last,
   // where it rode before.
+  // QA audit L2 (2026-12-19): a source chip names the
+  // thing the user adds, not the plumbing — an audio file
+  // is an "Audio guide", references are "Refs". The role
+  // itself (the data-action and the item key) is unchanged.
+  const roleLabel = n => n === 'Audio' ? 'Audio guide'
+    : n === 'Reference' ? 'Refs' : n;
   const segs = cur.map(e => ({ role: e.role,
     html: btn('item:' + e.key,
-      token(e.item) + esc(e.role) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
+      token(e.item) + esc(roleLabel(e.role)) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
       'mini filled') }));
   const filled = new Set(cur.map(e => e.role));
   for (const r of rs.filter(r => !filled.has(r.name))) {
     segs.push({ role: r.name,
       html: btn('source:' + r.name, slotIcon(r)
-        + (r.name === 'Reference' ? 'Refs' : esc(r.name)), 'mini') });
+        + esc(roleLabel(r.name)), 'mini') });
   }
   if (charChip) {
     const at = segs.findIndex(e2 => e2.role === 'Reference');
