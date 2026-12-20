@@ -13880,6 +13880,13 @@ def api():
                 "ref_caps": dict(zip(
                     ("images", "videos", "audios"),
                     ref_caps_for(m["id"]))),
+                # Whether a saved character may ride this
+                # lane, the same verdict the quote and create
+                # cores apply, so the studio offers its
+                # Character pick on exactly the lanes that
+                # accept one and nowhere else.
+                "characters": character_references_allowed(
+                    m["id"]),
                 # The model's prompt length cap, so the studio
                 # counter reads the same figure the create
                 # validation enforces (MAGI-2's 15,000 against
@@ -55497,6 +55504,7 @@ function buildData() {
     VIDEOS.push({ pid: m.id, name: m.label, kind: 'video',
       house: house.includes(m.id),
       inputs: m.inputs || null, refCaps: m.ref_caps || null,
+      characters: m.characters != null ? !!m.characters : null,
       ratioSets: m.aspects || null,
       sizes: m.resolutions || [],
       sizeLabels: m.resolution_labels || {},
@@ -55882,6 +55890,17 @@ function imageRefCap(x) {
   if (x.referencesBool) return 4;
   return 0;
 }
+function videoCharOk(x) {
+  // Whether a saved character may ride this video lane.
+  // The config carries the server's own verdict for the
+  // lane (character_references_allowed: image reference
+  // room, minus the lanes whose references never carry a
+  // character); an older cached config without the flag
+  // falls back to the image reference cap, the same basis
+  // the Image side reads for its own Character group.
+  if (x.characters != null) return !!x.characters;
+  return !!(x.refCaps && x.refCaps.images > 0);
+}
 function strip() {
   const x = entry(), cur = currentItems(), rs = roles();
   let head = '', tools = '';
@@ -55893,6 +55912,8 @@ function strip() {
     tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
       + btn('edit:Look', ic('wand') + 'Look', 'mini')
       + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
+      + (videoCharOk(x)
+        ? btn('edit:Character', ic('person') + 'Character', 'mini') : '')
       + btn('soundtrack', 'Video audio tools', 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
       || x.pid === 'soul_id')) {
@@ -56129,7 +56150,10 @@ function videoGroups(x) {
   titles.push({ label: 'Lower third', kind: 'text', key: 'lt_name', maxChars: 60 });
   titles.push({ label: 'Second line', kind: 'text', key: 'lt_sub', maxChars: 80 });
   g.Titles = titles;
-  g.Character = characterFields();
+  // The Cast group rides only the lanes that accept a
+  // character (Jack, 2026-12-19), the same gate as the
+  // strip's Character chip and the Image side's group.
+  if (videoCharOk(x)) g.Character = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (x.pid === 'kling4' && legacyRes) {
     if (legacyRes.native_audio) model.push({ label: 'Native audio', kind: 'toggle', key: 'native_audio', def: 'Off', defRaw: false });
