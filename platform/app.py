@@ -18682,6 +18682,12 @@ document.getElementById('go').onclick = async () => {{
             # own follow ups, the WAV conversion among them,
             # without guessing from the label.
             "audio_model": job.get("audio_model") or "",
+            # The image lane and size ride along too (QA
+            # audit L15, 2026-12-19): a library card's Reuse
+            # settings needs the lane the job ran on, the
+            # same reason the audio lane id rides above.
+            "image_model": job.get("image_model") or "",
+            "image_size": job.get("image_size") or "",
             # The display duration (duration fix, 2026-11-27):
             # the stamped length when the record carries one,
             # else the length the provider reported or the
@@ -42956,9 +42962,11 @@ def _pricing_page() -> str:
     contradict. Comparison cells are the verified lane by lane
     wins only, with the Higgsfield basis and date said plainly.
     No provider names, raw costs or margins appear here."""
-    total = len(MODELS) + len(pricing.IMAGE_LANES) + 1
+    total = len(MODELS) + len(pricing.IMAGE_LANES) + 1 \
+        + len(pricing.AUDIO_LANES)
     video = len(MODELS)
     photo = len(pricing.IMAGE_LANES) + 1
+    audio = len(pricing.AUDIO_LANES)
     cells = [
         ("kling4", "Kling 4.0", "720p", 5),
         ("kling4", "Kling 4.0", "1080p", 5),
@@ -42983,15 +42991,20 @@ def _pricing_page() -> str:
     packs += " or $" + str(pricing.TOPUP_PACKS_CENTS[-1] // 100)
     body = f"""
 <h1 style="font-size:34px">Pricing</h1>
-<p>{total} video and photo models and variants. {video} make
-video. {photo} make photos. Pay per video, or subscribe and top
-up.</p>
+<p>{total} video, photo, and audio models and variants. {video}
+make video. {photo} make photos. {audio} make music, voices,
+and sound. Pay per video, per photo, and per audio piece, or
+subscribe and top up.</p>
 <h2>Start free</h2>
 <p>5 free watermarked clips total. They do not refill. Every
 generation counts. Paid models need a payment first.</p>
 <h2>Pay as you go</h2>
 <p>Add {packs}, or $5 or more. Balance never expires. Exact prices
 show first.</p>
+<h2>Audio</h2>
+<p>Music, voices, sound effects, and remixes price per piece.
+The exact price shows first, same as video and photos. Turning
+a finished piece into a WAV file costs a quarter of a cent.</p>
 <h2>Creator</h2>
 <p>Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It
 opens the full studio with a monthly budget. Top ups also
@@ -43009,8 +43022,9 @@ Flash uses its published rate.</p>
     body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
     return _info_page(
         "Moonfactory pricing",
-        "Moonfactory pricing. 5 free clips, pay per video or a "
-        "subscription plus top ups, and a balance that never expires.",
+        "Moonfactory pricing. 5 free clips, pay per video, photo, "
+        "or audio piece or a subscription plus top ups, and a "
+        "balance that never expires.",
         body)
 
 
@@ -43702,25 +43716,38 @@ HELP_PAGES = {
         "How Moonfactory works, from sign up and your free clips to your first video.",
         """
 <h1 style="font-size:34px">Getting started</h1>
-<p>Make short AI videos with sound. Start with words, or add an
-image.</p>
+<p>Make videos, images, and audio. Start with words, or add a
+picture, a video, or a sound.</p>
 <ol>
-<li><strong>Start image (optional).</strong> Upload one, describe
-one, or use text only.</li>
-<li><strong>Prompt.</strong> Say what happens in the video.</li>
-<li><strong>Model.</strong> Wan 2.2 is free. Payment opens the
-rest.</li>
-<li><strong>Length.</strong> Pick from that model's real
-lengths.</li>
+<li><strong>Pick a mode.</strong> Video, Image, or Audio, at the
+top of the studio.</li>
+<li><strong>Prompt.</strong> Say what you want made.</li>
+<li><strong>Model.</strong> Every model sits under its own name.
+Wan 2.2 is free for video. Payment opens the rest.</li>
+<li><strong>Settings.</strong> The tools under the prompt hold
+that model's real choices, and nothing it cannot do.</li>
 <li><strong>Create.</strong> The exact price shows first.</li>
 </ol>
+<h2>Audio work</h2>
+<p>Audio mode makes music, voices, sound effects, and remixes.
+Pick a task first, like Make a song or Speak text, then the model
+for it. Some tasks chain two steps, and the review shows both
+prices before anything runs.</p>
+<h2>Making a movie</h2>
+<p>Make a movie runs one sequence. Pick a character, set a start
+frame and product, write your scenes, then join them into one
+movie. Clips you already made can join the same way from the
+fold under the studio.</p>
 <h2>Your account</h2>
 <p>Verify your email before creating. Free is 5 clips total. It
 does not refill. Any payment opens the full studio.</p>
 <h2>Your library</h2>
-<p>Your work lands in your library. Clips are public in the
-<a href="/gallery">gallery</a> by default, under your handle only.
-Paid accounts can opt out. You can delete your clips.</p>
+<p>Your work lands in your library. Each piece shows its state,
+Queued, Processing, Done, or Failed. A failed piece can be
+retried. A finished piece can go back into the studio with its
+own settings from Reuse settings on its card. Clips are public
+in <a href="/gallery">Explore</a> by default, under your handle
+only. Paid accounts can opt out. You can delete your clips.</p>
 <p>Next, read <a href="/help/pricing">how pricing and billing work</a>.</p>
 """,
     ),
@@ -43750,6 +43777,12 @@ need a top up first.</p>
 <p>Images price per image. Training a character costs $2.50
 once per character. A trained character makes pictures on the
 Soul ID model.</p>
+<h2>Audio</h2>
+<p>Audio prices per piece. Music, voices, sound effects, and
+remixes each carry their own price, and the exact price shows
+first, same as video and images. A task that chains two steps
+shows both prices in the review before anything runs. Turning
+a finished piece into a WAV file costs a quarter of a cent.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
@@ -43780,6 +43813,14 @@ length.</p>
         "Music, spoken lines, voiceover, and how lip sync works on Moonfactory.",
         """
 <h1 style="font-size:34px">Audio and lip sync</h1>
+<h2>Music, voice, and sound work</h2>
+<p>Audio mode makes finished audio on its own. Pick a task
+first. Make a song, Speak text, Change the voice, and Split
+stems are a few of them. The model list then shows only the
+models that do that task. A song can split into its parts with
+Split stems. Pick One stem only when you want a single part,
+like the vocal on its own. A finished piece can turn into a
+WAV file from its card in your library.</p>
 <h2>Sound on everything</h2>
 <p>Every video has sound.</p>
 <ul>
@@ -47868,7 +47909,7 @@ async function mfJobImageDataUrl(jobId) {
 }
 function mfRootHtml(p) {
   return '' +
-  '<p class="group-label">Step 1 of 4</p>' +
+  '<p class="group-label">1 · Character</p>' +
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
@@ -47880,7 +47921,7 @@ function mfRootHtml(p) {
   '<p><button class="btn secondary" id="' + p + '-char-gen" type="button">Generate the person</button> ' +
   '<button class="btn secondary" id="' + p + '-char-save" type="button" style="display:none">Save as my model</button></p>' +
   '<div id="' + p + '-char-preview"></div>' +
-  '<p class="group-label">Step 2 of 4</p>' +
+  '<p class="group-label">2 · Start frame and product</p>' +
   '<h3>Make a start frame</h3>' +
   '<p class="muted">Upload or pick a product photo. × only removes it here.</p>' +
   '<label>Product photo</label>' +
@@ -47891,7 +47932,7 @@ function mfRootHtml(p) {
   '<textarea id="' + p + '-frame-prompt" rows="3">The person is holding the product in one hand, showing it to the camera, smiling, in a bright kitchen.</textarea>' +
   '<p><button class="btn secondary" id="' + p + '-frame-gen" type="button">Make the start frame</button></p>' +
   '<div id="' + p + '-frame-preview"></div>' +
-  '<p class="group-label">Step 3 of 4</p>' +
+  '<p class="group-label">3 · Clips</p>' +
   '<h3>Generate clips</h3>' +
   '<p class="muted">Pick a model and make your clips.</p>' +
   '<label>Model</label>' +
@@ -47902,7 +47943,7 @@ function mfRootHtml(p) {
   '<textarea id="' + p + '-clip-prompt" rows="3" placeholder="e.g. she lifts the product toward the camera and talks about it, gentle push in"></textarea>' +
   '<p class="under" id="' + p + '-clip-quote"></p>' +
   '<p><button class="btn" id="' + p + '-clip-gen" type="button">Generate clip</button></p>' +
-  '<p class="group-label">Step 4 of 4</p>' +
+  '<p class="group-label">4 · Join</p>' +
   '<h3>Put them together</h3>' +
   '<p class="muted">Pick two or more clips in play order. Joining is free.</p>' +
   '<div id="' + p + '-assemble-grid" class="libgrid"></div>' +
@@ -48967,6 +49008,15 @@ function renderJobCards(box, jobs) {
   box.innerHTML = '';
   for (const j of jobs) box.appendChild(jobCardEl(j));
 }
+function jobStatusLabel(status) {
+  // QA audit L15 (2026-12-19): every state has a plain
+  // name on the card — Queued, Processing, Done, Failed,
+  // Canceled — never the raw stored word.
+  return { queued: 'Queued', running: 'Processing', done: 'Done',
+    error: 'Failed', canceled: 'Canceled', cancelled: 'Canceled'
+  }[status] || (status
+    ? status.charAt(0).toUpperCase() + status.slice(1) : '');
+}
 function jobCardEl(j) {
   const div = document.createElement('div'); div.className = 'card job';
       const isClipOut = j.kind === 'clip_output';
@@ -48976,7 +49026,7 @@ function jobCardEl(j) {
       if (j.kind === 'drama') title = 'Short drama' + (j.episode_title ? ' · ' + j.episode_title : '');
       const spec = j.duration_seconds ? ' · ' + j.duration_seconds + 's' + (j.resolution ? ' · ' + j.resolution : '') : '';
       let html = '<strong>' + title + '</strong>' + spec + ' · ' +
-        (activeJob ? '<span class="pulse-dot" aria-hidden="true"></span>' : '') + j.status +
+        (activeJob ? '<span class="pulse-dot" aria-hidden="true"></span>' : '') + jobStatusLabel(j.status) +
         '<br><span class="muted">' + j.prompt.slice(0, 120) + '</span>';
       // Full prompt (Jack, 2026-11-27): the snippet above is
       // all the card shows by default, but the whole prompt is
@@ -49028,9 +49078,18 @@ function jobCardEl(j) {
         '<br>' + (j.status === 'error'
           ? '<button class="btn secondary" data-retry="' + j.id + '">Retry</button> '
           : '') +
+        // QA audit L15 (2026-12-19): a finished or failed
+        // creation can go straight back into the composer
+        // with its own settings, not just be copied as
+        // text. Kinds the record cannot rebuild (clips,
+        // assemblies, chains) keep the actions they have.
+        (['generation', 'image', 'audio'].includes(j.kind || 'generation')
+          ? '<button class="btn secondary" data-reuse="' + j.id + '">Reuse settings</button> '
+          : '') +
         '<button class="btn secondary" data-del="' + j.id + '" data-delkind="' + (j.kind || 'generation') + '" data-ingallery="' + (j.in_gallery ? '1' : '0') + '">Delete</button>';
   div.innerHTML = html;
   div._prompt = j.prompt || '';
+  div._job = j;
   return div;
 }
 function renderClipResults(jobs) {
@@ -49123,6 +49182,48 @@ async function jobBoxClick(e) {
     }
     pcopy.textContent = ok ? 'Copied' : 'Copy failed';
     setTimeout(() => { pcopy.textContent = 'Copy prompt'; }, 1600);
+    return;
+  }
+  const reuse = e.target.closest('[data-reuse]');
+  if (reuse) {
+    // QA audit L15 (2026-12-19): Reuse settings rebuilds
+    // the creation in the composer from the job record —
+    // model, prompt and the settings the record carries.
+    // In the studio it lands in place; from the library
+    // page it rides storage to the studio, the same
+    // handoff Explore's Use prompt takes.
+    const card = reuse.closest('.card');
+    const j = card ? card._job : null;
+    if (!j) return;
+    let d = null;
+    if (j.kind === 'image') {
+      d = { kind: 'image', body: { image_model: j.image_model || '',
+        prompt: j.user_prompt || j.prompt || '',
+        image_size: j.image_size || '' } };
+    } else if (j.kind === 'audio') {
+      d = { kind: 'audio', body: { audio_model: j.audio_model || '',
+        prompt: j.user_prompt || j.prompt || '' } };
+    } else {
+      d = { kind: 'video', body: { model: j.model_id || '',
+        prompt: j.user_prompt || j.prompt || '',
+        aspect_ratio: j.aspect_ratio || '',
+        duration_seconds: j.duration_seconds,
+        resolution: j.resolution || '',
+        camera_presets: j.camera_preset_ids || [],
+        camera_look: j.camera_look || {},
+        captions: !!j.captions,
+        caption_style: j.caption_style || '' } };
+    }
+    if (typeof restoreCreateForm === 'function'
+        && document.getElementById('composer')) {
+      restoreCreateForm(d);
+      const t = document.getElementById('composer');
+      if (t) t.scrollIntoView({ block: 'start' });
+    } else {
+      try { localStorage.setItem('mf-reuse-job', JSON.stringify(d)); }
+      catch (err) {}
+      location.href = '/';
+    }
     return;
   }
   const fix = e.target.closest('[data-drama-fix]');
@@ -58147,13 +58248,16 @@ function movie() {
   const rows = (s.scenes.length ? s.scenes : [{ text: s.text }]).map((sc, i) =>
     btn('shot:' + i, 'Scene ' + (i + 1) + `<span class="grow ellipsis">${esc(sc.text || 'Write a prompt')}</span>` + esc(sc.length || ''), 'row', flag(s.index === i))).join('');
   openSheet('Make a movie', `<div class="stack">
-    <p>Build your shots in order. Each scene keeps its own prompt and duration.</p>
+    <p>Build your shots in order. Each scene keeps its own prompt and duration. Steps 1 and 2 set the shots up, step 4 joins them into one movie.</p>
     ${btn('cast', '1 · Character', 'row')}
     ${btn('frame', '2 · Start frame and product', 'row')}
+    <p class="group-label">3 · Scenes</p>
     ${rows}
     ${btn('newshot', ic('plus') + 'Add scene', 'secondary')}
     ${s.scenes.length > 1 ? `<div class="group">${s.index ? btn('earlier', 'Move earlier', 'secondary') : ''}${btn('cut', 'Remove scene', 'secondary')}</div>` : ''}
-    ${btn('generate', 'Review sequence', 'primary')}</div>`);
+    <p class="group-label">4 · Join</p>
+    ${btn('generate', 'Review sequence', 'primary')}
+    ${btn('libclips', 'Join clips already in your library', 'row')}</div>`);
 }
 function goShot(i) {
   syncScene();
@@ -58726,6 +58830,21 @@ function mfxAction(a, b, d) {
     }
     case 'remove': removeItem(b); closeSheet(); draw(); break;
     case 'movie': movie(); break;
+    case 'libclips': {
+      // QA audit L14 (2026-12-19): the movie flow is one
+      // labeled sequence. Steps 1 to 3 live in this sheet;
+      // step 4 also joins clips that already exist, which
+      // is the fold below the composer — one tap takes the
+      // user there instead of leaving two movie flows that
+      // never mention each other.
+      closeSheet();
+      const fold = document.getElementById('mf1-fold');
+      if (fold) {
+        fold.open = true;
+        fold.scrollIntoView({ block: 'start' });
+      }
+      break;
+    }
     case 'cast': {
       closeSheet();
       const x = entry();
@@ -58944,6 +59063,18 @@ function init() {
   const def = ENH.findIndex(e2 => /nemotron 3 ultra/i.test(e2.name));
   for (const st of states) st.enhancer = def >= 0 ? def : 0;
   restoreDraft();
+  // QA audit L16 (2026-12-19): a prompt handed over by
+  // Explore's Use prompt lands as the Video draft,
+  // replacing nothing else and ready to edit or run.
+  try {
+    const usePrompt = localStorage.getItem('mf-use-prompt');
+    if (usePrompt) {
+      localStorage.removeItem('mf-use-prompt');
+      mode = 0; s = states[0];
+      s.text = usePrompt;
+      s.undo = [];
+    }
+  } catch (e) {}
   loadSurprisePools();
   loadCreative();
   refreshCharacters().then(() => draw(true));
@@ -58987,6 +59118,18 @@ function init() {
             .includes(d.kind))) restoreIntoComposer(d);
       else origRestore(d);
     };
+  } catch (e) {}
+  // QA audit L15 (2026-12-19): a Reuse settings tap on
+  // the library page hands its creation over through
+  // storage; it lands in the composer here, exactly as
+  // the in-studio tap restores it.
+  try {
+    const reuseRaw = localStorage.getItem('mf-reuse-job');
+    if (reuseRaw) {
+      localStorage.removeItem('mf-reuse-job');
+      const d = JSON.parse(reuseRaw);
+      if (d && d.body) restoreCreateForm(d);
+    }
   } catch (e) {}
 }
 // Featured cards (Latest models tiles, the rails) select
@@ -59118,10 +59261,10 @@ APP_HTML = _hashed_logo_page(APP_HTML)
 GALLERY_HTML = (
     """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moonfactory gallery</title>
-<meta name="description" content="Short AI videos made with Moonfactory, shared by our creators under their handles only.">
-<meta property="og:title" content="Moonfactory gallery">
-<meta property="og:description" content="Short AI videos made with Moonfactory, shared by our creators.">
+<title>Explore · Moonfactory</title>
+<meta name="description" content="Explore videos and images made with Moonfactory, shared by our community under their handles only.">
+<meta property="og:title" content="Explore · Moonfactory">
+<meta property="og:description" content="Explore videos and images made with Moonfactory, shared by our community.">
 <meta property="og:type" content="website">"""
     + _CSS
     + """<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23818cf8' d='M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z'/%3E%3Cpath fill='%23f5d67a' stroke='%23f5d67a' stroke-width='1.6' stroke-linejoin='round' d='M24 18.5L24 27.5L31.5 23Z'/%3E%3C/svg%3E">
@@ -59138,7 +59281,7 @@ GALLERY_HTML = (
   <nav><a href="/">Studio</a></nav>
 </header>
 <div style="max-width:880px;margin:56px auto 22px">
-  <h2>Community gallery</h2>
+  <h2>Explore</h2>
   <p class="muted">Clips are public by default. Paid accounts can opt out.
   Report clips that should not be here.</p>
 </div>
@@ -59273,6 +59416,16 @@ async function loadGallery() {
           };
           actions.appendChild(tg);
         }
+        const use = document.createElement('button');
+        use.className = 'btn secondary'; use.textContent = 'Use prompt';
+        use.onclick = () => {
+          // QA audit L16 (2026-12-19): one tap takes the
+          // prompt into the studio composer, ready to edit
+          // or run — copying by hand was the only route.
+          try { localStorage.setItem('mf-use-prompt', item.prompt); } catch (e) {}
+          location.href = '/';
+        };
+        actions.appendChild(use);
         const cp = document.createElement('button');
         cp.className = 'btn secondary'; cp.textContent = 'Copy prompt';
         cp.onclick = async () => {

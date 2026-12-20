@@ -30,8 +30,9 @@ check('"measured_cost_cents"' not in src, "config measured cost")
 full = app._pricing_page()
 page = full[full.index("<h1"):]
 check("<title>Moonfactory pricing</title>" in full, "title")
-total = len(app.MODELS) + len(pricing.IMAGE_LANES) + 1
-for want in (f"{total} video and photo models", "5 free watermarked clips",
+total = len(app.MODELS) + len(pricing.IMAGE_LANES) + 1 \
+    + len(pricing.AUDIO_LANES)
+for want in (f"{total} video, photo, and audio models", "5 free watermarked clips",
              "Pay per video", "Balance never expires",
              "Paid models need a payment first", "Kling 4.0",
              "November 2026"):
