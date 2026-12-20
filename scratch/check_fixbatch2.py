@@ -26,7 +26,7 @@ def check(cond, label):
 
 # Item 1: the settings editor sizes to its content and
 # scrolls its values instead of spilling its foot row.
-check("grid-template-rows: 38px 40px minmax(0, 1fr) 36px; height: auto; "
+check("grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; "
       "min-height: 284px; max-height: min(82svh, 600px)" in SRC,
       "mobile editor height is content-sized and viewport-capped")
 check("min-height: 0; overflow-y: auto; overscroll-behavior: contain;" in SRC,

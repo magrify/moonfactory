@@ -18682,6 +18682,12 @@ document.getElementById('go').onclick = async () => {{
             # own follow ups, the WAV conversion among them,
             # without guessing from the label.
             "audio_model": job.get("audio_model") or "",
+            # The image lane and size ride along too (QA
+            # audit L15, 2026-12-19): a library card's Reuse
+            # settings needs the lane the job ran on, the
+            # same reason the audio lane id rides above.
+            "image_model": job.get("image_model") or "",
+            "image_size": job.get("image_size") or "",
             # The display duration (duration fix, 2026-11-27):
             # the stamped length when the record carries one,
             # else the length the provider reported or the
@@ -38312,7 +38318,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "avatar_url": avatar_url(owner),
             "lane": job["lane"],
             "model": model_label,
-            "prompt": job.get("prompt") or "",
+            # Public display only (QA audit blocker 5,
+            # 2026-12-19): internal character trigger
+            # tokens (mfchar_…) are plumbing for the
+            # provider call and never render in the
+            # public Gallery. The stored job and the
+            # provider payload keep the real prompt.
+            "prompt": " ".join(
+                w for w in (job.get("prompt") or "").split()
+                if "mfchar_" not in w).strip(" ,"),
             "camera_presets": job.get("camera_preset_names") or [],
             "camera_look": job.get("camera_look") or {},
             "effect": job.get("effect_name"),
@@ -38742,6 +38756,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             f'data-mf-model="{_html.escape(tile["id"], quote=True)}" '
             f'data-mf-kind="{tile["kind"]}" '
             f'data-mf-label="{_html.escape(tile["label"], quote=True)}" '
+            f'aria-label="{_html.escape(tile["label"], quote=True)}" '
             f'style="background:{grad}">']
         if tile.get("thumb"):
             parts.append(
@@ -42947,9 +42962,11 @@ def _pricing_page() -> str:
     contradict. Comparison cells are the verified lane by lane
     wins only, with the Higgsfield basis and date said plainly.
     No provider names, raw costs or margins appear here."""
-    total = len(MODELS) + len(pricing.IMAGE_LANES) + 1
+    total = len(MODELS) + len(pricing.IMAGE_LANES) + 1 \
+        + len(pricing.AUDIO_LANES)
     video = len(MODELS)
     photo = len(pricing.IMAGE_LANES) + 1
+    audio = len(pricing.AUDIO_LANES)
     cells = [
         ("kling4", "Kling 4.0", "720p", 5),
         ("kling4", "Kling 4.0", "1080p", 5),
@@ -42974,15 +42991,20 @@ def _pricing_page() -> str:
     packs += " or $" + str(pricing.TOPUP_PACKS_CENTS[-1] // 100)
     body = f"""
 <h1 style="font-size:34px">Pricing</h1>
-<p>{total} video and photo models and variants. {video} make
-video. {photo} make photos. Pay per video, or subscribe and top
-up.</p>
+<p>{total} video, photo, and audio models and variants. {video}
+make video. {photo} make photos. {audio} make music, voices,
+and sound. Pay per video, per photo, and per audio piece, or
+subscribe and top up.</p>
 <h2>Start free</h2>
 <p>5 free watermarked clips total. They do not refill. Every
 generation counts. Paid models need a payment first.</p>
 <h2>Pay as you go</h2>
 <p>Add {packs}, or $5 or more. Balance never expires. Exact prices
 show first.</p>
+<h2>Audio</h2>
+<p>Music, voices, sound effects, and remixes price per piece.
+The exact price shows first, same as video and photos. Turning
+a finished piece into a WAV file costs a quarter of a cent.</p>
 <h2>Creator</h2>
 <p>Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It
 opens the full studio with a monthly budget. Top ups also
@@ -43000,8 +43022,9 @@ Flash uses its published rate.</p>
     body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
     return _info_page(
         "Moonfactory pricing",
-        "Moonfactory pricing. 5 free clips, pay per video or a "
-        "subscription plus top ups, and a balance that never expires.",
+        "Moonfactory pricing. 5 free clips, pay per video, photo, "
+        "or audio piece or a subscription plus top ups, and a "
+        "balance that never expires.",
         body)
 
 
@@ -43693,25 +43716,38 @@ HELP_PAGES = {
         "How Moonfactory works, from sign up and your free clips to your first video.",
         """
 <h1 style="font-size:34px">Getting started</h1>
-<p>Make short AI videos with sound. Start with words, or add an
-image.</p>
+<p>Make videos, images, and audio. Start with words, or add a
+picture, a video, or a sound.</p>
 <ol>
-<li><strong>Start image (optional).</strong> Upload one, describe
-one, or use text only.</li>
-<li><strong>Prompt.</strong> Say what happens in the video.</li>
-<li><strong>Model.</strong> Wan 2.2 is free. Payment opens the
-rest.</li>
-<li><strong>Length.</strong> Pick from that model's real
-lengths.</li>
+<li><strong>Pick a mode.</strong> Video, Image, or Audio, at the
+top of the studio.</li>
+<li><strong>Prompt.</strong> Say what you want made.</li>
+<li><strong>Model.</strong> Every model sits under its own name.
+Wan 2.2 is free for video. Payment opens the rest.</li>
+<li><strong>Settings.</strong> The tools under the prompt hold
+that model's real choices, and nothing it cannot do.</li>
 <li><strong>Create.</strong> The exact price shows first.</li>
 </ol>
+<h2>Audio work</h2>
+<p>Audio mode makes music, voices, sound effects, and remixes.
+Pick a task first, like Make a song or Speak text, then the model
+for it. Some tasks chain two steps, and the review shows both
+prices before anything runs.</p>
+<h2>Making a movie</h2>
+<p>Make a movie runs one sequence. Pick a character, set a start
+frame and product, write your scenes, then join them into one
+movie. Clips you already made can join the same way from the
+fold under the studio.</p>
 <h2>Your account</h2>
 <p>Verify your email before creating. Free is 5 clips total. It
 does not refill. Any payment opens the full studio.</p>
 <h2>Your library</h2>
-<p>Your work lands in your library. Clips are public in the
-<a href="/gallery">gallery</a> by default, under your handle only.
-Paid accounts can opt out. You can delete your clips.</p>
+<p>Your work lands in your library. Each piece shows its state,
+Queued, Processing, Done, or Failed. A failed piece can be
+retried. A finished piece can go back into the studio with its
+own settings from Reuse settings on its card. Clips are public
+in <a href="/gallery">Explore</a> by default, under your handle
+only. Paid accounts can opt out. You can delete your clips.</p>
 <p>Next, read <a href="/help/pricing">how pricing and billing work</a>.</p>
 """,
     ),
@@ -43741,6 +43777,12 @@ need a top up first.</p>
 <p>Images price per image. Training a character costs $2.50
 once per character. A trained character makes pictures on the
 Soul ID model.</p>
+<h2>Audio</h2>
+<p>Audio prices per piece. Music, voices, sound effects, and
+remixes each carry their own price, and the exact price shows
+first, same as video and images. A task that chains two steps
+shows both prices in the review before anything runs. Turning
+a finished piece into a WAV file costs a quarter of a cent.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
 <a href="mailto:support@magrify.com">support@magrify.com</a> with
@@ -43771,6 +43813,14 @@ length.</p>
         "Music, spoken lines, voiceover, and how lip sync works on Moonfactory.",
         """
 <h1 style="font-size:34px">Audio and lip sync</h1>
+<h2>Music, voice, and sound work</h2>
+<p>Audio mode makes finished audio on its own. Pick a task
+first. Make a song, Speak text, Change the voice, and Split
+stems are a few of them. The model list then shows only the
+models that do that task. A song can split into its parts with
+Split stems. Pick One stem only when you want a single part,
+like the vocal on its own. A finished piece can turn into a
+WAV file from its card in your library.</p>
 <h2>Sound on everything</h2>
 <p>Every video has sound.</p>
 <ul>
@@ -47859,7 +47909,7 @@ async function mfJobImageDataUrl(jobId) {
 }
 function mfRootHtml(p) {
   return '' +
-  '<p class="group-label">Step 1 of 4</p>' +
+  '<p class="group-label">1 · Character</p>' +
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
@@ -47871,7 +47921,7 @@ function mfRootHtml(p) {
   '<p><button class="btn secondary" id="' + p + '-char-gen" type="button">Generate the person</button> ' +
   '<button class="btn secondary" id="' + p + '-char-save" type="button" style="display:none">Save as my model</button></p>' +
   '<div id="' + p + '-char-preview"></div>' +
-  '<p class="group-label">Step 2 of 4</p>' +
+  '<p class="group-label">2 · Start frame and product</p>' +
   '<h3>Make a start frame</h3>' +
   '<p class="muted">Upload or pick a product photo. × only removes it here.</p>' +
   '<label>Product photo</label>' +
@@ -47882,7 +47932,7 @@ function mfRootHtml(p) {
   '<textarea id="' + p + '-frame-prompt" rows="3">The person is holding the product in one hand, showing it to the camera, smiling, in a bright kitchen.</textarea>' +
   '<p><button class="btn secondary" id="' + p + '-frame-gen" type="button">Make the start frame</button></p>' +
   '<div id="' + p + '-frame-preview"></div>' +
-  '<p class="group-label">Step 3 of 4</p>' +
+  '<p class="group-label">3 · Clips</p>' +
   '<h3>Generate clips</h3>' +
   '<p class="muted">Pick a model and make your clips.</p>' +
   '<label>Model</label>' +
@@ -47893,7 +47943,7 @@ function mfRootHtml(p) {
   '<textarea id="' + p + '-clip-prompt" rows="3" placeholder="e.g. she lifts the product toward the camera and talks about it, gentle push in"></textarea>' +
   '<p class="under" id="' + p + '-clip-quote"></p>' +
   '<p><button class="btn" id="' + p + '-clip-gen" type="button">Generate clip</button></p>' +
-  '<p class="group-label">Step 4 of 4</p>' +
+  '<p class="group-label">4 · Join</p>' +
   '<h3>Put them together</h3>' +
   '<p class="muted">Pick two or more clips in play order. Joining is free.</p>' +
   '<div id="' + p + '-assemble-grid" class="libgrid"></div>' +
@@ -48967,7 +49017,7 @@ function jobCardEl(j) {
       if (j.kind === 'drama') title = 'Short drama' + (j.episode_title ? ' · ' + j.episode_title : '');
       const spec = j.duration_seconds ? ' · ' + j.duration_seconds + 's' + (j.resolution ? ' · ' + j.resolution : '') : '';
       let html = '<strong>' + title + '</strong>' + spec + ' · ' +
-        (activeJob ? '<span class="pulse-dot" aria-hidden="true"></span>' : '') + j.status +
+        (activeJob ? '<span class="pulse-dot" aria-hidden="true"></span>' : '') + jobStatusLabel(j.status) +
         '<br><span class="muted">' + j.prompt.slice(0, 120) + '</span>';
       // Full prompt (Jack, 2026-11-27): the snippet above is
       // all the card shows by default, but the whole prompt is
@@ -49019,10 +49069,30 @@ function jobCardEl(j) {
         '<br>' + (j.status === 'error'
           ? '<button class="btn secondary" data-retry="' + j.id + '">Retry</button> '
           : '') +
+        // QA audit L15 (2026-12-19): a finished or failed
+        // creation can go straight back into the composer
+        // with its own settings, not just be copied as
+        // text. Kinds the record cannot rebuild (clips,
+        // assemblies, chains) keep the actions they have.
+        (['generation', 'image', 'audio'].includes(j.kind || 'generation')
+          ? '<button class="btn secondary" data-reuse="' + j.id + '">Reuse settings</button> '
+          : '') +
         '<button class="btn secondary" data-del="' + j.id + '" data-delkind="' + (j.kind || 'generation') + '" data-ingallery="' + (j.in_gallery ? '1' : '0') + '">Delete</button>';
   div.innerHTML = html;
   div._prompt = j.prompt || '';
+  div._job = j;
   return div;
+}
+function jobStatusLabel(status) {
+  // QA audit L15 (2026-12-19): every state has a plain
+  // name on the card — Queued, Processing, Done, Failed,
+  // Canceled — never the raw stored word. Defined inside
+  // the jobCardEl slice on purpose: the library page and
+  // the card harnesses carry this block as one piece.
+  return { queued: 'Queued', running: 'Processing', done: 'Done',
+    error: 'Failed', canceled: 'Canceled', cancelled: 'Canceled'
+  }[status] || (status
+    ? status.charAt(0).toUpperCase() + status.slice(1) : '');
 }
 function renderClipResults(jobs) {
   const box = document.getElementById('clip-results');
@@ -49114,6 +49184,48 @@ async function jobBoxClick(e) {
     }
     pcopy.textContent = ok ? 'Copied' : 'Copy failed';
     setTimeout(() => { pcopy.textContent = 'Copy prompt'; }, 1600);
+    return;
+  }
+  const reuse = e.target.closest('[data-reuse]');
+  if (reuse) {
+    // QA audit L15 (2026-12-19): Reuse settings rebuilds
+    // the creation in the composer from the job record —
+    // model, prompt and the settings the record carries.
+    // In the studio it lands in place; from the library
+    // page it rides storage to the studio, the same
+    // handoff Explore's Use prompt takes.
+    const card = reuse.closest('.card');
+    const j = card ? card._job : null;
+    if (!j) return;
+    let d = null;
+    if (j.kind === 'image') {
+      d = { kind: 'image', body: { image_model: j.image_model || '',
+        prompt: j.user_prompt || j.prompt || '',
+        image_size: j.image_size || '' } };
+    } else if (j.kind === 'audio') {
+      d = { kind: 'audio', body: { audio_model: j.audio_model || '',
+        prompt: j.user_prompt || j.prompt || '' } };
+    } else {
+      d = { kind: 'video', body: { model: j.model_id || '',
+        prompt: j.user_prompt || j.prompt || '',
+        aspect_ratio: j.aspect_ratio || '',
+        duration_seconds: j.duration_seconds,
+        resolution: j.resolution || '',
+        camera_presets: j.camera_preset_ids || [],
+        camera_look: j.camera_look || {},
+        captions: !!j.captions,
+        caption_style: j.caption_style || '' } };
+    }
+    if (typeof restoreCreateForm === 'function'
+        && document.getElementById('composer')) {
+      restoreCreateForm(d);
+      const t = document.getElementById('composer');
+      if (t) t.scrollIntoView({ block: 'start' });
+    } else {
+      try { localStorage.setItem('mf-reuse-job', JSON.stringify(d)); }
+      catch (err) {}
+      location.href = '/';
+    }
     return;
   }
   const fix = e.target.closest('[data-drama-fix]');
@@ -52147,6 +52259,7 @@ function mfCard(kind, m, subText, badges) {
   b.className = 'mcard';
   b.dataset.mfModel = m.id;
   b.dataset.mfLabel = m.label || '';
+  b.setAttribute('aria-label', m.label || '');
   const th = document.createElement('span');
   th.className = 'mthumb';
   const hue = mfHue(m.id);
@@ -52189,6 +52302,17 @@ function mfCard(kind, m, subText, badges) {
   return b;
 }
 function mfPickCard(kind, id) {
+  // QA audit blocker 1 (2026-12-19): a featured card is the
+  // same selection as the model picker, by ID, in the one
+  // composer. The legacy path below wrote hidden controls
+  // the composer never reads (and hid its prompt); it stays
+  // only as a fallback for a page with no composer on it.
+  if (typeof window.mfComposerPick === 'function'
+      && window.mfComposerPick(kind, id)) {
+    mfSyncCards();
+    mfSyncChips();
+    return;
+  }
   if (kind === 'video') {
     selectCatalogModel(id);
     mfSyncCards();
@@ -52313,6 +52437,7 @@ function mfModelTile(t) {
   b.dataset.mfModel = t.id;
   b.dataset.mfKind = t.kind;
   b.dataset.mfLabel = t.label || '';
+  b.setAttribute('aria-label', t.label || '');
   const hue = mfHue(t.id);
   b.style.background = 'linear-gradient(135deg,hsl(' + hue
     + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
@@ -53463,11 +53588,20 @@ if ('serviceWorker' in navigator) {
   var mfSearch = byId('model-search');
   if (mfSearch) mfSearch.addEventListener('input', mfFilterPicker);
 
-  // The Latest models tiles are a doorway to the one
-  // picker now, never a second way to choose: a tap opens
-  // the panel on the tile's mode with its row in view.
+  // The Latest models tiles select through the exact
+  // composer now (QA audit blocker 1, 2026-12-19): a tap
+  // is the same ID based selection the picker performs,
+  // so mode, model, draft, controls and quote move
+  // together. The panel doorway below stays only for a
+  // page with no composer bridge on it.
   if (typeof mfPickCard === 'function') {
     mfPickCard = function (kind, id) {
+      if (typeof window.mfComposerPick === 'function'
+          && window.mfComposerPick(kind, id)) {
+        mfSyncCards();
+        mfSyncChips();
+        return;
+      }
       if (kind === 'image') {
         if (!imageMode) setImageMode(true);
       } else {
@@ -54959,7 +55093,9 @@ if ('serviceWorker' in navigator) {
 }
 .mfx-hero #mainCard { grid-template-rows: 40px 73px 42px 60px; }
 .mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
-.mfx-hero #editor { grid-template-rows: 36px 40px 1fr 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor { grid-template-rows: 36px 40px minmax(0, 1fr) auto 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor #values { overflow-y: auto; min-height: 0; }
+.mfx-hero #editor .issues { margin: 0; }
 .mfx-hero #editor .foot { align-self: end; }
 .mfx-hero .bar, .mfx-hero #modes, .mfx-hero #improve, .mfx-hero #strip,
 .mfx-hero #tooltabs, .mfx-hero .pills, .mfx-hero .motionList {
@@ -55091,6 +55227,11 @@ if ('serviceWorker' in navigator) {
 .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button {
   height: 44px; min-height: 0; padding: 0 10px;
 }
+.mfx-hero #values .fixedval {
+  height: 44px; display: flex; align-items: center; padding: 0 10px;
+  border: 1px solid var(--edge); border-radius: 13px; background: #0d0d15;
+  color: #c3bfce; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
 .mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
@@ -55143,6 +55284,36 @@ if ('serviceWorker' in navigator) {
   padding: 20px 23px 17px;
 }
 #sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
+/* QA audit L8 (2026-12-19): while a picker is open the
+   sheet stops being one long scroll. The title, search
+   and filter row stay pinned and only the results list
+   scrolls, so the top choices never slide under the
+   search box on the way down. */
+#sheet[open].picking {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#sheet[open].picking #sheetBody {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
+#sheet[open].picking .stack {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
+#sheet[open].picking .pills { flex: none; }
+#sheet[open].picking #results {
+  flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+}
+/* QA audit L9 (2026-12-19): filter chips are full-size
+   touch targets, and the selected one is unmistakable —
+   a filled lavender pill, not a one-pixel outline. */
+#sheet .pills button {
+  min-height: 44px; padding: 10px 15px; border-radius: 999px;
+  border: 1px solid var(--edge); background: #ffffff09;
+  color: var(--text); font-size: .9rem; white-space: nowrap;
+}
+#sheet .pills button[aria-pressed="true"] {
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  border-color: transparent; color: #160e2b; font-weight: 700;
+}
 #sheet .round {
   border-radius: 50%; width: 36px; height: 36px; flex: none;
   background: #ffffff0b; position: relative;
@@ -55269,7 +55440,7 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #mainCard, .mfx-hero #editor {
     min-height: 0; grid-template-rows: 39px 73px 42px 106px; gap: 8px;
   }
-  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
+  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
   .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
     grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
   }
@@ -55376,8 +55547,8 @@ const paths = {
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   file: '<path d="M5 3h10l4 4v14H5zM9 11h6m-6 4h6"/>',
-  start: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M7 8v8m4-8 6 4-6 4z"/>',
-  end: '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M17 8v8M7 8l6 4-6 4z"/>',
+  start: '<path d="M5 5v14" stroke-width="3"/><path d="m20 6-10 6 10 6z"/>',
+  end: '<path d="m4 6 10 6-10 6z"/><path d="M19 5v14" stroke-width="3"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
   motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>'
 };
@@ -55583,6 +55754,11 @@ function buildData() {
     }
     const engine = AUDIOS.findIndex(a => a.pid === enginePid);
     TASKS.push({ pid: wid, name: w.title, engine,
+      // Every lane the workflow serves, not only its first:
+      // model selection resolves a workflow by membership
+      // (QA audit blocker 3, 2026-12-19).
+      models: chain ? chain.steps.map(st => st.lane)
+        : (w.models || []).slice(),
       chain: chain ? chain.id : null,
       steps: chain ? chain.steps : null, category: w.category || '' });
   }
@@ -55642,6 +55818,22 @@ function buildImageSizes(e) {
     if (res && !reses.includes(res)) reses.push(res);
     map[(r || '') + '|' + (res || '')] = s;
   }
+  // QA audit L7 (2026-12-19): a snake_case size token is
+  // a raw provider enum (product_short_1K, web_1K). Where
+  // the config carries the documented label for it, the
+  // Size picker shows the label ("Short product page ·
+  // 1K") and keeps the enum as the raw value. Plain
+  // resolutions and speed words are already plain
+  // language and keep their own text.
+  const resLabels = {};
+  for (const s of e.sizesRaw) {
+    const res = resOf(s);
+    if (res && /^[a-z]+(_[A-Za-z0-9]+)+$/.test(res)
+        && e.sizeLabels[s] && !resLabels[res]) {
+      resLabels[res] = e.sizeLabels[s];
+    }
+  }
+  e.resLabels = resLabels;
   e.ratio = ratios; e.sizes = reses; e.sizeMap = map;
   e.defaultSize = e.sizesRaw[0] || '';
   const dr = ratioOf(e.defaultSize), dres = resOf(e.defaultSize);
@@ -55683,7 +55875,26 @@ function blankState() {
     raw: {}, files: [], start: null, end: null, enhance: true,
     enhancer: 0, lyrics: false, tab: '', charId: '', elems: [],
     look: {}, tpl: 'title', drama: null, quote: null,
-    undo: [], scenes: [], index: 0, cache: null, portraitFiles: [] };
+    undo: [], scenes: [], index: 0, cache: null, portraitFiles: [],
+    taskDrafts: {} };
+}
+// Per-workflow drafts in Audio (QA audit, 2026-12-19):
+// each task keeps its own words and its own Undo history,
+// so text written for one workflow never surfaces as
+// another workflow's script. Model changes inside one
+// task keep the task's draft untouched.
+function stashTaskDraft() {
+  if (mode !== 2) return;
+  const d = s.taskDrafts || (s.taskDrafts = {});
+  d[s.task] = { text: s.text, lyricsText: s.lyricsText,
+    undo: (s.undo || []).slice() };
+}
+function applyTaskDraft() {
+  if (mode !== 2) return;
+  const d = (s.taskDrafts || {})[s.task];
+  s.text = d ? d.text : '';
+  s.lyricsText = d ? d.lyricsText : '';
+  s.undo = d ? d.undo.slice() : [];
 }
 function initial(n) {
   const b = blankState();
@@ -55779,6 +55990,21 @@ function draftLabLogo(id) {
 // Heretic, E2EE, 1017) never reach a customer. Ids, the
 // stored draft records and the /api/prompt-help payload
 // keep the real name and id; only what renders changes.
+function enhDisplayName(i) {
+  // QA audit L10 (2026-12-19): after the raw variant
+  // tokens come off, several enhancer routes share one
+  // cleaned name (three read "DeepSeek V4.1 Flash"). The
+  // Option marker tells them apart everywhere the name
+  // renders, the same treatment same-named models get.
+  // Ids and payloads keep the real name; only the
+  // display changes.
+  const e = ENH[i];
+  if (!e) return '';
+  const base = cleanEnhName(e.name);
+  const same = ENH.filter(x => cleanEnhName(x.name) === base);
+  if (same.length < 2) return base;
+  return base + ' · Option ' + (same.indexOf(e) + 1);
+}
 function cleanEnhName(label) {
   const raw = String(label || '');
   const lead = /^abliterated\b/i.test(raw.trim())
@@ -55815,7 +56041,7 @@ function improve() {
     (s.undo.length ? btn('undo', 'Undo', 'undo') : '')
     + btn('enhance', ic('wand') + '<span>Enhance</span>', 'enhance',
       'aria-label="Enhance prompt"')
-    + btn('assistant', ic('down'), 'toggle', 'aria-label="Prompt model"');
+    + btn('assistant', ic('down'), 'toggle', 'aria-label="Choose enhancement model"');
 }
 function mediaMode() {
   if (s.start) return 'image';
@@ -55924,10 +56150,18 @@ function strip() {
     if (t) head = btn('task', ic('grid') + esc(t.name) + ic('down'), 'mini task');
   } else if (mode === 0 && !x.template && !x.shorts && !x.drama) {
     const mv = (s.raw['Camera moves'] || []).length;
+    // QA audit L2 (2026-12-19): the tool chips name what
+    // they do and show what a change did — Motion carries
+    // its count, Look its first chosen value, Music &
+    // speech an On marker when a music prompt or a spoken
+    // line is set.
+    const lk = Object.values(s.look || {}).filter(Boolean);
+    const fbk = fieldsByKey();
+    const sndOn = keyRaw(fbk, 'music_prompt') || keyRaw(fbk, 'speech_script');
     tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
-      + btn('edit:Look', ic('wand') + 'Look', 'mini')
-      + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
-      + btn('soundtrack', 'Video audio tools', 'mini');
+      + btn('edit:Look', ic('wand') + 'Look' + (lk.length ? ' · ' + esc(lk[0]) : ''), 'mini')
+      + btn('edit:Sound', ic('audio') + 'Music & speech' + (sndOn ? ' · On' : ''), 'mini')
+      + btn('soundtrack', 'Video sound tools', 'mini');
     if (videoCharOk(x))
       charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
@@ -55944,15 +56178,21 @@ function strip() {
   // in just before the first Reference segment, filled or
   // empty; a lane with no Reference segment keeps it last,
   // where it rode before.
+  // QA audit L2 (2026-12-19): a source chip names the
+  // thing the user adds, not the plumbing — an audio file
+  // is an "Audio guide", references are "Refs". The role
+  // itself (the data-action and the item key) is unchanged.
+  const roleLabel = n => n === 'Audio' ? 'Audio guide'
+    : n === 'Reference' ? 'Refs' : n;
   const segs = cur.map(e => ({ role: e.role,
     html: btn('item:' + e.key,
-      token(e.item) + esc(e.role) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
+      token(e.item) + esc(roleLabel(e.role)) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
       'mini filled') }));
   const filled = new Set(cur.map(e => e.role));
   for (const r of rs.filter(r => !filled.has(r.name))) {
     segs.push({ role: r.name,
       html: btn('source:' + r.name, slotIcon(r)
-        + (r.name === 'Reference' ? 'Refs' : esc(r.name)), 'mini') });
+        + esc(roleLabel(r.name)), 'mini') });
   }
   if (charChip) {
     const at = segs.findIndex(e2 => e2.role === 'Reference');
@@ -55977,17 +56217,23 @@ function summaryText() {
     return [first, second].filter((t, i, a) => t && a.indexOf(t) === i).join(' · ');
   }
   if (x.template || x.shorts || x.drama) return 'Template';
-  return [p.Shape, p.Length, p.Size || p.Speed].filter(Boolean).join(' · ');
+  // QA audit L6 (2026-12-19): a speed reads as a word in
+  // the summary ("16:9 · Fast"), not the raw enum ("fast").
+  const speed = p.Speed && /^[a-z]+$/.test(p.Speed)
+    ? p.Speed.charAt(0).toUpperCase() + p.Speed.slice(1) : p.Speed;
+  return [p.Shape, p.Length, p.Size || speed].filter(Boolean).join(' · ');
 }
 function toolbar() {
   const x = entry(), rs = roles(), sum = summaryText();
   const logo = labLogo(x.pid);
   const mark = logo ? `<img src="${esc(logo)}" alt="">`
     : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+  const dname = displayName(x,
+    mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
   $('#toolbar').innerHTML =
     (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
-    + btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),
-      'pill model', `aria-label="Model ${esc(x.name)}"`)
+    + btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),
+      'pill model', `aria-label="Model ${esc(dname)}"`)
     + btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')
       + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
       'pill settings', `aria-label="Settings ${esc(sum)}"`)
@@ -56033,8 +56279,23 @@ function setModel(i, keepTask) {
   s.id = i;
   applyModel(i);
   if (mode === 2 && !keepTask) {
-    const t = TASKS.findIndex(t => t.engine === i);
-    if (t >= 0) s.task = t;
+    // Resolve the workflow by lane membership (QA audit
+    // blocker 3, 2026-12-19): keep the current workflow
+    // when it serves this lane (Seed Audio 1.0 under Score
+    // a video was an impossible setup, because only each
+    // workflow's first lane counted as its engine);
+    // otherwise move to the workflow that does serve it,
+    // so chip, placeholder, inputs and quote agree.
+    const pid = (AUDIOS[i] || {}).pid;
+    const cur = TASKS[s.task];
+    if (pid && !(cur && (cur.models || []).includes(pid))) {
+      const t = TASKS.findIndex(t => (t.models || []).includes(pid));
+      if (t >= 0 && t !== s.task) {
+        stashTaskDraft();
+        s.task = t;
+        applyTaskDraft();
+      }
+    }
   }
   if (mode === 0 && s.scenes && s.scenes.length) {
     const ls = lengthsFor(entry());
@@ -56052,7 +56313,19 @@ function setModel(i, keepTask) {
 function setTask(i) {
   const t = TASKS[i];
   if (!t) return;
-  s.task = i;
+  // QA audit blocker 2 (2026-12-19): the Video audio tools
+  // menu ran this against the Video state, so the task's
+  // engine index was read into the VIDEOS catalog and the
+  // click landed on a same-index template (Explainer, Globe
+  // arcs 3D, House build 3D). A task selection is an Audio
+  // selection: enter Audio mode first, exactly like the
+  // model picker's Sound entries already did.
+  if (mode !== 2) chooseMode(2);
+  if (i !== s.task) {
+    stashTaskDraft();
+    s.task = i;
+    applyTaskDraft();
+  }
   if (t.engine >= 0 && t.engine !== s.id) setModel(t.engine, true);
   else draw(true);
 }
@@ -56117,7 +56390,10 @@ function visibleControls(x) {
 function currentImageSize(x) {
   if (!x.sizesRaw) return '';
   const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
-  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  // The Size display can now be a documented label (L7);
+  // the sizeMap is keyed by the raw token, so read raw.
+  const res = s.raw.Size != null ? s.raw.Size
+    : (s.values.Size != null ? s.values.Size : x.defaultRes);
   return x.sizeMap[(shape || '') + '|' + (res || '')] || x.defaultSize;
 }
 function currentVideoSize(x) {
@@ -56220,7 +56496,10 @@ function imageGroups(x) {
     { def: x.defaultShape, defRaw: x.defaultShape }));
   if (x.sizes.length) {
     const label = /speed|fast|relax/i.test(x.sizes[0]) ? 'Speed' : 'Size';
-    out.push(selField(label, x.sizes, { def: x.defaultRes, defRaw: x.defaultRes }));
+    out.push(selField(label,
+      x.sizes.map(r => (x.resLabels || {})[r] || r),
+      { raws: x.sizes, def: (x.resLabels || {})[x.defaultRes] || x.defaultRes,
+        defRaw: x.defaultRes }));
   }
   if (out.length) g.Output = out;
   // Soul ID rides a character too (Jack, 2026-12-19: Soul
@@ -56246,6 +56525,18 @@ function audioGroups(x) {
       if (byId[id]) { fs.push(controlToField(byId[id])); used.add(id); }
     }
     if (fs.length) g[gname] = fs;
+  }
+  // QA audit L12 (2026-12-19): the stem picker only
+  // applies to the One stem only split. Vocals plus
+  // backing and All stems take no stem name (the server
+  // rejects one there), so the Stem control stays out of
+  // the form until that split type is chosen.
+  if (x.pid === 'suno_stems' && g.Split && byId.type) {
+    const typeField = g.Split.find(f => f.cid === 'type');
+    if (typeField && fieldRaw(typeField) !== 'split_stem_advanced') {
+      g.Split = g.Split.filter(f => f.cid !== 'stem_name');
+      if (!g.Split.length) delete g.Split;
+    }
   }
   const rest = [], exportFs = [];
   for (const cf of x.controls || []) {
@@ -56314,14 +56605,28 @@ function dramaGroups() {
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
 function groups(x) {
+  let g;
   if (mode === 0) {
     if (x.template) return templateGroups(x);
     if (x.shorts) return shortsGroups();
     if (x.drama) return dramaGroups();
-    return videoGroups(x);
+    g = videoGroups(x);
+  } else if (mode === 1) g = imageGroups(x);
+  else g = audioGroups(x);
+  // QA audit L5 (2026-12-19): the leftover-controls group
+  // is named Model, but on lanes whose only leftover
+  // control is the seed it opens Seed alone under a Model
+  // tab, next to the model picker itself. Name the group
+  // by its purpose when it holds nothing but the seed.
+  if (g.Model && g.Model.length
+      && g.Model.every(f => f.cid === 'seed')) {
+    const out = {};
+    for (const [k, v] of Object.entries(g)) {
+      out[k === 'Model' ? 'Seed' : k] = v;
+    }
+    return out;
   }
-  if (mode === 1) return imageGroups(x);
-  return audioGroups(x);
+  return g;
 }
 function spec(x, name) { return groups(x)[name] || []; }
 function groupNames() { return Object.keys(groups(entry())); }
@@ -56443,6 +56748,19 @@ function controlsPayload(kind) {
 // ------------------------------------------------------------------
 let editSnapshot = null;
 let editPage = 0;
+let editHeight = 0;
+function pageTurnLabel(fields, page, pages) {
+  // QA audit L4 (2026-12-19): the page turn names where
+  // it goes. "More · Lighting & color" says what the next
+  // page holds; the bare fraction never did. The way back
+  // names the first page the same way.
+  const names = pg => fields.slice(pg * 4, pg * 4 + 4)
+    .map(f => f.label);
+  const join = ns => ns.map((n, i) => (i && /^[A-Z][a-z]+$/.test(n)
+    ? n.charAt(0).toLowerCase() + n.slice(1) : n)).join(' & ');
+  if (page < pages - 1) return 'More · ' + join(names(page + 1));
+  return 'Previous · ' + join(names(0));
+}
 function edit(tab, keep) {
   const x = entry();
   const names = groupNames();
@@ -56450,9 +56768,17 @@ function edit(tab, keep) {
   if (!keep) {
     editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
       look: s.look, charId: s.charId, elems: s.elems, tpl: s.tpl,
-      lyrics: s.lyrics, portraitFiles: s.portraitFiles });
+      lyrics: s.lyrics, portraitFiles: s.portraitFiles,
+      enhancer: s.enhancer });
     lastFocus = document.activeElement;
     editPage = 0;
+    // The editor replaces the card in the same rectangle
+    // (QA audit, 2026-12-19): lock its height to the card
+    // it replaces, measured before the card hides, and let
+    // the fields scroll inside that rectangle. Nothing is
+    // cropped and the composer never grows.
+    const mc = $('#mainCard');
+    if (mc) editHeight = mc.getBoundingClientRect().height;
   }
   editorOpen = true;
   s.tab = names.includes(tab) ? tab : names[0];
@@ -56460,18 +56786,20 @@ function edit(tab, keep) {
   $('#mainCard').hidden = true;
   const ed = $('#editor');
   ed.hidden = false;
+  if (editHeight) ed.style.height = editHeight + 'px';
   const fields = spec(x, s.tab);
   const pages = Math.max(1, Math.ceil(fields.length / 4));
   if (editPage >= pages) editPage = 0;
   const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
   ed.innerHTML = `
-    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(x.name)}</strong>${btn('done', 'Done', 'accent')}</div>
+    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS))}</strong>${btn('done', 'Done', 'accent')}</div>
     <div id="tooltabs">${names.map(n =>
       btn('edit:' + n, esc(n), 'mini', flag(s.tab === n))).join('')}</div>
     <div id="values">${pageFields.map(renderField).join('')}</div>
+    <p class="issues" id="editIssues" role="alert" hidden></p>
     <div class="bar foot">${btn('reset', 'Reset ' + esc(s.tab))}${
       pages > 1
-        ? btn('more', (editPage < pages - 1 ? 'More' : 'Previous') + ' · ' + (editPage + 1) + ' / ' + pages, 'accent')
+        ? btn('more', pageTurnLabel(fields, editPage, pages), 'accent')
         : `<span>${esc(summaryText())}</span>`}</div>`;
   const pressed = ed.querySelector('[aria-pressed="true"]');
   if (pressed && pressed.scrollIntoView) {
@@ -56483,6 +56811,7 @@ function edit(tab, keep) {
       const sel = ed.querySelector('[data-field="Length"]');
       if (sel) {
         sel.selectedIndex = Number(t.value);
+        t.setAttribute('aria-valuetext', durText(sel.value));
         const f = findField('Length');
         if (f) setField(f, sel.value);
         const foot = ed.querySelector('.foot span');
@@ -56525,10 +56854,22 @@ function edit(tab, keep) {
     }
   };
 }
+function durText(label) {
+  // The spoken form of a duration choice (QA audit L3,
+  // 2026-12-19): the slider steps through the same choices
+  // as the select, so its accessible value names the actual
+  // duration ("5 seconds", "2 min"), never the step index.
+  const m = /^(\d+(?:\.\d+)?)s$/.exec(label || '');
+  if (!m) return label || '';
+  const n = parseFloat(m[1]);
+  if (n < 60) return n + (n === 1 ? ' second' : ' seconds');
+  if (n % 60 === 0) return (n / 60) + ' min';
+  return Math.floor(n / 60) + ' min ' + (n % 60) + ' seconds';
+}
 function storedLength(arr, v, attr) {
   return `<div class="timing"><select ${attr}>${arr.map(n =>
     `<option ${v === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` +
-    `<input type="range" id="lengthSlide" aria-label="Duration" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
+    `<input type="range" id="lengthSlide" aria-label="Duration" aria-valuetext="${esc(durText(v))}" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
 }
 function renderField(f) {
   const v = fieldVal(f);
@@ -56558,18 +56899,93 @@ function renderField(f) {
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   } else if (f.kind === 'enhancer') {
-    el = `<select ${attr}>${ENH.map(e2 =>
-      `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(cleanEnhName(e2.name))}</option>`).join('')}</select>`;
+    el = `<select ${attr}>${ENH.map((e2, i2) =>
+      `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(enhDisplayName(i2))}</option>`).join('')}</select>`;
   } else if (f.cid === 'stem_name' && f.values && f.values.length > 24) {
     el = btn('stem', esc(v) + ic('down'), 'secondary');
+  } else if (f.kind === 'toggle') {
+    // QA audit blocker 4 (2026-12-19): a toggle carries no
+    // values array, so it used to fall into the free text
+    // branch below (Captions, Custom mode, Lyrics and every
+    // other boolean rendered as a textbox). A boolean is a
+    // switch: Off or On, nothing else typable.
+    el = `<select ${attr}>${['Off', 'On'].map(o =>
+      `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   } else if (!f.values || !f.values.length) {
     el = `<input ${attr} value="${esc(v)}" placeholder="${n}" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>`;
+  } else if (f.values.length === 1) {
+    // QA audit L6 (2026-12-19): a single fixed value is
+    // read-only text, not a one-entry dropdown pretending
+    // to offer a choice. The value still serializes from
+    // state exactly as the select did.
+    el = `<span class="fixedval" ${attr}>${esc(f.values[0])}</span>`;
   } else {
     const opts = f.kind === 'toggle' ? ['Off', 'On'] : f.values;
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   }
   return `<label class="unit"><span>${n}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
+}
+function firstInvalidField() {
+  // Validate the complete applicable draft, not only the
+  // page on screen (QA audit blocker 4, 2026-12-19): a
+  // number typed out of range on one tab must not commit
+  // from another tab's Done. Empty means unset and stays
+  // valid; zero is a real value and is checked like any
+  // other. The server refuses the same values on its own
+  // (controls.py _coerce), so this is the client half.
+  for (const [gname, fields] of Object.entries(groups(entry()))) {
+    for (const f of fields) {
+      if (f.kind !== 'number' && f.kind !== 'range') continue;
+      if (f.min == null && f.max == null) continue;
+      const raw = s.raw[f.label];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const v = Number(raw);
+      if (!Number.isFinite(v)) continue;
+      if ((f.min != null && v < f.min) || (f.max != null && v > f.max)) {
+        return { field: f, group: gname, value: v };
+      }
+    }
+  }
+  return null;
+}
+function showInvalidField(bad) {
+  // The invalid entry itself is rejected: restore that one
+  // field from the editor entry snapshot, keep every other
+  // working copy edit, then show the field with its range.
+  try {
+    const snap = editSnapshot ? JSON.parse(editSnapshot) : null;
+    if (snap) {
+      if (snap.values && Object.prototype.hasOwnProperty.call(
+        snap.values, bad.field.label)) {
+        s.values[bad.field.label] = snap.values[bad.field.label];
+      } else delete s.values[bad.field.label];
+      if (snap.raw && Object.prototype.hasOwnProperty.call(
+        snap.raw, bad.field.label)) {
+        s.raw[bad.field.label] = snap.raw[bad.field.label];
+      } else delete s.raw[bad.field.label];
+    }
+  } catch (e) {}
+  const fields = spec(entry(), bad.group);
+  const at = fields.findIndex(f => f.label === bad.field.label);
+  if (at >= 0) editPage = Math.floor(at / 4);
+  edit(bad.group, true);
+  const ed = $('#editor');
+  const input = ed.querySelector('[data-field="'
+    + bad.field.label.replace(/"/g, '\\"') + '"]');
+  const note = $('#editIssues');
+  if (note) {
+    note.hidden = false;
+    note.innerHTML = '<span class="issue">'
+      + esc(bad.field.label) + ' must be between '
+      + (bad.field.min != null ? bad.field.min : '…') + ' and '
+      + (bad.field.max != null ? bad.field.max : '…') + '.</span>';
+  }
+  if (input) {
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    if (input.select) input.select();
+  }
 }
 function exitEdit(save) {
   if (!save && editSnapshot) {
@@ -56578,11 +56994,15 @@ function exitEdit(save) {
       s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
       s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
       s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
+      if (snap.enhancer != null) s.enhancer = snap.enhancer;
     } catch (e) {}
   }
   editSnapshot = null;
   editorOpen = false;
-  $('#editor').hidden = true;
+  const edEl = $('#editor');
+  edEl.hidden = true;
+  edEl.style.height = '';
+  editHeight = 0;
   $('#mainCard').hidden = false;
   draw();
   if (lastFocus && lastFocus.focus) lastFocus.focus();
@@ -56603,10 +57023,12 @@ function openSheet(title, html) {
   $('#sheetTitle').textContent = title;
   $('#sheetBody').innerHTML = html;
   const d = $('#sheet');
+  d.classList.remove('picking');
   if (!d.open) d.showModal();
 }
 function closeSheet() {
   const d = $('#sheet');
+  if (d) d.classList.remove('picking');
   if (d && d.open) d.close();
   sheetState = { view: 'list', query: '', kind: '', target: null };
 }
@@ -56618,7 +57040,15 @@ function pickList(title, list, fn, cur, filters = []) {
       btn('filterList:' + i, esc(x), 'mini', flag(i === 0))).join('')}</div>` : ''}
     <div id="results"></div></div>`);
   pickState = { list, fn, cur, key: '', section: 'All', filters };
+  // QA audit L8 (2026-12-19): picker sheets pin their
+  // search and filters (the .picking layout in CSS) and
+  // open with the current choice scrolled into view, so
+  // it is visible near the top instead of buried wherever
+  // the tier order left it.
+  $('#sheet').classList.add('picking');
   refreshPick();
+  const current = $('#results .row[aria-pressed="true"]');
+  if (current) current.scrollIntoView({ block: 'start' });
   const q = $('#query');
   if (q) {
     q.focus();
@@ -56681,7 +57111,15 @@ function pickAction(i, isFilter) {
 const TASK_CATS = ['Music', 'Voice', 'Sound effects', 'Remix'];
 const taskCat = i => TASK_CATS[i < 3 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3];
 function goalOf(laneIdx) {
-  const t = TASKS.findIndex(t => t.engine === laneIdx);
+  // The workflow a lane belongs to, by membership in the
+  // workflow's served lanes (QA audit, 2026-12-19): a lane
+  // that is a workflow's second model still belongs to
+  // that workflow's category (Seed stems under Remix,
+  // Sonilo video effects under Sound effects).
+  const pid = (AUDIOS[laneIdx] || {}).pid;
+  let t = pid
+    ? TASKS.findIndex(t => (t.models || []).includes(pid)) : -1;
+  if (t < 0) t = TASKS.findIndex(t => t.engine === laneIdx);
   return t >= 0 ? t : 0;
 }
 // Price tiers for the picker separators (Jack, 2026-12-19):
@@ -56703,6 +57141,17 @@ function audioTierOf(lane) {
   if (!lane) return -1;
   const p = lane.price || 0;
   return p <= 0 ? 0 : p <= 10 ? 1 : p <= 75 ? 2 : 3;
+}
+function displayName(x, cats) {
+  // QA audit L10 (2026-12-19): same-named variants
+  // (Seedance 2.5 Option 1 and Option 2 differ in inputs,
+  // sizes and price) keep their distinguishing marker
+  // everywhere the model is named — picker row, toolbar
+  // chip and editor header — so closing the picker never
+  // loses which variant is active.
+  const same = (cats || []).filter(a => a.name === x.name);
+  if (same.length < 2) return x.name;
+  return x.name + ' · Option ' + (same.indexOf(x) + 1);
 }
 function modelList() {
   const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
@@ -56735,11 +57184,7 @@ function modelList() {
           : x.pid === 'sonilo_music_video' ? 'Video and soundtrack' : '',
         t ? t.name : '', group].filter(Boolean).join(' · ');
     }
-    const dup = cats.slice(0, i + 1).filter(a => a.name === x.name).length;
-    // Same-named entries keep their Option marker in the
-    // name itself now that rows render no subtitle line.
-    const named = cats.filter(a => a.name === x.name).length > 1
-      ? x.name + ' · Option ' + dup : x.name;
+    const named = displayName(x, cats);
     let tier;
     if (mode === 0) {
       tier = (x.template || x.shorts || x.pid === 'wan2.2') ? 0
@@ -56782,13 +57227,13 @@ function taskList(videoOnly = false) {
     j => setTask(ids[j]), ids.indexOf(s.task), videoOnly ? [] : TASK_CATS);
 }
 function enhancerList() {
-  pickList('Prompt models', ENH.map(e => ({
-    n: cleanEnhName(e.name),
+  pickList('Prompt models', ENH.map((e, i) => ({
+    n: enhDisplayName(i),
     logo: (draftLabLogo(e.id) || labLogo(e.id))
       ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
       : ic('wand'),
     sub: e.group === 'free' ? 'Free group' : e.group === 'uncensored' ? 'Uncensored group' : 'Paid group' })),
-    j => { s.enhancer = j; toast(cleanEnhName(ENH[j].name) + ' selected'); }, s.enhancer);
+    j => { s.enhancer = j; toast(enhDisplayName(j) + ' selected'); }, s.enhancer);
 }
 let pickRole = '';
 let libraryFiles = [];
@@ -57506,10 +57951,25 @@ function validateIssues() {
   return issues;
 }
 let reviewDispatch = null;
+let reviewStamp = 0;
+let mfxPending = null;
+function visibilityText() {
+  // What actually happens to a finished creation (QA
+  // audit blocker 5, 2026-12-19): outputs are public in
+  // the Gallery by default, and a paid account that opted
+  // out keeps them private. Say so before submission,
+  // based on the account, and never imply privacy the
+  // route does not give. Saved characters stay private
+  // either way; this line is about the output and prompt.
+  if (!currentUser) return 'Public in Gallery by default. Paid accounts can keep creations private.';
+  if (currentUser.gallery_opt_out) return 'Private. Only in your library.';
+  return 'Public in Gallery';
+}
 async function review() {
   const x = entry();
   if (x.drama) { dramaReview(); return; }
   syncScene();
+  const stamp = ++reviewStamp;
   const isMovie = mode === 0 && s.scenes && s.scenes.length > 0;
   const d = isMovie ? { kind: 'movie' } : buildDispatch();
   if (!d) return;
@@ -57521,8 +57981,10 @@ async function review() {
   const info = { Output: MODES[mode] };
   if (mode === 2 && TASKS[s.task]) info.Workflow = TASKS[s.task].name;
   info.Model = x.name;
+  info.Visibility = visibilityText();
   for (const [k, v] of Object.entries(p)) info[k] = v;
   const atts = currentItems();
+  const quotePending = !!currentUser && !isMovie && !x.template && !x.shorts;
   openSheet('Review ' + (isMovie ? 'movie' : MODES[mode].toLowerCase()), `<div class="stack">
     ${issues.map(t => `<p>${esc(t)}</p>`).join('')}
     ${isMovie
@@ -57535,17 +57997,31 @@ async function review() {
     <p class="issues" id="reviewIssues"></p>
     <div class="group">${btn('save', 'Save draft', 'secondary')}
     ${btn('export', 'Export settings', 'secondary')}
-    <button class="primary grow" data-action="confirmGenerate" ${issues.length ? 'disabled' : ''}>Generate</button></div></div>`);
+    <button class="primary grow" data-action="confirmGenerate" ${issues.length || quotePending ? 'disabled' : ''}>${currentUser ? 'Generate' : 'Sign in to generate'}</button></div></div>`);
   if (isMovie) {
     const area = $('#quoteArea');
     if (area) area.innerHTML = '<div class="key"><span>Scenes</span><b>' + s.scenes.length + '</b></div>';
     return;
   }
+  if (!currentUser && !x.template && !x.shorts) {
+    // The quote endpoints require an account (QA audit
+    // blocker 5, 2026-12-19): a signed out visitor gets
+    // the truthful next step, not an error dressed as a
+    // price, and the draft stays exactly as built.
+    const area = $('#quoteArea');
+    if (area) area.innerHTML = '<div class="key"><span>Price</span><b>Sign in for price</b></div>';
+    return;
+  }
   const q = await quoteFor(d);
+  if (stamp !== reviewStamp) return;
   const area = $('#quoteArea');
   if (!area) return;
   if (q.error) {
-    area.innerHTML = `<div class="key"><span>Price</span><b>${esc(q.error)}</b></div>`;
+    // A missing quote means the price is unknown; it is
+    // never presented as a number and never confirmed.
+    area.innerHTML = `<div class="key"><span>Price</span><b>Unknown</b></div>`;
+    const iss = $('#reviewIssues');
+    if (iss) iss.innerHTML = `<span class="issue">${esc(q.error)}</span>`;
   } else {
     area.innerHTML = (q.lines || []).map(([k, v]) =>
       `<div class="key"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')
@@ -57555,6 +58031,11 @@ async function review() {
       if (iss) iss.innerHTML = `<span class="issue">${esc(q.issue)}</span>`;
       const b = document.querySelector('[data-action="confirmGenerate"]');
       if (b) b.disabled = true;
+    } else if (!issues.length) {
+      // The current total is on screen; only now may the
+      // user confirm it (QA audit blocker 5, 2026-12-19).
+      const b = document.querySelector('[data-action="confirmGenerate"]');
+      if (b) b.disabled = false;
     }
   }
 }
@@ -57564,7 +58045,13 @@ async function mfxGenerate() {
   if (d.kind === 'movie') { await movieGenerate(); return; }
   if (d.kind === 'chain') { await runChain(d); return; }
   if (!currentUser) {
-    pendingCreate = d;
+    // QA audit blocker 5 (2026-12-19): signing in restores
+    // the review for a fresh quote and an explicit
+    // confirmation; it never creates the job by itself.
+    // The composer keeps its own marker here instead of
+    // the legacy pendingCreate, which the old studio's
+    // sign-in path fires automatically.
+    mfxPending = d;
     closeSheet();
     openAuthPanel();
     return;
@@ -57687,6 +58174,7 @@ function saveDraft() {
     try {
       const clean = states.map(st => ({
         id: st.id, task: st.task, text: st.text,
+        taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
         charId: st.charId, elems: st.elems, look: st.look, tpl: st.tpl,
@@ -57725,7 +58213,7 @@ async function enhanceOpen() {
     ? s.lyricsText : s.text;
   if (!text.trim()) { toast('Write a prompt first, then ask for help with it.'); return; }
   if (!currentUser) { openAuthPanel(); return; }
-  const name = ENH.length ? cleanEnhName(ENH[s.enhancer].name) : '';
+  const name = ENH.length ? enhDisplayName(s.enhancer) : '';
   openSheet('Enhance prompt', `<div class="stack">
     <p>Suggestion · ${esc(name)} selected for production.</p>
     <textarea id="suggest" class="inputarea" rows="6" aria-label="Suggestion">Writing…</textarea>
@@ -57778,13 +58266,16 @@ function movie() {
   const rows = (s.scenes.length ? s.scenes : [{ text: s.text }]).map((sc, i) =>
     btn('shot:' + i, 'Scene ' + (i + 1) + `<span class="grow ellipsis">${esc(sc.text || 'Write a prompt')}</span>` + esc(sc.length || ''), 'row', flag(s.index === i))).join('');
   openSheet('Make a movie', `<div class="stack">
-    <p>Build your shots in order. Each scene keeps its own prompt and duration.</p>
+    <p>Build your shots in order. Each scene keeps its own prompt and duration. Steps 1 and 2 set the shots up, step 4 joins them into one movie.</p>
     ${btn('cast', '1 · Character', 'row')}
     ${btn('frame', '2 · Start frame and product', 'row')}
+    <p class="group-label">3 · Scenes</p>
     ${rows}
     ${btn('newshot', ic('plus') + 'Add scene', 'secondary')}
     ${s.scenes.length > 1 ? `<div class="group">${s.index ? btn('earlier', 'Move earlier', 'secondary') : ''}${btn('cut', 'Remove scene', 'secondary')}</div>` : ''}
-    ${btn('generate', 'Review sequence', 'primary')}</div>`);
+    <p class="group-label">4 · Join</p>
+    ${btn('generate', 'Review sequence', 'primary')}
+    ${btn('libclips', 'Join clips already in your library', 'row')}</div>`);
 }
 function goShot(i) {
   syncScene();
@@ -58156,7 +58647,10 @@ function restoreImageSize(sizeStr) {
     if (v === sizeStr) {
       const [shape, res] = k.split('|');
       if (shape) s.values.Shape = shape;
-      if (res) s.values.Size = res;
+      if (res) {
+        s.values.Size = (x.resLabels || {})[res] || res;
+        s.raw.Size = res;
+      }
       return;
     }
   }
@@ -58210,7 +58704,7 @@ function mfxAction(a, b, d) {
   const i = Number(b);
   switch (a) {
     case 'mode': chooseMode(i); break;
-    case 'edit': edit(b || undefined); break;
+    case 'edit': edit(b || undefined, editorOpen); break;
     case 'reset': {
       for (const f of spec(entry(), s.tab)) {
         delete s.values[f.label];
@@ -58225,6 +58719,8 @@ function mfxAction(a, b, d) {
       break;
     }
     case 'done': {
+      const bad = firstInvalidField();
+      if (bad) { showInvalidField(bad); break; }
       const inputs = $$('#values input');
       if (inputs.every(el => el.reportValidity())) exitEdit(true);
       break;
@@ -58352,6 +58848,21 @@ function mfxAction(a, b, d) {
     }
     case 'remove': removeItem(b); closeSheet(); draw(); break;
     case 'movie': movie(); break;
+    case 'libclips': {
+      // QA audit L14 (2026-12-19): the movie flow is one
+      // labeled sequence. Steps 1 to 3 live in this sheet;
+      // step 4 also joins clips that already exist, which
+      // is the fold below the composer — one tap takes the
+      // user there instead of leaving two movie flows that
+      // never mention each other.
+      closeSheet();
+      const fold = document.getElementById('mf1-fold');
+      if (fold) {
+        fold.open = true;
+        fold.scrollIntoView({ block: 'start' });
+      }
+      break;
+    }
     case 'cast': {
       closeSheet();
       const x = entry();
@@ -58494,13 +59005,17 @@ document.addEventListener('input', e => {
 function syncImagePair(changed) {
   const x = entry();
   const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
-  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  const res = s.raw.Size != null ? s.raw.Size
+    : (s.values.Size != null ? s.values.Size : x.defaultRes);
   if (x.sizeMap[(shape || '') + '|' + (res || '')]) return;
   if (changed.label === 'Shape') {
     const r = x.sizesRaw.find(sz => x.sizeMap[(shape || '') + '|' + ''] === sz)
       || x.sizesRaw.find(sz => sz === (x.sizeMap[(shape || '') + '|' + (x.sizes.find(rr => x.sizeMap[(shape || '') + '|' + rr]) || '')]));
     for (const rr of x.sizes) {
-      if (x.sizeMap[(shape || '') + '|' + rr]) { s.values.Size = rr; s.raw.Size = rr; return; }
+      if (x.sizeMap[(shape || '') + '|' + rr]) {
+        s.values.Size = (x.resLabels || {})[rr] || rr;
+        s.raw.Size = rr; return;
+      }
     }
     if (r) { /* bare-ratio lane */ }
   } else {
@@ -58566,6 +59081,18 @@ function init() {
   const def = ENH.findIndex(e2 => /nemotron 3 ultra/i.test(e2.name));
   for (const st of states) st.enhancer = def >= 0 ? def : 0;
   restoreDraft();
+  // QA audit L16 (2026-12-19): a prompt handed over by
+  // Explore's Use prompt lands as the Video draft,
+  // replacing nothing else and ready to edit or run.
+  try {
+    const usePrompt = localStorage.getItem('mf-use-prompt');
+    if (usePrompt) {
+      localStorage.removeItem('mf-use-prompt');
+      mode = 0; s = states[0];
+      s.text = usePrompt;
+      s.undo = [];
+    }
+  } catch (e) {}
   loadSurprisePools();
   loadCreative();
   refreshCharacters().then(() => draw(true));
@@ -58591,6 +59118,14 @@ function init() {
     afterSignIn = async u => {
       await origAfter(u);
       refreshCharacters().then(() => draw());
+      // A composer creation interrupted by sign-in comes
+      // back as a fresh review with a fresh quote; the
+      // user confirms it again before anything is created
+      // (QA audit blocker 5, 2026-12-19).
+      if (mfxPending) {
+        mfxPending = null;
+        review();
+      }
     };
   } catch (e) {}
   try {
@@ -58602,7 +59137,35 @@ function init() {
       else origRestore(d);
     };
   } catch (e) {}
+  // QA audit L15 (2026-12-19): a Reuse settings tap on
+  // the library page hands its creation over through
+  // storage; it lands in the composer here, exactly as
+  // the in-studio tap restores it.
+  try {
+    const reuseRaw = localStorage.getItem('mf-reuse-job');
+    if (reuseRaw) {
+      localStorage.removeItem('mf-reuse-job');
+      const d = JSON.parse(reuseRaw);
+      if (d && d.body) restoreCreateForm(d);
+    }
+  } catch (e) {}
 }
+// Featured cards (Latest models tiles, the rails) select
+// through here: the exact same ID based selection the
+// model picker performs (QA audit blocker 1, 2026-12-19).
+// Mode, model, draft, controls and quote all move together
+// because this is setModel on the target mode's own state.
+window.mfComposerPick = (kind, pid) => {
+  const list = kind === 'image' ? IMAGES : VIDEOS;
+  const i = list.findIndex(v => v.pid === pid);
+  if (i < 0) return false;
+  chooseMode(kind === 'image' ? 1 : 0);
+  if (s.id !== i) setModel(i);
+  else draw(true);
+  const t = $('#composer');
+  if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+};
 init();
 })();
 
@@ -58716,10 +59279,10 @@ APP_HTML = _hashed_logo_page(APP_HTML)
 GALLERY_HTML = (
     """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Moonfactory gallery</title>
-<meta name="description" content="Short AI videos made with Moonfactory, shared by our creators under their handles only.">
-<meta property="og:title" content="Moonfactory gallery">
-<meta property="og:description" content="Short AI videos made with Moonfactory, shared by our creators.">
+<title>Explore · Moonfactory</title>
+<meta name="description" content="Explore videos and images made with Moonfactory, shared by our community under their handles only.">
+<meta property="og:title" content="Explore · Moonfactory">
+<meta property="og:description" content="Explore videos and images made with Moonfactory, shared by our community.">
 <meta property="og:type" content="website">"""
     + _CSS
     + """<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23818cf8' d='M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z'/%3E%3Cpath fill='%23f5d67a' stroke='%23f5d67a' stroke-width='1.6' stroke-linejoin='round' d='M24 18.5L24 27.5L31.5 23Z'/%3E%3C/svg%3E">
@@ -58736,7 +59299,7 @@ GALLERY_HTML = (
   <nav><a href="/">Studio</a></nav>
 </header>
 <div style="max-width:880px;margin:56px auto 22px">
-  <h2>Community gallery</h2>
+  <h2>Explore</h2>
   <p class="muted">Clips are public by default. Paid accounts can opt out.
   Report clips that should not be here.</p>
 </div>
@@ -58871,6 +59434,16 @@ async function loadGallery() {
           };
           actions.appendChild(tg);
         }
+        const use = document.createElement('button');
+        use.className = 'btn secondary'; use.textContent = 'Use prompt';
+        use.onclick = () => {
+          // QA audit L16 (2026-12-19): one tap takes the
+          // prompt into the studio composer, ready to edit
+          // or run — copying by hand was the only route.
+          try { localStorage.setItem('mf-use-prompt', item.prompt); } catch (e) {}
+          location.href = '/';
+        };
+        actions.appendChild(use);
         const cp = document.createElement('button');
         cp.className = 'btn secondary'; cp.textContent = 'Copy prompt';
         cp.onclick = async () => {

@@ -67,9 +67,18 @@ _local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x
 # remain the only defaults, they are never written to
 # storage, and a first visit with no draft still opens on
 # them for signed out, free, paid and owner alike.
+# QA audit follow-up exception (2026-12-20): 'mf-use-prompt'
+# and 'mf-reuse-job' are one-shot handoffs, not storage. A
+# tap on Explore's Use prompt or a library card's Reuse
+# settings writes the record, the studio reads it once at
+# boot and removes it in the same step. Neither key holds
+# a model pick or a default, and a first visit with
+# neither key still opens on the constants above.
 assert _local and all("mf-create-attempts" in x or "mf-config" in x
                       or "moonfactory-draft" in x
                       or "moonfactory-library-drafts" in x
+                      or "mf-use-prompt" in x
+                      or "mf-reuse-job" in x
                       for x in _local), _local
 assert S.count("localStorage.getItem('mf-config')") == 1
 assert S.count("localStorage.setItem('mf-config'") == 1

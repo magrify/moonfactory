@@ -91,7 +91,10 @@ for frag in [
     # toolbar's model pill, which carries the model's lab
     # logo, and the settings chip is the settings pill beside
     # it, both rendered by the toolbar builder.
-    "btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),",
+    # QA audit L10 re-pin (2026-12-20): the pill renders
+    # the display name (plain name plus the Option marker
+    # for same-named variants); the pill is unchanged.
+    "btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),",
     "btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')",
 ]:
     check(SRC.count(frag) == 1, "markup present once: " + frag)

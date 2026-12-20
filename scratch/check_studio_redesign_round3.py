@@ -149,7 +149,11 @@ check(HTML.index('id="extras"') < HTML.index('id="value-strip"')
 # Exact composer re-pin (2026-12-19): the toolbar carries
 # the plus (source), the model pill, the settings pill and
 # the one Generate action, rendered by the toolbar builder.
-for frag in ("btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),",
+# QA audit L10 re-pin (2026-12-20): the model pill renders
+# the display name (displayName), which is the plain name
+# plus the Option marker for same-named variants; the pill
+# itself, its logo and its place in the row are unchanged.
+for frag in ("btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),",
              "btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');"):
     check(frag in SRC, "composer row carries: " + frag[:44])
 for gone in ('id="tray-btn"', 'id="composer-send"'):
