@@ -45794,6 +45794,15 @@ function showGuestStudio() {
   $('nav-signin').style.display = '';
   const guestBal = $('mast-balance');
   if (guestBal) guestBal.hidden = true;
+  // The guest state owns the whole header (2026-12-19): the
+  // profile leaves with the balance, so a guest render that
+  // lands after a sign-in (a raced /api/me failure in
+  // refreshMe) can never leave the avatar standing next to
+  // the Sign in link.
+  const guestProf = $('profile');
+  if (guestProf) guestProf.style.display = 'none';
+  const guestMenu = $('profile-menu');
+  if (guestMenu) guestMenu.style.display = 'none';
   $('composer-note').textContent = 'Build your video first. When you hit Create, you sign in. Your video then starts.';
   $('jobs').innerHTML = '<p class="muted">Your videos will show up here once you make one.</p>';
   showTab('create');
@@ -45932,11 +45941,17 @@ function showStudio(u) {
   else { alert.style.display = ''; alert.textContent = 'Your email is not verified yet, so creating is off.'; }
   $('handle').value = u.handle || '';
   const opt = $('gallery-optout');
+  // The exact composer has no #lane select (its lane choice
+  // is the composer itself), so this lookup comes back null
+  // and must be guarded: unguarded it threw here, afterSignIn
+  // died mid-run, and refreshMe's catch landed the visitor
+  // in the guest render with the avatar still standing next
+  // to the Sign in link (2026-12-19).
   const prodOption = document.querySelector('#lane option[value="production"]');
   if (u.paid_customer) {
     opt.disabled = false; opt.checked = !!u.gallery_opt_out;
     $('gallery-note').textContent = '';
-    prodOption.disabled = false;
+    if (prodOption) prodOption.disabled = false;
     $('lane-note').textContent = '';
     $('music').disabled = false;
     $('music-note').textContent = 'Describe the music and it is generated for this video.';
@@ -45948,7 +45963,7 @@ function showStudio(u) {
   } else {
     opt.disabled = true; opt.checked = false;
     $('gallery-note').textContent = 'Free clips always show in the gallery. Hiding them needs a payment.';
-    prodOption.disabled = true;
+    if (prodOption) prodOption.disabled = true;
     $('lane-note').textContent = '';
     $('model-note').textContent = 'Paid models need a payment at Generate.';
     $('music').disabled = true; $('music').value = '';
@@ -55727,6 +55742,27 @@ function draftLabLogo(id) {
   } catch (e) {}
   return '';
 }
+// Display names for the enhance (prompt) models, cleaned
+// with the fix batch 2 rule the old studio applies in
+// mfCleanDraftName: raw variant tokens (FP8, Abliterated,
+// Heretic, E2EE, 1017) never reach a customer. Ids, the
+// stored draft records and the /api/prompt-help payload
+// keep the real name and id; only what renders changes.
+function cleanEnhName(label) {
+  const raw = String(label || '');
+  const lead = /^abliterated\b/i.test(raw.trim())
+    ? 'Abliteration ' : '';
+  let n = raw.replace(/\(E2EE\)/gi, ' ')
+    .replace(/\bFP8\b/gi, ' ')
+    .replace(/\bAbliterated\b/gi, ' ')
+    .replace(/\bHeretic\b/gi, ' ')
+    .replace(/\b1017\b/g, ' ')
+    .replace(/GLM-(\d)/g, 'GLM $1')
+    .replace(/\s+/g, ' ').trim();
+  if (lead && n.indexOf('Abliteration') !== 0)
+    n = (lead + n).trim();
+  return n || raw;
+}
 function draw(focusPrompt) {
   const x = entry();
   $('#modes').innerHTML = MODES.map((n, j) =>
@@ -55850,7 +55886,8 @@ function strip() {
       + btn('edit:Look', ic('wand') + 'Look', 'mini')
       + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
       + btn('soundtrack', 'Video audio tools', 'mini');
-  } else if (mode === 1 && imageRefCap(x) > 0) {
+  } else if (mode === 1 && (imageRefCap(x) > 0
+      || x.pid === 'soul_id')) {
     tools = btn('edit:Character', ic('person') + 'Character', 'mini');
   } else {
     const names = groupNames();
@@ -56123,7 +56160,13 @@ function imageGroups(x) {
     out.push(selField(label, x.sizes, { def: x.defaultRes, defRaw: x.defaultRes }));
   }
   if (out.length) g.Output = out;
-  if (imageRefCap(x) > 0) g.Character = characterFields();
+  // Soul ID rides a character too (Jack, 2026-12-19: Soul
+  // ID works anywhere characters are allowed, video or
+  // image): its lane takes no reference pictures, so the
+  // ref-cap gate alone would leave its picker row with no
+  // way to attach the character it exists to render.
+  if (imageRefCap(x) > 0 || x.pid === 'soul_id')
+    g.Character = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (model.length) g.Model = model;
   return g;
@@ -56453,7 +56496,7 @@ function renderField(f) {
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   } else if (f.kind === 'enhancer') {
     el = `<select ${attr}>${ENH.map(e2 =>
-      `<option ${e2.name === v ? 'selected' : ''}>${esc(e2.name)}</option>`).join('')}</select>`;
+      `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(cleanEnhName(e2.name))}</option>`).join('')}</select>`;
   } else if (f.cid === 'stem_name' && f.values && f.values.length > 24) {
     el = btn('stem', esc(v) + ic('down'), 'secondary');
   } else if (!f.values || !f.values.length) {
@@ -56626,12 +56669,12 @@ function taskList(videoOnly = false) {
 }
 function enhancerList() {
   pickList('Prompt models', ENH.map(e => ({
-    n: e.name,
+    n: cleanEnhName(e.name),
     logo: (draftLabLogo(e.id) || labLogo(e.id))
       ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
       : ic('wand'),
     sub: e.group === 'free' ? 'Free group' : e.group === 'uncensored' ? 'Uncensored group' : 'Paid group' })),
-    j => { s.enhancer = j; toast(ENH[j].name + ' selected'); }, s.enhancer);
+    j => { s.enhancer = j; toast(cleanEnhName(ENH[j].name) + ' selected'); }, s.enhancer);
 }
 let pickRole = '';
 let libraryFiles = [];
@@ -57140,7 +57183,11 @@ function imageBody() {
   body.controls = controlsPayload('image');
   if (x.edit && s.start) body.source_image = urlOf(s.start);
   const cap = imageRefCap(x);
-  if (s.charId && (cap > 0 || x.referencesRequired)) charFields(body);
+  // Soul ID included (2026-12-19): its character rides as
+  // trained weights, not reference pictures, so the cap
+  // gate must not strip the character_id the lane needs.
+  if (s.charId && (cap > 0 || x.referencesRequired
+      || x.pid === 'soul_id')) charFields(body);
   const refs = s.files.filter(f => f.kind === 'image');
   if (refs.length && (x.referencesRequired || cap > 0)) {
     body.reference_images = refs.map(urlOf);
@@ -57259,6 +57306,16 @@ async function quoteFor(d) {
         reference_count: (d.body.reference_images || []).length };
       if (d.body.image_model) { body.image_model = d.body.image_model; body.image_size = d.body.image_size; }
       else body.aspect_ratio = d.body.aspect_ratio;
+      // The character rides the quote too (2026-12-19): the
+      // reduced quote body used to drop it, so a Soul ID
+      // pick priced and validated as a plain lane and the
+      // character only surfaced at create. The quote now
+      // carries the same character the create will.
+      if (d.body.character_id) {
+        body.character_id = d.body.character_id;
+        if (d.body.character_element_ids)
+          body.character_element_ids = d.body.character_element_ids;
+      }
       const q = await post('/api/images/quote', body);
       if (q.image_quote_token) {
         s.quote = Object.assign({}, s.quote,
@@ -57516,7 +57573,7 @@ async function enhanceOpen() {
     ? s.lyricsText : s.text;
   if (!text.trim()) { toast('Write a prompt first, then ask for help with it.'); return; }
   if (!currentUser) { openAuthPanel(); return; }
-  const name = ENH.length ? ENH[s.enhancer].name : '';
+  const name = ENH.length ? cleanEnhName(ENH[s.enhancer].name) : '';
   openSheet('Enhance prompt', `<div class="stack">
     <p>Suggestion · ${esc(name)} selected for production.</p>
     <textarea id="suggest" class="inputarea" rows="6" aria-label="Suggestion">Writing…</textarea>
@@ -59437,10 +59494,36 @@ def _studio_split_plan():
             if not body.strip():
                 continue
             name = _asset(body, "js", "text/javascript")
-            blocks.append((m.group(0), '<script src='
+            # Perf (2026-12-19): the lifted scripts ride with
+            # defer, so the browser keeps parsing the shell
+            # while they download and runs them in document
+            # order once the parse completes, instead of
+            # stalling the parse at each tag. The blocks were
+            # written to run against the DOM above them; under
+            # defer the whole document is present, and no
+            # inline script sits between them to observe a
+            # half-run state.
+            blocks.append((m.group(0), '<script defer src='
                            '"/cinematic/' + name + '"></script>'))
         if len(blocks) < 2:
             return {}, []
+        # Perf (2026-12-19): a preload for the first lifted
+        # script (the main studio script, the boot path), so
+        # its download starts with the head instead of when
+        # the parser reaches its tag two thirds down the
+        # document. It rides as a plan block of its own (the
+        # head close tag is its block), so the round-trip
+        # proof below covers it like every other block and
+        # the split stays byte-reversible.
+        js_tags = [tag for _b, tag in blocks
+                   if tag.startswith("<script")]
+        if js_tags and APP_HTML.count("</head>") == 1:
+            msrc = _re.search(r'src="([^"]+)"', js_tags[0])
+            if msrc:
+                blocks.append((
+                    "</head>",
+                    '<link rel="preload" as="script" href="'
+                    + msrc.group(1) + '">\n</head>'))
         # Round-trip proof: split, then expand the tags back;
         # anything but a byte-identical page voids the plan.
         split = APP_HTML

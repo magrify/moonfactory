@@ -71,7 +71,7 @@ check(html.index("window.MF_LOGO_FILES")
 # Exact composer note (2026-12-19): a fourth build joined
 # the three, the composer's labLogo, and it goes through the
 # same resolver.
-check(html.count("window.mfLogoSrc(lab)") == 4,
+check(html.count("window.mfLogoSrc(lab)") == 5,
       "the three inline URL builds go through the resolver")
 check(all(('/cinematic/logos/' + n) not in html
           for n in app._LOGO_HASHED.values()),
