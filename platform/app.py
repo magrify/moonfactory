@@ -55124,6 +55124,11 @@ if ('serviceWorker' in navigator) {
 .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button {
   height: 44px; min-height: 0; padding: 0 10px;
 }
+.mfx-hero #values .fixedval {
+  height: 44px; display: flex; align-items: center; padding: 0 10px;
+  border: 1px solid var(--edge); border-radius: 13px; background: #0d0d15;
+  color: #c3bfce; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
 .mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
@@ -55680,6 +55685,22 @@ function buildImageSizes(e) {
     if (res && !reses.includes(res)) reses.push(res);
     map[(r || '') + '|' + (res || '')] = s;
   }
+  // QA audit L7 (2026-12-19): a snake_case size token is
+  // a raw provider enum (product_short_1K, web_1K). Where
+  // the config carries the documented label for it, the
+  // Size picker shows the label ("Short product page ·
+  // 1K") and keeps the enum as the raw value. Plain
+  // resolutions and speed words are already plain
+  // language and keep their own text.
+  const resLabels = {};
+  for (const s of e.sizesRaw) {
+    const res = resOf(s);
+    if (res && /^[a-z]+(_[A-Za-z0-9]+)+$/.test(res)
+        && e.sizeLabels[s] && !resLabels[res]) {
+      resLabels[res] = e.sizeLabels[s];
+    }
+  }
+  e.resLabels = resLabels;
   e.ratio = ratios; e.sizes = reses; e.sizeMap = map;
   e.defaultSize = e.sizesRaw[0] || '';
   const dr = ratioOf(e.defaultSize), dres = resOf(e.defaultSize);
@@ -56034,7 +56055,11 @@ function summaryText() {
     return [first, second].filter((t, i, a) => t && a.indexOf(t) === i).join(' · ');
   }
   if (x.template || x.shorts || x.drama) return 'Template';
-  return [p.Shape, p.Length, p.Size || p.Speed].filter(Boolean).join(' · ');
+  // QA audit L6 (2026-12-19): a speed reads as a word in
+  // the summary ("16:9 · Fast"), not the raw enum ("fast").
+  const speed = p.Speed && /^[a-z]+$/.test(p.Speed)
+    ? p.Speed.charAt(0).toUpperCase() + p.Speed.slice(1) : p.Speed;
+  return [p.Shape, p.Length, p.Size || speed].filter(Boolean).join(' · ');
 }
 function toolbar() {
   const x = entry(), rs = roles(), sum = summaryText();
@@ -56201,7 +56226,10 @@ function visibleControls(x) {
 function currentImageSize(x) {
   if (!x.sizesRaw) return '';
   const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
-  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  // The Size display can now be a documented label (L7);
+  // the sizeMap is keyed by the raw token, so read raw.
+  const res = s.raw.Size != null ? s.raw.Size
+    : (s.values.Size != null ? s.values.Size : x.defaultRes);
   return x.sizeMap[(shape || '') + '|' + (res || '')] || x.defaultSize;
 }
 function currentVideoSize(x) {
@@ -56304,7 +56332,10 @@ function imageGroups(x) {
     { def: x.defaultShape, defRaw: x.defaultShape }));
   if (x.sizes.length) {
     const label = /speed|fast|relax/i.test(x.sizes[0]) ? 'Speed' : 'Size';
-    out.push(selField(label, x.sizes, { def: x.defaultRes, defRaw: x.defaultRes }));
+    out.push(selField(label,
+      x.sizes.map(r => (x.resLabels || {})[r] || r),
+      { raws: x.sizes, def: (x.resLabels || {})[x.defaultRes] || x.defaultRes,
+        defRaw: x.defaultRes }));
   }
   if (out.length) g.Output = out;
   // Soul ID rides a character too (Jack, 2026-12-19: Soul
@@ -56398,14 +56429,28 @@ function dramaGroups() {
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
 function groups(x) {
+  let g;
   if (mode === 0) {
     if (x.template) return templateGroups(x);
     if (x.shorts) return shortsGroups();
     if (x.drama) return dramaGroups();
-    return videoGroups(x);
+    g = videoGroups(x);
+  } else if (mode === 1) g = imageGroups(x);
+  else g = audioGroups(x);
+  // QA audit L5 (2026-12-19): the leftover-controls group
+  // is named Model, but on lanes whose only leftover
+  // control is the seed it opens Seed alone under a Model
+  // tab, next to the model picker itself. Name the group
+  // by its purpose when it holds nothing but the seed.
+  if (g.Model && g.Model.length
+      && g.Model.every(f => f.cid === 'seed')) {
+    const out = {};
+    for (const [k, v] of Object.entries(g)) {
+      out[k === 'Model' ? 'Seed' : k] = v;
+    }
+    return out;
   }
-  if (mode === 1) return imageGroups(x);
-  return audioGroups(x);
+  return g;
 }
 function spec(x, name) { return groups(x)[name] || []; }
 function groupNames() { return Object.keys(groups(entry())); }
@@ -56528,6 +56573,18 @@ function controlsPayload(kind) {
 let editSnapshot = null;
 let editPage = 0;
 let editHeight = 0;
+function pageTurnLabel(fields, page, pages) {
+  // QA audit L4 (2026-12-19): the page turn names where
+  // it goes. "More · Lighting & color" says what the next
+  // page holds; the bare fraction never did. The way back
+  // names the first page the same way.
+  const names = pg => fields.slice(pg * 4, pg * 4 + 4)
+    .map(f => f.label);
+  const join = ns => ns.map((n, i) => (i && /^[A-Z][a-z]+$/.test(n)
+    ? n.charAt(0).toLowerCase() + n.slice(1) : n)).join(' & ');
+  if (page < pages - 1) return 'More · ' + join(names(page + 1));
+  return 'Previous · ' + join(names(0));
+}
 function edit(tab, keep) {
   const x = entry();
   const names = groupNames();
@@ -56566,7 +56623,7 @@ function edit(tab, keep) {
     <p class="issues" id="editIssues" role="alert" hidden></p>
     <div class="bar foot">${btn('reset', 'Reset ' + esc(s.tab))}${
       pages > 1
-        ? btn('more', (editPage < pages - 1 ? 'More' : 'Previous') + ' · ' + (editPage + 1) + ' / ' + pages, 'accent')
+        ? btn('more', pageTurnLabel(fields, editPage, pages), 'accent')
         : `<span>${esc(summaryText())}</span>`}</div>`;
   const pressed = ed.querySelector('[aria-pressed="true"]');
   if (pressed && pressed.scrollIntoView) {
@@ -56578,6 +56635,7 @@ function edit(tab, keep) {
       const sel = ed.querySelector('[data-field="Length"]');
       if (sel) {
         sel.selectedIndex = Number(t.value);
+        t.setAttribute('aria-valuetext', durText(sel.value));
         const f = findField('Length');
         if (f) setField(f, sel.value);
         const foot = ed.querySelector('.foot span');
@@ -56620,10 +56678,22 @@ function edit(tab, keep) {
     }
   };
 }
+function durText(label) {
+  // The spoken form of a duration choice (QA audit L3,
+  // 2026-12-19): the slider steps through the same choices
+  // as the select, so its accessible value names the actual
+  // duration ("5 seconds", "2 min"), never the step index.
+  const m = /^(\d+(?:\.\d+)?)s$/.exec(label || '');
+  if (!m) return label || '';
+  const n = parseFloat(m[1]);
+  if (n < 60) return n + (n === 1 ? ' second' : ' seconds');
+  if (n % 60 === 0) return (n / 60) + ' min';
+  return Math.floor(n / 60) + ' min ' + (n % 60) + ' seconds';
+}
 function storedLength(arr, v, attr) {
   return `<div class="timing"><select ${attr}>${arr.map(n =>
     `<option ${v === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` +
-    `<input type="range" id="lengthSlide" aria-label="Duration" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
+    `<input type="range" id="lengthSlide" aria-label="Duration" aria-valuetext="${esc(durText(v))}" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
 }
 function renderField(f) {
   const v = fieldVal(f);
@@ -56667,6 +56737,12 @@ function renderField(f) {
       `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   } else if (!f.values || !f.values.length) {
     el = `<input ${attr} value="${esc(v)}" placeholder="${n}" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>`;
+  } else if (f.values.length === 1) {
+    // QA audit L6 (2026-12-19): a single fixed value is
+    // read-only text, not a one-entry dropdown pretending
+    // to offer a choice. The value still serializes from
+    // state exactly as the select did.
+    el = `<span class="fixedval" ${attr}>${esc(f.values[0])}</span>`;
   } else {
     const opts = f.kind === 'toggle' ? ['Off', 'On'] : f.values;
     el = `<select ${attr}>${opts.map(o =>
@@ -58375,7 +58451,10 @@ function restoreImageSize(sizeStr) {
     if (v === sizeStr) {
       const [shape, res] = k.split('|');
       if (shape) s.values.Shape = shape;
-      if (res) s.values.Size = res;
+      if (res) {
+        s.values.Size = (x.resLabels || {})[res] || res;
+        s.raw.Size = res;
+      }
       return;
     }
   }
@@ -58715,13 +58794,17 @@ document.addEventListener('input', e => {
 function syncImagePair(changed) {
   const x = entry();
   const shape = s.values.Shape != null ? s.values.Shape : x.defaultShape;
-  const res = s.values.Size != null ? s.values.Size : x.defaultRes;
+  const res = s.raw.Size != null ? s.raw.Size
+    : (s.values.Size != null ? s.values.Size : x.defaultRes);
   if (x.sizeMap[(shape || '') + '|' + (res || '')]) return;
   if (changed.label === 'Shape') {
     const r = x.sizesRaw.find(sz => x.sizeMap[(shape || '') + '|' + ''] === sz)
       || x.sizesRaw.find(sz => sz === (x.sizeMap[(shape || '') + '|' + (x.sizes.find(rr => x.sizeMap[(shape || '') + '|' + rr]) || '')]));
     for (const rr of x.sizes) {
-      if (x.sizeMap[(shape || '') + '|' + rr]) { s.values.Size = rr; s.raw.Size = rr; return; }
+      if (x.sizeMap[(shape || '') + '|' + rr]) {
+        s.values.Size = (x.resLabels || {})[rr] || rr;
+        s.raw.Size = rr; return;
+      }
     }
     if (r) { /* bare-ratio lane */ }
   } else {
