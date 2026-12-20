@@ -199,7 +199,8 @@ for needle, what in (
         ("p.maxLength = promptCap();", "the prompt cap enforcement"),
         ("promptMax: m.prompt_max_chars || 5000,",
          "the served per model cap in the composer"),
-        ("(entry().pid === 'magi2' ? 'magi2' : 'video')",
+        ("? (entry().pid === 'magi2' ? 'magi2'\n"
+         "      : entry().shorts ? 'script' : 'video')",
          "the magi2 prompt help kind"),
         ("body.reference_notes = {", "the reference notes in the body"),
         ("MAGI2_PROMPT_STRUCTURE", "the scaffold text"),
