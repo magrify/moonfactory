@@ -55181,6 +55181,35 @@ if ('serviceWorker' in navigator) {
   padding: 20px 23px 17px;
 }
 #sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
+/* QA audit L8 (2026-12-19): while a picker is open the
+   sheet stops being one long scroll. The title, search
+   and filter row stay pinned and only the results list
+   scrolls, so the top choices never slide under the
+   search box on the way down. */
+#sheet[open].picking {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+#sheet[open].picking #sheetBody {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
+#sheet[open].picking .stack {
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+}
+#sheet[open].picking #results {
+  flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
+}
+/* QA audit L9 (2026-12-19): filter chips are full-size
+   touch targets, and the selected one is unmistakable —
+   a filled lavender pill, not a one-pixel outline. */
+#sheet .pills button {
+  min-height: 44px; padding: 10px 15px; border-radius: 999px;
+  border: 1px solid var(--edge); background: #ffffff09;
+  color: var(--text); font-size: .9rem; white-space: nowrap;
+}
+#sheet .pills button[aria-pressed="true"] {
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  border-color: transparent; color: #160e2b; font-weight: 700;
+}
 #sheet .round {
   border-radius: 50%; width: 36px; height: 36px; flex: none;
   background: #ffffff0b; position: relative;
@@ -56080,10 +56109,12 @@ function toolbar() {
   const logo = labLogo(x.pid);
   const mark = logo ? `<img src="${esc(logo)}" alt="">`
     : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+  const dname = displayName(x,
+    mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
   $('#toolbar').innerHTML =
     (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
-    + btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),
-      'pill model', `aria-label="Model ${esc(x.name)}"`)
+    + btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),
+      'pill model', `aria-label="Model ${esc(dname)}"`)
     + btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')
       + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
       'pill settings', `aria-label="Settings ${esc(sum)}"`)
@@ -56376,6 +56407,18 @@ function audioGroups(x) {
     }
     if (fs.length) g[gname] = fs;
   }
+  // QA audit L12 (2026-12-19): the stem picker only
+  // applies to the One stem only split. Vocals plus
+  // backing and All stems take no stem name (the server
+  // rejects one there), so the Stem control stays out of
+  // the form until that split type is chosen.
+  if (x.pid === 'suno_stems' && g.Split && byId.type) {
+    const typeField = g.Split.find(f => f.cid === 'type');
+    if (typeField && fieldRaw(typeField) !== 'split_stem_advanced') {
+      g.Split = g.Split.filter(f => f.cid !== 'stem_name');
+      if (!g.Split.length) delete g.Split;
+    }
+  }
   const rest = [], exportFs = [];
   for (const cf of x.controls || []) {
     if (used.has(cf.id)) continue;
@@ -56630,7 +56673,7 @@ function edit(tab, keep) {
   if (editPage >= pages) editPage = 0;
   const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
   ed.innerHTML = `
-    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(x.name)}</strong>${btn('done', 'Done', 'accent')}</div>
+    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS))}</strong>${btn('done', 'Done', 'accent')}</div>
     <div id="tooltabs">${names.map(n =>
       btn('edit:' + n, esc(n), 'mini', flag(s.tab === n))).join('')}</div>
     <div id="values">${pageFields.map(renderField).join('')}</div>
@@ -56861,10 +56904,12 @@ function openSheet(title, html) {
   $('#sheetTitle').textContent = title;
   $('#sheetBody').innerHTML = html;
   const d = $('#sheet');
+  d.classList.remove('picking');
   if (!d.open) d.showModal();
 }
 function closeSheet() {
   const d = $('#sheet');
+  if (d) d.classList.remove('picking');
   if (d && d.open) d.close();
   sheetState = { view: 'list', query: '', kind: '', target: null };
 }
@@ -56876,7 +56921,15 @@ function pickList(title, list, fn, cur, filters = []) {
       btn('filterList:' + i, esc(x), 'mini', flag(i === 0))).join('')}</div>` : ''}
     <div id="results"></div></div>`);
   pickState = { list, fn, cur, key: '', section: 'All', filters };
+  // QA audit L8 (2026-12-19): picker sheets pin their
+  // search and filters (the .picking layout in CSS) and
+  // open with the current choice scrolled into view, so
+  // it is visible near the top instead of buried wherever
+  // the tier order left it.
+  $('#sheet').classList.add('picking');
   refreshPick();
+  const current = $('#results .row[aria-pressed="true"]');
+  if (current) current.scrollIntoView({ block: 'start' });
   const q = $('#query');
   if (q) {
     q.focus();
@@ -56970,6 +57023,17 @@ function audioTierOf(lane) {
   const p = lane.price || 0;
   return p <= 0 ? 0 : p <= 10 ? 1 : p <= 75 ? 2 : 3;
 }
+function displayName(x, cats) {
+  // QA audit L10 (2026-12-19): same-named variants
+  // (Seedance 2.5 Option 1 and Option 2 differ in inputs,
+  // sizes and price) keep their distinguishing marker
+  // everywhere the model is named — picker row, toolbar
+  // chip and editor header — so closing the picker never
+  // loses which variant is active.
+  const same = (cats || []).filter(a => a.name === x.name);
+  if (same.length < 2) return x.name;
+  return x.name + ' · Option ' + (same.indexOf(x) + 1);
+}
 function modelList() {
   const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
   const list = cats.map((x, i) => {
@@ -57001,11 +57065,7 @@ function modelList() {
           : x.pid === 'sonilo_music_video' ? 'Video and soundtrack' : '',
         t ? t.name : '', group].filter(Boolean).join(' · ');
     }
-    const dup = cats.slice(0, i + 1).filter(a => a.name === x.name).length;
-    // Same-named entries keep their Option marker in the
-    // name itself now that rows render no subtitle line.
-    const named = cats.filter(a => a.name === x.name).length > 1
-      ? x.name + ' · Option ' + dup : x.name;
+    const named = displayName(x, cats);
     let tier;
     if (mode === 0) {
       tier = (x.template || x.shorts || x.pid === 'wan2.2') ? 0
