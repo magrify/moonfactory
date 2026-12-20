@@ -57045,10 +57045,19 @@ function pickList(title, list, fn, cur, filters = []) {
   // open with the current choice scrolled into view, so
   // it is visible near the top instead of buried wherever
   // the tier order left it.
+  // Dec 20, 2026 fix: scroll the results box directly.
+  // scrollIntoView on the row also scrolls every ancestor
+  // on iOS Safari, which shoves the whole sheet down and
+  // clips the list below the filter chips; setting the
+  // box's own scrollTop moves only the list.
   $('#sheet').classList.add('picking');
   refreshPick();
+  const box = $('#results');
   const current = $('#results .row[aria-pressed="true"]');
-  if (current) current.scrollIntoView({ block: 'start' });
+  if (box && current) {
+    box.scrollTop += current.getBoundingClientRect().top
+      - box.getBoundingClientRect().top;
+  }
   const q = $('#query');
   if (q) {
     q.focus();
