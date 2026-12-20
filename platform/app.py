@@ -55296,6 +55296,7 @@ if ('serviceWorker' in navigator) {
 #sheet[open].picking .stack {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
 }
+#sheet[open].picking .pills { flex: none; }
 #sheet[open].picking #results {
   flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
 }
@@ -55987,6 +55988,21 @@ function draftLabLogo(id) {
 // Heretic, E2EE, 1017) never reach a customer. Ids, the
 // stored draft records and the /api/prompt-help payload
 // keep the real name and id; only what renders changes.
+function enhDisplayName(i) {
+  // QA audit L10 (2026-12-19): after the raw variant
+  // tokens come off, several enhancer routes share one
+  // cleaned name (three read "DeepSeek V4.1 Flash"). The
+  // Option marker tells them apart everywhere the name
+  // renders, the same treatment same-named models get.
+  // Ids and payloads keep the real name; only the
+  // display changes.
+  const e = ENH[i];
+  if (!e) return '';
+  const base = cleanEnhName(e.name);
+  const same = ENH.filter(x => cleanEnhName(x.name) === base);
+  if (same.length < 2) return base;
+  return base + ' · Option ' + (same.indexOf(e) + 1);
+}
 function cleanEnhName(label) {
   const raw = String(label || '');
   const lead = /^abliterated\b/i.test(raw.trim())
@@ -56881,8 +56897,8 @@ function renderField(f) {
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   } else if (f.kind === 'enhancer') {
-    el = `<select ${attr}>${ENH.map(e2 =>
-      `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(cleanEnhName(e2.name))}</option>`).join('')}</select>`;
+    el = `<select ${attr}>${ENH.map((e2, i2) =>
+      `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(enhDisplayName(i2))}</option>`).join('')}</select>`;
   } else if (f.cid === 'stem_name' && f.values && f.values.length > 24) {
     el = btn('stem', esc(v) + ic('down'), 'secondary');
   } else if (f.kind === 'toggle') {
@@ -57209,13 +57225,13 @@ function taskList(videoOnly = false) {
     j => setTask(ids[j]), ids.indexOf(s.task), videoOnly ? [] : TASK_CATS);
 }
 function enhancerList() {
-  pickList('Prompt models', ENH.map(e => ({
-    n: cleanEnhName(e.name),
+  pickList('Prompt models', ENH.map((e, i) => ({
+    n: enhDisplayName(i),
     logo: (draftLabLogo(e.id) || labLogo(e.id))
       ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
       : ic('wand'),
     sub: e.group === 'free' ? 'Free group' : e.group === 'uncensored' ? 'Uncensored group' : 'Paid group' })),
-    j => { s.enhancer = j; toast(cleanEnhName(ENH[j].name) + ' selected'); }, s.enhancer);
+    j => { s.enhancer = j; toast(enhDisplayName(j) + ' selected'); }, s.enhancer);
 }
 let pickRole = '';
 let libraryFiles = [];
@@ -58195,7 +58211,7 @@ async function enhanceOpen() {
     ? s.lyricsText : s.text;
   if (!text.trim()) { toast('Write a prompt first, then ask for help with it.'); return; }
   if (!currentUser) { openAuthPanel(); return; }
-  const name = ENH.length ? cleanEnhName(ENH[s.enhancer].name) : '';
+  const name = ENH.length ? enhDisplayName(s.enhancer) : '';
   openSheet('Enhance prompt', `<div class="stack">
     <p>Suggestion · ${esc(name)} selected for production.</p>
     <textarea id="suggest" class="inputarea" rows="6" aria-label="Suggestion">Writing…</textarea>
