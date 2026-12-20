@@ -38312,7 +38312,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "avatar_url": avatar_url(owner),
             "lane": job["lane"],
             "model": model_label,
-            "prompt": job.get("prompt") or "",
+            # Public display only (QA audit blocker 5,
+            # 2026-12-19): internal character trigger
+            # tokens (mfchar_…) are plumbing for the
+            # provider call and never render in the
+            # public Gallery. The stored job and the
+            # provider payload keep the real prompt.
+            "prompt": " ".join(
+                w for w in (job.get("prompt") or "").split()
+                if "mfchar_" not in w).strip(" ,"),
             "camera_presets": job.get("camera_preset_names") or [],
             "camera_look": job.get("camera_look") or {},
             "effect": job.get("effect_name"),
@@ -38742,6 +38750,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             f'data-mf-model="{_html.escape(tile["id"], quote=True)}" '
             f'data-mf-kind="{tile["kind"]}" '
             f'data-mf-label="{_html.escape(tile["label"], quote=True)}" '
+            f'aria-label="{_html.escape(tile["label"], quote=True)}" '
             f'style="background:{grad}">']
         if tile.get("thumb"):
             parts.append(
@@ -52147,6 +52156,7 @@ function mfCard(kind, m, subText, badges) {
   b.className = 'mcard';
   b.dataset.mfModel = m.id;
   b.dataset.mfLabel = m.label || '';
+  b.setAttribute('aria-label', m.label || '');
   const th = document.createElement('span');
   th.className = 'mthumb';
   const hue = mfHue(m.id);
@@ -52189,6 +52199,17 @@ function mfCard(kind, m, subText, badges) {
   return b;
 }
 function mfPickCard(kind, id) {
+  // QA audit blocker 1 (2026-12-19): a featured card is the
+  // same selection as the model picker, by ID, in the one
+  // composer. The legacy path below wrote hidden controls
+  // the composer never reads (and hid its prompt); it stays
+  // only as a fallback for a page with no composer on it.
+  if (typeof window.mfComposerPick === 'function'
+      && window.mfComposerPick(kind, id)) {
+    mfSyncCards();
+    mfSyncChips();
+    return;
+  }
   if (kind === 'video') {
     selectCatalogModel(id);
     mfSyncCards();
@@ -52313,6 +52334,7 @@ function mfModelTile(t) {
   b.dataset.mfModel = t.id;
   b.dataset.mfKind = t.kind;
   b.dataset.mfLabel = t.label || '';
+  b.setAttribute('aria-label', t.label || '');
   const hue = mfHue(t.id);
   b.style.background = 'linear-gradient(135deg,hsl(' + hue
     + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
@@ -53463,11 +53485,20 @@ if ('serviceWorker' in navigator) {
   var mfSearch = byId('model-search');
   if (mfSearch) mfSearch.addEventListener('input', mfFilterPicker);
 
-  // The Latest models tiles are a doorway to the one
-  // picker now, never a second way to choose: a tap opens
-  // the panel on the tile's mode with its row in view.
+  // The Latest models tiles select through the exact
+  // composer now (QA audit blocker 1, 2026-12-19): a tap
+  // is the same ID based selection the picker performs,
+  // so mode, model, draft, controls and quote move
+  // together. The panel doorway below stays only for a
+  // page with no composer bridge on it.
   if (typeof mfPickCard === 'function') {
     mfPickCard = function (kind, id) {
+      if (typeof window.mfComposerPick === 'function'
+          && window.mfComposerPick(kind, id)) {
+        mfSyncCards();
+        mfSyncChips();
+        return;
+      }
       if (kind === 'image') {
         if (!imageMode) setImageMode(true);
       } else {
@@ -54959,7 +54990,9 @@ if ('serviceWorker' in navigator) {
 }
 .mfx-hero #mainCard { grid-template-rows: 40px 73px 42px 60px; }
 .mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
-.mfx-hero #editor { grid-template-rows: 36px 40px 1fr 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor { grid-template-rows: 36px 40px minmax(0, 1fr) auto 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor #values { overflow-y: auto; min-height: 0; }
+.mfx-hero #editor .issues { margin: 0; }
 .mfx-hero #editor .foot { align-self: end; }
 .mfx-hero .bar, .mfx-hero #modes, .mfx-hero #improve, .mfx-hero #strip,
 .mfx-hero #tooltabs, .mfx-hero .pills, .mfx-hero .motionList {
@@ -55269,7 +55302,7 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #mainCard, .mfx-hero #editor {
     min-height: 0; grid-template-rows: 39px 73px 42px 106px; gap: 8px;
   }
-  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
+  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
   .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
     grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
   }
@@ -55583,6 +55616,11 @@ function buildData() {
     }
     const engine = AUDIOS.findIndex(a => a.pid === enginePid);
     TASKS.push({ pid: wid, name: w.title, engine,
+      // Every lane the workflow serves, not only its first:
+      // model selection resolves a workflow by membership
+      // (QA audit blocker 3, 2026-12-19).
+      models: chain ? chain.steps.map(st => st.lane)
+        : (w.models || []).slice(),
       chain: chain ? chain.id : null,
       steps: chain ? chain.steps : null, category: w.category || '' });
   }
@@ -55683,7 +55721,26 @@ function blankState() {
     raw: {}, files: [], start: null, end: null, enhance: true,
     enhancer: 0, lyrics: false, tab: '', charId: '', elems: [],
     look: {}, tpl: 'title', drama: null, quote: null,
-    undo: [], scenes: [], index: 0, cache: null, portraitFiles: [] };
+    undo: [], scenes: [], index: 0, cache: null, portraitFiles: [],
+    taskDrafts: {} };
+}
+// Per-workflow drafts in Audio (QA audit, 2026-12-19):
+// each task keeps its own words and its own Undo history,
+// so text written for one workflow never surfaces as
+// another workflow's script. Model changes inside one
+// task keep the task's draft untouched.
+function stashTaskDraft() {
+  if (mode !== 2) return;
+  const d = s.taskDrafts || (s.taskDrafts = {});
+  d[s.task] = { text: s.text, lyricsText: s.lyricsText,
+    undo: (s.undo || []).slice() };
+}
+function applyTaskDraft() {
+  if (mode !== 2) return;
+  const d = (s.taskDrafts || {})[s.task];
+  s.text = d ? d.text : '';
+  s.lyricsText = d ? d.lyricsText : '';
+  s.undo = d ? d.undo.slice() : [];
 }
 function initial(n) {
   const b = blankState();
@@ -55815,7 +55872,7 @@ function improve() {
     (s.undo.length ? btn('undo', 'Undo', 'undo') : '')
     + btn('enhance', ic('wand') + '<span>Enhance</span>', 'enhance',
       'aria-label="Enhance prompt"')
-    + btn('assistant', ic('down'), 'toggle', 'aria-label="Prompt model"');
+    + btn('assistant', ic('down'), 'toggle', 'aria-label="Choose enhancement model"');
 }
 function mediaMode() {
   if (s.start) return 'image';
@@ -56033,8 +56090,23 @@ function setModel(i, keepTask) {
   s.id = i;
   applyModel(i);
   if (mode === 2 && !keepTask) {
-    const t = TASKS.findIndex(t => t.engine === i);
-    if (t >= 0) s.task = t;
+    // Resolve the workflow by lane membership (QA audit
+    // blocker 3, 2026-12-19): keep the current workflow
+    // when it serves this lane (Seed Audio 1.0 under Score
+    // a video was an impossible setup, because only each
+    // workflow's first lane counted as its engine);
+    // otherwise move to the workflow that does serve it,
+    // so chip, placeholder, inputs and quote agree.
+    const pid = (AUDIOS[i] || {}).pid;
+    const cur = TASKS[s.task];
+    if (pid && !(cur && (cur.models || []).includes(pid))) {
+      const t = TASKS.findIndex(t => (t.models || []).includes(pid));
+      if (t >= 0 && t !== s.task) {
+        stashTaskDraft();
+        s.task = t;
+        applyTaskDraft();
+      }
+    }
   }
   if (mode === 0 && s.scenes && s.scenes.length) {
     const ls = lengthsFor(entry());
@@ -56052,7 +56124,19 @@ function setModel(i, keepTask) {
 function setTask(i) {
   const t = TASKS[i];
   if (!t) return;
-  s.task = i;
+  // QA audit blocker 2 (2026-12-19): the Video audio tools
+  // menu ran this against the Video state, so the task's
+  // engine index was read into the VIDEOS catalog and the
+  // click landed on a same-index template (Explainer, Globe
+  // arcs 3D, House build 3D). A task selection is an Audio
+  // selection: enter Audio mode first, exactly like the
+  // model picker's Sound entries already did.
+  if (mode !== 2) chooseMode(2);
+  if (i !== s.task) {
+    stashTaskDraft();
+    s.task = i;
+    applyTaskDraft();
+  }
   if (t.engine >= 0 && t.engine !== s.id) setModel(t.engine, true);
   else draw(true);
 }
@@ -56443,6 +56527,7 @@ function controlsPayload(kind) {
 // ------------------------------------------------------------------
 let editSnapshot = null;
 let editPage = 0;
+let editHeight = 0;
 function edit(tab, keep) {
   const x = entry();
   const names = groupNames();
@@ -56450,9 +56535,17 @@ function edit(tab, keep) {
   if (!keep) {
     editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
       look: s.look, charId: s.charId, elems: s.elems, tpl: s.tpl,
-      lyrics: s.lyrics, portraitFiles: s.portraitFiles });
+      lyrics: s.lyrics, portraitFiles: s.portraitFiles,
+      enhancer: s.enhancer });
     lastFocus = document.activeElement;
     editPage = 0;
+    // The editor replaces the card in the same rectangle
+    // (QA audit, 2026-12-19): lock its height to the card
+    // it replaces, measured before the card hides, and let
+    // the fields scroll inside that rectangle. Nothing is
+    // cropped and the composer never grows.
+    const mc = $('#mainCard');
+    if (mc) editHeight = mc.getBoundingClientRect().height;
   }
   editorOpen = true;
   s.tab = names.includes(tab) ? tab : names[0];
@@ -56460,6 +56553,7 @@ function edit(tab, keep) {
   $('#mainCard').hidden = true;
   const ed = $('#editor');
   ed.hidden = false;
+  if (editHeight) ed.style.height = editHeight + 'px';
   const fields = spec(x, s.tab);
   const pages = Math.max(1, Math.ceil(fields.length / 4));
   if (editPage >= pages) editPage = 0;
@@ -56469,6 +56563,7 @@ function edit(tab, keep) {
     <div id="tooltabs">${names.map(n =>
       btn('edit:' + n, esc(n), 'mini', flag(s.tab === n))).join('')}</div>
     <div id="values">${pageFields.map(renderField).join('')}</div>
+    <p class="issues" id="editIssues" role="alert" hidden></p>
     <div class="bar foot">${btn('reset', 'Reset ' + esc(s.tab))}${
       pages > 1
         ? btn('more', (editPage < pages - 1 ? 'More' : 'Previous') + ' · ' + (editPage + 1) + ' / ' + pages, 'accent')
@@ -56562,6 +56657,14 @@ function renderField(f) {
       `<option value="${esc(e2.name)}" ${e2.name === v ? 'selected' : ''}>${esc(cleanEnhName(e2.name))}</option>`).join('')}</select>`;
   } else if (f.cid === 'stem_name' && f.values && f.values.length > 24) {
     el = btn('stem', esc(v) + ic('down'), 'secondary');
+  } else if (f.kind === 'toggle') {
+    // QA audit blocker 4 (2026-12-19): a toggle carries no
+    // values array, so it used to fall into the free text
+    // branch below (Captions, Custom mode, Lyrics and every
+    // other boolean rendered as a textbox). A boolean is a
+    // switch: Off or On, nothing else typable.
+    el = `<select ${attr}>${['Off', 'On'].map(o =>
+      `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
   } else if (!f.values || !f.values.length) {
     el = `<input ${attr} value="${esc(v)}" placeholder="${n}" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>`;
   } else {
@@ -56571,6 +56674,67 @@ function renderField(f) {
   }
   return `<label class="unit"><span>${n}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
 }
+function firstInvalidField() {
+  // Validate the complete applicable draft, not only the
+  // page on screen (QA audit blocker 4, 2026-12-19): a
+  // number typed out of range on one tab must not commit
+  // from another tab's Done. Empty means unset and stays
+  // valid; zero is a real value and is checked like any
+  // other. The server refuses the same values on its own
+  // (controls.py _coerce), so this is the client half.
+  for (const [gname, fields] of Object.entries(groups(entry()))) {
+    for (const f of fields) {
+      if (f.kind !== 'number' && f.kind !== 'range') continue;
+      if (f.min == null && f.max == null) continue;
+      const raw = s.raw[f.label];
+      if (raw === undefined || raw === null || raw === '') continue;
+      const v = Number(raw);
+      if (!Number.isFinite(v)) continue;
+      if ((f.min != null && v < f.min) || (f.max != null && v > f.max)) {
+        return { field: f, group: gname, value: v };
+      }
+    }
+  }
+  return null;
+}
+function showInvalidField(bad) {
+  // The invalid entry itself is rejected: restore that one
+  // field from the editor entry snapshot, keep every other
+  // working copy edit, then show the field with its range.
+  try {
+    const snap = editSnapshot ? JSON.parse(editSnapshot) : null;
+    if (snap) {
+      if (snap.values && Object.prototype.hasOwnProperty.call(
+        snap.values, bad.field.label)) {
+        s.values[bad.field.label] = snap.values[bad.field.label];
+      } else delete s.values[bad.field.label];
+      if (snap.raw && Object.prototype.hasOwnProperty.call(
+        snap.raw, bad.field.label)) {
+        s.raw[bad.field.label] = snap.raw[bad.field.label];
+      } else delete s.raw[bad.field.label];
+    }
+  } catch (e) {}
+  const fields = spec(entry(), bad.group);
+  const at = fields.findIndex(f => f.label === bad.field.label);
+  if (at >= 0) editPage = Math.floor(at / 4);
+  edit(bad.group, true);
+  const ed = $('#editor');
+  const input = ed.querySelector('[data-field="'
+    + bad.field.label.replace(/"/g, '\\"') + '"]');
+  const note = $('#editIssues');
+  if (note) {
+    note.hidden = false;
+    note.innerHTML = '<span class="issue">'
+      + esc(bad.field.label) + ' must be between '
+      + (bad.field.min != null ? bad.field.min : '…') + ' and '
+      + (bad.field.max != null ? bad.field.max : '…') + '.</span>';
+  }
+  if (input) {
+    input.setAttribute('aria-invalid', 'true');
+    input.focus();
+    if (input.select) input.select();
+  }
+}
 function exitEdit(save) {
   if (!save && editSnapshot) {
     try {
@@ -56578,11 +56742,15 @@ function exitEdit(save) {
       s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
       s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
       s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
+      if (snap.enhancer != null) s.enhancer = snap.enhancer;
     } catch (e) {}
   }
   editSnapshot = null;
   editorOpen = false;
-  $('#editor').hidden = true;
+  const edEl = $('#editor');
+  edEl.hidden = true;
+  edEl.style.height = '';
+  editHeight = 0;
   $('#mainCard').hidden = false;
   draw();
   if (lastFocus && lastFocus.focus) lastFocus.focus();
@@ -56681,7 +56849,15 @@ function pickAction(i, isFilter) {
 const TASK_CATS = ['Music', 'Voice', 'Sound effects', 'Remix'];
 const taskCat = i => TASK_CATS[i < 3 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3];
 function goalOf(laneIdx) {
-  const t = TASKS.findIndex(t => t.engine === laneIdx);
+  // The workflow a lane belongs to, by membership in the
+  // workflow's served lanes (QA audit, 2026-12-19): a lane
+  // that is a workflow's second model still belongs to
+  // that workflow's category (Seed stems under Remix,
+  // Sonilo video effects under Sound effects).
+  const pid = (AUDIOS[laneIdx] || {}).pid;
+  let t = pid
+    ? TASKS.findIndex(t => (t.models || []).includes(pid)) : -1;
+  if (t < 0) t = TASKS.findIndex(t => t.engine === laneIdx);
   return t >= 0 ? t : 0;
 }
 // Price tiers for the picker separators (Jack, 2026-12-19):
@@ -57506,10 +57682,25 @@ function validateIssues() {
   return issues;
 }
 let reviewDispatch = null;
+let reviewStamp = 0;
+let mfxPending = null;
+function visibilityText() {
+  // What actually happens to a finished creation (QA
+  // audit blocker 5, 2026-12-19): outputs are public in
+  // the Gallery by default, and a paid account that opted
+  // out keeps them private. Say so before submission,
+  // based on the account, and never imply privacy the
+  // route does not give. Saved characters stay private
+  // either way; this line is about the output and prompt.
+  if (!currentUser) return 'Public in Gallery by default. Paid accounts can keep creations private.';
+  if (currentUser.gallery_opt_out) return 'Private. Only in your library.';
+  return 'Public in Gallery';
+}
 async function review() {
   const x = entry();
   if (x.drama) { dramaReview(); return; }
   syncScene();
+  const stamp = ++reviewStamp;
   const isMovie = mode === 0 && s.scenes && s.scenes.length > 0;
   const d = isMovie ? { kind: 'movie' } : buildDispatch();
   if (!d) return;
@@ -57521,8 +57712,10 @@ async function review() {
   const info = { Output: MODES[mode] };
   if (mode === 2 && TASKS[s.task]) info.Workflow = TASKS[s.task].name;
   info.Model = x.name;
+  info.Visibility = visibilityText();
   for (const [k, v] of Object.entries(p)) info[k] = v;
   const atts = currentItems();
+  const quotePending = !!currentUser && !isMovie && !x.template && !x.shorts;
   openSheet('Review ' + (isMovie ? 'movie' : MODES[mode].toLowerCase()), `<div class="stack">
     ${issues.map(t => `<p>${esc(t)}</p>`).join('')}
     ${isMovie
@@ -57535,17 +57728,31 @@ async function review() {
     <p class="issues" id="reviewIssues"></p>
     <div class="group">${btn('save', 'Save draft', 'secondary')}
     ${btn('export', 'Export settings', 'secondary')}
-    <button class="primary grow" data-action="confirmGenerate" ${issues.length ? 'disabled' : ''}>Generate</button></div></div>`);
+    <button class="primary grow" data-action="confirmGenerate" ${issues.length || quotePending ? 'disabled' : ''}>${currentUser ? 'Generate' : 'Sign in to generate'}</button></div></div>`);
   if (isMovie) {
     const area = $('#quoteArea');
     if (area) area.innerHTML = '<div class="key"><span>Scenes</span><b>' + s.scenes.length + '</b></div>';
     return;
   }
+  if (!currentUser && !x.template && !x.shorts) {
+    // The quote endpoints require an account (QA audit
+    // blocker 5, 2026-12-19): a signed out visitor gets
+    // the truthful next step, not an error dressed as a
+    // price, and the draft stays exactly as built.
+    const area = $('#quoteArea');
+    if (area) area.innerHTML = '<div class="key"><span>Price</span><b>Sign in for price</b></div>';
+    return;
+  }
   const q = await quoteFor(d);
+  if (stamp !== reviewStamp) return;
   const area = $('#quoteArea');
   if (!area) return;
   if (q.error) {
-    area.innerHTML = `<div class="key"><span>Price</span><b>${esc(q.error)}</b></div>`;
+    // A missing quote means the price is unknown; it is
+    // never presented as a number and never confirmed.
+    area.innerHTML = `<div class="key"><span>Price</span><b>Unknown</b></div>`;
+    const iss = $('#reviewIssues');
+    if (iss) iss.innerHTML = `<span class="issue">${esc(q.error)}</span>`;
   } else {
     area.innerHTML = (q.lines || []).map(([k, v]) =>
       `<div class="key"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')
@@ -57555,6 +57762,11 @@ async function review() {
       if (iss) iss.innerHTML = `<span class="issue">${esc(q.issue)}</span>`;
       const b = document.querySelector('[data-action="confirmGenerate"]');
       if (b) b.disabled = true;
+    } else if (!issues.length) {
+      // The current total is on screen; only now may the
+      // user confirm it (QA audit blocker 5, 2026-12-19).
+      const b = document.querySelector('[data-action="confirmGenerate"]');
+      if (b) b.disabled = false;
     }
   }
 }
@@ -57564,7 +57776,13 @@ async function mfxGenerate() {
   if (d.kind === 'movie') { await movieGenerate(); return; }
   if (d.kind === 'chain') { await runChain(d); return; }
   if (!currentUser) {
-    pendingCreate = d;
+    // QA audit blocker 5 (2026-12-19): signing in restores
+    // the review for a fresh quote and an explicit
+    // confirmation; it never creates the job by itself.
+    // The composer keeps its own marker here instead of
+    // the legacy pendingCreate, which the old studio's
+    // sign-in path fires automatically.
+    mfxPending = d;
     closeSheet();
     openAuthPanel();
     return;
@@ -57687,6 +57905,7 @@ function saveDraft() {
     try {
       const clean = states.map(st => ({
         id: st.id, task: st.task, text: st.text,
+        taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
         charId: st.charId, elems: st.elems, look: st.look, tpl: st.tpl,
@@ -58210,7 +58429,7 @@ function mfxAction(a, b, d) {
   const i = Number(b);
   switch (a) {
     case 'mode': chooseMode(i); break;
-    case 'edit': edit(b || undefined); break;
+    case 'edit': edit(b || undefined, editorOpen); break;
     case 'reset': {
       for (const f of spec(entry(), s.tab)) {
         delete s.values[f.label];
@@ -58225,6 +58444,8 @@ function mfxAction(a, b, d) {
       break;
     }
     case 'done': {
+      const bad = firstInvalidField();
+      if (bad) { showInvalidField(bad); break; }
       const inputs = $$('#values input');
       if (inputs.every(el => el.reportValidity())) exitEdit(true);
       break;
@@ -58591,6 +58812,14 @@ function init() {
     afterSignIn = async u => {
       await origAfter(u);
       refreshCharacters().then(() => draw());
+      // A composer creation interrupted by sign-in comes
+      // back as a fresh review with a fresh quote; the
+      // user confirms it again before anything is created
+      // (QA audit blocker 5, 2026-12-19).
+      if (mfxPending) {
+        mfxPending = null;
+        review();
+      }
     };
   } catch (e) {}
   try {
@@ -58603,6 +58832,22 @@ function init() {
     };
   } catch (e) {}
 }
+// Featured cards (Latest models tiles, the rails) select
+// through here: the exact same ID based selection the
+// model picker performs (QA audit blocker 1, 2026-12-19).
+// Mode, model, draft, controls and quote all move together
+// because this is setModel on the target mode's own state.
+window.mfComposerPick = (kind, pid) => {
+  const list = kind === 'image' ? IMAGES : VIDEOS;
+  const i = list.findIndex(v => v.pid === pid);
+  if (i < 0) return false;
+  chooseMode(kind === 'image' ? 1 : 0);
+  if (s.id !== i) setModel(i);
+  else draw(true);
+  const t = $('#composer');
+  if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
+};
 init();
 })();
 
