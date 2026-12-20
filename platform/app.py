@@ -49008,15 +49008,6 @@ function renderJobCards(box, jobs) {
   box.innerHTML = '';
   for (const j of jobs) box.appendChild(jobCardEl(j));
 }
-function jobStatusLabel(status) {
-  // QA audit L15 (2026-12-19): every state has a plain
-  // name on the card — Queued, Processing, Done, Failed,
-  // Canceled — never the raw stored word.
-  return { queued: 'Queued', running: 'Processing', done: 'Done',
-    error: 'Failed', canceled: 'Canceled', cancelled: 'Canceled'
-  }[status] || (status
-    ? status.charAt(0).toUpperCase() + status.slice(1) : '');
-}
 function jobCardEl(j) {
   const div = document.createElement('div'); div.className = 'card job';
       const isClipOut = j.kind === 'clip_output';
@@ -49091,6 +49082,17 @@ function jobCardEl(j) {
   div._prompt = j.prompt || '';
   div._job = j;
   return div;
+}
+function jobStatusLabel(status) {
+  // QA audit L15 (2026-12-19): every state has a plain
+  // name on the card — Queued, Processing, Done, Failed,
+  // Canceled — never the raw stored word. Defined inside
+  // the jobCardEl slice on purpose: the library page and
+  // the card harnesses carry this block as one piece.
+  return { queued: 'Queued', running: 'Processing', done: 'Done',
+    error: 'Failed', canceled: 'Canceled', cancelled: 'Canceled'
+  }[status] || (status
+    ? status.charAt(0).toUpperCase() + status.slice(1) : '');
 }
 function renderClipResults(jobs) {
   const box = document.getElementById('clip-results');
