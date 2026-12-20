@@ -44132,7 +44132,7 @@ APP_HTML = (
       </div>
       <div id="editor" hidden></div>
     </section>
-    <div class="mfx-botchecks"><div id="botcheck2"></div><div id="botcheck4"></div><div id="botcheck5"></div><div id="botcheck6"></div><div id="botcheck-mf1"></div></div>
+    <div class="mfx-botchecks"><div id="botcheck2"></div><div id="botcheck4" hidden></div><div id="botcheck5" hidden></div><div id="botcheck6" hidden></div><div id="botcheck-mf1" hidden></div></div>
     <div class="extras" id="extras"></div>
     <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
     <p class="mfx-status" id="job-msg" role="status"></p>
@@ -44539,6 +44539,20 @@ async function botFields(containerId) {
   if (botExempt) return {};
   if (cfg.turnstile_site_key) {
     const wid = botWidgets[containerId];
+    // The ported composer parks the per-flow containers
+    // (botcheck4, botcheck5, botcheck6, botcheck-mf1)
+    // hidden in the row under the composer: rendering all
+    // of them visibly at page load stacked five widgets
+    // sitting at "Verifying..." on the studio page. The
+    // old page kept each of those containers inside its
+    // own hidden section, so only the create widget
+    // (botcheck2) ever showed. A parked container is
+    // unparked here, at the moment a submit actually
+    // needs its token, and stays visible for that flow
+    // from then on. botcheck2, botcheck3 and botcheck-mf2
+    // are never parked, so this is a no-op for them.
+    const bcEl = document.getElementById(containerId);
+    if (bcEl && bcEl.hidden) bcEl.hidden = false;
     const readApi = () => {
       if (window.turnstile && wid !== undefined) {
         try { return turnstile.getResponse(wid) || ''; } catch (e) {}
@@ -55104,16 +55118,22 @@ if ('serviceWorker' in navigator) {
 #sheet .stack .hint { font-size: .85rem; }
 #sheet .group { display: flex; align-items: center; gap: 9px; }
 #sheet .split { justify-content: space-between; }
+/* Picker rows are compact YouArt rows (Jack, 2026-12-19):
+   logo left, name on one line, check at the right edge,
+   nothing else. flex-direction and margin-top are declared
+   here because the production sheet's generic .row rule
+   (flex-direction: column under 700px, margin-top 16px)
+   otherwise leaks into the sheet and stacks each row into
+   a giant centered card. */
 #sheet .row {
-  min-height: 50px; width: 100%; border: 1px solid var(--edge); border-radius: 14px;
-  display: flex; align-items: center; justify-content: flex-start; gap: 12px;
-  padding: 14px; background: #ffffff04; text-align: left; color: var(--text);
+  min-height: 48px; width: 100%; border: 1px solid var(--edge); border-radius: 14px;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
+  margin-top: 0; padding: 10px 14px; background: #ffffff04; text-align: left; color: var(--text);
 }
 #sheet .row:hover { background: #cfc2ff14; }
-#sheet .row .grow { flex: 1; min-width: 0; text-align: left; }
-#sheet .row small { display: block; margin-top: 3px; font-size: .85rem; color: var(--muted); font-weight: 400; }
-#sheet .row .symbol { width: 30px; height: 30px; margin: 0 3px; }
-#sheet .row .logo { width: 30px; height: 30px; margin: 0 3px; flex: none; }
+#sheet .row .grow { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheet .row .symbol { width: 24px; height: 24px; margin: 0; }
+#sheet .row .logo { width: 24px; height: 24px; margin: 0; flex: none; }
 #sheet .row[aria-pressed="true"] { border-color: #c9b8ff8c; background-color: #b490ff14; }
 #sheet .row[aria-pressed="true"] > .ic, #sheet .accent { color: var(--tint); }
 #sheet .pills { display: flex; align-items: center; gap: 7px; overflow: auto; scrollbar-width: none; }
@@ -55146,7 +55166,7 @@ if ('serviceWorker' in navigator) {
 #sheet .motionList button[aria-pressed="true"] {
   color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
 }
-#sheet #results .row .logo { width: 30px; height: 30px; }
+#sheet #results .row .logo { width: 24px; height: 24px; }
 #sheet .issue { display: block; color: #ffbcb4; font-size: .9rem; }
 #toast {
   position: fixed; z-index: 120; bottom: 30px; left: 50%; transform: translateX(-50%);
@@ -55680,6 +55700,29 @@ function labLogo(pid) {
         && typeof window.mfLogoSrc === 'function') {
       const lab = window.mfLabFor(pid);
       if (lab) return window.mfLogoSrc(lab);
+    }
+  } catch (e) {}
+  return '';
+}
+// Draft (prompt) model ids name their lab inside the id
+// itself; this mirrors the studio's mfDraftLab mapping so
+// the Prompt models rows carry the same real lab marks.
+function draftLabLogo(id) {
+  const s = String(id || '').toLowerCase();
+  const lab = s.includes('nemotron') ? 'nvidia'
+    : s.includes('gemma') ? 'google'
+    : s.includes('gemini') ? 'gemini'
+    : (s.includes('kimi') || s.includes('moonshot')) ? 'moonshot'
+    : (s.includes('glm') || s.includes('z-ai')) ? 'zhipu'
+    : s.includes('deepseek') ? 'deepseek'
+    : s.includes('claude') ? 'anthropic'
+    : (s.includes('gpt-') || s.includes('openai')) ? 'openai'
+    : s.includes('grok') ? 'xai'
+    : s.includes('llama') ? 'meta'
+    : s.includes('qwen') ? 'qwen' : null;
+  try {
+    if (lab && typeof window.mfLogoSrc === 'function') {
+      return window.mfLogoSrc(lab);
     }
   } catch (e) {}
   return '';
@@ -56484,9 +56527,13 @@ function refreshPick() {
     && [o.n, o.sub, o.group].join(' ').toLowerCase().includes(key));
   const box = $('#results');
   if (!box) return;
+  // Rows carry the lab logo, the model name and the
+  // selected check only (the YouArt row pattern, Jack,
+  // 2026-12-19): the spec and group lines (o.sub) stay in
+  // the data for search matching but never render.
   box.innerHTML = shown.map(o =>
     btn('pick:' + o.i,
-      (o.logo || '') + `<span class="grow">${esc(o.n)}${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span>`
+      (o.logo || '') + `<span class="grow">${esc(o.n)}</span>`
       + (cur === o.i ? ic('check') : ''), 'row', flag(cur === o.i))).join('')
     || '<p>No matches. Try a different search.</p>';
   box.scrollTop = 0;
@@ -56542,10 +56589,11 @@ function modelList() {
         t ? t.name : '', group].filter(Boolean).join(' · ');
     }
     const dup = cats.slice(0, i + 1).filter(a => a.name === x.name).length;
-    if (dup > 1 || cats.filter(a => a.name === x.name).length > 1) {
-      sub = 'Option ' + dup + (sub ? ' · ' + sub : '');
-    }
-    return { n: x.name, sub, group, groups, logo };
+    // Same-named entries keep their Option marker in the
+    // name itself now that rows render no subtitle line.
+    const named = cats.filter(a => a.name === x.name).length > 1
+      ? x.name + ' · Option ' + dup : x.name;
+    return { n: named, sub, group, groups, logo };
   });
   if (mode === 0) {
     for (const t of [5, 6, 7, 8, 9]) {
@@ -56564,15 +56612,24 @@ function modelList() {
 }
 function taskList(videoOnly = false) {
   const ids = videoOnly ? [5, 6, 7, 8, 9] : TASKS.map((_, i) => i);
-  pickList('Audio workflows', ids.map(i => ({
+  pickList('Audio workflows', ids.map(i => {
+    const eng = AUDIOS[TASKS[i].engine];
+    return {
     n: TASKS[i].name, group: taskCat(i),
-    sub: (AUDIOS[TASKS[i].engine] ? AUDIOS[TASKS[i].engine].name : '')
-      + ([2, 18].includes(i) ? ' · Two steps' : '') })),
+    logo: (eng && labLogo(eng.pid))
+      ? `<img class="logo" src="${esc(labLogo(eng.pid))}" alt="">`
+      : ic('audio'),
+    sub: (eng ? eng.name : '')
+      + ([2, 18].includes(i) ? ' · Two steps' : '') };
+  }),
     j => setTask(ids[j]), ids.indexOf(s.task), videoOnly ? [] : TASK_CATS);
 }
 function enhancerList() {
   pickList('Prompt models', ENH.map(e => ({
     n: e.name,
+    logo: (draftLabLogo(e.id) || labLogo(e.id))
+      ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
+      : ic('wand'),
     sub: e.group === 'free' ? 'Free group' : e.group === 'uncensored' ? 'Uncensored group' : 'Paid group' })),
     j => { s.enhancer = j; toast(ENH[j].name + ' selected'); }, s.enhancer);
 }
