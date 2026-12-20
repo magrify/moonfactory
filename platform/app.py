@@ -55284,24 +55284,17 @@ if ('serviceWorker' in navigator) {
   padding: 20px 23px 17px;
 }
 #sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
-/* QA audit L8 (2026-12-19): while a picker is open the
-   sheet stops being one long scroll. The title, search
-   and filter row stay pinned and only the results list
-   scrolls, so the top choices never slide under the
-   search box on the way down. */
-#sheet[open].picking {
-  display: flex; flex-direction: column; overflow: hidden;
-}
-#sheet[open].picking #sheetBody {
-  flex: 1; min-height: 0; display: flex; flex-direction: column;
-}
-#sheet[open].picking .stack {
-  flex: 1; min-height: 0; display: flex; flex-direction: column;
-}
-#sheet[open].picking .pills { flex: none; }
-#sheet[open].picking #results {
-  flex: 1; overflow-y: auto; min-height: 0; overscroll-behavior: contain;
-}
+/* Picker sheets use the plain sheet layout (restored
+   2026-12-20): the dialog is a block box whose whole
+   body scrolls under the sticky title head, exactly as
+   shipped on 2026-12-19. The QA audit L8 flex pinning
+   (a flex column chain of flex:1 / min-height:0 wrappers
+   around an overflow:auto #results) was removed the next
+   day: on real iOS Safari the results content then
+   contributes nothing to the dialog's height, so the
+   sheet collapsed to its title bar with the search,
+   filters and model rows cut off below it. A working
+   sheet beats a pinned search row. */
 /* QA audit L9 (2026-12-19): filter chips are full-size
    touch targets, and the selected one is unmistakable —
    a filled lavender pill, not a one-pixel outline. */
@@ -57023,12 +57016,10 @@ function openSheet(title, html) {
   $('#sheetTitle').textContent = title;
   $('#sheetBody').innerHTML = html;
   const d = $('#sheet');
-  d.classList.remove('picking');
   if (!d.open) d.showModal();
 }
 function closeSheet() {
   const d = $('#sheet');
-  if (d) d.classList.remove('picking');
   if (d && d.open) d.close();
   sheetState = { view: 'list', query: '', kind: '', target: null };
 }
@@ -57040,23 +57031,24 @@ function pickList(title, list, fn, cur, filters = []) {
       btn('filterList:' + i, esc(x), 'mini', flag(i === 0))).join('')}</div>` : ''}
     <div id="results"></div></div>`);
   pickState = { list, fn, cur, key: '', section: 'All', filters };
-  // QA audit L8 (2026-12-19): picker sheets pin their
-  // search and filters (the .picking layout in CSS) and
-  // open with the current choice scrolled into view, so
-  // it is visible near the top instead of buried wherever
-  // the tier order left it.
-  // Dec 20, 2026 fix: scroll the results box directly.
-  // scrollIntoView on the row also scrolls every ancestor
-  // on iOS Safari, which shoves the whole sheet down and
-  // clips the list below the filter chips; setting the
-  // box's own scrollTop moves only the list.
-  $('#sheet').classList.add('picking');
+  // The picker opens with the current choice scrolled
+  // into view near the top of the sheet, instead of
+  // buried wherever the tier order left it. The whole
+  // sheet is the scroll container (the plain layout
+  // restored 2026-12-20 after the L8 flex pinning
+  // collapsed the sheet on iOS Safari), so this sets
+  // the sheet's own scrollTop by the distance from the
+  // current row to just under the sticky title head.
+  // Never scrollIntoView: on iOS Safari it scrolls
+  // every ancestor and shoves the whole sheet down.
   refreshPick();
-  const box = $('#results');
+  const sheetEl = $('#sheet');
   const current = $('#results .row[aria-pressed="true"]');
-  if (box && current) {
-    box.scrollTop += current.getBoundingClientRect().top
-      - box.getBoundingClientRect().top;
+  if (sheetEl && current) {
+    const head = $('#sheet .sheethead');
+    const headH = head ? head.getBoundingClientRect().height : 0;
+    sheetEl.scrollTop += current.getBoundingClientRect().top
+      - sheetEl.getBoundingClientRect().top - headH - 10;
   }
   const q = $('#query');
   if (q) {
@@ -57106,7 +57098,10 @@ function refreshPick() {
     html = shown.map(rowHtml).join('');
   }
   box.innerHTML = html || '<p>No matches. Try a different search.</p>';
-  box.scrollTop = 0;
+  // The sheet itself is the scroll container (see
+  // pickList): a fresh render starts back at the top.
+  const sh = $('#sheet');
+  if (sh) sh.scrollTop = 0;
 }
 function pickAction(i, isFilter) {
   if (!pickState) return;

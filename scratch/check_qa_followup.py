@@ -57,8 +57,16 @@ check("resLabels" in src and "sizeLabels[s]" in src,
       "L7 preset label wiring missing")
 
 # L8 + L9
-check("#sheet[open].picking" in src and "classList.add('picking')" in src,
-      "L8 picker pinning missing")
+# L8 re-pinned 2026-12-20: the flex pinning layout collapsed the
+# picker sheet to its title bar on real iOS Safari (flex:1 /
+# min-height:0 wrappers around an overflow:auto #results give the
+# dialog no content height). The restored shape is the plain sheet
+# layout of 2026-12-19: no .picking rules anywhere, the sheet keeps
+# its own overflow scroll, and pickList scrolls the sheet itself.
+check("#sheet[open].picking" not in src and "classList.add('picking')" not in src,
+      "L8 restored sheet layout regressed: picker flex pinning is back")
+check("sheetEl.scrollTop +=" in src,
+      "L8 pickList must scroll the sheet to the current choice")
 check('#sheet .pills button[aria-pressed="true"]' in src
       and "min-height: 44px" in src, "L9 filter chips missing")
 
