@@ -7,7 +7,9 @@ page turn names, L5 seed group name, L6 read-only fixed
 values and the summary speed word, L7 Kling preset
 labels, L8 picker pinning, L9 filter chips, L10 one row
 per model name (cheapest route kept, no Option markers;
-re-pinned 2026-12-20 on Jack's order), L12 stem gating, L14
+re-pinned 2026-12-20 on Jack's order; uncensored lanes
+fold in their own class under an Uncensored header),
+L12 stem gating, L14
 the one movie sequence, L15 named states and Reuse
 settings, L16 Explore and Use prompt, L17 audio in Help
 and Pricing.
@@ -77,10 +79,34 @@ check('#sheet .pills button[aria-pressed="true"]' in src
 # markers: one row per model name, cheapest route kept,
 # no "· Option N" naming anywhere in the composer.
 check("function displayName" in src and "function enhDisplayName" in src
-      and "function dedupeByName" in src and "LANE_ALIAS" in src
+      and "function dedupeByName" in src and "function dedupePickerList" in src
+      and "LANE_ALIAS" in src
       and "videoLaneCost" in src, "L10 dedupe machinery missing")
 check("' · Option '" not in src and "+ ' · Option ' +" not in src,
       "L10 Option markers are back")
+# Seedream 5.0 Pro exception (Jack, 2026-12-20): the name
+# keeps seedream5pro, the standard route that takes
+# reference images, over the cheaper seedream5pro_unc
+# route that takes none. The pin keeps later dedupe work
+# from silently reverting Jack's call. The override rides
+# the standard class of the images fold; the unc route
+# survives on its own under the Uncensored header.
+check("const DEDUPE_KEEP = { 'Seedream 5.0 Pro': 'seedream5pro' }" in src
+      and "keepByName" in src
+      and "(a, b) => (a.price || 0) < (b.price || 0), DEDUPE_KEEP, e => !!e.unc)" in src,
+      "Seedream 5.0 Pro dedupe override missing or unwired")
+# Uncensored category (Jack, 2026-12-20): uncensored lanes
+# are their own picker category. They never compete with
+# standard lanes in the fold, and refreshPick renders them
+# after the standard groups under an Uncensored header.
+check("VIDEOS = dedupePickerList" in src and "IMAGES = dedupePickerList" in src
+      and "ENH = dedupePickerList" in src
+      and "e => e.group === 'uncensored'" in src,
+      "L10 uncensored class fold missing")
+check('<div class="tierhead">Uncensored</div>' in src
+      and "unc: !!x.unc" in src
+      and "unc: e.group === 'uncensored'" in src,
+      "L10 Uncensored picker section missing")
 
 # L12
 check("split_stem_advanced" in src and "stem_name" in src

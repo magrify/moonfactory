@@ -55661,11 +55661,34 @@ function tplEntry(pid, name) {
 // the kept lane's id, so id based lookups that name a
 // dropped route (featured cards, mode defaults, workflow
 // engines) land on the survivor instead of missing.
+// Uncensored is its own category (Jack, 2026-12-20):
+// uncensored lanes never compete with standard lanes in
+// the fold and are never folded away by a standard twin.
+// dedupePickerList folds each class on its own and lists
+// the uncensored survivors after the standard ones, and
+// refreshPick renders them under their own Uncensored
+// header. One row per name inside each class.
 let LANE_ALIAS = {};
-function dedupeByName(list, keyOf, cheaper) {
+// Per-name exceptions to cheapest-wins, each one Jack's
+// explicit call. Keep this list small and named: an entry
+// here pins the surviving lane id for a display name even
+// when a cheaper route exists, and future dedupe work
+// must not silently revert it.
+// - "Seedream 5.0 Pro" keeps seedream5pro, the standard
+//   route that takes reference images, over the cheaper
+//   seedream5pro_unc route that takes none (Jack,
+//   2026-12-20).
+const DEDUPE_KEEP = { 'Seedream 5.0 Pro': 'seedream5pro' };
+function dedupeByName(list, keyOf, cheaper, keepByName) {
   const best = new Map();
+  const pinned = new Set();
   for (const e of list) {
     const k = keyOf(e);
+    if (pinned.has(k)) continue;
+    const keepId = keepByName && keepByName[k];
+    if (keepId && (e.pid || e.id) === keepId) {
+      best.set(k, e); pinned.add(k); continue;
+    }
     const cur = best.get(k);
     if (!cur || cheaper(e, cur)) best.set(k, e);
   }
@@ -55678,6 +55701,16 @@ function dedupeByName(list, keyOf, cheaper) {
     if (wid && eid && wid !== eid) LANE_ALIAS[eid] = wid;
   }
   return out;
+}
+// Fold a picker catalog by name inside each class
+// (standard, uncensored) and return the standard
+// survivors followed by the uncensored survivors, so
+// the picker can head the second class on its own.
+function dedupePickerList(list, keyOf, cheaper, keepByName, isUnc) {
+  const std = dedupeByName(list.filter(e => !isUnc(e)),
+    keyOf, cheaper, keepByName);
+  const unc = dedupeByName(list.filter(e => isUnc(e)), keyOf, cheaper);
+  return std.concat(unc);
 }
 function findLane(list, pid) {
   let i = list.findIndex(v => v.pid === pid);
@@ -55741,8 +55774,8 @@ function buildData() {
   }
   VIDEOS.push({ pid: 'short_drama', name: 'Short drama', kind: 'video',
     drama: true, fields: [] });
-  VIDEOS = dedupeByName(VIDEOS, e => e.name,
-    (a, b) => videoLaneCost(a) < videoLaneCost(b));
+  VIDEOS = dedupePickerList(VIDEOS, e => e.name,
+    (a, b) => videoLaneCost(a) < videoLaneCost(b), null, e => !!e.unc);
   for (const m of c.image_models || []) {
     const e = { pid: m.id, name: m.label, kind: 'image',
       sizesRaw: m.sizes || [], sizeLabels: m.size_labels || {},
@@ -55756,8 +55789,8 @@ function buildData() {
     buildImageSizes(e);
     IMAGES.push(e);
   }
-  IMAGES = dedupeByName(IMAGES, e => e.name,
-    (a, b) => (a.price || 0) < (b.price || 0));
+  IMAGES = dedupePickerList(IMAGES, e => e.name,
+    (a, b) => (a.price || 0) < (b.price || 0), DEDUPE_KEEP, e => !!e.unc);
   const regById = {};
   for (const r of (c.studio && c.studio.registry_models) || []) regById[r.id] = r;
   const laneById = {};
@@ -55813,10 +55846,11 @@ function buildData() {
         ({ ...st, lane: LANE_ALIAS[st.lane] || st.lane })) : null,
       category: w.category || '' });
   }
-  ENH = dedupeByName((c.draft_models || []).map(d =>
+  ENH = dedupePickerList((c.draft_models || []).map(d =>
     ({ id: d.id, name: d.label, group: d.group || '',
       tier: d.price_tier == null ? 99 : d.price_tier })),
-    e => cleanEnhName(e.name), (a, b) => a.tier < b.tier);
+    e => cleanEnhName(e.name), (a, b) => a.tier < b.tier, null,
+    e => e.group === 'uncensored');
   FX = ((c.effects && c.effects.items) || []).map(e =>
     ({ id: e.id, name: e.name }));
   DATA_READY = true;
@@ -56044,9 +56078,10 @@ function draftLabLogo(id) {
 // stored draft records and the /api/prompt-help payload
 // keep the real name and id; only what renders changes.
 function enhDisplayName(i) {
-  // One row per cleaned name (Jack, 2026-12-20): buildData
+  // One row per cleaned name in each picker category
+  // (Jack, 2026-12-20): buildData
   // keeps only the cheapest enhancer route for each cleaned
-  // name, so the cleaned name alone identifies the route
+  // name inside its class, so the cleaned name alone identifies the route
   // everywhere it renders and no "· Option N" markers are
   // needed to tell routes apart. Ids and payloads keep the
   // real name; only the display changes.
@@ -57138,10 +57173,19 @@ function refreshPick() {
   // unpriced entries ride last with no header. Search and
   // the filter pills narrow this same grouped list, so a
   // header shows only while its tier has a visible entry.
+  // Uncensored is its own category (Jack, 2026-12-20):
+  // flagged rows never sit inside the standard groups;
+  // they render after them under their own Uncensored
+  // header, in the tiered and the plain rendering alike.
+  // Search narrows both parts the same way, so a name
+  // shows its standard row and its Uncensored row under
+  // their own headers.
+  const stdShown = shown.filter(o => !o.unc);
+  const uncShown = shown.filter(o => o.unc);
   let html;
-  if (shown.some(o => o.tier !== undefined)) {
+  if (stdShown.some(o => o.tier !== undefined)) {
     const rank = o => (o.tier >= 0 && o.tier <= 3) ? o.tier : 4;
-    const grouped = shown.slice().sort((a, b) => rank(a) - rank(b));
+    const grouped = stdShown.slice().sort((a, b) => rank(a) - rank(b));
     let last = -1;
     html = grouped.map(o => {
       const r = rank(o);
@@ -57151,7 +57195,11 @@ function refreshPick() {
       return head + rowHtml(o);
     }).join('');
   } else {
-    html = shown.map(rowHtml).join('');
+    html = stdShown.map(rowHtml).join('');
+  }
+  if (uncShown.length) {
+    html += `<div class="tierhead">Uncensored</div>`
+      + uncShown.map(rowHtml).join('');
   }
   box.innerHTML = html || '<p>No matches. Try a different search.</p>';
   // The sheet itself is the scroll container (see
@@ -57207,8 +57255,9 @@ function audioTierOf(lane) {
   return p <= 0 ? 0 : p <= 10 ? 1 : p <= 75 ? 2 : 3;
 }
 function displayName(x, cats) {
-  // One row per model name (Jack, 2026-12-20): buildData
-  // keeps only the cheapest route for each name, so the
+  // One row per model name in each picker category
+  // (Jack, 2026-12-20): buildData keeps only the cheapest
+  // route for each name inside its class, so the
   // name alone identifies the model everywhere it renders
   // (picker row, toolbar chip, editor header). The QA
   // audit's "· Option N" markers are gone with the
@@ -57256,7 +57305,7 @@ function modelList() {
     } else {
       tier = audioTierOf(x);
     }
-    return { n: named, sub, group, groups, logo, tier };
+    return { n: named, sub, group, groups, logo, tier, unc: !!x.unc };
   });
   if (mode === 0) {
     for (const t of [5, 6, 7, 8, 9]) {
@@ -57290,7 +57339,7 @@ function taskList(videoOnly = false) {
 }
 function enhancerList() {
   pickList('Prompt models', ENH.map((e, i) => ({
-    n: enhDisplayName(i),
+    n: enhDisplayName(i), unc: e.group === 'uncensored',
     logo: (draftLabLogo(e.id) || labLogo(e.id))
       ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
       : ic('wand'),
