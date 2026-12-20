@@ -61,6 +61,12 @@ WHITE_OK = {
               "(logo-labs pass, 2026-12-19)",
     "vidra": "Vidra is VidLab's own model and wears VidLab's "
              "white-on-black mark (logo-labs pass, 2026-12-19)",
+    "acestep": "no color artwork sourceable; the ACE-Step "
+               "wordmark recreation ships monochrome "
+               "(catalog completeness wave, 2026-12-20)",
+    "cassetteai": "no color artwork sourceable; the CassetteAI "
+                  "wordmark recreation ships monochrome "
+                  "(catalog completeness wave, 2026-12-20)",
 }
 
 # Brand color values that must appear in each treated file.
@@ -100,7 +106,7 @@ def check(cond, msg):
 
 
 files = {p.stem: p.read_text() for p in LOGOS.glob("*.svg")}
-check(len(files) == 43, f"expected 43 logo files, found {len(files)}")
+check(len(files) == 45, f"expected 45 logo files, found {len(files)}")
 
 for name, text in sorted(files.items()):
     fills = set(re.findall(r'fill="([^"]+)"', text))

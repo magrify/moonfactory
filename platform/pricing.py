@@ -1209,6 +1209,21 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     "vidu_q3_mix": {"720p": 12.0, "1080p": 15.0},
     # SkyReels V4 Fast via VidLab: $0.08 / $0.11 / $0.28.
     "skyreels_v4_fast": {"480p": 8.0, "720p": 11.0, "1080p": 28.0},
+    # Catalog completeness wave (2026-12-20): three VidLab
+    # models the catalog offered with no lane, priced from
+    # VidLab's own model pages read the same day. LTX 2.5
+    # Pro at $0.16 a second at 720p and $0.23 at 1080p;
+    # Wan 4 Preview at $0.025, $0.05 and $0.10; Wan 4 Prime
+    # at $0.058, $0.116 and $0.231, its dearer plain rates
+    # rather than the cheaper video input rates, so no
+    # sold mode under-recovers.
+    "ltx25_pro": {"720p": 16.0, "1080p": 23.0},
+    "wan4_preview": {"480p": 2.5, "720p": 5.0, "1080p": 10.0},
+    "wan4_prime": {"480p": 5.8, "720p": 11.6, "1080p": 23.1},
+    # Runway Gen-4 Turbo (2026-12-20): Runway's own API
+    # pricing sells it at 5 credits a second, one credit
+    # being $0.01 on Runway's published rate.
+    "gen4_turbo": {"720p": 5.0},
     # SkyReels V4 Standard via VidLab: $0.11 / $0.14 / $0.35.
     "skyreels_v4_std": {"480p": 11.0, "720p": 14.0, "1080p": 35.0},
     # Seedance 1.5 Pro via VidLab (the moderated model; the
@@ -1609,6 +1624,10 @@ MODEL_RESOLUTIONS = {
     "vidu_q3_turbo": ("480p", "720p", "1080p"),
     "vidu_q3_mix": ("720p", "1080p"),
     "skyreels_v4_fast": ("480p", "720p", "1080p"),
+    "ltx25_pro": ("720p", "1080p"),
+    "wan4_preview": ("480p", "720p", "1080p"),
+    "wan4_prime": ("480p", "720p", "1080p"),
+    "gen4_turbo": ("720p",),
     "skyreels_v4_std": ("480p", "720p", "1080p"),
     "seedance15pro": ("480p", "720p", "1080p"),
     "seedance10pro_fast": ("480p", "720p", "1080p"),
@@ -3838,6 +3857,41 @@ IMAGE_LANES = {
         # displaced VidLab rate was $0.04 per image.
         "raw_cents": {"square": 2.5},
     },
+    "flux_kontext_max": {
+        "label": "Flux Kontext Max · $$$", "provider": "kie",
+        "endpoint": "flux-kontext-max",
+        # Catalog completeness wave (2026-12-20): the Max
+        # build of the same Kie market model at Kie's own
+        # $0.05 per image rate (its pricing page, read
+        # 2026-12-20), under the Pro lane's $0.08 fal rate.
+        "raw_cents": {"square": 5.0},
+    },
+    "ideogram46": {
+        "label": "Ideogram 4.6 · $$", "provider": "kie",
+        "endpoint": "ideogram/v4-6-dev-text-to-image",
+        # Catalog completeness wave (2026-12-20): Ideogram
+        # had no lane on any route. Kie's 4.6 Dev endpoint
+        # bills per image by output size, the 2K tier at
+        # $0.025 (its pricing page, read 2026-12-20); every
+        # size this lane sells sits in that tier, and the
+        # dearer 4K tier is not sold until its rate is read
+        # on the same page. Input shape is the endpoint's
+        # own documented one (docs.kie.ai, read 2026-12-20).
+        "raw_cents": {"square": 2.5},
+    },
+    "recraft_v3": {
+        "label": "Recraft V3 · $$", "provider": "fal",
+        "endpoint": "fal-ai/recraft/v3/text-to-image",
+        # Catalog completeness wave (2026-12-20): Recraft
+        # had no lane on any route. fal sells V3 at $0.04
+        # per raster image at every size this lane offers
+        # (fal's own model pages, read 2026-12-20); the
+        # dearer vector output is a separate mode the lane
+        # does not sell.
+        "raw_cents": {"1024x1024": 4.0, "1024x768": 4.0,
+                      "768x1024": 4.0, "1024x576": 4.0,
+                      "576x1024": 4.0},
+    },
     "midjourney_v7": {
         # Midjourney V7 prices by speed mode, not size: relax
         # $0.06, fast $0.07, turbo $0.13. The size keys are
@@ -4429,6 +4483,13 @@ IMAGE_SIZE_LABELS = {
     "wan26_image": {"square": "Square"},
     "zimage_turbo": {"square": "Square"},
     "flux_kontext_pro": {"square": "Square"},
+    "flux_kontext_max": {"square": "Square"},
+    "ideogram46": {"square": "Square"},
+    "recraft_v3": {"1024x1024": "1024 x 1024",
+                   "1024x768": "1024 x 768",
+                   "768x1024": "768 x 1024",
+                   "1024x576": "1024 x 576",
+                   "576x1024": "576 x 1024"},
     "midjourney_v7": {"relax": "Relax speed", "fast": "Fast speed",
                       "turbo": "Turbo speed"},
     "midjourney_v82": {"fast": "Fast speed", "turbo": "Turbo speed"},
@@ -4560,6 +4621,11 @@ IMAGE_ASPECTS = {
     "kling_o1_image": ("16:9", "9:16", "1:1", "4:3", "3:4",
                        "3:2", "2:3", "21:9", "auto"),
     "flux_kontext_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    "flux_kontext_max": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    # Ideogram 4.6 Dev on Kie (2026-12-20): its documented
+    # size presets name these four shapes beside the
+    # square; the submit maps each shape to its preset.
+    "ideogram46": ("16:9", "9:16", "4:3", "3:4"),
     "midjourney_v7": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
     # CometAPI Midjourney lanes (2026-11-27): Midjourney
     # takes the same six non-square ratios through its
@@ -5082,6 +5148,142 @@ AUDIO_LANES = {
         "unit": "generation", "raw_cents": 0.2,
         "utility": True,
         "prompt_optional": True, "takes_lyrics": False,
+    },
+    # Provider catalog completeness wave (2026-12-20): the
+    # rest of fal's featured audio catalog, each lane priced
+    # from fal's own published rate for the endpoint (fal.ai
+    # learn and explore pages and the endpoint schemas, read
+    # 2026-12-20) and shaped from the endpoint's own queue
+    # schema the same day. ElevenLabs sells its full suite
+    # on fal beyond the v3 speech lane wired first: v4 and
+    # Turbo 2.5 speech per thousand characters, Music 2.5
+    # per output minute, Sound Effects v3 per output second,
+    # the voice changer and audio isolation per input
+    # minute, and dubbing per input minute. Stable Audio
+    # 2.5 rides fal at a flat $0.20 a generation, which also
+    # unblocks the model the missing direct Stability key
+    # had parked. The Lyria family rides fal per
+    # generation: 3.5 (price as read from its fal model
+    # page), 3 Pro, 3 Clip and 2. MiniMax Music 2.6 and
+    # Speech 2.8 HD, ACE-Step per output second and
+    # CassetteAI per output minute complete the set.
+    "eleven_v4": {
+        "label": "ElevenLabs v4", "provider": "fal",
+        "endpoint": "elevenlabs/tts/eleven-v4",
+        "kind": "speech",
+        "unit": "1000_characters", "raw_cents": 8.0,
+    },
+    "eleven_turbo25": {
+        "label": "ElevenLabs Turbo 2.5", "provider": "fal",
+        "endpoint": "fal-ai/elevenlabs/tts/turbo-v2.5",
+        "kind": "speech",
+        "unit": "1000_characters", "raw_cents": 5.0,
+    },
+    "eleven_music25": {
+        "label": "ElevenLabs Music 2.5", "provider": "fal",
+        "endpoint": "elevenlabs/music/v2.5",
+        "kind": "music",
+        "unit": "output_second", "raw_cents": 1.0,
+        "max_output_seconds": 600,
+        "takes_lyrics": False,
+    },
+    "eleven_sfx_v3": {
+        "label": "ElevenLabs Sound Effects", "provider": "fal",
+        "endpoint": "elevenlabs/sound-effects/v3",
+        "kind": "scene",
+        "unit": "output_second", "raw_cents": 0.2,
+        "max_output_seconds": 30,
+        "takes_lyrics": False,
+        "prompt_label": "Describe the sound",
+    },
+    "eleven_voice_changer": {
+        "label": "ElevenLabs Voice Changer", "provider": "fal",
+        "endpoint": "fal-ai/elevenlabs/voice-changer",
+        "kind": "speech",
+        "unit": "input_second", "raw_cents": 0.5,
+        "max_input_seconds": 600,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Recording to convert",
+    },
+    "eleven_isolation": {
+        "label": "ElevenLabs Audio Isolation", "provider": "fal",
+        "endpoint": "fal-ai/elevenlabs/audio-isolation",
+        "kind": "speech",
+        "unit": "input_second", "raw_cents": 0.1667,
+        "max_input_seconds": 600,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Recording to clean up",
+    },
+    "eleven_dubbing": {
+        "label": "ElevenLabs Dubbing", "provider": "fal",
+        "endpoint": "fal-ai/elevenlabs/dubbing",
+        "kind": "speech",
+        "unit": "input_second", "raw_cents": 1.0,
+        "max_input_seconds": 600,
+        "prompt_optional": True, "takes_lyrics": False,
+        "prompt_label": "Video or recording to dub",
+    },
+    "stable_audio25": {
+        "label": "Stable Audio 2.5", "provider": "fal",
+        "endpoint": "fal-ai/stable-audio-25/text-to-audio",
+        "kind": "scene",
+        "unit": "generation", "raw_cents": 20.0,
+        "takes_lyrics": False,
+    },
+    "lyria35": {
+        "label": "Lyria 3.5", "provider": "fal",
+        "endpoint": "google/lyria-3.5",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 10.0,
+        "takes_lyrics": False,
+    },
+    "lyria3_pro": {
+        "label": "Lyria 3 Pro", "provider": "fal",
+        "endpoint": "fal-ai/lyria3/pro",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 8.0,
+        "takes_lyrics": False,
+    },
+    "lyria3_clip": {
+        "label": "Lyria 3 Clip", "provider": "fal",
+        "endpoint": "fal-ai/lyria3",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 4.0,
+        "takes_lyrics": False,
+    },
+    "lyria2": {
+        "label": "Lyria 2", "provider": "fal",
+        "endpoint": "fal-ai/lyria2",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 10.0,
+        "takes_lyrics": False,
+    },
+    "minimax_music26": {
+        "label": "MiniMax Music 2.6", "provider": "fal",
+        "endpoint": "fal-ai/minimax-music/v2.6",
+        "kind": "music",
+        "unit": "generation", "raw_cents": 15.0,
+    },
+    "minimax_speech28_hd": {
+        "label": "MiniMax Speech 2.8 HD", "provider": "fal",
+        "endpoint": "fal-ai/minimax/speech-2.8-hd",
+        "kind": "speech",
+        "unit": "1000_characters", "raw_cents": 10.0,
+    },
+    "ace_step": {
+        "label": "ACE-Step", "provider": "fal",
+        "endpoint": "fal-ai/ace-step",
+        "kind": "music",
+        "unit": "output_second", "raw_cents": 0.02,
+        "max_output_seconds": 240,
+    },
+    "cassetteai_music": {
+        "label": "CassetteAI Music", "provider": "fal",
+        "endpoint": "cassetteai/music-generator",
+        "kind": "music",
+        "unit": "output_second", "raw_cents": 0.0334,
+        "max_output_seconds": 360,
+        "takes_lyrics": False,
     },
 }
 

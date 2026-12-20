@@ -81,6 +81,29 @@ _OUTPUTS = {
     "seed_stems": [{"kind": "archive",
                     "note": "Every track in one zip"}],
     "suno_wav": [{"kind": "audio"}],
+    # Catalog completeness wave (2026-12-20): the fal
+    # audio lanes priced in pricing.py the same day. The
+    # dubbing lane hands back the dubbed video when a
+    # video went in and the new voice track beside it.
+    "eleven_v4": [{"kind": "audio"}],
+    "eleven_turbo25": [{"kind": "audio"}],
+    "eleven_music25": [{"kind": "audio"}],
+    "eleven_sfx_v3": [{"kind": "audio"}],
+    "eleven_voice_changer": [{"kind": "audio"}],
+    "eleven_isolation": [{"kind": "audio"}],
+    "eleven_dubbing": [
+        {"kind": "video"},
+        {"kind": "audio",
+         "note": "The dubbed track on its own, included"}],
+    "stable_audio25": [{"kind": "audio"}],
+    "lyria35": [{"kind": "audio"}],
+    "lyria3_pro": [{"kind": "audio"}],
+    "lyria3_clip": [{"kind": "audio"}],
+    "lyria2": [{"kind": "audio"}],
+    "minimax_music26": [{"kind": "audio"}],
+    "minimax_speech28_hd": [{"kind": "audio"}],
+    "ace_step": [{"kind": "audio"}],
+    "cassetteai_music": [{"kind": "audio"}],
 }
 
 # Modes, audio categories and lab names per lane. A lane
@@ -132,6 +155,40 @@ _META = {
                    "categories": ["remix"],
                    "stem_kind": "regenerated"},
     "suno_wav": {"lab": "Suno", "modes": [], "categories": []},
+    "eleven_v4": {"lab": "ElevenLabs", "modes": ["audio"],
+                  "categories": ["voice"]},
+    "eleven_turbo25": {"lab": "ElevenLabs", "modes": ["audio"],
+                       "categories": ["voice"]},
+    "eleven_music25": {"lab": "ElevenLabs", "modes": ["audio"],
+                       "categories": ["music"]},
+    "eleven_sfx_v3": {"lab": "ElevenLabs", "modes": ["audio"],
+                      "categories": ["sound_effects"]},
+    "eleven_voice_changer": {"lab": "ElevenLabs",
+                             "modes": ["video", "audio"],
+                             "categories": ["voice"]},
+    "eleven_isolation": {"lab": "ElevenLabs", "modes": ["audio"],
+                         "categories": ["voice"]},
+    "eleven_dubbing": {"lab": "ElevenLabs",
+                       "modes": ["video", "audio"],
+                       "categories": ["voice"]},
+    "stable_audio25": {"lab": "Stability AI", "modes": ["audio"],
+                       "categories": ["music", "sound_effects"]},
+    "lyria35": {"lab": "Google", "modes": ["audio"],
+                "categories": ["music"]},
+    "lyria3_pro": {"lab": "Google", "modes": ["audio"],
+                   "categories": ["music"]},
+    "lyria3_clip": {"lab": "Google", "modes": ["audio"],
+                    "categories": ["music"]},
+    "lyria2": {"lab": "Google", "modes": ["audio"],
+               "categories": ["music"]},
+    "minimax_music26": {"lab": "MiniMax", "modes": ["audio"],
+                        "categories": ["music"]},
+    "minimax_speech28_hd": {"lab": "MiniMax", "modes": ["audio"],
+                            "categories": ["voice"]},
+    "ace_step": {"lab": "ACE-Step", "modes": ["audio"],
+                 "categories": ["music"]},
+    "cassetteai_music": {"lab": "CassetteAI", "modes": ["audio"],
+                         "categories": ["music"]},
 }
 
 # The role each attachment kind plays on a lane, in the
@@ -160,6 +217,14 @@ _ROLES = {
     "seed_translation": {"videos": "Video to translate",
                          "files": "Subtitle file"},
     "open_suno": {"midis": "Melody file"},
+    "eleven_voice_changer": {"audios": "Recording to convert"},
+    "eleven_isolation": {"audios": "Recording to clean up",
+                         "videos": "Video to clean up"},
+    "eleven_dubbing": {"videos": "Video to dub",
+                       "audios": "Recording to dub"},
+    "lyria35": {"images": "Picture to write music for"},
+    "lyria3_pro": {"images": "Picture to write music for"},
+    "lyria3_clip": {"images": "Picture to write music for"},
 }
 
 # Provider limits that are not billing facts: the longest
@@ -182,6 +247,10 @@ _LIMITS = {
 # not wired, named so a missing feature is never mistaken
 # for a provider limit.
 _KNOWN_GAPS = {
+    "minimax_speech28_hd": [
+        "The endpoint takes a voice pick from MiniMax's "
+        "own voice list; the lane speaks in the endpoint's "
+        "default voice until that list is wired as a picker"],
     "seed_translation": [
         "Glossaries ride the endpoint but need a term list "
         "editor the studio does not have yet"],
@@ -273,7 +342,11 @@ WORKFLOWS = [
     {"id": "make_song", "title": "Make a song",
      "modes": ["audio"], "category": "music",
      "output_kind": "audio",
-     "models": ["open_suno", "minimax_music2"],
+     "models": ["open_suno", "minimax_music2",
+                "minimax_music26", "lyria35", "lyria3_pro",
+                "lyria3_clip", "lyria2", "eleven_music25",
+                "ace_step", "cassetteai_music",
+                "stable_audio25"],
      "suggest_when": ["images", "audios", "midis"]},
     {"id": "score_scene", "title": "Compose a scene",
      "modes": ["audio"], "category": "music",
@@ -283,7 +356,9 @@ WORKFLOWS = [
     {"id": "speak_text", "title": "Speak text",
      "modes": ["audio"], "category": "voice",
      "output_kind": "audio",
-     "models": ["elevenlabs_v3"], "suggest_when": []},
+     "models": ["elevenlabs_v3", "eleven_v4",
+                "eleven_turbo25", "minimax_speech28_hd"],
+     "suggest_when": []},
     {"id": "voice_scene", "title": "Voice a scene",
      "modes": ["audio"], "category": "voice",
      "output_kind": "audio",
@@ -292,12 +367,13 @@ WORKFLOWS = [
     {"id": "change_voice", "title": "Change the voice",
      "modes": ["video", "audio"], "category": "voice",
      "output_kind": "audio",
-     "models": ["runway_sts"],
+     "models": ["runway_sts", "eleven_voice_changer"],
      "suggest_when": ["audios", "videos"]},
     {"id": "dub_video", "title": "Dub a video",
      "modes": ["video", "audio"], "category": "voice",
      "output_kind": "audio",
-     "models": ["seed_dubbing"], "suggest_when": ["videos"]},
+     "models": ["seed_dubbing", "eleven_dubbing"],
+     "suggest_when": ["videos"]},
     {"id": "translate_video", "title": "Translate a video",
      "modes": ["video", "audio"], "category": "voice",
      "output_kind": "video",
@@ -316,7 +392,8 @@ WORKFLOWS = [
     {"id": "sound_from_words", "title": "Sound from words",
      "modes": ["audio"], "category": "sound_effects",
      "output_kind": "audio",
-     "models": ["sonilo_text_sfx"], "suggest_when": []},
+     "models": ["sonilo_text_sfx", "eleven_sfx_v3",
+                "stable_audio25"], "suggest_when": []},
     {"id": "sound_scene", "title": "Sound a scene",
      "modes": ["audio"], "category": "sound_effects",
      "output_kind": "audio",

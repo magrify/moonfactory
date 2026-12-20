@@ -117,7 +117,7 @@ check("3.00" not in opts[PICK]["label"]
 check(SRC.count('"draft_models": llm_providers.draft_model_options()') >= 2,
       "the studio and Shorts/Drama configs serve the one "
       "draft model projection")
-check("ENH = (c.draft_models || []).map(d =>" in SRC,
+check("ENH = dedupePickerList((c.draft_models || []).map(d =>" in SRC,
       "the composer builds its Enhance picker from the "
       "served projection")
 served_ids = [o["id"] for o in llm_providers.draft_model_options()]

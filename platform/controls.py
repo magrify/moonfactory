@@ -550,6 +550,22 @@ VIDEO_CONTROLS = {
                     "inputs": {"references": ("images",)}},
     "skyreels_v4_fast": {"controls": (),
                          "inputs": {"end_frame": True}},
+    # Catalog completeness wave (2026-12-20): the Wan 4
+    # pair takes the Seedance boost lane's input set on
+    # VidLab (frames plus references of every kind, sound
+    # on by default with its switch), LTX 2.5 Pro takes a
+    # start image only, and Gen-4 Turbo mirrors Gen-4.5.
+    "wan4_preview": {
+        "controls": (_sound("vidlab"), _seed("vidlab")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "wan4_prime": {
+        "controls": (_sound("vidlab"), _seed("vidlab")),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "ltx25_pro": {"controls": (_seed("vidlab"),),
+                  "inputs": {"end_frame": True}},
+    "gen4_turbo": {"controls": (_seed("runway"),), "inputs": {}},
     "skyreels_v4_std": {"controls": (),
                         "inputs": {"end_frame": True}},
     "pixverse_v6_max": {"controls": (
@@ -711,6 +727,28 @@ IMAGE_CONTROLS = {
                     "inputs": {"references": 4}},
     "flux_kontext_pro": {"controls": (_seed("vidlab"),), "inputs": {},
                          "prompt_max": 20000},
+    "flux_kontext_max": {"controls": (_seed("vidlab"),), "inputs": {},
+                         "prompt_max": 20000},
+    # Ideogram 4.6 Dev on Kie (2026-12-20): its documented
+    # input takes the prompt, a size preset the submit maps
+    # from the picked shape, the prompt expansion switch
+    # and a seed. Text only: the edit endpoint is a
+    # separate Kie model whose input shape is not wired.
+    "ideogram46": {"controls": (
+        _enhance("kie", "enable_prompt_expansion"),
+        _seed("kie")), "inputs": {}, "prompt_max": 5000},
+    # Recraft V3 on fal (2026-12-20): its schema's style
+    # pick, top level families only; the size rides the
+    # picked pixel size at submit.
+    "recraft_v3": {"controls": (
+        {"id": "style", "type": "select", "label": "Style",
+         "optional": True,
+         "options": (("realistic_image", "Realistic"),
+                     ("digital_illustration", "Illustration"),
+                     ("vector_illustration", "Vector")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "style"}},),
+        "inputs": {}},
     "flux3_klein_base": {"controls": (
         _negative("unifically", 1000), _steps("unifically"),
         {"id": "guidance", "type": "number", "label": "Prompt strength",
@@ -1444,6 +1482,321 @@ AUDIO_CONTROLS = {
     # off composer settings, so it declares no controls.
     "suno_wav": {"controls": (), "inputs": {},
                  "prompt_max": 5000},
+    # Catalog completeness wave (2026-12-20): controls for
+    # the fal audio lanes added the same day, each read from
+    # the endpoint's own queue schema on fal. The ElevenLabs
+    # speech pair takes the v3 lane's settings; v4 adds its
+    # similarity setting, which its schema names.
+    "eleven_v4": {"controls": (
+        {"id": "voice", "type": "select", "label": "Voice",
+         "optional": True, "options": _ELEVENLABS_VOICES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "voice"}},
+        {"id": "language_code", "type": "select",
+         "label": "Language", "optional": True,
+         "options": _AUDIO_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "language_code"}},
+        {"id": "stability", "type": "number", "label": "Stability",
+         "help": "Higher holds one tone. Lower moves more.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "stability"}},
+        {"id": "similarity_boost", "type": "number",
+         "label": "Voice match",
+         "help": "How closely the speech follows the picked voice.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "similarity_boost"}},
+        {"id": "apply_text_normalization", "type": "select",
+         "label": "Reading numbers and dates", "optional": True,
+         "options": (("auto", "Let the model decide"),
+                     ("on", "Always read them out"),
+                     ("off", "Read them as written")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "apply_text_normalization"}},
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3_44100_128", "MP3 standard"),
+                     ("mp3_44100_192", "MP3 high"),
+                     ("mp3_44100_64", "MP3 small"),
+                     ("mp3_22050_32", "MP3 smallest")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "output_format"}}),
+        "inputs": {}, "prompt_max": 5000},
+    "eleven_turbo25": {"controls": (
+        {"id": "voice", "type": "select", "label": "Voice",
+         "optional": True, "options": _ELEVENLABS_VOICES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "voice"}},
+        {"id": "language_code", "type": "select",
+         "label": "Language", "optional": True,
+         "options": _AUDIO_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "language_code"}},
+        {"id": "stability", "type": "number", "label": "Stability",
+         "help": "Higher holds one tone. Lower moves more.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "stability"}},
+        {"id": "apply_text_normalization", "type": "select",
+         "label": "Reading numbers and dates", "optional": True,
+         "options": (("auto", "Let the model decide"),
+                     ("on", "Always read them out"),
+                     ("off", "Read them as written")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "apply_text_normalization"}},
+        {"id": "output_format", "type": "select",
+         "label": "File type", "optional": True,
+         "options": (("mp3_44100_128", "MP3 standard"),
+                     ("mp3_44100_192", "MP3 high"),
+                     ("mp3_44100_64", "MP3 small"),
+                     ("mp3_22050_32", "MP3 smallest")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "output_format"}}),
+        "inputs": {}, "prompt_max": 5000},
+    # ElevenLabs Music 2.5 (2026-12-20): a prompt and an
+    # instrumental switch; the length rides the endpoint's
+    # own default and the delivered seconds settle the bill.
+    "eleven_music25": {"controls": (
+        {"id": "instrumental", "type": "toggle",
+         "label": "Instrumental only",
+         "help": "Music with no singing.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "force_instrumental"}},),
+        "inputs": {}, "prompt_max": 4100},
+    # ElevenLabs Sound Effects v3 (2026-12-20): the words
+    # ride the schema's text field, the length caps at
+    # thirty seconds, and the loop and influence settings
+    # are the schema's own.
+    "eleven_sfx_v3": {"controls": (
+        {"id": "duration", "type": "number",
+         "label": "Length in seconds",
+         "help": "How long the sound runs.",
+         "optional": True, "min": 0.5, "max": 30,
+         "step": 0.5,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "duration_seconds"}},
+        {"id": "loop", "type": "toggle",
+         "label": "Loop the sound",
+         "help": "The sound repeats without a seam.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "loop"}},
+        {"id": "prompt_influence", "type": "number",
+         "label": "Follow the words",
+         "help": "Higher follows your description harder.",
+         "optional": True, "min": 0, "max": 1, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "prompt_influence"}}),
+        "inputs": {}, "prompt_max": 5000},
+    # ElevenLabs voice changer (2026-12-20): one recording
+    # in, the same performance out in the picked voice.
+    "eleven_voice_changer": {"controls": (
+        {"id": "voice", "type": "select", "label": "New voice",
+         "optional": True, "options": _ELEVENLABS_VOICES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "voice"}},
+        {"id": "model_id", "type": "select",
+         "label": "Conversion model", "optional": True,
+         "options": (("eleven_multilingual_sts_v2",
+                      "Multilingual"),
+                     ("eleven_english_sts_v2", "English"),
+                     ("eleven_voice_changer_v2",
+                      "Voice Changer")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "model_id"}},
+        {"id": "remove_background_noise", "type": "toggle",
+         "label": "Remove background noise",
+         "help": "Cleans the recording while it converts.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "remove_background_noise"}}),
+        "inputs": {"references": ("audios",),
+                   "reference_total": 1,
+                   "max_audios": 1, "min_audios": 1},
+        "prompt_max": 5000},
+    # ElevenLabs audio isolation (2026-12-20): one recording
+    # or video in, the isolated voice track out, no settings.
+    "eleven_isolation": {"controls": (),
+        "inputs": {"references": ("audios", "videos"),
+                   "reference_total": 1,
+                   "max_audios": 1, "max_videos": 1,
+                   "min_total": 1},
+        "prompt_max": 5000},
+    # ElevenLabs dubbing (2026-12-20): one video or
+    # recording in and a target language, which the schema
+    # requires; the submit sends English when nothing is
+    # picked, and the pick here names it first.
+    "eleven_dubbing": {"controls": (
+        {"id": "target_language", "type": "select",
+         "label": "New language",
+         "default": "en", "send_default": True,
+         "options": _AUDIO_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "target_lang"}},
+        {"id": "source_language", "type": "select",
+         "label": "Spoken language", "optional": True,
+         "options": _AUDIO_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "source_lang"}},
+        {"id": "num_speakers", "type": "int",
+         "label": "Speakers",
+         "help": "How many voices speak in the source.",
+         "optional": True, "min": 1, "max": 50,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "num_speakers"}}),
+        "inputs": {"references": ("videos", "audios"),
+                   "reference_total": 1,
+                   "max_videos": 1, "max_audios": 1,
+                   "min_total": 1},
+        "prompt_max": 5000},
+    # Stable Audio 2.5 (2026-12-20): a prompt and a length
+    # up to the endpoint's own 190 second cap.
+    "stable_audio25": {"controls": (
+        {"id": "duration", "type": "int",
+         "label": "Length in seconds",
+         "help": "How long the audio runs.",
+         "optional": True, "min": 1, "max": 190,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "seconds_total"}},),
+        "inputs": {}, "prompt_max": 5000},
+    # The Lyria family on fal (2026-12-20): a prompt, an
+    # optional leave out line, and on the 3.5 and 3 Pro
+    # endpoints one picture the song can be written from.
+    "lyria35": {"controls": (
+        {"id": "negative_prompt", "type": "text",
+         "label": "Leave out",
+         "help": "Sounds the song should avoid.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "negative_prompt"}},),
+        "inputs": {"references": ("images",),
+                   "reference_total": 1, "max_images": 1},
+        "prompt_max": 5000},
+    "lyria3_pro": {"controls": (
+        {"id": "negative_prompt", "type": "text",
+         "label": "Leave out",
+         "help": "Sounds the song should avoid.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "negative_prompt"}},),
+        "inputs": {"references": ("images",),
+                   "reference_total": 1, "max_images": 1},
+        "prompt_max": 5000},
+    "lyria3_clip": {"controls": (
+        {"id": "negative_prompt", "type": "text",
+         "label": "Leave out",
+         "help": "Sounds the song should avoid.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "negative_prompt"}},),
+        "inputs": {"references": ("images",),
+                   "reference_total": 1, "max_images": 1},
+        "prompt_max": 5000},
+    "lyria2": {"controls": (
+        {"id": "negative_prompt", "type": "text",
+         "label": "Leave out",
+         "help": "Sounds the song should avoid.",
+         "optional": True, "max_chars": 1000, "gate_text": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "negative_prompt"}},),
+        "inputs": {}, "prompt_max": 5000},
+    # MiniMax Music 2.6 (2026-12-20): the Music 2.0 lane's
+    # sound settings under the v2.6 schema's own names,
+    # plus its instrumental switch and lyrics switch.
+    "minimax_music26": {"controls": (
+        {"id": "instrumental", "type": "toggle",
+         "label": "Instrumental only",
+         "help": "Music with no singing.",
+         "default": False, "send_default": True,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "is_instrumental"}},
+        {"id": "sample_rate", "type": "select",
+         "label": "Sample rate", "optional": True,
+         "options": (("16000", "16000 Hz"),
+                     ("24000", "24000 Hz"),
+                     ("32000", "32000 Hz"),
+                     ("44100", "44100 Hz")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "sample_rate")}},
+        {"id": "bitrate", "type": "select", "label": "Bitrate",
+         "optional": True,
+         "options": (("32000", "32 kbps"), ("64000", "64 kbps"),
+                     ("128000", "128 kbps"),
+                     ("256000", "256 kbps")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "bitrate")}},
+        {"id": "format", "type": "select", "label": "File type",
+         "optional": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("audio_setting", "format")}}),
+        "inputs": {}, "prompt_max": 3000},
+    # MiniMax Speech 2.8 HD (2026-12-20): the text rides
+    # the schema's prompt field and the answer must come
+    # back as a file address, both handled at submit. The
+    # speed and pitch settings ride the schema's voice
+    # settings group.
+    "minimax_speech28_hd": {"controls": (
+        {"id": "speed", "type": "number", "label": "Speed",
+         "help": "Higher speaks faster.",
+         "optional": True, "min": 0.5, "max": 2, "step": 0.05,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("voice_setting", "speed")}},
+        {"id": "pitch", "type": "int", "label": "Pitch",
+         "help": "Higher raises the voice.",
+         "optional": True, "min": -12, "max": 12,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": ("voice_setting", "pitch")}}),
+        "inputs": {}, "prompt_max": 5000},
+    # ACE-Step (2026-12-20): the words ride the schema's
+    # tags field and the lyrics the lyrics field, both
+    # mapped at submit; the length is the schema's own
+    # duration.
+    "ace_step": {"controls": (
+        {"id": "duration", "type": "number",
+         "label": "Length in seconds",
+         "help": "How long the song runs.",
+         "optional": True, "min": 10, "max": 240,
+         "step": 1,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "duration"}},),
+        "inputs": {}, "prompt_max": 3000},
+    # CassetteAI (2026-12-20): a prompt and a required
+    # length, which the submit fills at thirty seconds
+    # when nothing is picked.
+    "cassetteai_music": {"controls": (
+        {"id": "duration", "type": "int",
+         "label": "Length in seconds",
+         "help": "How long the song runs.",
+         "optional": True, "min": 10, "max": 360,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "duration"}},),
+        "inputs": {}, "prompt_max": 3000},
 }
 
 _TYPES = ("toggle", "select", "int", "number", "text")

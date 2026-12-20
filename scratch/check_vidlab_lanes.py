@@ -97,8 +97,8 @@ vidlab_models = sorted(
 # seven lanes off VidLab (Kling 4.0, Kling O1, Kling 2.6
 # Standard, Wan 2.7, Hailuo 2.3 Fast, Seedance 1.0 Pro
 # Fast, and Seedance 2.5 Flash's base route).
-check(len(vidlab_models) == 12,
-      f"expected 12 vidlab video models, found {len(vidlab_models)}")
+check(len(vidlab_models) == 15,
+      f"expected 15 vidlab video models, found {len(vidlab_models)}")
 model_ids = {m["id"] for m in app.MODELS}
 for model in vidlab_models:
     check(model in model_ids, f"{model} missing from MODELS")

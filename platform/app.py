@@ -5337,6 +5337,20 @@ VIDEO_ASPECTS = {
               "reference": ("9:16", "16:9")},
     "ltx25_fast": {m: ("9:16", "16:9")
                    for m in ("text", "image", "reference")},
+    # LTX 2.5 Pro on VidLab (2026-12-20): its page names
+    # three shapes and no reference mode.
+    "ltx25_pro": {"text": ("16:9", "9:16", "1:1"),
+                  "image": ("16:9", "9:16", "1:1"),
+                  "reference": ()},
+    # Wan 4 pair on VidLab (2026-12-20): six shapes on
+    # every mode, the Luma set.
+    "wan4_preview": {m: _SIX_ASPECTS
+                     for m in ("text", "image", "reference")},
+    "wan4_prime": {m: _SIX_ASPECTS
+                   for m in ("text", "image", "reference")},
+    "gen4_turbo": {"text": ("9:16", "16:9"),
+                   "image": _SIX_ASPECTS,
+                   "reference": ("9:16", "16:9")},
     "vidu_q3": {m: _FIVE_ASPECTS
                 for m in ("text", "image", "reference")},
     "vidu_q4": {"text": _FIVE_ASPECTS, "image": (),
@@ -5553,6 +5567,12 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "vidra3": 20000,
     "vidlab2": 20000,
     "skyreels_v4_fast": 20000,
+    # Catalog completeness wave (2026-12-20): VidLab
+    # publishes 20,000 character prompts for the three
+    # models wired there the same day.
+    "ltx25_pro": 20000,
+    "wan4_preview": 20000,
+    "wan4_prime": 20000,
     "skyreels_v4_std": 20000,
     "wan27": 5000,
     "seedance2": 5000,
@@ -5953,6 +5973,10 @@ MODELS = [
     {"id": "vidu_q3_turbo", "label": "Vidu Q3 Turbo", "paid_only": True},
     {"id": "vidu_q3_mix", "label": "Vidu Q3 Mix", "paid_only": True},
     {"id": "skyreels_v4_fast", "label": "SkyReels V4 Fast", "paid_only": True},
+    {"id": "ltx25_pro", "label": "LTX 2.5 Pro", "paid_only": True},
+    {"id": "wan4_preview", "label": "Wan 4 Preview", "paid_only": True},
+    {"id": "wan4_prime", "label": "Wan 4 Prime", "paid_only": True},
+    {"id": "gen4_turbo", "label": "Runway Gen-4 Turbo", "paid_only": True},
     {"id": "skyreels_v4_std", "label": "SkyReels V4 Standard", "paid_only": True},
     {"id": "seedance15pro", "label": "Seedance 1.5 Pro", "paid_only": True},
     {"id": "seedance10pro_fast", "label": "Seedance 1.0 Pro Fast", "paid_only": True},
@@ -6826,6 +6850,7 @@ PER_SECOND_MODELS = (
     "kling_o1", "kling_o3", "kling_o3_pro",
     "hailuo23_fast", "minimax_h3_max", "vidu_q3_pro",
     "vidu_q3_turbo", "vidu_q3_mix", "skyreels_v4_fast",
+    "ltx25_pro", "wan4_preview", "wan4_prime", "gen4_turbo",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
     "pixverse_v6_max",
     # UnificAlly catalog wiring (2026-11-27).
@@ -7004,6 +7029,10 @@ MODEL_PROVIDER = {
     "vidu_q3_turbo": "vidu",
     "vidu_q3_mix": "vidlab",
     "skyreels_v4_fast": "vidlab",
+    "ltx25_pro": "vidlab",
+    "wan4_preview": "vidlab",
+    "wan4_prime": "vidlab",
+    "gen4_turbo": "runway",
     "skyreels_v4_std": "vidlab",
     "seedance15pro": "toapis",
     "seedance10pro_fast": "unifically",
@@ -7370,6 +7399,14 @@ LANE_AUDIO = {
                       "note": "no audio mode published on the wired route; music and voice run in post"},
     "vidu_q3_mix": {"native_speech": False, "native_audio": False,
                     "note": "no audio mode published on the wired route; music and voice run in post"},
+    "ltx25_pro": {"native_speech": True, "native_audio": True,
+                  "note": "LTX 2.5 Pro generates native sound in the same pass (VidLab's model page, read 2026-12-20)"},
+    "wan4_preview": {"native_speech": True, "native_audio": True,
+                     "note": "Wan 4 Preview generates sound in the same pass, on by default (VidLab's model page, read 2026-12-20)"},
+    "wan4_prime": {"native_speech": True, "native_audio": True,
+                   "note": "Wan 4 Prime generates sound in the same pass, on by default (VidLab's model page, read 2026-12-20)"},
+    "gen4_turbo": {"native_speech": False, "native_audio": False,
+                   "note": "silent on the wired route; music and voice run in post"},
     "skyreels_v4_fast": {"native_speech": False, "native_audio": False,
                          "note": "silent on the wired route; music and voice run in post"},
     "skyreels_v4_std": {"native_speech": False, "native_audio": False,
@@ -10898,6 +10935,10 @@ MODEL_DURATION_BOUNDS = {
     "vidu_q3_turbo": (3, 15),
     "vidu_q3_mix": (3, 15),
     "skyreels_v4_fast": (3, 15),
+    "ltx25_pro": (6, 10),
+    "wan4_preview": (2, 45),
+    "wan4_prime": (2, 45),
+    "gen4_turbo": (5, 10),
     "skyreels_v4_std": (3, 15),
     "seedance15pro": (4, 12),
     # Seedance 1.0 Pro Fast on UnificAlly (2026-11-27):
@@ -10982,6 +11023,12 @@ MODEL_DURATION_STEPS = {
     # (fal's LTX API docs, read 2026-11-17; the maker's facts
     # page caps the family at 20 seconds).
     "ltx25_fast": (6, 8, 10, 12, 14, 16, 18, 20),
+    # LTX 2.5 Pro on VidLab (2026-12-20): its page lists
+    # exactly 6, 8 and 10 second outputs.
+    "ltx25_pro": (6, 8, 10),
+    # Runway Gen-4 Turbo (2026-12-20): the Gen-4 family's
+    # documented 5 and 10 second outputs.
+    "gen4_turbo": (5, 10),
     # Grok Imagine spicy on Kie (2026-11-27): the
     # text-to-video schema's own published duration options.
     "grok_unc": (6, 10, 15),
@@ -11173,6 +11220,10 @@ MODEL_REF_CAPS = {
     # input caps on the route.
     "seedance25_boost": (30, 10, 10),
     "vidra3": (30, 10, 10),
+    # Wan 4 pair on VidLab (2026-12-20): their pages cap
+    # references at 50 images, 10 videos and 10 audios.
+    "wan4_preview": (50, 10, 10),
+    "wan4_prime": (50, 10, 10),
     # Reference billing is not exact, so references are
     # not sold. Frames and the basic settings stay.
     "wan27": (0, 0, 0),
@@ -11237,6 +11288,7 @@ MODEL_REF_CAPS = {
         "pixverse_v6", "runway_gen45", "vidlab2",
         "hailuo23_fast", "vidu_q3_pro", "vidu_q3_turbo",
         "skyreels_v4_fast", "skyreels_v4_std",
+        "ltx25_pro", "gen4_turbo",
         "pixverse_v6_max", "wan22_unc", "wan3_unc",
         "seedance25_unc", "vidu_q3_unc", "wan26_unc",
         "wan27_unc", "wan3pro_unc", "wan3prime_unc",
@@ -11635,6 +11687,10 @@ TEXT_IMAGE_ONLY_MODELS = (
     "kling26_pro", "vidu_q3_pro", "vidu_q3_turbo", "skyreels_v4_fast",
     "skyreels_v4_std", "seedance15pro", "seedance10pro_fast",
     "pixverse_v6_max",
+    # Catalog completeness wave (2026-12-20): LTX 2.5 Pro
+    # publishes no reference inputs on VidLab, and Runway
+    # Gen-4 Turbo takes a start image only on Runway's API.
+    "ltx25_pro", "gen4_turbo",
     # UnificAlly catalog wiring (2026-11-27): lanes whose
     # schemas publish no reference inputs (a prompt, a
     # start image, or frames only).
@@ -12003,6 +12059,26 @@ VIDLAB_VIDEO_MODELS = {
                          "rate_variants": {"480p": "480p",
                                            "720p": "720p",
                                            "1080p": "1080p"}},
+    # Catalog completeness wave (2026-12-20): LTX 2.5 Pro
+    # takes a prompt or a start image on VidLab's page;
+    # the Wan 4 pair takes the family's full input set,
+    # frames, references of every kind and sound on by
+    # default, the same shape as the Seedance boost lane.
+    "ltx25_pro": {"slug": "ltx-2.5-pro",
+                  "rate_variants": {"720p": "720p",
+                                    "1080p": "1080p"}},
+    "wan4_preview": {"slug": "wan-4-preview", "audio": True,
+                     "end_image": True, "video_input": "videos",
+                     "audio_inputs": True,
+                     "rate_variants": {"480p": "480p",
+                                       "720p": "720p",
+                                       "1080p": "1080p"}},
+    "wan4_prime": {"slug": "wan-4-prime", "audio": True,
+                   "end_image": True, "video_input": "videos",
+                   "audio_inputs": True,
+                   "rate_variants": {"480p": "480p",
+                                     "720p": "720p",
+                                     "1080p": "1080p"}},
     "skyreels_v4_std": {"slug": "skyreels-v4-std",
                         "end_image": True,
                         "rate_variants": {"480p": "480p",
@@ -17212,7 +17288,17 @@ document.getElementById('go').onclick = async () => {{
                 dynamic_quote, job["id"])
         elif provider == "fal":
             payload = {"prompt": prompt, "num_images": 1}
-            if lane.get("fal_resolution"):
+            if job["image_model"] == "recraft_v3":
+                # Recraft V3 (2026-12-20): its fal schema
+                # takes no image count; the size rides as
+                # the explicit dimensions object its schema
+                # names, and the style pick lands through
+                # the controls below.
+                w, h = size.split("x", 1)
+                payload = {"prompt": prompt,
+                           "image_size": {"width": int(w),
+                                          "height": int(h)}}
+            elif lane.get("fal_resolution"):
                 # Resolution-enum lanes (FLUX 3.1, 2026-12-04):
                 # fal's schema for these models takes the tier
                 # as a lowercase resolution value and the shape
@@ -17424,16 +17510,41 @@ document.getElementById('go').onclick = async () => {{
             # rides createTask like the video lanes, with the
             # exact flux-kontext-pro build named in the input.
             tier, _, aspect = size.partition("-")
-            image_input = {"prompt": prompt, "model": endpoint,
-                           "aspect_ratio": aspect or "1:1",
-                           "output_format": "png"}
-            if source_image:
-                image_input["input_image"] = _beatapi_media_url(
-                    source_image, "edit-source")
-            data = _submit_post(
-                job, f"{KIE_BASE}/api/v1/jobs/createTask",
-                _api_headers("kie"),
-                {"model": "flux1-kontext", "input": image_input})
+            if job["image_model"] == "ideogram46":
+                # Ideogram 4.6 Dev (2026-12-20): the endpoint
+                # id is the createTask model itself, and its
+                # documented input takes the prompt and a
+                # size preset, which the picked shape names
+                # here (docs.kie.ai, read 2026-12-20).
+                preset = {"1:1": "square_hd",
+                          "4:3": "landscape_4_3",
+                          "3:4": "portrait_4_3",
+                          "16:9": "landscape_16_9",
+                          "9:16": "portrait_16_9"}.get(
+                              aspect or "1:1", "square_hd")
+                image_input = {"prompt": prompt,
+                               "image_size": preset}
+                controls.apply_controls(
+                    image_input, "image", job["image_model"],
+                    job.get("controls") or {}, "kie")
+                data = _submit_post(
+                    job, f"{KIE_BASE}/api/v1/jobs/createTask",
+                    _api_headers("kie"),
+                    {"model": endpoint, "input": image_input})
+            else:
+                image_input = {"prompt": prompt,
+                               "model": endpoint,
+                               "aspect_ratio": aspect or "1:1",
+                               "output_format": "png"}
+                if source_image:
+                    image_input["input_image"] = \
+                        _beatapi_media_url(
+                            source_image, "edit-source")
+                data = _submit_post(
+                    job, f"{KIE_BASE}/api/v1/jobs/createTask",
+                    _api_headers("kie"),
+                    {"model": "flux1-kontext",
+                     "input": image_input})
             payload = data.get("data") or {}
             task_id = (payload.get("taskId")
                        or payload.get("task_id") or payload.get("id"))
@@ -19149,6 +19260,16 @@ document.getElementById('go').onclick = async () => {{
             raise HTTPException(
                 status_code=422,
                 detail="this model needs a start image or reference images",
+            )
+        if model == "gen4_turbo" and mode == "text" \
+                and not for_quote:
+            # Runway Gen-4 Turbo (2026-12-20) animates a
+            # start image only on Runway's API; it has no
+            # text-to-video mode. Create refuses; a quote
+            # still prices the composition.
+            raise HTTPException(
+                status_code=422,
+                detail="this model needs a start image",
             )
         if model in ("wan3_omni_ref", "happyhorse_ref",
                      "kling_o3_vref", "happyhorse_edit") \
@@ -22702,14 +22823,21 @@ document.getElementById('go').onclick = async () => {{
         }
         ratio = runway_ratios.get(
             (params["resolution"], params["aspect_ratio"]), "720:1280")
+        # Gen-4 Turbo (2026-12-20) rides the same endpoints
+        # under its own model id; create already refused a
+        # prompt-only job for it, so it only ever lands here
+        # with a start image.
+        runway_model = {"runway_gen45": "gen4.5",
+                        "gen4_turbo": "gen4_turbo"}.get(
+                            job["model"], "gen4.5")
         if params["mode"] == "image":
-            payload = {"model": "gen4.5",
+            payload = {"model": runway_model,
                        "promptImage": _data_uri(params["start_image"]),
                        "promptText": prompt, "ratio": ratio,
                        "duration": params["duration"]}
             url = f"{RUNWAY_BASE}/v1/image_to_video"
         else:
-            payload = {"model": "gen4.5", "promptText": prompt,
+            payload = {"model": runway_model, "promptText": prompt,
                        "ratio": ratio,
                        "duration": params["duration"]}
             url = f"{RUNWAY_BASE}/v1/text_to_video"
@@ -28013,8 +28141,69 @@ document.getElementById('login').addEventListener('submit', async event => {{
         picked = job.get("controls") or {}
         if provider == "fal":
             refs = job.get("audio_refs") or {}
-            if job["audio_model"] == "elevenlabs_v3":
+            if job["audio_model"] in ("elevenlabs_v3",
+                                      "eleven_v4",
+                                      "eleven_turbo25"):
                 payload = {"text": prompt}
+            elif job["audio_model"] == "eleven_music25":
+                # Music 2.5 takes the prompt alone; its
+                # length rides the endpoint default and the
+                # delivered seconds settle the bill.
+                payload = {"prompt": prompt}
+            elif job["audio_model"] == "eleven_sfx_v3":
+                # The schema names the words text, like the
+                # speech endpoints.
+                payload = {"text": prompt}
+            elif job["audio_model"] == "eleven_voice_changer":
+                payload = {
+                    "audio_url": (refs.get("audios") or [""])[0]}
+            elif job["audio_model"] == "eleven_isolation":
+                if refs.get("videos"):
+                    payload = {"video_url": refs["videos"][0]}
+                else:
+                    payload = {
+                        "audio_url": (refs.get("audios")
+                                      or [""])[0]}
+            elif job["audio_model"] == "eleven_dubbing":
+                # One source, video or audio; the target
+                # language rides the controls, whose default
+                # the create already holds.
+                if refs.get("videos"):
+                    payload = {"video_url": refs["videos"][0]}
+                else:
+                    payload = {
+                        "audio_url": (refs.get("audios")
+                                      or [""])[0]}
+            elif job["audio_model"] == "stable_audio25":
+                payload = {"prompt": prompt}
+            elif job["audio_model"] in ("lyria35", "lyria3_pro",
+                                        "lyria3_clip"):
+                # One picture may ride as the image the song
+                # is written from, the schemas' own field.
+                payload = {"prompt": prompt}
+                if refs.get("images"):
+                    payload["image_url"] = refs["images"][0]
+            elif job["audio_model"] == "lyria2":
+                payload = {"prompt": prompt}
+            elif job["audio_model"] == "minimax_music26":
+                payload = {"prompt": prompt,
+                           "lyrics": job.get("audio_lyrics") or ""}
+            elif job["audio_model"] == "minimax_speech28_hd":
+                # The schema names the spoken words prompt
+                # and defaults its answer to hex data; the
+                # lane needs the file address form.
+                payload = {"prompt": prompt,
+                           "output_format": "url"}
+            elif job["audio_model"] == "ace_step":
+                # The schema names the style words tags.
+                payload = {"tags": prompt,
+                           "lyrics": job.get("audio_lyrics") or ""}
+            elif job["audio_model"] == "cassetteai_music":
+                # Duration is required by the schema; thirty
+                # seconds stands when nothing was picked.
+                payload = {"prompt": prompt,
+                           "duration": int(
+                               picked.get("duration") or 30)}
             elif job["audio_model"] == "minimax_music2":
                 payload = {"prompt": prompt,
                            "lyrics_prompt": job.get("audio_lyrics") or ""}
@@ -28372,6 +28561,19 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 extras.append({"name": "track", "url": track,
                                "kind": "audio"})
             return video, extras
+        if model_id == "eleven_dubbing":
+            # A video in gives the dubbed video back as the
+            # main file with its new track beside it; an
+            # audio in gives the track alone.
+            video = _url(payload.get("video"))
+            track = _url(payload.get("audio"))
+            if video:
+                extras = []
+                if track:
+                    extras.append({"name": "track", "url": track,
+                                   "kind": "audio"})
+                return video, extras
+            return track, []
         if model_id == "sonilo_music_video":
             return _url(payload.get("video")), []
         if model_id == "seed_translation":
@@ -38730,6 +38932,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return "magi"
         if mid == "soul2":
             return "higgsfield"
+        if mid == "gen4_turbo":
+            return "runway"
+        if mid.startswith("ideogram"):
+            return "ideogram"
+        if mid.startswith("recraft"):
+            return "recraft"
         if mid.startswith("longcat"):
             return "longcat"
         if mid == "stock":
@@ -53777,7 +53985,14 @@ if ('serviceWorker' in navigator) {
     if (p('mai_image')) return 'microsoft';
     if (p('krea')) return 'krea';
     if (p('sdxl')) return 'stability';
-    if (p('elevenlabs')) return 'elevenlabs';
+    if (p('elevenlabs') || p('eleven_')) return 'elevenlabs';
+    if (p('lyria')) return 'gemini';
+    if (id === 'stable_audio25') return 'stability';
+    if (id === 'gen4_turbo') return 'runway';
+    if (p('ideogram')) return 'ideogram';
+    if (p('recraft')) return 'recraft';
+    if (p('ace_step')) return 'acestep';
+    if (p('cassetteai')) return 'cassetteai';
     if (p('open_suno') || p('suno_')) return 'suno';
     if (p('sonilo')) return 'sonilo';
     if (p('vidlab') || id === 'ugc_image1') return 'vidlab';

@@ -199,7 +199,7 @@ check(all(o["configured"] is False for o in opts),
 check(SRC.count('"draft_models": llm_providers.draft_model_options()') >= 2,
       "the studio and Shorts/Drama configs serve the one "
       "draft model projection to every form")
-check("ENH = (c.draft_models || []).map(d =>" in SRC,
+check("ENH = dedupePickerList((c.draft_models || []).map(d =>" in SRC,
       "the composer builds its Enhance picker from the "
       "served projection")
 check(opts[0]["id"] == llm_providers.DRAFT_MODEL_DEFAULT,

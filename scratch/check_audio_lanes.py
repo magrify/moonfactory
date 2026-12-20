@@ -96,7 +96,18 @@ check(set(LANES) == {"elevenlabs_v3", "seed_audio_15",
                      "sonilo_sfx_video", "sonilo_music_video",
                      "sonilo_text_sfx", "seed_dubbing",
                      "seed_translation", "seed_stems",
-                     "suno_wav"},
+                     "suno_wav",
+                     # Catalog completeness wave (2026-12-20):
+                     # sixteen fal lanes wired from fal's
+                     # published audio catalog the same day.
+                     "eleven_v4", "eleven_turbo25",
+                     "eleven_music25", "eleven_sfx_v3",
+                     "eleven_voice_changer", "eleven_isolation",
+                     "eleven_dubbing", "stable_audio25",
+                     "lyria35", "lyria3_pro", "lyria3_clip",
+                     "lyria2", "minimax_music26",
+                     "minimax_speech28_hd", "ace_step",
+                     "cassetteai_music"},
       f"audio lane set drifted: {sorted(LANES)}")
 EXPECTED = {
     # lane: (label, provider, endpoint, unit, raw cents)

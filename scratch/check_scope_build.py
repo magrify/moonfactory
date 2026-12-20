@@ -158,13 +158,14 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- video shelf count ------------------------------------------------
-check(len(app.MODELS) == 109,
-      "video shelf has 109 models (nine YouArt gap lanes "
-      "added 2026-12-18; was 100)")
+check(len(app.MODELS) == 113,
+      "video shelf has 113 models (four catalog completeness "
+      "lanes added 2026-12-20; was 109 after nine YouArt gap "
+      "lanes added 2026-12-18; was 100)")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 74,
-      "image shelf has 74 lanes (MiniMax H3 Image and H3 "
+check(len(pricing.IMAGE_LANES) == 77,
+      "image shelf has 77 lanes (three catalog completeness lanes added 2026-12-20; was 74 after MiniMax H3 Image and H3 MiniMax H3 Image and H3 "
       "Edit added 2026-12-18 in the YouArt gap fill; Soul ID added 2026-12-18 as "
       "the character consumption lane on WaveSpeed; FLUX LoRA added "
       "2026-12-18 before it; 33 VidLab lanes added 2026-11-23, "
