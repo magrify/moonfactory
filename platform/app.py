@@ -57060,7 +57060,11 @@ function pickList(title, list, fn, cur, filters = []) {
   }
   const q = $('#query');
   if (q) {
-    q.focus();
+    // Dec 20, 2026 fix: never focus the search field on
+    // open. Focusing an input summons the keyboard (with
+    // its autofill bar) on touch devices the moment the
+    // picker opens, covering the sheet; the user taps the
+    // search field themselves when they want to type.
     q.oninput = e => { pickState.key = e.target.value.trim().toLowerCase(); refreshPick(); };
   }
 }
@@ -57374,8 +57378,9 @@ function urlEdit(v = '') {
       `<option ${r.name === pickRole ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select>
     <p id="urlerror">The link is saved locally for review.</p>
     ${btn('addurl', 'Add link', 'primary')}</div>`);
-  const inp = $('#address');
-  if (inp) inp.focus();
+  // No auto-focus on open (Dec 20, 2026): focusing the
+  // field would summon the touch keyboard over the sheet
+  // before the user has chosen to type.
 }
 function addUrl() {
   const err = $('#urlerror');
