@@ -55151,6 +55151,14 @@ if ('serviceWorker' in navigator) {
 #sheet .row .logo { width: 24px; height: 24px; margin: 0; flex: none; }
 #sheet .row[aria-pressed="true"] { border-color: #c9b8ff8c; background-color: #b490ff14; }
 #sheet .row[aria-pressed="true"] > .ic, #sheet .accent { color: var(--tint); }
+/* Price tier separators in the pickers (Jack, 2026-12-19):
+   a slim muted group label with a hairline, never a row. */
+#sheet .tierhead {
+  color: var(--muted); font-size: .8rem; font-weight: 600;
+  letter-spacing: .07em; padding: 18px 4px 8px;
+  border-top: 1px solid var(--edge); margin-top: 14px;
+}
+#sheet .tierhead:first-child { border-top: none; margin-top: 0; padding-top: 2px; }
 #sheet .pills { display: flex; align-items: center; gap: 7px; overflow: auto; scrollbar-width: none; }
 #sheet .chip {
   border-radius: 7px; color: #dccbff; background: #b293ff1a;
@@ -56574,11 +56582,32 @@ function refreshPick() {
   // selected check only (the YouArt row pattern, Jack,
   // 2026-12-19): the spec and group lines (o.sub) stay in
   // the data for search matching but never render.
-  box.innerHTML = shown.map(o =>
-    btn('pick:' + o.i,
-      (o.logo || '') + `<span class="grow">${esc(o.n)}</span>`
-      + (cur === o.i ? ic('check') : ''), 'row', flag(cur === o.i))).join('')
-    || '<p>No matches. Try a different search.</p>';
+  const rowHtml = o => btn('pick:' + o.i,
+    (o.logo || '') + `<span class="grow">${esc(o.n)}</span>`
+    + (cur === o.i ? ic('check') : ''), 'row', flag(cur === o.i));
+  // Price tier separators (Jack, 2026-12-19): a tiered
+  // list (the model and workflow pickers) groups under
+  // Free, $, $$ and $$$ headers in that order, catalog
+  // order kept inside each tier (the sort is stable);
+  // unpriced entries ride last with no header. Search and
+  // the filter pills narrow this same grouped list, so a
+  // header shows only while its tier has a visible entry.
+  let html;
+  if (shown.some(o => o.tier !== undefined)) {
+    const rank = o => (o.tier >= 0 && o.tier <= 3) ? o.tier : 4;
+    const grouped = shown.slice().sort((a, b) => rank(a) - rank(b));
+    let last = -1;
+    html = grouped.map(o => {
+      const r = rank(o);
+      const head = r !== last && r < 4
+        ? `<div class="tierhead">${TIER_LABELS[r]}</div>` : '';
+      last = r;
+      return head + rowHtml(o);
+    }).join('');
+  } else {
+    html = shown.map(rowHtml).join('');
+  }
+  box.innerHTML = html || '<p>No matches. Try a different search.</p>';
   box.scrollTop = 0;
 }
 function pickAction(i, isFilter) {
@@ -56599,6 +56628,26 @@ const taskCat = i => TASK_CATS[i < 3 ? 0 : i < 8 ? 1 : i < 12 ? 2 : 3];
 function goalOf(laneIdx) {
   const t = TASKS.findIndex(t => t.engine === laneIdx);
   return t >= 0 ? t : 0;
+}
+// Price tiers for the picker separators (Jack, 2026-12-19):
+// 0 Free, 1 $, 2 $$, 3 $$$, -1 unpriced (no header, last).
+// The tier rides as data from each model's real price.
+// Video collapses the server's price_tier (per second
+// bands at 5, 12 and 25 cents, the top two merged); image
+// collapses the config tier (per image bands at 3, 4.5
+// and 10 cents, the top two merged); audio bands its base
+// price at 10 and 75 cents. Free is the platform's own
+// free set: the free video lane (wan2.2, the studio's
+// FREE_VIDEO_MODEL), the house templates and the free
+// image lanes, never a priced model.
+const TIER_LABELS = ['Free', '$', '$$', '$$$'];
+function collapseTier(t) {
+  return t === 1 ? 1 : t === 2 ? 2 : (t === 3 || t === 4) ? 3 : -1;
+}
+function audioTierOf(lane) {
+  if (!lane) return -1;
+  const p = lane.price || 0;
+  return p <= 0 ? 0 : p <= 10 ? 1 : p <= 75 ? 2 : 3;
 }
 function modelList() {
   const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
@@ -56636,13 +56685,23 @@ function modelList() {
     // name itself now that rows render no subtitle line.
     const named = cats.filter(a => a.name === x.name).length > 1
       ? x.name + ' · Option ' + dup : x.name;
-    return { n: named, sub, group, groups, logo };
+    let tier;
+    if (mode === 0) {
+      tier = (x.template || x.shorts || x.pid === 'wan2.2') ? 0
+        : x.drama ? -1 : collapseTier(x.tier);
+    } else if (mode === 1) {
+      tier = x.free ? 0 : collapseTier(x.tier);
+    } else {
+      tier = audioTierOf(x);
+    }
+    return { n: named, sub, group, groups, logo, tier };
   });
   if (mode === 0) {
     for (const t of [5, 6, 7, 8, 9]) {
       const task = TASKS[t];
       if (task) list.push({ n: task.name, sub: AUDIOS[task.engine] ? AUDIOS[task.engine].name : '',
-        group: 'Sound', logo: ic('audio'), workflow: t });
+        group: 'Sound', logo: ic('audio'), workflow: t,
+        tier: audioTierOf(AUDIOS[task.engine]) });
     }
   }
   const filters = mode === 2 ? TASK_CATS
@@ -56658,7 +56717,7 @@ function taskList(videoOnly = false) {
   pickList('Audio workflows', ids.map(i => {
     const eng = AUDIOS[TASKS[i].engine];
     return {
-    n: TASKS[i].name, group: taskCat(i),
+    n: TASKS[i].name, group: taskCat(i), tier: audioTierOf(eng),
     logo: (eng && labLogo(eng.pid))
       ? `<img class="logo" src="${esc(labLogo(eng.pid))}" alt="">`
       : ic('audio'),
