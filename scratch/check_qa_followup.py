@@ -5,8 +5,9 @@ edit cannot quietly undo the audit fixes: L2 strip
 labels and frame icons, L3 duration spoken value, L4
 page turn names, L5 seed group name, L6 read-only fixed
 values and the summary speed word, L7 Kling preset
-labels, L8 picker pinning, L9 filter chips, L10 variant
-markers on models and enhancers, L12 stem gating, L14
+labels, L8 picker pinning, L9 filter chips, L10 one row
+per model name (cheapest route kept, no Option markers;
+re-pinned 2026-12-20 on Jack's order), L12 stem gating, L14
 the one movie sequence, L15 named states and Reuse
 settings, L16 Explore and Use prompt, L17 audio in Help
 and Pricing.
@@ -70,9 +71,16 @@ check("sheetEl.scrollTop +=" in src,
 check('#sheet .pills button[aria-pressed="true"]' in src
       and "min-height: 44px" in src, "L9 filter chips missing")
 
-# L10
+# L10 — re-pinned 2026-12-20: Jack ordered the duplicate
+# rows gone ("just put the cheaper ones don't duplicate"),
+# so the pin now asserts the dedupe shape instead of the
+# markers: one row per model name, cheapest route kept,
+# no "· Option N" naming anywhere in the composer.
 check("function displayName" in src and "function enhDisplayName" in src
-      and "' · Option '" in src, "L10 variant markers missing")
+      and "function dedupeByName" in src and "LANE_ALIAS" in src
+      and "videoLaneCost" in src, "L10 dedupe machinery missing")
+check("' · Option '" not in src and "+ ' · Option ' +" not in src,
+      "L10 Option markers are back")
 
 # L12
 check("split_stem_advanced" in src and "stem_name" in src

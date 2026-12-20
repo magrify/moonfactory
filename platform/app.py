@@ -55653,9 +55653,53 @@ function tplEntry(pid, name) {
       ({ key: f[0], label: f[1], kind: f[2] })),
     upload: TPL_UPLOAD[pid] || null };
 }
+// One row per model name (Jack, 2026-12-20: "just put
+// the cheaper ones don't duplicate"): where several
+// routes serve the same displayed model name, the picker
+// keeps only the cheapest route and the rest never reach
+// the list. LANE_ALIAS maps every dropped lane's id to
+// the kept lane's id, so id based lookups that name a
+// dropped route (featured cards, mode defaults, workflow
+// engines) land on the survivor instead of missing.
+let LANE_ALIAS = {};
+function dedupeByName(list, keyOf, cheaper) {
+  const best = new Map();
+  for (const e of list) {
+    const k = keyOf(e);
+    const cur = best.get(k);
+    if (!cur || cheaper(e, cur)) best.set(k, e);
+  }
+  const keep = new Set(best.values());
+  const out = [];
+  for (const e of list) {
+    if (keep.has(e)) { out.push(e); continue; }
+    const w = best.get(keyOf(e));
+    const wid = w && (w.pid || w.id), eid = e.pid || e.id;
+    if (wid && eid && wid !== eid) LANE_ALIAS[eid] = wid;
+  }
+  return out;
+}
+function findLane(list, pid) {
+  let i = list.findIndex(v => v.pid === pid);
+  if (i < 0 && LANE_ALIAS[pid])
+    i = list.findIndex(v => v.pid === LANE_ALIAS[pid]);
+  return i;
+}
+// The customer's real cost of a video lane, on the basis
+// the tier grouping already uses (cents per second): the
+// platform's own free entries and the free video lane
+// cost the customer nothing whatever the rate table says,
+// and a lane with no customer per-second price (tier 0,
+// the price paused lanes) never beats a priced one.
+function videoLaneCost(e) {
+  if (e.template || e.shorts || e.drama || e.pid === 'wan2.2') return 0;
+  if (!e.tier) return Infinity;
+  return e.rate || 0;
+}
 function buildData() {
   const c = cfg;
   VIDEOS = []; IMAGES = []; AUDIOS = []; TASKS = []; ENH = [];
+  LANE_ALIAS = {};
   const tplNames = { story: 'Animated story short', title_cards: 'Title cards',
     faceless_shorts: 'Faceless shorts' };
   const hfNames = {};
@@ -55697,6 +55741,8 @@ function buildData() {
   }
   VIDEOS.push({ pid: 'short_drama', name: 'Short drama', kind: 'video',
     drama: true, fields: [] });
+  VIDEOS = dedupeByName(VIDEOS, e => e.name,
+    (a, b) => videoLaneCost(a) < videoLaneCost(b));
   for (const m of c.image_models || []) {
     const e = { pid: m.id, name: m.label, kind: 'image',
       sizesRaw: m.sizes || [], sizeLabels: m.size_labels || {},
@@ -55710,6 +55756,8 @@ function buildData() {
     buildImageSizes(e);
     IMAGES.push(e);
   }
+  IMAGES = dedupeByName(IMAGES, e => e.name,
+    (a, b) => (a.price || 0) < (b.price || 0));
   const regById = {};
   for (const r of (c.studio && c.studio.registry_models) || []) regById[r.id] = r;
   const laneById = {};
@@ -55731,6 +55779,10 @@ function buildData() {
       rate: m.rate_cents || 0, outputs: m.outputs || [],
       stemKind: m.stem_kind || null });
   }
+  AUDIOS = dedupeByName(AUDIOS, e => e.name,
+    (a, b) => (a.price || 0) < (b.price || 0)
+      || ((a.price || 0) === (b.price || 0)
+        && (a.rate || 0) < (b.rate || 0)));
   const wfById = {};
   for (const w of (c.studio && c.studio.workflows) || []) wfById[w.id] = w;
   const chainById = {};
@@ -55745,18 +55797,26 @@ function buildData() {
       chain = chainById[w.chain];
       enginePid = chain && chain.steps.length ? chain.steps[0].lane : null;
     }
-    const engine = AUDIOS.findIndex(a => a.pid === enginePid);
+    const engine = AUDIOS.findIndex(
+      a => a.pid === (LANE_ALIAS[enginePid] || enginePid));
     TASKS.push({ pid: wid, name: w.title, engine,
       // Every lane the workflow serves, not only its first:
       // model selection resolves a workflow by membership
-      // (QA audit blocker 3, 2026-12-19).
-      models: chain ? chain.steps.map(st => st.lane)
-        : (w.models || []).slice(),
+      // (QA audit blocker 3, 2026-12-19). Lane ids ride
+      // through the dedupe alias map, so a workflow whose
+      // lane was folded into a cheaper same-named route
+      // points at the survivor.
+      models: [...new Set((chain ? chain.steps.map(st => st.lane)
+        : (w.models || [])).map(p => LANE_ALIAS[p] || p))],
       chain: chain ? chain.id : null,
-      steps: chain ? chain.steps : null, category: w.category || '' });
+      steps: chain ? chain.steps.map(st =>
+        ({ ...st, lane: LANE_ALIAS[st.lane] || st.lane })) : null,
+      category: w.category || '' });
   }
-  ENH = (c.draft_models || []).map(d =>
-    ({ id: d.id, name: d.label, group: d.group || '' }));
+  ENH = dedupeByName((c.draft_models || []).map(d =>
+    ({ id: d.id, name: d.label, group: d.group || '',
+      tier: d.price_tier == null ? 99 : d.price_tier })),
+    e => cleanEnhName(e.name), (a, b) => a.tier < b.tier);
   FX = ((c.effects && c.effects.items) || []).map(e =>
     ({ id: e.id, name: e.name }));
   DATA_READY = true;
@@ -55892,13 +55952,13 @@ function applyTaskDraft() {
 function initial(n) {
   const b = blankState();
   if (n === 0) {
-    const i = VIDEOS.findIndex(v => v.pid === 'seedance');
+    const i = findLane(VIDEOS, 'seedance');
     b.id = i >= 0 ? i : 24;
   } else if (n === 1) {
-    const i = IMAGES.findIndex(v => v.pid === 'nano_banana_pro');
+    const i = findLane(IMAGES, 'nano_banana_pro');
     b.id = i >= 0 ? i : 0;
   } else {
-    const i = AUDIOS.findIndex(v => v.pid === 'elevenlabs_v3');
+    const i = findLane(AUDIOS, 'elevenlabs_v3');
     b.id = i >= 0 ? i : 4;
     const t = TASKS.findIndex(v => v.id === 'speak_text');
     b.task = t >= 0 ? t : 3;
@@ -55984,19 +56044,15 @@ function draftLabLogo(id) {
 // stored draft records and the /api/prompt-help payload
 // keep the real name and id; only what renders changes.
 function enhDisplayName(i) {
-  // QA audit L10 (2026-12-19): after the raw variant
-  // tokens come off, several enhancer routes share one
-  // cleaned name (three read "DeepSeek V4.1 Flash"). The
-  // Option marker tells them apart everywhere the name
-  // renders, the same treatment same-named models get.
-  // Ids and payloads keep the real name; only the
-  // display changes.
+  // One row per cleaned name (Jack, 2026-12-20): buildData
+  // keeps only the cheapest enhancer route for each cleaned
+  // name, so the cleaned name alone identifies the route
+  // everywhere it renders and no "· Option N" markers are
+  // needed to tell routes apart. Ids and payloads keep the
+  // real name; only the display changes.
   const e = ENH[i];
   if (!e) return '';
-  const base = cleanEnhName(e.name);
-  const same = ENH.filter(x => cleanEnhName(x.name) === base);
-  if (same.length < 2) return base;
-  return base + ' · Option ' + (same.indexOf(e) + 1);
+  return cleanEnhName(e.name);
 }
 function cleanEnhName(label) {
   const raw = String(label || '');
@@ -57151,15 +57207,13 @@ function audioTierOf(lane) {
   return p <= 0 ? 0 : p <= 10 ? 1 : p <= 75 ? 2 : 3;
 }
 function displayName(x, cats) {
-  // QA audit L10 (2026-12-19): same-named variants
-  // (Seedance 2.5 Option 1 and Option 2 differ in inputs,
-  // sizes and price) keep their distinguishing marker
-  // everywhere the model is named — picker row, toolbar
-  // chip and editor header — so closing the picker never
-  // loses which variant is active.
-  const same = (cats || []).filter(a => a.name === x.name);
-  if (same.length < 2) return x.name;
-  return x.name + ' · Option ' + (same.indexOf(x) + 1);
+  // One row per model name (Jack, 2026-12-20): buildData
+  // keeps only the cheapest route for each name, so the
+  // name alone identifies the model everywhere it renders
+  // (picker row, toolbar chip, editor header). The QA
+  // audit's "· Option N" markers are gone with the
+  // duplicate rows they told apart.
+  return x.name;
 }
 function modelList() {
   const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
@@ -59166,7 +59220,7 @@ function init() {
 // because this is setModel on the target mode's own state.
 window.mfComposerPick = (kind, pid) => {
   const list = kind === 'image' ? IMAGES : VIDEOS;
-  const i = list.findIndex(v => v.pid === pid);
+  const i = findLane(list, pid);
   if (i < 0) return false;
   chooseMode(kind === 'image' ? 1 : 0);
   if (s.id !== i) setModel(i);
