@@ -13,7 +13,11 @@ c(app.offered_lengths('omni12',resolution='4K')[0]==5,'Omni 4K min')
 for m in ('grok15_lite','magi2','grok_unc'): c(m not in app.CHAIN_CONTINUATION_MODELS,m+' exception')
 c(app.MODEL_PROVIDER_MODE_OVERRIDES.get('kling3')=={'text':'toapis','image':'toapis'},'prior Kling routing')
 c('chain_index' in src and 'chain_cost_segments' in src,'chain idempotency/cost')
-c("Free Templates and Tools" in src and 'id="model-search"' in src and 'id="model-group"' in src,'picker')
+# Exact composer re-pin (2026-12-19): the catalog search and
+# group controls are the composer's picker sheet now (pickList
+# with its search input); the Free Templates group still leads
+# the template entries.
+c("Free Templates and Tools" in src and "function pickList(" in src and 'id="query" type="search"' in src,'picker')
 c('length_options' in src,'config length options')
 if f: print('FAIL',f);raise SystemExit(1)
 print('ALL LENGTH PICKER CHECKS PASSED')

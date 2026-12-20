@@ -103,40 +103,38 @@ for gone in ("<h1>Create AI videos and <em>images</em></h1>",
 # stats subline, the showcase caption) stays gone, pinned
 # above; the one headline the surface may carry is the
 # reference's.
-check('<div class="mf-hero"><h1>What will you '
-      '<em>create?</em></h1></div>' in HTML.split(
-          'id="studio"', 1)[1].split('id="clip-pane"', 1)[0],
+# Exact composer re-pin (2026-12-19): the hero wrapper is
+# the exact composer's mfx-hero.
+check('<div class="mfx-hero">' in HTML
+      and '<h1>What will you <em>create?</em></h1>' in HTML.split(
+          'id="create-pane"', 1)[1].split('id="clip-pane"', 1)[0],
       "the one reference headline over the Create surface")
 check(HTML.count("<h1") == 1,
       "exactly one h1 on the studio page")
 
 # -- the composer is the first screen ----------------------
+# Exact composer re-pin (2026-12-19): the order list follows
+# the exact composer markup (mode switch and wand inside the
+# composer bar, prompt under it, rail after).
 order = [
     '<div class="tabs">',
-    'id="mode-video"',
-    '<div class="composer" id="composer" data-testid="composer">',
+    '<section class="composer" id="composer" data-testid="composer" aria-label="Create">',
+    'id="modes"',
+    'id="improve"',
     'id="prompt"',
-    'id="prompt-count"',
-    '<div class="composer-row">',
-    'id="attach-btn"',
-    'id="prompt-chips"',
-    '<div id="attach-sheet" style="display:none">',
-    'id="dropzone"',
-    'id="lane-refs"',
-    'id="composer-note"',
+    'id="toolbar"',
     '<section class="models" id="models">',
     'id="showcase-rail"',
-    'id="prompt-help-wrap"',
 ]
 idx = [HTML.index(frag) for frag in order]
 check(idx == sorted(idx),
-      "page order is tabs, mode switch, composer (prompt, "
-      "chip row, attach sheet), note, model rail, form")
-check('<label class="flabel sr-only" for="prompt">Prompt</label>'
-      in HTML, "the prompt label is screen reader only")
-check(HTML.index('id="composer-note"')
-      > HTML.index('id="attach-sheet"'),
-      "the one note line sits under the composer")
+      "page order is tabs, composer (mode switch, wand, "
+      "prompt, toolbar), model rail")
+check('<textarea id="prompt" rows="3" aria-label="Prompt"'
+      in HTML, "the prompt box carries its label")
+check(HTML.index('id="extras"') < HTML.index('id="value-strip"')
+      < HTML.index('id="job-msg"'),
+      "the value strip sits under the composer extras")
 
 # -- the chip row and the send button -----------------------
 # Composer repair (2026-12-18, supersedes the round-3 pins
@@ -148,16 +146,17 @@ check(HTML.index('id="composer-note"')
 # auto-opening sheet are replaced by the repair pins here;
 # behavior, payload and pricing pins elsewhere keep their
 # substance.
-for frag in ('<button class="cbtn" id="attach-btn"',
-             'aria-controls="attach-sheet"'):
-    check(frag in HTML, "composer row carries: " + frag)
+# Exact composer re-pin (2026-12-19): the toolbar carries
+# the plus (source), the model pill, the settings pill and
+# the one Generate action, rendered by the toolbar builder.
+for frag in ("btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),",
+             "btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');"):
+    check(frag in SRC, "composer row carries: " + frag[:44])
 for gone in ('id="tray-btn"', 'id="composer-send"'):
     check(gone not in HTML,
           "repair removed the duplicate control: " + gone)
-check(SRC.count('id="create"') == 1
-      and '<button class="btn gen" id="create" '
-          'data-testid="generate">' in HTML,
-      "there is still exactly one real Create button")
+check(SRC.count("btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');") == 1,
+      "there is still exactly one real Generate action")
 
 # -- the attach sheet ---------------------------------------
 for frag in ("let mfSheetOpen = false;",

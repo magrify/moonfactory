@@ -8,7 +8,11 @@ S=(ROOT/"platform/app.py").read_text()
 assert any(x["id"]=="seedance" and x["label"]=="Seedance 2.5" for x in m.MODELS)
 for frag in ("const DEFAULT_VIDEO_MODEL = 'seedance';",
  "const DEFAULT_IMAGE_MODEL = 'nano_banana_pro';",
- '<option value="seedance">Seedance 2.5</option>',
+ # Exact composer re-pin (2026-12-19): the picker is built
+ # from the served catalog, so the Seedance 2.5 entry reaches
+ # it through the catalog builder below (the MODELS assert
+ # above pins the id and label it carries).
+ "VIDEOS.push({ pid: m.id, name: m.label, kind: 'video',",
  "const keep = sel.value || DEFAULT_VIDEO_MODEL;",
  "const keep = sel.value || DEFAULT_IMAGE_MODEL;",
  "selectCatalogModel(b.model || DEFAULT_VIDEO_MODEL);",
@@ -53,7 +57,20 @@ _local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x
 # and overwritten by the fresh fetch on every load. The guard
 # above still bars every other key, and the two call sites are
 # counted exactly so a third cannot slip in under the key.
-assert _local and all("mf-create-attempts" in x or "mf-config" in x for x in _local), _local
+# Exact composer exception (2026-12-19): the approved
+# reference composer autosaves the working draft under
+# 'moonfactory-draft' and the Library draft list under
+# 'moonfactory-library-drafts'. A draft holds the in-progress
+# prompt, settings and the selected entry index of an
+# unfinished creation; it is not a stored default. The
+# DEFAULT_VIDEO_MODEL / DEFAULT_IMAGE_MODEL constants above
+# remain the only defaults, they are never written to
+# storage, and a first visit with no draft still opens on
+# them for signed out, free, paid and owner alike.
+assert _local and all("mf-create-attempts" in x or "mf-config" in x
+                      or "moonfactory-draft" in x
+                      or "moonfactory-library-drafts" in x
+                      for x in _local), _local
 assert S.count("localStorage.getItem('mf-config')") == 1
 assert S.count("localStorage.setItem('mf-config'") == 1
 assert S.count("const EC_UPLOAD_HOME = { store: 'mf-clone-upload' };") == 1

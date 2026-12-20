@@ -181,18 +181,27 @@ check('"magi2"' in help_src and "language" in help_src,
       "the prompt help endpoint does not take the magi2 kind")
 
 # -- the studio pieces ---------------------------------------------------
-
+# Exact composer re-pin (2026-12-19): the reference composer
+# carries no model specific prompt tools UI. The counter
+# display, the tools block, the tips line, the structure
+# insert button, the references block, the help options and
+# the Chinese toggle were furniture of the old studio page
+# and are not in the approved design; they are listed as
+# retired in the verification report. What the new composer
+# must still guarantee, pinned here: the per model prompt
+# cap is enforced on the prompt box from the served config,
+# prompt help for the MAGI-2 pick still routes with the
+# magi2 kind (the structured instruction, its Chinese
+# variant and the cleaner stay pinned as pure functions
+# above), and the reference notes still ride the create
+# body from the composer.
 for needle, what in (
-        ('id="prompt-count"', "the prompt counter"),
-        ('id="magi2-tools"', "the MAGI-2 tools block"),
-        ('id="magi2-tips"', "the MAGI-2 tips line"),
-        ("video character sheet for each character",
-         "the tips line's five practices"),
-        ('id="magi2-structure-btn"', "the structure button"),
-        ("Use the MAGI-2 prompt structure", "the structure label"),
-        ('id="magi2-refs"', "the references block"),
-        ('id="magi2-help-opts"', "the MAGI-2 help options"),
-        ('id="prompt-help-zh"', "the Chinese toggle"),
+        ("p.maxLength = promptCap();", "the prompt cap enforcement"),
+        ("promptMax: m.prompt_max_chars || 5000,",
+         "the served per model cap in the composer"),
+        ("(entry().pid === 'magi2' ? 'magi2' : 'video')",
+         "the magi2 prompt help kind"),
+        ("body.reference_notes = {", "the reference notes in the body"),
         ("MAGI2_PROMPT_STRUCTURE", "the scaffold text"),
         ("0.0s the opening frame", "the scaffold timeline rows"),
         ("character sheet", "the character sheet wording")):

@@ -102,24 +102,28 @@ check("3.00" not in opts[PICK]["label"]
       and "15.00" not in opts[PICK]["label"],
       "no price figure rides the pick's label")
 
-# --- the studio selects ---------------------------------------------------------
-check(SRC.count(f'value="{PICK}"') == 5,
-      "all five forms offer Gemini 4 Neon individually")
-check(SRC.count(">Gemini 4 Neon</option>") == 5,
-      "all five forms name Gemini 4 Neon plainly")
-import re as _re
-for block in _re.findall(
-        r'<optgroup label="Regular Models">(.*?)</optgroup>',
-        SRC, _re.S):
-    values = _re.findall(r'<option value="([^"]+)"', block)
-    check(values.index(PICK)
-          == values.index(
-              "openrouter:google/gemini-3.1-pro-preview") + 1
-          and values.index(
-              "openrouter:openai/gpt-5.5")
-          == values.index(PICK) + 1,
-          "inside Regular, Neon sits cost ordered between "
-          "Gemini 3.1 Pro and GPT-5.5 in the $$$$ tier")
+# --- the picker surfaces ---------------------------------------------------------
+# Exact composer re-pin (2026-12-19): the five native selects
+# are gone. Every surface (the composer's Enhance picker, the
+# Shorts form, the Drama form) reads the one served projection,
+# llm_providers.draft_model_options(), which the payload pins
+# above already assert carries Neon once, under its plain
+# name, in the Regular group at tier 4. What stays pinned
+# here: the studio config serves that projection, and the
+# composer builds its Enhance list from it. The old selects'
+# cost ordering inside the tier was a property of the
+# hand-built markup; the designed picker renders registry
+# order with group captions and no price text.
+check(SRC.count('"draft_models": llm_providers.draft_model_options()') >= 2,
+      "the studio and Shorts/Drama configs serve the one "
+      "draft model projection")
+check("ENH = (c.draft_models || []).map(d =>" in SRC,
+      "the composer builds its Enhance picker from the "
+      "served projection")
+served_ids = [o["id"] for o in llm_providers.draft_model_options()]
+check(served_ids.count(PICK) == 1,
+      "the served picker offers Gemini 4 Neon exactly once, "
+      "individually, under its plain name")
 
 # --- a pick calls exactly that model --------------------------------------------
 seen = {}

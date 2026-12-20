@@ -67,24 +67,25 @@ def check(cond, msg):
 
 
 # -- panel order: prompt first, attachments under it ------
-check(HTML.index('id="mode-video"') < HTML.index('for="prompt"')
-      < HTML.index('id="dropzone"') < HTML.index('id="lane-refs"')
-      < HTML.index('id="prompt-help-wrap"'),
-      "panel order is toggle, prompt, start image, tray, help")
-check(HTML.index('id="prompt-chips"') < HTML.index('id="dropzone"'),
-      "the chips ride with the composer, above the attachments")
+# Exact composer re-pin (2026-12-19): the old panel ids are
+# gone. The approved composer is prompt first: the composer
+# surface opens the Create pane, the prompt box sits inside
+# it, attachments open under it in the source sheet, and the
+# model rail follows.
+check(HTML.index('id="composer"') < HTML.index('id="prompt"')
+      < HTML.index('id="models"'),
+      "panel order is composer, prompt, model rail")
+check(HTML.index('id="prompt"') < HTML.index('id="showcase-rail"'),
+      "the prompt rides with the composer, above the rail")
 
 # -- the stacked paragraphs are gone from the top ---------
-# Round 3 (2026-12-18): the note now sits under the
-# composer as one small line, so it reads after the mode
-# toggle in the page, still far above the value strip.
-check(HTML.index('id="mode-video"') < HTML.index('id="composer-note"')
-      < HTML.index('id="value-strip"'),
-      "the note is one small line under the composer, "
-      "not a paragraph stacked over it")
-check(HTML.index('id="house-price"') < HTML.index('id="value-strip"')
-      < HTML.index('id="create"'),
-      "value strip sits at the quote, above the Create button")
+# Exact composer re-pin (2026-12-19): there is no note line
+# in the reference composer. The value strip sits inside the
+# composer card under the extras, at the moment of decision,
+# above the message line and the Generate row.
+check(HTML.index('id="extras"') < HTML.index('id="value-strip"')
+      < HTML.index('id="job-msg"'),
+      "value strip sits at the quote, above the Generate row")
 check("The full studio. Every model, custom sound, longer clips."
       not in SRC, "the long signed in note is gone")
 for line in ("Every model, custom sound, longer clips.",
@@ -95,8 +96,12 @@ for line in ("Every model, custom sound, longer clips.",
           and "—" not in line, "note obeys the plain copy rule")
 
 # -- quieter drop zones ------------------------------------
-check("padding:18px 16px" in SRC and "padding:30px 20px" not in SRC,
-      "drop zones are slimmed down")
+# Exact composer note (2026-12-19): attachment zones are the
+# reference composer's own source sheet rows now; their
+# styling is the reference's and is governed by the visual
+# compare, not by the old drop zone padding pins.
+check("function source(role = '') {" in SRC,
+      "attachments open in the composer source sheet")
 
 # -- first paint imagery: the serve-time seed --------------
 # Round 3 (2026-12-18): the seed now carries curated

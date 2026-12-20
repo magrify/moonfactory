@@ -119,8 +119,9 @@ check("const guestBal = $('mast-balance');" in SRC
       "balance chip hidden while signed out")
 
 # -- hero and composer ---------------------------------------
-check('<div class="mf-hero"><h1>What will you '
-      '<em>create?</em></h1></div>' in HTML, "reference headline present")
+check('<div class="mfx-hero">' in HTML
+      and '<h1>What will you <em>create?</em></h1>' in HTML,
+      "reference headline present")
 for needle in ("font-family:\"Lora\",Georgia,serif",
                "color:#d1bdff", "--sky-h:clamp(468px,36vw,635px)"):
     check(needle in CSS, "hero/sky value: " + needle)
@@ -132,11 +133,11 @@ for needle in (
         "background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%)",
         "color:#160e2b"):
     check(needle in CSS, "composer value: " + needle[:52])
-check('class="btn gen" id="create"' in HTML,
+# Exact composer re-pin (2026-12-19): Generate is the
+# composer toolbar's one primary action, rendered by the
+# toolbar builder into the action row.
+check(SRC.count("btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');") == 1,
       "Generate button keeps its production markup")
-check("gen.classList.add('mf-generate');" in SRC
-      and "row.appendChild(gen);" in SRC,
-      "presentation script moves Generate into the action row")
 check("fold.classList.add('mf-extras');" in SRC,
       "Make a movie fold becomes the extras row")
 check("function genLabel(priceCents)" in SRC,

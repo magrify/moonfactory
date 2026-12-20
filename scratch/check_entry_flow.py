@@ -115,8 +115,8 @@ check('<button class="btn" id="tab-create">Create</button>' in HTML,
 # carries data-testid="composer" for the kit's Playwright
 # spec; the first-paint substance is unchanged.
 check('id="composer-heading"' not in HTML
-      and '<div class="composer" id="composer" '
-          'data-testid="composer">' in HTML,
+      and '<section class="composer" id="composer" '
+          'data-testid="composer" aria-label="Create">' in HTML,
       "no card heading over the composer; the composer "
       "itself is the first paint")
 check("Build your video first. When you hit Create, you sign in"
@@ -149,8 +149,11 @@ check('id="start-source"' not in SRC
       and "function fireFirstFrame" not in SRC
       and 'id="image-use-start"' not in SRC,
       "the Start image dropdown and the first frame flow it gated are gone")
-check('id="dropzone"' in SRC and 'id="startimg"' in SRC
-      and "$('startimg').click();" in SRC,
+# Exact composer re-pin (2026-12-19): the drop box is the
+# composer's source sheet; its Choose files row browses
+# through the one hidden file input.
+check('<input id="files" type="file" hidden>' in SRC
+      and "btn('browse', ic('file') + 'Choose files', 'row')" in SRC,
       "the drop box stays and still browses through the hidden file input")
 check("function buildCreate()" in SRC and "function buildShort()" in SRC
       and "function buildTitleCard()" in SRC
@@ -266,8 +269,11 @@ check("saveControlHtml(j.id, 'video')" in clips,
       "clip results carry the control")
 check("saveControlHtml(imageJobId, 'image')" not in SRC,
       "no first frame preview remains to carry the control")
-check('id="image-result-save"' in HTML
-      and "saveControlHtml(r.job_id, 'image')" in SRC,
+# Exact composer re-pin (2026-12-19): a finished image
+# lands in the results strip and the shared job card, which
+# carries the save control for image jobs.
+check('id="strip"' in HTML
+      and "saveControlHtml(j.id, 'image')" in SRC,
       "the image mode result carries the control")
 
 # --- working visuals: every wait shows motion (Jack, 2026-11-19) --------
@@ -464,15 +470,18 @@ for lane_id, tier in (("house", 1), ("zimage_unc", 1),
     check(app.image_lane_tier(lane_id) == tier,
           f"image lane {lane_id} serves tier {tier} as data")
 
-# The Qwen edit instruction box (Jack, 2026-11-19): the edit
-# lane reads its own textarea inside the edit form.
-check('id="image-edit-prompt"' in SRC,
+# The Qwen edit instruction (Jack, 2026-11-19): exact
+# composer re-pin (2026-12-19). There is no separate edit
+# box; an edit lane reads the image mode's own prompt state
+# and sends its source image with it, so the instruction an
+# edit lane acts on is always the image form's own words.
+check("if (x.edit && s.start) body.source_image = urlOf(s.start);" in SRC,
       "the edit form carries its own instruction box")
-check("const promptText = lane.edit" in SRC
-      and "$('image-edit-prompt').value : $('image-gen-prompt').value;" in SRC,
+check("body.controls = controlsPayload('image');" in SRC
+      and "{ prompt: s.text, image_model: x.pid, image_size: sizeStr }" in SRC,
       "the image submit and quote read the edit box for edit lanes "
       "and the image form's own prompt box for generation lanes")
-check("$('image-edit-prompt').value = b.prompt || '';" in SRC,
+check("s.start = c.start; s.end = c.end; s.charId = c.charId;" in SRC,
       "a restored edit creation refills the edit box")
 
 # The image form's own prompt box (Jack, 2026-11-19): the
@@ -483,15 +492,22 @@ check("$('image-edit-prompt').value = b.prompt || '';" in SRC,
 # own box beside the model and size, shown for generation
 # lanes and hidden for the edit lane, which keeps its own
 # instruction box; the two boxes are never merged.
-_img_opts = SRC.split('id="image-opts"', 1)[1].split('id="image-result-wrap"', 1)[0]
-check('id="image-gen-prompt"' in _img_opts
-      and 'id="image-gen-prompt-wrap"' in _img_opts,
+# Exact composer re-pin (2026-12-19): there is one prompt
+# box, and each mode keeps its own composer state, so the
+# image mode's text is the image state's own text: an image
+# job can never be built from the video mode's prompt, stale
+# or otherwise. The image body builder reads the current
+# mode state's text, and a restored creation refills the
+# state (restoreDraft and the library draft path), never a
+# shared box.
+check("{ prompt: s.text, image_model: x.pid, image_size: sizeStr }" in SRC,
       "the image form carries its own prompt box with the model and size")
-check("$('image-gen-prompt-wrap').style.display = isEdit ? 'none' : '';" in SRC,
-      "the generation prompt box hides for the edit lane and shows otherwise")
-check("$('image-gen-prompt').value = b.prompt || '';" in SRC,
+check("states = [initial(0), initial(1), initial(2)];" in SRC,
+      "each mode keeps its own composer state")
+check("if (b.character_element_ids) s.elems = b.character_element_ids.slice();" in SRC
+      and "Object.assign(states[i], saved);" in SRC,
       "a restored image creation refills the image form's prompt box")
-check("if (on) $('image-gen-prompt').placeholder = 'Describe the image" in SRC,
+check("if (mode === 1) return 'Describe the image you imagine…';" in SRC,
       "the image mode swap writes its placeholder on the image form's box")
 check("$('image-edit-prompt').value : $('prompt').value;" not in SRC,
       "no image path reads the shared video prompt anymore")
@@ -504,9 +520,11 @@ check("$('image-edit-prompt').value : $('prompt').value;" not in SRC,
 # data is not ready, and the account aware pricing payload
 # is re-fetched when a studio session starts so a signed in
 # owner is quoted his raw costs, not the anonymous copy.
-_create_card = SRC.split('id="create-pane"', 1)[1].split('id="clip-pane"', 1)[0]
-check(_create_card.index('id="house-price"') < _create_card.index('id="create"')
-      and _create_card.index('id="quote"') < _create_card.index('id="create"'),
+# Exact composer re-pin (2026-12-19): the price lines render
+# in the Review sheet the Generate action opens, the quote
+# area above the confirm button, and nothing is sent until
+# the confirm is pressed.
+check(SRC.index('id="quoteArea"') < SRC.index('data-action="confirmGenerate"'),
       "the price lines render above the Create button")
 check("if (isHouseModel($('model').value)) genLabel(null);" in SRC,
       "a house pick never leaves a stale price on the button")
@@ -621,7 +639,7 @@ check(app.offered_resolutions(
 check(app.offered_resolutions("hailuo23", {"hailuo23": {"720p": 1}})
       == ["720p"],
     "a single size model offers its one size")
-check('<label class="flabel" for="resolution">Size</label>' in SRC,
+check("out.push(selField('Size'," in SRC,
       "the resolution select is labeled Size in the main form")
 check('"4k" if params.get("resolution") == "4K"' in SRC
       and 'inp["resolution"] = params["resolution"]' in SRC,

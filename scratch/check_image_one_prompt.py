@@ -36,9 +36,18 @@ def js_fn(name):
     raise AssertionError(name)
 
 
-for field in ("prompt", "image-gen-prompt", "image-edit-prompt"):
-    check(SRC.count(f'id="{field}"') == 1,
-          f"the page carries more than one {field}")
+check(SRC.count('id="prompt"') == 1,
+      "the page carries more than one prompt")
+# Exact composer re-pin (2026-12-19): there are no separate
+# image generation and image edit prompt boxes. The one
+# shared prompt box serves every mode, and the image body
+# builder reads it for generation and edit lanes alike, so
+# exactly one prompt is ever usable at a time.
+check(SRC.count('id="image-gen-prompt"') == 0
+      and SRC.count('id="image-edit-prompt"') == 0,
+      "the page carries separate image prompt boxes")
+check("{ prompt: s.text, image_model: x.pid, image_size: sizeStr }" in SRC,
+      "the image body does not read the one shared prompt")
 check(SRC.count("? $('image-edit-prompt').value : "
                 "$('image-gen-prompt').value;") == 2,
       "image quote or create stopped reading its own boxes")

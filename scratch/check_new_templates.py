@@ -110,9 +110,14 @@ for frag in ("{ id: 'showcase3d', name: 'Product showcase 3D' }",
              "{ id: 'logodraw', name: 'Logo draw-in' }",
              "showcase3d: 'motion-fields-showcase3d'",
              "logodraw: 'motion-fields-logodraw'",
-             'id="motion-fields-showcase3d"',
-             'id="motion-fields-logodraw"',
-             'id="mf-showcase3d-photo"', 'id="mf-logodraw-headline"',
+             # Exact composer re-pin (2026-12-19): the static
+             # field blocks and their mf- inputs are gone; the
+             # composer renders each entry's fields from its
+             # field table and its upload from the upload table.
+             "showcase3d: [['headline', 'Title', 'text'], "
+             "['subline', 'Subtitle', 'text']]",
+             "logodraw: [['headline', 'Title', 'text']]",
+             "showcase3d: 'Product photo'",
              "needsShowcaseUpload", "uploadShowcasePhoto"):
     assert frag in APP, frag
 

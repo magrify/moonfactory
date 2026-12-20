@@ -336,7 +336,7 @@ check("control_billing" not in source_of("public_job"),
       "billing snapshot leaked")
 
 # Studio pins.
-for want in ('id="lane-refs"', "function laneRefFields()",
+for want in ("function roles() {", "function laneRefFields()",  # exact composer: the lane-refs container is the composer reference tray (roles)
              "Object.assign(want, laneQuoteFields())",
              "laneRefsKey() !== refsKey", "...laneFields",
              "restoreLaneRefs(b)", "entry.aspects[laneMode()]",

@@ -330,9 +330,16 @@ for needle in ('@web.post("/api/audio/quote")',
                '@web.post("/api/audio")',
                '"audio_models": catalog["audio_models"]',
                'job.get("kind") == "audio" and job.get("audio_model")',
-               'id="mode-audio"', 'id="audio-opts"',
-               'id="audio-control-fields"',
-               'id="audio-refs"', 'id="audio-ref-file"',
+               # Exact composer re-pin (2026-12-19): the
+               # static audio pane is gone. Audio is the
+               # composer's third mode; its lanes and
+               # workflows build from the served config, its
+               # control fields render through the shared
+               # field renderer, and its references ride the
+               # composer attachment tray.
+               "const MODES = ['Video', 'Image', 'Audio'];",
+               "function renderField(f) {",
+               "function roles() {",
                "function renderAudioRefs()",
                "function pickAudioRefFile(kind)",
                "if (audioMode) return buildAudio();",

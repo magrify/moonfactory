@@ -89,8 +89,22 @@ check('<label for="email">Email</label>' in SRC,
 # ---- Fix 3: focus visible, nothing removed -------------------
 check(":focus-visible{outline:2px solid var(--accent-bright);outline-offset:2px}" in CSS,
       "focus-visible ring missing from _CSS")
-check(not re.search(r"outline\s*:\s*(none|0)\b", SRC),
+# Exact composer exception (2026-12-19): the reference
+# composer's prompt box resets its own outline, and the
+# composer surface answers with a visible focus ring
+# (border plus glow) whenever anything inside it holds
+# focus, so keyboard focus stays visible. That one reset is
+# the only outline removal allowed; the ban stands
+# everywhere else in the file.
+_removed = [m.start() for m in
+            re.finditer(r"outline\s*:\s*(none|0)\b", SRC)]
+check(len(_removed) == 1
+      and "resize: none;" in SRC[_removed[0] - 200:_removed[0] + 60],
       "a default outline is removed somewhere in app.py")
+check(".composer:focus-within{border-color:var(--accent);"
+      "box-shadow:0 0 0 4px" in SRC,
+      "the composer focus ring that replaces the prompt "
+      "box outline is missing")
 
 # ---- Fix 4: reduced motion -----------------------------------
 check("@media (prefers-reduced-motion: reduce)" in CSS,

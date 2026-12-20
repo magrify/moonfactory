@@ -56,43 +56,42 @@ def literal(name):
 
 
 # -- the box -----------------------------------------------------------------
+# Exact composer re-pin (2026-12-19): the static checkbox is
+# gone. The captions option is a toggle field in the composer
+# settings sheet, default Off (opt in, as decided), rendered
+# once for the video form; the one composer payload builder
+# below feeds both server create paths, whose job records are
+# still pinned separately in the creation section. The old
+# subline copy went with the static form; the toggle's label
+# is the plain word Captions.
 
-check(SRC.count('id="captions"') == 1,
-      "the studio markup must carry exactly one captions box")
-m = re.search(r'<input type="checkbox" id="captions"[^>]*>', SRC)
-check(m is not None, "the captions box is not a checkbox input")
-if m:
-    check("checked" not in m.group(0),
-          "the captions box must default to unchecked (opt in)")
-check("Add captions" in SRC, "the box label is missing")
-SUBLINE = "Captions are written into the video."
-check(SUBLINE in SRC, "the box subline is missing")
-i_sound = SRC.index('<p class="group-label">Sound</p>')
-i_box = SRC.index('id="captions"')
-i_details = SRC.index('<p class="group-label">Details</p>')
-check(i_sound < i_box < i_details,
-      "the box does not sit in the Sound group")
+check(SRC.count("key: 'captions', def: 'Off', defRaw: false") == 1,
+      "the composer must carry exactly one captions toggle, "
+      "defaulting to Off (opt in)")
+check("{ label: 'Captions', kind: 'toggle', key: 'captions'" in SRC,
+      "the toggle label is missing")
 
 # Customer copy rule on everything this build shows: no colons,
 # no semicolons, no hyphens or dashes.
-for text in ("Add captions", SUBLINE):
+for text in ("Captions",):
     check(not re.search(r"[:;\u2010-\u2015-]", text),
           f"customer copy rule broken by {text!r}")
 
 # -- the payload --------------------------------------------------------------
 
-check(SRC.count("captions: $('captions').checked") == 2,
-      "captions is not sent by both create payload branches")
+check(SRC.count("captions: !!keyRaw(p, 'captions'),") == 1,
+      "captions is not sent by the composer payload builder")
 
 # -- the caption style and lower third (2026-11-23) ---------------------------
 
-check('id="caption-style"' in SRC, "the caption style pick is missing")
-check('id="lower-third-name"' in SRC and 'id="lower-third-sub"' in SRC,
+check("key: 'caption_style', def: 'Classic', defRaw: 'classic'" in SRC,
+      "the caption style pick is missing")
+check("key: 'lt_name'" in SRC and "key: 'lt_sub'" in SRC,
       "the lower third inputs are missing from the video form")
-check(SRC.count("caption_style: $('caption-style').value") == 2,
-      "the caption style is not sent by both create payload branches")
-check(SRC.count("lower_third_name: $('lower-third-name').value.trim()") == 2,
-      "the lower third name is not sent by both create payload branches")
+check(SRC.count("caption_style: keyRaw(p, 'caption_style') || 'classic',") == 1,
+      "the caption style is not sent by the composer payload builder")
+check(SRC.count("lower_third_name: keyDisp(p, 'lt_name').trim(),") == 1,
+      "the lower third name is not sent by the composer payload builder")
 check("caption_style = _clean_caption_style(body)" in SRC
       and "lower_third = _clean_lower_third(body)" in SRC,
       "the create endpoint does not clean the style and lower third")

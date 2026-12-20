@@ -229,10 +229,15 @@ check(not re.search(r"\b(kie|wiro|modal|piapi|ovhcloud|comfy)\b", flat),
       "studio names a supplier")
 # New controls copy carries no colon, semicolon or dash. The
 # schema check above holds every label, help line and option.
-for words in ("this model takes no references or extra settings",
-              "Add references in order."):
+for words in ("this model takes no references or extra settings",):
     check(words in SRC and not any(c in words for c in ":;—–-"),
           f"copy rule {words}")
+# Exact composer re-pin (2026-12-19): the old lane-refs help
+# line "Add references in order." went with the static block.
+# The ordering rule it announced is now structural: the
+# composer sends the reference tray in tray order.
+check("body.reference_images = refs.map(urlOf);" in SRC,
+      "references ride the payload in tray order")
 
 # -- the shared picker logic itself, in node ------------------------
 

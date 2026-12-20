@@ -188,38 +188,30 @@ check(all(o["group"] == BY_ID[o["id"]]["group"] for o in opts),
 check(all(o["configured"] is False for o in opts),
       "nothing reports configured with every key absent")
 
-# --- every model is in every studio select, individually ---------------------
-for m in MODELS:
-    check(SRC.count(f'value="{m["id"]}"') == 5,
-          f"all five forms offer {m['id']} individually")
-    same_label = sum(1 for x in MODELS
-                     if x["label"] == m["label"])
-    check(SRC.count(
-        f'>{m["label"]}</option>') == 5 * same_label,
-        f"all five forms name {m['label']} plainly, "
-        "no price text")
-check(SRC.count('value="openrouter:nvidia/nemotron-3-ultra-'
-                '550b-a55b:free" selected') == 5,
-      "Nemotron 3 Ultra 550B, a free model, is the selected "
-      "default in all five forms")
-check(SRC.count('value="gemini:gemini-3.8-flash" selected') == 0,
-      "Gemini 3.8 Flash is not preselected in any form")
-check(SRC.count('<optgroup label="Free Models">') == 5,
-      "all five forms open with the Free Models group")
+# --- every model reaches every writer surface, individually ------------------
+# Exact composer re-pin (2026-12-19): the five native selects
+# are gone. The studio config and the Shorts/Drama configs
+# serve the one projection (asserted in the payload section
+# above to list every model once, plain name, own group), and
+# the composer's Enhance picker renders that projection. The
+# default pick leads the projection, so the picker's initial
+# selection is the default.
+check(SRC.count('"draft_models": llm_providers.draft_model_options()') >= 2,
+      "the studio and Shorts/Drama configs serve the one "
+      "draft model projection to every form")
+check("ENH = (c.draft_models || []).map(d =>" in SRC,
+      "the composer builds its Enhance picker from the "
+      "served projection")
+check(opts[0]["id"] == llm_providers.DRAFT_MODEL_DEFAULT,
+      "Nemotron 3 Ultra 550B, a free model, leads the served "
+      "picker as the default pick")
+check(all("http" not in o["label"] and ".ai" not in o["label"]
+          and ".com" not in o["label"] for o in opts),
+      "no picker entry carries hosting detail in its name")
 for host in ("api.venice.ai", "api.refuseless.com",
              "api.morphllm.com",
              "generativelanguage.googleapis.com"):
     check(host not in SRC, f"no hosting detail in the studio: {host}")
-# The bare openrouter.ai host exists server side as a video
-# provider constant (OPENROUTER_BASE); the pin that matters
-# is that no host of any kind appears inside a picker block.
-import re as _re
-for block in _re.findall(
-        r'<select id="(?:prompt|image|image-edit|short|drama)'
-        r'-draft-model">(.*?)</select>', SRC, _re.S):
-    check("http" not in block and ".ai" not in block
-          and ".com" not in block,
-          "a picker block carries no hosting detail")
 
 # --- the $ tier separators (Jack, 2026-11-20) --------------------------------
 # The draft picker matches the video and image pickers in
@@ -271,63 +263,14 @@ opts = llm_providers.draft_model_options()
 check(all(o["price_tier"] == expected_tier(BY_ID[o["id"]])
           for o in opts),
       "the payload carries each model's $ tier")
-check(SRC.count('<option disabled data-tier-sep="1">') == 35,
-      "seven separators in each of the five selects "
-      "(three Regular, four Uncensored)")
-for marks, n in (("$", 5), ("$$", 10), ("$$$", 10),
-                 ("$$$$", 10)):
-    check(SRC.count(
-        f'<option disabled data-tier-sep="1">{marks}</option>')
-        == n, f"the {marks} separator appears {n} times")
-
-
-def expected_select_tokens():
-    """The exact token stream of one draft select: group
-    by group, a ('sep', tier) token heading each tier and
-    ('opt', id) tokens cost ordered inside it; the Free
-    group is registry order under no separator."""
-    tokens = []
-    for group in ("free", "regular", "uncensored"):
-        members = [m for m in MODELS if m["group"] == group]
-        tokens.append(("group", group))
-        if group == "free":
-            tokens += [("opt", m["id"]) for m in members]
-            continue
-        members.sort(key=lambda m: (expected_tier(m),
-                                    expected_cost(m["id"]),
-                                    m["label"], m["id"]))
-        cur = None
-        for m in members:
-            if expected_tier(m) != cur:
-                cur = expected_tier(m)
-                if cur > 0:
-                    tokens.append(("sep", cur))
-            tokens.append(("opt", m["id"]))
-    return tokens
-
-
-import re as _re2
-GROUP_NAMES = {"Free Models": "free",
-               "Regular Models": "regular",
-               "Uncensored Models": "uncensored"}
-for block in _re2.findall(
-        r'<select id="(?:prompt|image|image-edit|short|drama)'
-        r'-draft-model">(.*?)</select>', SRC, _re2.S):
-    tokens = []
-    for gname, gbody in _re2.findall(
-            r'<optgroup label="([^"]+)">(.*?)</optgroup>',
-            block, _re2.S):
-        tokens.append(("group", GROUP_NAMES[gname]))
-        for tok in _re2.finditer(
-                r'<option disabled data-tier-sep="1">(\$+)'
-                r'</option>|<option value="([^"]+)"', gbody):
-            if tok.group(1) is not None:
-                tokens.append(("sep", len(tok.group(1))))
-            else:
-                tokens.append(("opt", tok.group(2)))
-    check(tokens == expected_select_tokens(),
-          "every select heads each tier with its $ separator "
-          "and cost orders its options inside the tier")
+# Exact composer note (2026-12-19): the $ tier separator rows
+# and the cost ordering inside tiers were presentation of the
+# native selects. The designed picker renders the projection
+# in registry order, each row captioned with its group, and
+# shows no price tiers (the no-price-text rule above). The
+# tier itself stays pinned in the payload by the check just
+# above and by the per-model band checks; the separator rows
+# no longer exist to count.
 
 # --- configured flags follow the keys -----------------------------------------
 os.environ["VENICE_API_KEY"] = "test-venice-key"

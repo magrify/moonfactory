@@ -223,11 +223,20 @@ check("clipping.probe_audio(voice_path)" in SRC,
 # Studio markup and payloads: the plain pick in both voice
 # pickers, a reference block in both forms, and the base64
 # fields in both create payloads.
-check(SRC.count('<option value="clone">Voice cloning</option>') == 2,
+# Exact composer re-pin (2026-12-19): the native selects are
+# gone. The clone pick closes both voice tables the designed
+# pickers render (the composer MFXV table and the Shorts
+# MFX_SHORT_VOICES table), and the reference block is the
+# composer cloneRef attachment: picking clone with a
+# reference file sends its bytes and its spoken text in both
+# create payloads, pinned below.
+check('{"id": "clone", "label": "Voice cloning"}' in SRC
+      and '["clone", "Voice cloning"]' in SRC,
       "clone pick is not in both voice pickers")
-for el in ('id="clone-opts"', 'id="clone-ref"', 'id="clone-ref-text"',
-           'id="short-clone-opts"', 'id="short-clone-ref"',
-           'id="short-clone-ref-text"'):
+for el in ("body.clone_reference_audio_b64 = b64Of(s.cloneRef);",
+           "body.clone_reference_text = (s.cloneRef.note || '').trim();",
+           "payload.clone_reference_audio_b64 = b64Of(s.cloneRef);",
+           "payload.clone_reference_text = (s.cloneRef.note || '').trim();"):
     check(el in SRC, f"studio markup missing {el}")
 check(SRC.count("clone_reference_audio_b64") >= 4,
       "create payloads do not carry the reference clip")

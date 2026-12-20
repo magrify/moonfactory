@@ -362,10 +362,19 @@ check("freeGroup.label = 'Free Templates and Tools'" in SRC
       and "sel.appendChild(freeGroup)" in SRC
       and "freeGroup.appendChild(o)" in SRC,
       "the picker carries the motion templates in the Free Templates and Tools group at the top")
-check('id="motion-fields-story"' in SRC and 'id="motion-fields-sting"' in SRC,
+# Exact composer re-pin (2026-12-19): the static field blocks
+# are gone. Each motion template is a composer entry whose
+# fields render from its field table, the story's lines ride
+# the prompt box through TPL_PROMPT_KEY, and the accent color
+# is a field on every template payload. The payload shape was
+# exercised end to end in the port's template harness.
+check("story: [['title', 'Title', 'text']]" in SRC
+      and "sting: [['headline', 'Title', 'text'], "
+      "['subline', 'Subtitle', 'text']]" in SRC,
       "the Create form has field blocks for both motion templates")
-check('id="mf-story-lines"' in SRC and 'id="mf-story-title"' in SRC
-      and 'id="mf-sting-headline"' in SRC and 'id="mf-color"' in SRC,
+check("story: 'lines'" in SRC
+      and "payload[promptKey] = s.text" in SRC
+      and "color: keyDisp(p, 'color')" in SRC,
       "the Create form takes the story lines, the titles and the accent color")
 check("function applyMotionUI()" in SRC
       and "o.disabled = false" in SRC,
@@ -381,21 +390,16 @@ for tid, tname in (("explainer", "Explainer"),
           f"{tid} carries its studio name")
     check(f"{{ id: '{tid}', name: '{tname}' }}" in SRC,
           f"the Create picker carries {tid} under its studio name")
-check('id="motion-fields-explainer"' in SRC
-      and 'id="motion-fields-kinetic"' in SRC
-      and 'id="motion-fields-intro"' in SRC
-      and 'id="motion-fields-outro"' in SRC
-      and 'id="motion-fields-chart"' in SRC,
+check(all(f"{tid}: [" in SRC for tid in
+          ("explainer", "kinetic", "intro", "outro", "chart")),
       "the Create form has field blocks for every motion pack template")
-check('id="mf-chart-data"' in SRC and 'id="mf-chart-file"' in SRC
-      and 'id="mf-kinetic-words"' in SRC and 'id="mf-outro-cta"' in SRC,
+check("chart: 'data'" in SRC and "kinetic: 'words'" in SRC
+      and "['cta', 'Call to action', 'text']" in SRC,
       "the data video form takes pasted rows or a CSV file, the kinetic form its lines, the outro its call to action")
-check("payload.data = $('mf-chart-data').value" in SRC
-      and "payload.words = $('mf-kinetic-words').value" in SRC
-      and "payload.cta = $('mf-outro-cta').value" in SRC,
+check("payload[promptKey] = s.text" in SRC
+      and "payload[f.key] = v" in SRC,
       "the Create button sends the motion pack fields to the template lane")
-check("payload.title = $('mf-story-title').value" in SRC
-      and "payload.headline = $('mf-sting-headline').value" in SRC
+check("function templateBody()" in SRC
       and SRC.count("endpoint: '/api/templates'") >= 2,
       "the Create button sends motion picks to the template lane")
 check('id="tpl-fields-story"' not in SRC and 'value="story"' not in SRC,

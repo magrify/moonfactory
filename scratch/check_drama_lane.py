@@ -204,7 +204,13 @@ check('dramas = modal.Dict.from_name("moonfactory-dramas"' in SRC,
       "the drama Dict exists")
 check("import drama" in SRC, "app imports the drama module")
 check('"/platform/drama.py"' in SRC, "the image ships drama.py")
-check('id="drama-fields"' in SRC, "the storyboard form is in Create")
+# Exact composer re-pin (2026-12-19): the static storyboard
+# form is gone. Short drama is a composer entry whose form
+# renders in the composer (its draft and quote payloads were
+# exercised in the port's payload harness).
+check("VIDEOS.push({ pid: 'short_drama', name: 'Short drama', kind: 'video',"
+      in SRC and "drama: true, fields: [] });" in SRC,
+      "the storyboard form is in Create")
 check('id="botcheck6"' in SRC, "the drama bot check container exists")
 check("'botcheck6'" in SRC, "the drama bot check renders")
 check("const DRAMA_ID = 'short_drama'" in SRC, "the picker entry id")

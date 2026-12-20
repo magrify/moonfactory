@@ -135,15 +135,18 @@ assert "clipping.probe_audio(voice_path)" in claim
 # upload route like the captions clip.
 for tid in FORGE3D_TEMPLATES + ("presenter",):
     assert f"{{ id: '{tid}'" in APP, tid
-    assert f"id=\"motion-fields-{tid}\"" in APP, tid
+    # Exact composer re-pin (2026-12-19): the static field
+    # blocks are gone; the composer renders each entry's
+    # fields from its field table, pinned here instead.
+    assert f"{tid}: [" in APP, tid
     assert f"{tid}: 'motion-fields-{tid}'" in APP, tid
 assert "uploadPresenterPhoto" in APP
 assert "needsPresenterUpload" in APP
-assert 'id="mf-presenter-photo"' in APP
-assert 'id="mf-presenter-script"' in APP
+assert "presenter: 'Photo'" in APP
+assert "presenter: 'script'" in APP
 for tid in ("turntable3d", "globe3d", "citypin3d", "house3d"):
-    assert f"id=\"mf-{tid}-headline\"" in APP, tid
-assert 'id="mf-bars3d-data"' in APP
+    assert f"{tid}: [['headline'" in APP, tid
+assert "bars3d: 'data'" in APP
 
 # The worker: the new assets stage from the toolchain dataset,
 # the forge3d flag stages its bundle on the motion bound, and

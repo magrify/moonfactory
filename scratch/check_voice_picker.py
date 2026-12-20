@@ -118,31 +118,32 @@ check('voice: str = "af_heart"' in AUDIO_SRC
       and 'or "af_heart"' in AUDIO_SRC,
       "audio worker default voice drifted from af_heart")
 
-# Studio markup: the picker exists, sits in the Sound group right
-# after the spoken line field, and its options are exactly the
-# voice set with the plain labels, never the raw ids as text.
-m = re.search(r'<select id="speech-voice">(.*?)</select>', SRC, re.S)
-check(m is not None, "studio markup has no speech-voice picker")
-if m:
-    options = re.findall(
-        r'<option value="([a-z0-9_]+)"( selected)?>([^<]+)</option>',
-        m.group(1))
-    check([o[0] for o in options] == ALL_VOICES,
-          "picker option values do not match the voice set in order")
-    check([o[2] for o in options]
-          == [SPEECH_VOICE_LABELS[v] for v in SPEECH_VOICES]
-          + ["Voice cloning"],
-          "picker option labels do not match the voice labels")
-    check(options and options[0][0] == DEFAULT_SPEECH_VOICE
-          and options[0][1] == " selected",
-          "picker does not preselect the default voice")
-    check(all("_" not in o[2] for o in options),
-          "a raw voice id shows as visible picker text")
-    i_speech = SRC.index('id="speech"')
-    i_picker = SRC.index('id="speech-voice"')
-    i_note = SRC.index('id="voice-note"')
-    check(i_speech < i_picker < i_note,
-          "picker is not in the spoken line area of the Sound group")
+# Studio surface: exact composer re-pin (2026-12-19). The
+# native select is gone; the picker is a designed select field
+# in the composer Sound group, right after the spoken line
+# field, fed by the MFXV table. Its options must be exactly
+# the voice set with the plain labels, never the raw ids as
+# text, and the default voice leads as the field default.
+mfxv_src = SRC.split("const MFXV = [", 1)[1].split("];", 1)[0]
+options = re.findall(r'\{"id": "([a-z0-9_]+)", "label": "([^"]+)"\}',
+                     mfxv_src)
+check(len(options) == len(ALL_VOICES),
+      "studio markup has no speech-voice picker")
+check([o[0] for o in options] == ALL_VOICES,
+      "picker option values do not match the voice set in order")
+check([o[1] for o in options]
+      == [SPEECH_VOICE_LABELS[v] for v in SPEECH_VOICES]
+      + ["Voice cloning"],
+      "picker option labels do not match the voice labels")
+check(options and options[0][0] == DEFAULT_SPEECH_VOICE
+      and "defRaw: MFXV.length ? MFXV[0].id : ''" in SRC,
+      "picker does not preselect the default voice")
+check(all("_" not in o[1] for o in options),
+      "a raw voice id shows as visible picker text")
+i_speech = SRC.index("key: 'speech_script'")
+i_picker = SRC.index("key: 'speech_voice'")
+check("g.Sound = [" in SRC and i_speech < i_picker,
+      "picker is not in the spoken line area of the Sound group")
 
 # Wiring: both create payloads send the pick the same way the
 # spoken line is sent, and the paid gate disables it alongside

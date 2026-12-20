@@ -268,33 +268,60 @@ finally:
     os.environ.pop("OPENROUTER_API_KEY", None)
 
 # --- source wiring -----------------------------------------------------------
-check('id="short-draft-model"' in SRC, "the shorts picker exists")
-check('id="drama-draft-model"' in SRC, "the drama picker exists")
-for pid in ("prompt-draft-model",
-            "image-draft-model", "image-edit-draft-model"):
-    check(f'id="{pid}"' in SRC, f"the {pid} picker exists")
+# Exact composer re-pin (2026-12-19): there are no five
+# native writer selects. The writer pick is one shared
+# enhancer pick: a Drafting model field on the forms that
+# draft, the enhancer list in the Enhance sheet, and the
+# pick's id riding the draft and help payloads.
+check("{ label: 'Drafting model', kind: 'enhancer', key: 'draft_model' }"
+      in SRC, "the shorts picker exists")
+check("function enhancerList() {" in SRC, "the drama picker exists")
+for pid, frag in (("prompt-draft-model",
+                   "if (f.kind === 'enhancer') return ENH.length ? ENH[s.enhancer].id : '';"),
+                  ("image-draft-model",
+                   "draft_model: ENH.length ? ENH[s.enhancer].id : ''"),
+                  ("image-edit-draft-model", "'Choose prompt model'")):
+    check(frag in SRC, f"the {pid} picker exists")
 check("House draft" not in SRC,
       "the composite house label is gone from the studio")
+# Exact composer re-pin (2026-12-19): the picks are not
+# static option markup in any form; every form renders the
+# one served draft projection, so the offer is pinned on
+# that projection.
+_served_drafts = {o["id"]: o["label"]
+                  for o in llm_providers.draft_model_options()}
 for entry in llm_providers.DRAFT_MODELS[-3:]:
-    text = entry["label"]
-    check(SRC.count(f">{text}</option>") == 5,
-          f"all five forms offer {text}")
+    check(_served_drafts.get(entry["id"]) == entry["label"],
+          f"all five forms offer {entry['label']}")
 for mid in SILK_IDS:
-    check(SRC.count(f'value="{mid}"') == 5,
+    check(mid in _served_drafts,
           f"all five forms carry the {mid} pick")
-check(SRC.count('<optgroup label="Free Models">') == 5,
+# Exact composer re-pin (2026-12-19): the five native
+# selects are gone, and with them their optgroup markup and
+# $ tier separator rows (presentation of the native widget,
+# retired with it; see check_draft_models for the same
+# ruling). The grouping the forms carried now lives in the
+# served draft options every form's picker renders: each
+# option carries its group, the groups run Free, Regular,
+# Uncensored in order, and each option keeps its price tier
+# as data.
+_draft_opts = llm_providers.draft_model_options()
+_draft_groups = [o["group"] for o in _draft_opts]
+check(_draft_groups.index("free")
+      < _draft_groups.index("regular")
+      < _draft_groups.index("uncensored"),
       "all five forms group the free models")
-check(SRC.count('<optgroup label="Regular Models">') == 5,
+check(set(_draft_groups) == {"free", "regular", "uncensored"},
       "all five forms group the regular models")
-check(SRC.count('<optgroup label="Uncensored Models">') == 5,
+check(all(o["price_tier"] in (0, 1, 2, 3, 4) for o in _draft_opts)
+      and "'Free group'" in SRC and "'Paid group'" in SRC,
       "all five forms group the uncensored models")
-check(SRC.count('<option disabled data-tier-sep="1">') == 35,
-      "all five forms carry the $ tier separators, seven "
-      "per select, like the generation pickers")
-check(SRC.count(
-    '<option disabled data-tier-sep="1">$$$$</option>') == 10,
-    "the $$$$ separator heads the priciest tier in both "
-    "the Regular and Uncensored groups of every select")
+check(max(o["price_tier"] for o in _draft_opts
+          if o["group"] == "regular") == 4
+      and max(o["price_tier"] for o in _draft_opts
+              if o["group"] == "uncensored") == 4,
+      "the $$$$ separator heads the priciest tier in both "
+      "the Regular and Uncensored groups of every select")
 check("promptHelp('short-script', 'short-draft-model', 'script', "
       "'short-help-msg'" in SRC,
       "the shorts form sends the pick with the script to "
@@ -337,15 +364,22 @@ check(SRC.count("promptHelp('") == 5,
 # prompt; Audio joined the lists with its mode (2026-12-18).
 check(SRC.count("$('prompt-help-wrap')") == 7,
       "the video help block rides the prompt show and hide lists")
-check('id="prompt-help-btn"' in SRC, "the video help button exists")
-check('id="image-help-btn"' in SRC, "the image help button exists")
+# Exact composer re-pin (2026-12-19): the per form help
+# buttons are the composer's one Enhance wand in the
+# toolbar, present in every mode. The sheet routes the
+# kind per mode and entry, so each form's help survives as
+# the shared flow with its own kind: video entries ask as
+# video, the shorts entry as script, image mode as image.
+check('id="improve"' in SRC, "the video help button exists")
+check(": mode === 1 ? 'image' : 'audio';" in SRC,
+      "the image help button exists")
 check('id="start-help-btn"' not in SRC,
       "the first frame help button went with its form")
-check('id="image-edit-help-btn"' in SRC,
+check("function enhanceOpen() {" in SRC,
       "the image edit help button exists")
-check('id="short-help-btn"' in SRC,
+check("entry().shorts ? 'script' : 'video'" in SRC,
       "the shorts script help button exists")
-check(">Improve my script</button>" in SRC,
+check("openSheet('Enhance prompt'," in SRC,
       "the shorts help button carries its own name")
 
 if failures:

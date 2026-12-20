@@ -1,0 +1,73 @@
+{
+ "rules": [
+  {
+   "action": "set_cache_settings",
+   "action_parameters": {
+    "browser_ttl": {
+     "default": 900,
+     "mode": "override_origin"
+    },
+    "cache": true,
+    "edge_ttl": {
+     "default": 900,
+     "mode": "override_origin",
+     "status_code_ttl": [
+      {
+       "status_code": 302,
+       "value": 900
+      },
+      {
+       "status_code": 200,
+       "value": 900
+      }
+     ]
+    }
+   },
+   "description": "Gallery thumb/poster signposts: deliberate 900s edge and browser life for the Worker's cached 302s (perf round 2, 2026-12-18)",
+   "enabled": true,
+   "expression": "(http.host eq \"moonfactory.app\" and starts_with(http.request.uri.path, \"/gallery/\") and (ends_with(http.request.uri.path, \"/thumb\") or ends_with(http.request.uri.path, \"/poster\")))",
+   "id": "4d8ccf67ea1f448b937027036d35c621",
+   "last_updated": "2026-12-19T01:02:40.35269Z",
+   "ref": "4d8ccf67ea1f448b937027036d35c621",
+   "version": "1"
+  },
+  {
+   "action": "set_cache_settings",
+   "action_parameters": {
+    "browser_ttl": {
+     "mode": "respect_origin"
+    }
+   },
+   "description": "Worker-cached public surfaces: browsers respect the Worker's declared cache life instead of the zone 14400 default (perf round 2, 2026-12-18)",
+   "enabled": true,
+   "expression": "(http.host eq \"moonfactory.app\" and (http.request.uri.path in {\"/\" \"/library\" \"/gallery\" \"/pricing\" \"/terms\" \"/privacy\" \"/acceptable-use\" \"/support\" \"/api-docs\" \"/help\" \"/api/config\" \"/api/effects\" \"/api/camera-presets\" \"/api/gallery\" \"/favicon.ico\" \"/manifest.webmanifest\" \"/og-card.png\"} or starts_with(http.request.uri.path, \"/icons/\") or starts_with(http.request.uri.path, \"/lottie/\") or starts_with(http.request.uri.path, \"/help/\")))",
+   "id": "045534d8cb984ad1b19ab18d9faf3574",
+   "last_updated": "2026-12-19T01:02:40.35269Z",
+   "ref": "045534d8cb984ad1b19ab18d9faf3574",
+   "version": "1"
+  },
+  {
+   "description": "Cinematic kit assets: immutable sky art and fonts hold a 30 day edge life, browsers keep the app's declared day (perf round 3, 2026-12-18)",
+   "expression": "(http.host eq \"moonfactory.app\" and starts_with(http.request.uri.path, \"/cinematic/\"))",
+   "action": "set_cache_settings",
+   "action_parameters": {
+    "cache": true,
+    "edge_ttl": {
+     "mode": "override_origin",
+     "default": 2592000,
+     "status_code_ttl": [
+      {
+       "status_code": 200,
+       "value": 2592000
+      }
+     ]
+    },
+    "browser_ttl": {
+     "mode": "override_origin",
+     "default": 86400
+    }
+   },
+   "enabled": true
+  }
+ ]
+}

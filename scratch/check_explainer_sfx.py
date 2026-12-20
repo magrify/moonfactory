@@ -145,12 +145,13 @@ assert 'src="sfx.wav"' not in m.build_hf_composition(
     "laptopreveal", {**laptop, "sfx": "bold"})
 
 # The customer gets one level and the explainer shape, no picker bloat.
-for frag in ('id="mf-sfx-wrap"', 'id="mf-sfx"',
-             '<option value="subtle">Subtle</option>',
-             '<option value="bold">Bold</option>',
-             'id="mf-expl-aspect"',
-             "payload.sfx = $('mf-sfx').value;",
-             "payload.aspect_ratio = $('mf-expl-aspect').value;",
+# Exact composer re-pin (2026-12-19): the static sfx select
+# and aspect select are gone; the templates carry an sfx
+# select field (off, subtle, bold) and the shared aspect
+# field, and the payload builder reads both.
+for frag in ("{ raws: ['off', 'subtle', 'bold'], key: 'sfx', def: 'Subtle', defRaw: 'subtle' }",
+             "if (TPL_SFX.includes(x.pid)) payload.sfx = keyRaw(p, 'sfx') || 'subtle';",
+             "payload.aspect_ratio = keyRaw(p, 'aspect_ratio') || '16:9';",
              'payload["sfx_plan"] = sfx_plan'):
     assert frag in APP, frag
 assert APP.count("{ id: 'explainer'") == 1

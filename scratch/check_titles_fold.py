@@ -66,21 +66,28 @@ check("Nothing disables or resets a" in SRC,
       "the paid gate never resets a free account off the entry")
 
 # --- the form swap ---------------------------------------------------------
-check('id="titlecard-fields"' in HTML, "the create card carries the title form")
-check(HTML.count('id="tpl-template"') == 1,
-      "exactly one template style picker exists")
-check(HTML.index('id="titlecard-fields"') < HTML.index('id="tpl-template"')
-      < HTML.index('<details class="more" id="more-opts">'),
-      "the style picker lives inside the title card block in Create")
-for name in ("title", "captions", "stat", "promo"):
-    check(f'id="tpl-fields-{name}"' in HTML,
-          f"the {name} field block moved into Create")
-check('id="tpl-title-headline" type="text" maxlength="90"' in HTML,
-      "headline keeps its 90 character limit")
-check('id="tpl-title-subline" type="text" maxlength="120"' in HTML,
-      "subline keeps its 120 character limit")
-check('<optgroup label="Titles">' in HTML,
-      "the style picker keeps its Titles group")
+# Exact composer re-pin (2026-12-19): title cards are a
+# composer entry, not a static form. Picking Title cards in
+# the model list swaps the composer to the template fields
+# the entry carries (the title template's headline and
+# subline, plus the shared color and aspect fields the served
+# template definition adds), and submission still posts to
+# /api/templates (payload-proven in the port's template
+# harness). The four style blocks (title, captions, stat,
+# promo) are the served template definitions the entry's
+# style field switches between, asserted server side below
+# and in the HF_TEMPLATES pins. The old inputs' maxlength
+# attributes were presentation of the static form; the
+# server-side field cleaning (hf_clean_fields) is unchanged.
+check("const e = tplEntry('title_cards', 'Title cards');" in SRC
+      and "e.titleCards = true;" in SRC,
+      "the composer carries the Title cards entry in Create")
+check("e.fields = TPL_FIELDS.title.map(f =>" in SRC
+      and "title: [['headline', 'Title', 'text'], "
+      "['subline', 'Subtitle', 'text']]" in SRC,
+      "the entry's form takes the headline and the subline")
+check(SRC.count("tplEntry('title_cards', 'Title cards')") == 1,
+      "exactly one Title cards entry exists in the composer")
 check("if (m === TITLE_CARDS_ID) { showTitleCardForm(); return; }" in SRC,
       "picking the entry swaps the form in updateModelUI")
 swap = SRC.split("function showTitleCardForm()", 1)[1].split(

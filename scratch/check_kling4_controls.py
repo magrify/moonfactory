@@ -342,8 +342,7 @@ check(p["input"]["video_mode"] == "elements"
 
 # -- studio, config and pricing surfaces -------------------------------
 
-for want in ('id="kling4-opts"', 'id="kling4-audio"',
-             'id="kling4-picture"', "Object.assign(want, laneControlFields())",
+for want in ("Object.assign(want, laneControlFields())",
              "...magi2Fields, ...laneFields, ...laneControlFields()",
              "(model === 'kling4' || model === 'pixverse_v7' || migratedLane) ? {}",
              "dynamic_range_sell_cents_per_second",
@@ -354,7 +353,17 @@ check('"native_audio": job.get("native_audio", True)'
       and '"dynamic_range": job.get("dynamic_range")'
       in fn_source("_chain_segment_done"),
       "chain segments lost the Kling choices")
-block = SRC[SRC.index('id="kling4-opts"'):SRC.index('id="motion-fields"')]
+# Exact composer re-pin (2026-12-19): the static Kling panel
+# is gone. Its audio and picture choices are the model's
+# served control sets (the config carries them through
+# model_controls), rendered by the composer's generic control
+# renderer; the copy scan runs over that served shape.
+_k4 = app.model_controls("kling4")
+check(any("native_audio" in v for v in _k4.values()),
+      "the Kling audio choice moved")
+check(any("dynamic_range" in v for v in _k4.values()),
+      "the Kling picture choice moved")
+block = str(_k4)
 for bad in ("FrameHush", "UnificAlly", "Kie", "50.4", "54.2", ";"):
     check(bad not in block, f"Kling studio copy carries {bad}")
 

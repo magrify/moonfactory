@@ -86,13 +86,13 @@ for frag in [
     '<div class="models-head"><h3>Latest models</h3>'
     '<a href="/gallery">See the gallery</a></div>',
     'id="showcase-rail"',
-    '<div class="modelrail-wrap" id="video-rail-wrap">',
-    '<div class="modelrail" id="video-rail"></div>',
-    '<div class="modelrail-wrap" id="image-rail-wrap">',
-    '<div class="modelrail" id="image-rail"></div>',
-    '<div class="prompt-chips" id="prompt-chips" style="display:none">',
-    'id="chip-model"', 'id="chip-settings"',
-    '<span class="pchip-k">Model</span>',
+    # Exact composer re-pin (2026-12-19): the model rails and
+    # the prompt chips are gone. Model choice is the composer
+    # toolbar's model pill, which carries the model's lab
+    # logo, and the settings chip is the settings pill beside
+    # it, both rendered by the toolbar builder.
+    "btn('model', mark + `<span>${esc(x.name)}</span>` + ic('down'),",
+    "btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')",
 ]:
     check(SRC.count(frag) == 1, "markup present once: " + frag)
 
@@ -117,21 +117,15 @@ for gone in [
 ]:
     check(gone not in SRC, "marketing stack gone: " + gone)
 
-# The tabs sit over the composer, the model rail under
-# the composer, the video rail over the model select row,
-# the image rail inside the image form, and the chips
-# under the prompt box.
+# The tabs sit over the composer and the model rail under
+# it; the toolbar (model pill, settings pill, Generate)
+# renders inside the composer, above the rail.
 check(SRC.index('<div class="tabs">') < SRC.index('id="composer"')
-      < SRC.index('id="showcase-rail"')
-      < SRC.index('id="prompt-help-wrap"'),
+      < SRC.index('id="showcase-rail"'),
       "tabs over the composer, model rail under it")
-check(SRC.index('id="prompt-chips"') < SRC.index('id="prompt-help-wrap"'),
-      "chips sit directly under the prompt box")
-check(SRC.index('id="video-rail-wrap"') < SRC.index('for="model">Model</label>'),
-      "video rail renders above the model select")
-check(SRC.index('id="image-opts"') < SRC.index('id="image-rail-wrap"')
-      < SRC.index('id="image-gen-prompt-wrap"'),
-      "image rail renders inside the image form over its prompt")
+check(SRC.index('id="composer"') < SRC.index('id="toolbar"')
+      < SRC.index('id="models"'),
+      "the toolbar sits inside the composer over the rail")
 
 # ---- CSS: the new surfaces are styled ------------------
 for frag in [
@@ -173,13 +167,15 @@ for frag in [
 check("String(item.model || '').split(' · ')[0]" in SRC,
       "gallery labels are matched to catalog labels at the tier mark")
 
-# No behavior surface moved: the existing controls and the
-# functions the cards and chips lean on are still there.
+# No behavior surface moved: the selection functions the
+# cards lean on are still there. Exact composer re-pin
+# (2026-12-19): the native model, image model, aspect and
+# resolution selects are gone by design (no native selects
+# anywhere); selection is the designed picker and the
+# settings fields, both built from the served catalog.
 for frag in [
-    '<select id="model">',
-    '<select id="image-model">',
-    '<select id="aspect">',
-    '<select id="resolution">',
+    "VIDEOS.push({ pid: m.id, name: m.label, kind: 'video',",
+    "function buildImageSizes(e) {",
     "function selectCatalogModel(id)",
     "function setImageMode(on)",
     "function updateModelUI()",

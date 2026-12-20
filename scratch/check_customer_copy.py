@@ -28,10 +28,19 @@ ALLOW = {
     "schema": ("reference_video_seconds", "dynamic_quote_sizes"),
     "prompts": ("placeholder=", "-frame-prompt",
                 "Describe what happens"),
-    "identifiers": ("<button", "<div", "<span", "<br>", "<svg"),
+    "identifiers": ("<button", "<div", "<span", "<br>", "<svg",
+                    "<path", "<rect", "viewBox="),
     "technical": ("Best with a video character sheet",),
 }
 ALLOWED = tuple(x for values in ALLOW.values() for x in values)
+
+# The Surprise Me example prompts are prompt copy, in the
+# prompts category above; they are allowed as exact strings
+# from their own named array, so a new long note elsewhere
+# does not inherit the pass.
+_surp = APP[APP.index("const SURPRISE_SCENES = ["):]
+_surp = _surp[:_surp.index("];") + 2]
+SURPRISE = set(re.findall(r"'([^'\\]*(?:\\.[^'\\]*)*)'", _surp))
 
 
 def check(ok, label):
@@ -40,13 +49,16 @@ def check(ok, label):
 
 
 def allowed(text):
-    return any(marker in text for marker in ALLOWED)
+    return text in SURPRISE or any(marker in text for marker in ALLOWED)
 
 
-# Exact length copy in the studio and Help. The paid dynamic note
-# is gone. Help names every longer length and the exact clip limit.
+# Exact length copy. The line ships on the Help page. Its
+# studio instance was the note under the old length picker;
+# the exact composer (2026-12-19) carries lengths as a plain
+# settings field with no note slot, so the studio instance
+# is retired with the old form and the count is one.
 length_line = "Longer videos join clips together. You pay per second."
-check(APP.count(length_line) == 2, "length line is not in studio and Help")
+check(APP.count(length_line) == 1, "length line is not in studio and Help")
 check("'Longer videos need a payment.'" in APP, "free length note moved")
 check("Longer videos are priced per segment" not in APP,
       "duplicate paid segment note returned")

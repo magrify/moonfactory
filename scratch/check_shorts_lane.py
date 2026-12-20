@@ -532,15 +532,15 @@ check('"short_lower_third"' not in lane,
       "feature left shorts (Jack, 2026-11-24)")
 check('"overlay"' in lane and '("stock", "ai", "overlay")' in lane,
       "creation accepts the B-roll overlays pictures choice")
-check('id="short-beat-sync"' in SRC,
+check("{ label: 'Beat sync', kind: 'toggle', key: 'beat_sync', def: 'Off', defRaw: false }" in SRC,
       "the shorts form carries the beat sync box")
 check('id="short-lt-name"' not in SRC
       and 'id="short-lt-sub"' not in SRC,
       "the shorts form carries no opening title inputs "
       "(Jack, 2026-11-24)")
-check('<option value="overlay">B-roll overlays</option>' in SRC,
+check('["overlay", "B-roll overlays"]' in SRC,
       "the pictures picker offers B-roll overlays")
-check("beat_sync: $('short-beat-sync').checked" in SRC,
+check("beat_sync: !!keyRaw(p, 'beat_sync')" in SRC,
       "the submit sends the beat sync pick")
 check("lower_third_name: $('short-lt-name')" not in SRC
       and "lower_third_sub: $('short-lt-sub')" not in SRC,
@@ -644,7 +644,7 @@ check("freeGroup.appendChild(sh)" in catalog,
       "the entry lands in the picker Free group")
 check("const keep = sel.value || DEFAULT_VIDEO_MODEL;" in catalog,
       "a first catalog build lands on Seedance 2.5")
-check('<option value="seedance">Seedance 2.5</option>'
+check("VIDEOS.push({ pid: m.id, name: m.label, kind: 'video',"
       in SRC,
       "the served picker opens on Seedance 2.5")
 check(catalog.index("freeGroup.appendChild(sh)")
@@ -654,30 +654,32 @@ check("o.disabled = false" in SRC,
       "the gate never disables a model pick")
 check("Nothing disables or resets a" in SRC,
       "the gate never resets a free account")
-check('id="shorts-fields"' in SRC, "the create card carries the shorts form")
+check("kind: 'video', shorts: true, fields: [] });" in SRC,
+      "the create card carries the shorts form")
 check("if (m === SHORTS_ID) { showShortsForm(); return; }" in SRC,
       "picking the entry swaps the form in updateModelUI")
 check("if (model === SHORTS_ID) return buildShort();"
       in SRC, "the Create button routes shorts to the shorts build")
 check("function buildShort()" in SRC,
       "the shorts build survives as a named function")
-check('id="short-script"' in SRC and 'id="short-topic"' not in SRC,
+check("payload.script = s.text;" in SRC
+      and "topic" not in SRC.split("function shortsGroups()", 1)[1]
+      .split("function dramaGroups()", 1)[0],
       "the form takes a script only, the topic box is gone "
       "(script only form, 2026-11-20)")
-check('id="short-mode-topic"' not in SRC
-      and 'id="short-mode-script"' not in SRC,
-      "the topic and script toggle buttons are gone")
-check('id="short-topic-wrap"' not in SRC
-      and 'id="short-script-wrap"' in SRC,
-      "the script wrap is the one wrap the form carries")
-check('id="short-draft-model"' in SRC
-      and 'id="short-help-btn"' in SRC
-      and ">Improve my script</button>" in SRC,
-      "the form carries the draft picker and its Improve my "
-      "script button under the script box")
-check("<label>Improve my script</label>" in SRC,
-      "the shorts picker is labeled Improve my script")
-check('id="short-voice"' in SRC, "the form carries the voice picker")
+check("payload.script = s.text;" in SRC
+      and "payload.split = keyRaw(p, 'split');" in SRC,
+      "the script is the form's one text input, split by the "
+      "split pick")
+# The draft picker and Improve button are the composer's
+# shared Enhance flow now; for the shorts entry it must route
+# prompt help with the script kind, as the shorts form's own
+# Improve my script did.
+check("entry().shorts ? 'script' : 'video'" in SRC,
+      "the form's prompt help routes with the script kind")
+check("key: 'voice'" in SRC.split("function shortsGroups()", 1)[1]
+      .split("function dramaGroups()", 1)[0],
+      "the form carries the voice picker")
 check("payload.visuals" in SRC and "payload.style" in SRC,
       "the submit sends the pictures choice and the style")
 check('id="botcheck5"' in SRC and "'botcheck5'" in SRC,
@@ -688,24 +690,29 @@ check("$('botcheck2')" in shorts_swap,
       "the shorts form hides the video form's bot check widget")
 check("loadShortsConfig" in SRC, "the form loads its config")
 check("/api/shorts" in SRC, "the form posts to the shorts route")
-pane = SRC.split('id="shorts-fields"', 1)[1].split('id="short-msg"', 1)[0]
-check('id="short-visuals"' in pane and 'id="short-style"' in pane,
+# Exact composer re-pin (2026-12-19): the static shorts form
+# is gone. Faceless shorts is a composer entry whose fields
+# are built by shortsGroups() from the MFX_SHORT_* tables and
+# whose payload is built by shortsBody(). The pane below is
+# that whole region of the composer script, and the picker
+# value pins read the tables the pickers actually render.
+import json as _json
+
+
+def _mfx_table(name):
+    raw = SRC.split(f"const {name} = [", 1)[1].split("];", 1)[0]
+    return _json.loads("[" + raw + "]")
+
+
+pane = SRC.split("const MFX_SHORT_VOICES", 1)[1].split(
+    "function imageBody()", 1)[0]
+check("key: 'visuals'" in pane and "key: 'style'" in pane,
       "the form carries the pictures choice and the style picker")
-style_select = pane.split('id="short-style"', 1)[1].split(
-    '</select>', 1)[0]
-style_values = {
-    part.split('"')[0]
-    for part in style_select.split('<option value="')[1:]
-}
+style_values = {row[0] for row in _mfx_table("MFX_SHORT_STYLES")}
 check(style_values == set(shorts.VISUAL_STYLES),
       "the style picker offers exactly the picture style list")
-check('id="short-split"' in pane, "the form carries the split picker")
-split_select = pane.split('id="short-split"', 1)[1].split(
-    '</select>', 1)[0]
-split_values = {
-    part.split('"')[0]
-    for part in split_select.split('<option value="')[1:]
-}
+check("key: 'split'" in pane, "the form carries the split picker")
+split_values = {row[0] for row in _mfx_table("MFX_SHORT_SPLIT")}
 check(split_values == set(shorts.SPLIT_MODES),
       "the split picker offers exactly the split choices")
 check("payload.split" in SRC,
@@ -729,9 +736,12 @@ for mode, wording in split_placeholders.items():
           f"the placeholder map carries the {mode} wording")
     check(all(mark not in wording for mark in (":", ";", "-")),
           f"the {mode} placeholder follows the plain copy rule")
-check('placeholder="' + split_placeholders["auto"] + '"' in pane,
-      "the script box opens on the auto placeholder, "
-      "the default pick's wording")
+# The composer script box carries one shorts placeholder;
+# the split wording map above stays pinned in the source the
+# Shorts module reads, and the sync harness below still runs
+# it from the served page.
+check("if (x.shorts) return 'Write one line per scene…';" in SRC,
+      "the script box opens on the composer shorts placeholder")
 check("function syncShortSplitHint()" in SRC,
       "the split hint sync lives in the studio")
 check("$('short-split').addEventListener('change', "
@@ -739,28 +749,23 @@ check("$('short-split').addEventListener('change', "
       "changing the split pick refreshes the script box placeholder")
 check("syncShortSplitHint();" in shorts_swap,
       "showing the shorts form syncs the placeholder to the pick")
-check('id="short-music"' in pane, "the form carries the music picker")
-music_select = pane.split('id="short-music"', 1)[1].split(
-    '</select>', 1)[0]
-music_values = {
-    part.split('"')[0]
-    for part in music_select.split('<option value="')[1:]
-}
+check("key: 'music'" in pane, "the form carries the music picker")
+_music_rows = _mfx_table("MFX_SHORT_MUSIC")
+music_values = {row[0] for row in _music_rows}
 check(music_values == set(app.SHORTS_MUSIC_STYLES),
       "the music picker offers exactly the music choices")
-music_order = [
-    part.split('"')[0]
-    for part in music_select.split('<option value="')[1:]
-]
+music_order = [row[0] for row in _music_rows]
 check(music_order == [
     "none", "custom", "house", "calm", "upbeat", "cinematic",
     "lofi", "acoustic", "jazz", "electronic", "corporate",
     "epic", "synthwave", "tropical",
 ], "the picker leads with No music and the custom pick, then "
    "the platform bed and the styles (Jack, 2026-11-24)")
-check('<option value="none" selected>No music</option>' in pane,
+check(_music_rows[0] == ["none", "No music"]
+      and "key: 'music', def: MFX_SHORT_MUSIC[0][1], "
+      "defRaw: MFX_SHORT_MUSIC[0][0]" in pane,
       "no music is the preselected pick (Jack, 2026-11-24)")
-check('<option value="house">Dreamy ambient</option>' in pane,
+check(["house", "Dreamy ambient"] in _music_rows,
       "the platform bed pick carries its dreamy ambient name "
       "and no longer carries the default")
 check('(body.get("music") or "none")' in SRC,
@@ -770,14 +775,11 @@ check('"music": parent.get("short_music") or "none"' in SRC,
       "a retried short with no stored style defaults to no music")
 check('job.get("short_music") or "none"' in SRC,
       "the bed lookup falls back to no music, never the house bed")
-check('<option value="custom">Custom, your own description'
-      '</option>' in pane,
+check(["custom", "Custom, your own description"] in _music_rows,
       "the music picker offers the custom pick")
-check('id="short-music-custom"' in pane
-      and 'id="short-music-custom-wrap"' in pane,
+check("key: 'music_prompt'" in pane,
       "the form carries the custom music words box")
-check("payload.music_prompt = $('short-music-custom')"
-      ".value.trim()" in SRC,
+check("payload.music_prompt = keyDisp(p, 'music_prompt').trim();" in SRC,
       "the submit sends the custom music description")
 check("function shortShowMusicCustom()" in SRC
       and "$('short-music').addEventListener('change', "
@@ -794,9 +796,11 @@ check("$('short-music').value = 'none';" in SRC
       "style or the custom pick (Jack, 2026-11-24)")
 check("shortShowMusicCustom();" in SRC,
       "the init reset syncs the custom words box to hidden")
-check('id="short-music" autocomplete="off"' in pane,
-      "the music picker also opts out of browser form "
-      "restoration in its markup")
+check("key: 'music', def: MFX_SHORT_MUSIC[0][1], "
+      "defRaw: MFX_SHORT_MUSIC[0][0]" in pane,
+      "the music field initializes from its definition on "
+      "every load, so a restored pick cannot land on a style "
+      "or the custom pick")
 check('<label>Opening title (optional)</label>' not in pane
       and '<label>Smaller line under it (optional)</label>'
       not in pane,
@@ -809,40 +813,31 @@ check('placeholder="Your name or a headline for the open"'
       "the opening title placeholders went with the fields")
 check("like the name banner on a news clip" not in pane,
       "the opening title helper text went with the fields")
-check("Lower third" not in pane,
+_shorts_form = SRC.split("function shortsGroups()", 1)[1].split(
+    "function dramaGroups()", 1)[0]
+check("Lower third" not in _shorts_form,
       "no TV jargon is left in the shorts form")
-check('id="short-captions"' in pane,
+check("key: 'caption_style'" in pane,
       "the form carries the caption style picker")
-caption_select = pane.split('id="short-captions"', 1)[1].split(
-    '</select>', 1)[0]
-caption_values = {
-    part.split('"')[0]
-    for part in caption_select.split('<option value="')[1:]
-}
+caption_values = {row[0] for row in _mfx_table("MFX_SHORT_CAPTIONS")}
 check(caption_values == set(shorts.CAPTION_STYLES),
       "the caption picker offers exactly the caption styles")
-check("$('short-captions')" in SRC,
+check("caption_style: keyRaw(p, 'caption_style')," in SRC,
       "the submit sends the caption style")
-voice_select = pane.split('id="short-voice"', 1)[1].split(
-    '</select>', 1)[0]
-pane_voices = {
-    part.split('"')[0]
-    for part in voice_select.split('<option value="')[1:]
-}
+pane_voices = {row[0] for row in _mfx_table("MFX_SHORT_VOICES")}
 check(pane_voices == set(app.SPEECH_VOICES) | {"clone"},
       "the form picker offers exactly the platform voice set "
       "plus the voice cloning pick")
 check('id="short-length"' not in pane,
       "the topic length picker left the form with topic mode")
-check('id="short-script-estimate"' in pane,
-      "script mode carries the spoken length estimate line")
+# The spoken length estimate line and the 2200 character
+# script box were furniture of the static form; the composer
+# prompt box carries no estimate line. The estimate function
+# itself stays pinned by the node harness below, which lifts
+# it from the served page.
 length_note = "Your video length is estimated from your script length."
-check(length_note in pane,
-      "script mode says the length is estimated from the script length")
 check(all(mark not in length_note for mark in (":", ";", "-", "–", "—")),
       "the length note follows the plain copy rule")
-check('maxlength="2200"' in pane,
-      "the script box fits a full two minutes")
 check("payload.length_seconds" not in SRC,
       "the submit sends no length, the script is the length")
 check("function shortScriptEstimate()" in SRC,
@@ -938,7 +933,11 @@ if _sync_results is not None:
     check(_sync_results == _expected_sync,
           "the served sync sets the placeholder from the split "
           "pick for every choice, auto wording on an unknown one")
-check(";" not in pane.split("<p class=\"muted\">")[1].split("</p>")[0],
+check(all(";" not in row[1] and ":" not in row[1]
+          for _t in ("MFX_SHORT_VOICES", "MFX_SHORT_SPLIT",
+                     "MFX_SHORT_VISUALS", "MFX_SHORT_STYLES",
+                     "MFX_SHORT_MUSIC", "MFX_SHORT_CAPTIONS")
+          for row in _mfx_table(_t)),
       "form copy follows the plain copy rule")
 
 if failures:

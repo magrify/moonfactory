@@ -513,8 +513,7 @@ check('"native_audio": params.get("native_audio", True)'
 
 # -- studio surface ---------------------------------------------------
 
-for want in ('id="pixverse-v7-opts"', 'id="pixverse-v7-audio"',
-             "pixEntry.controls[pixMode]",
+for want in ("pixEntry.controls[pixMode]",
              "const pixMode = laneRefs.length ? 'reference' : 'text';",
              "if (pix) $('aspect-wrap').style.display",
              "Object.assign(want, laneControlFields())",
@@ -522,8 +521,15 @@ for want in ('id="pixverse-v7-opts"', 'id="pixverse-v7-audio"',
              "(model === 'kling4' || model === 'pixverse_v7' || migratedLane) ? {}",
              "$('pixverse-v7-audio').addEventListener"):
     check(want in SRC, f"surface lost {want}")
-block = SRC[SRC.index('id="pixverse-v7-opts"'):
-            SRC.index('id="motion-fields"')]
+# Exact composer re-pin (2026-12-19): the static PixVerse
+# panel is gone. Its per mode choices are the model's served
+# control sets (the config carries them through
+# model_controls), rendered by the composer's generic control
+# renderer; the copy scan runs over that served shape.
+_pv = app.model_controls("pixverse_v7")
+check(all("native_audio" in v for v in _pv.values()),
+      "the PixVerse audio choice moved")
+block = str(_pv)
 for bad in ("Kie", "3.6", "7.1", "14.2", "26.7", ";", "—"):
     check(bad not in block, f"PixVerse studio copy carries {bad}")
 

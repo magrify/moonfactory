@@ -63,8 +63,14 @@ assert refused({"headline": ""})
 
 for frag in ("{ id: 'laptopreveal', name: 'Laptop product reveal' }",
              "laptopreveal: 'motion-fields-laptopreveal'",
-             'id="motion-fields-laptopreveal"',
-             'id="mf-laptopreveal-photo"',
+             # Exact composer re-pin (2026-12-19): the static
+             # field block and its photo input are gone; the
+             # composer renders the entry's fields from its
+             # field table and its upload from the upload table.
+             "laptopreveal: [['headline', 'Title', 'text'], "
+             "['subline', 'Subtitle', 'text'], "
+             "['points', 'Key points', 'longtext']]",
+             "laptopreveal: 'Screenshot'",
              "model === 'laptopreveal'", "needsLaptopUpload",
              'template_id == "laptopreveal" and body.get("upload_id")',
              "classify_input_images", "stamp_input_verdict(job, laptop_verdict)",
@@ -75,8 +81,12 @@ for frag in ("{ id: 'laptopreveal', name: 'Laptop product reveal' }",
 
 # Customer words added for this entry carry none of the banned
 # punctuation shapes. Values and code are not customer copy.
-start = APP.index('id="motion-fields-laptopreveal"')
-block = APP[start:APP.index('id="mf-gif"', start)]
+# Exact composer re-pin (2026-12-19): the entry's customer
+# words are its field table line and its upload label now.
+start = APP.index("laptopreveal: [['headline'")
+block = APP[start:APP.index("\n", start)]
+block += APP[APP.index("laptopreveal: 'Screenshot'") - 40:
+             APP.index("laptopreveal: 'Screenshot'") + 30]
 for banned in ("—", "AI powered", "seamless"):
     assert banned not in block, banned
 print("laptop reveal checks pass")

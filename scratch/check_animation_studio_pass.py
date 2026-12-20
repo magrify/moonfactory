@@ -130,12 +130,17 @@ for frag in ("{ id: 'diagram', name: 'Diagram explainer' }",
              "diagram: 'motion-fields-explainer'",
              "particles: 'motion-fields-particles'",
              "vectorscene: 'motion-fields-vectorscene'",
-             'id="motion-fields-particles"',
-             'id="motion-fields-vectorscene"',
-             'id="mf-particles-headline"', 'id="mf-particles-subline"',
-             'id="mf-vectorscene-headline"', 'id="mf-vectorscene-subline"',
+             # Exact composer re-pin (2026-12-19): the static
+             # field blocks and their mf- inputs are gone; the
+             # composer renders each entry's fields from its
+             # field table, pinned here in place of the blocks.
+             "particles: [['headline', 'Title', 'text'], "
+             "['subline', 'Subtitle', 'text']]",
+             "vectorscene: [['headline', 'Title', 'text'], "
+             "['subline', 'Subtitle', 'text']]",
              "model === 'diagram'", "'particles', 'vectorscene'",
-             'id="mf-gif"', "payload.gif = true",
+             "if (keyRaw(p, 'gif')) payload.gif = true;",
+             "payload.gif = true",
              "diagram: 'Your points become diagram steps",
              "particles: 'Sparks burst behind your words",
              "vectorscene: 'A flat illustrated landscape",

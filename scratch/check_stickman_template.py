@@ -68,14 +68,20 @@ assert refused({"color": "red"})
 
 for frag in ("{ id: 'stickman', name: 'Stickman explainer' }",
              "stickman: 'motion-fields-stickman'",
-             'id="motion-fields-stickman"',
-             'id="mf-stickman-points"',
+             # Exact composer re-pin (2026-12-19): the static
+             # field block is gone; the entry's fields render
+             # from its field table and its points ride the
+             # prompt box through TPL_PROMPT_KEY.
+             "stickman: [['headline', 'Headline', 'text']]",
+             "stickman: 'points'",
              "model === 'stickman'",
-             "payload.aspect_ratio = $('mf-stickman-aspect').value;",
+             "payload.aspect_ratio = keyRaw(p, 'aspect_ratio') || '16:9';",
              "Twelve seconds, no voice."):
     assert frag in APP, frag
 assert APP.count("{ id: 'stickman'") == 1
-start = APP.index('id="motion-fields-stickman"')
-block = APP[start:APP.index('id="mf-gif"', start)]
-assert 'type="file"' not in block
+# The stickman entry takes no upload: it has no entry in the
+# composer upload table.
+_upload = APP[APP.index("const TPL_UPLOAD = {"):APP.index("};",
+          APP.index("const TPL_UPLOAD = {"))]
+assert "stickman" not in _upload
 print("stickman template checks pass")

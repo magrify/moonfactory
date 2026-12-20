@@ -44134,8 +44134,15 @@ APP_HTML = (
     </section>
     <div class="mfx-botchecks"><div id="botcheck2"></div><div id="botcheck4"></div><div id="botcheck5"></div><div id="botcheck6"></div><div id="botcheck-mf1"></div></div>
     <div class="extras" id="extras"></div>
+    <p class="muted" id="value-strip">Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.</p>
     <p class="mfx-status" id="job-msg" role="status"></p>
   </div>
+
+  <details class="more" id="mf1-fold">
+    <summary>Make a movie</summary>
+    <p class="muted">Create a model, add your product, make clips, then join them.</p>
+    <div id="mf1-root"></div>
+  </details>
 
   <section class="models" id="models">
     <div class="models-head"><h3>Latest models</h3><a href="/gallery">See the gallery</a></div>
@@ -56127,7 +56134,8 @@ function templateGroups(x) {
     for (const f of (TPL_FIELDS[sub] || [])) fields.push(tplField(f));
     return { Template: fields, Output: tplOutput(x) };
   }
-  const fields = (x.fields || []).map(tplField);
+  const fields = (x.fields || []).map(f =>
+    tplField([f.key, f.label, f.kind]));
   if (['diagram', 'explainer', 'explainer_pop', 'explainer_energy', 'stickman'].includes(x.pid)) {
     fields.push({ label: 'Narrator', kind: 'toggle', key: 'voice', def: 'Off', defRaw: false });
   }
@@ -57458,7 +57466,8 @@ async function enhanceOpen() {
     ${btn('apply', 'Use suggestion', 'primary')}
     ${btn('assistant', 'Choose prompt model', 'secondary')}</div>`);
   const kind = mode === 0
-    ? (entry().pid === 'magi2' ? 'magi2' : 'video')
+    ? (entry().pid === 'magi2' ? 'magi2'
+      : entry().shorts ? 'script' : 'video')
     : mode === 1 ? 'image' : 'audio';
   try {
     const r = await promptHelpCall({ text, kind,

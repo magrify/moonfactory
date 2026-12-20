@@ -285,7 +285,12 @@ gate_refusal[0] = False
 input_refusal[0] = None
 
 # Studio, MCP, CLI docs, and API docs name the same request.
-for needle in ('id="image-character"', 'id="image-character-elements"',
+# Exact composer re-pin (2026-12-19): the static image form
+# selects are gone. The character pick and the element picks
+# are composer state (charId and elems) carried into the
+# image body by charFields.
+for needle in ("body.character_id = s.charId;",
+               "if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();",
                "body.character_element_ids = pickedElementIds('image-character-elements')",
                "Saved characters and picked elements can"):
     check(needle in SRC, f"studio or API docs lost {needle}")

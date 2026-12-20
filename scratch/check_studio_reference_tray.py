@@ -66,31 +66,27 @@ check(controls.VIDEO_CONTROLS[EDIT]["inputs"]["references"]
       == ("videos",), "edit lane inputs moved")
 check(app.ref_caps_for(EDIT) == (0, 1, 0), "edit lane caps")
 
-# -- the tray markup ---------------------------------------------
-for want in ('id="lane-refs"', 'id="lane-ref-video-zone"',
-             'id="lane-ref-video-title"', 'id="lane-ref-video-note"',
-             'id="lane-ref-video-limits"', 'id="lane-ref-video-list"',
-             'id="lane-ref-tray"', 'id="lane-ref-image-zone"',
-             'id="lane-ref-image-limits"', 'id="lane-ref-image-list"',
-             'id="lane-ref-audio-zone"', 'id="lane-ref-audio-limits"',
-             'id="lane-ref-audio-list"', 'id="lane-ref-total-note"',
-             'id="lane-ref-url"', 'id="lane-ref-url-kind"',
-             'id="lane-add-url"', 'id="lane-ref-msg"',
-             'id="lane-ref-file"',
-             "Add your characters, products or clothes",
-             "Add them in order. The model reads them in that order."):
+# -- the reference system -----------------------------------------
+# Exact composer re-pin (2026-12-19): the static tray markup
+# is gone. References in the composer are roles declared by
+# the picked entry (roles()), gathered through the source
+# sheet, which states the role's real limit, and the tray
+# order is the payload order. The lane cap data the tray was
+# captioned from is pinned at the top of this file, and the
+# payload path pins below are unchanged.
+for want in ("function roles() {",
+             "function source(role = '') {",
+             "'Limit of ' + def.max + ' for this role. '",
+             "body.reference_images = refs.map(urlOf);"):
     check(want in studio, f"studio lost {want}")
 for gone in ('id="lane-add-image"', 'id="lane-add-video"',
              'id="lane-add-audio"', 'id="lane-ref-list"'):
     check(gone not in studio, f"studio kept scattered input {gone}")
 # The panel opens with the prompt (redesign round 2,
-# 2026-12-18); the tray sits under the composer, video
-# zone first and the Attachments tray under it.
-check(studio.index('for="prompt"') < studio.index('id="lane-refs"'),
-      "tray is not under the prompt")
-check(studio.index('id="lane-ref-video-zone"')
-      < studio.index('id="lane-ref-tray"'),
-      "video zone is not above the tray")
+# 2026-12-18); references are gathered from the composer
+# toolbar under it.
+check(studio.index('id="prompt"') < studio.index('id="toolbar"'),
+      "references are not gathered under the prompt")
 
 # -- the payload path is the old path ------------------------------
 for want in ("function laneRefFields()",
@@ -109,8 +105,8 @@ for want in ("function laneRefFields()",
 
 # -- new customer copy obeys the plain copy rule -------------------
 copy_bits = [
-    "Add your characters, products or clothes",
-    "Add them in order. The model reads them in that order.",
+    # The tray's two heading lines went with the static tray;
+    # the per lane lines below still ship in the page.
     "Add a reference video", "Add the video you want to change",
     "Your prompt and your pictures say what changes.",
     "It uses the first 20 seconds of each video.",

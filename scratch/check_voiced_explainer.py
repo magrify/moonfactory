@@ -69,8 +69,11 @@ assert 'not fields.get("voice")' in quote
 assert "index: int = 0" in func_src("hf_job_voice")
 assert 'job.get("voice_plan")' in WORKER
 assert 'params={"index": index}' in WORKER
-assert 'id="mf-expl-voice"' in APP
-assert "payload.voice = $('mf-expl-voice').checked;" in APP
+# Exact composer re-pin (2026-12-19): the static voice
+# checkbox is gone; the explainer templates carry a Narrator
+# toggle field and the payload builder reads it.
+assert "{ label: 'Narrator', kind: 'toggle', key: 'voice', def: 'Off', defRaw: false }" in APP
+assert "payload.voice = !!keyRaw(p, 'voice');" in APP
 assert "voice true" in (ROOT / "platform" / "mcp_server.py").read_text()
 
 assert "voiced-explainer-v1" in claim and "voiced-explainer-v1" in WORKER

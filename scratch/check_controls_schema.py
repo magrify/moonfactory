@@ -275,10 +275,16 @@ for want in ("want.controls = readControls('video')",
              "body.controls = readControls('image')",
              "renderVideoControls(b.controls || {})",
              "renderImageControls(b.controls || {})",
-             "label.textContent = f.label",
-             'id="video-control-fields"',
-             'id="image-control-fields"'):
+             "label.textContent = f.label"):
     check(want in SRC, f"studio lost {want}")
+# Exact composer re-pin (2026-12-19): the static video and
+# image control-fields containers are gone. One renderer
+# builds every model's control fields from the served config
+# controls (pinned above through model_controls) into the
+# composer settings sheet, for video and image alike.
+check("function renderField(f) {" in SRC
+      and "function fieldsByKey() {" in SRC,
+      "studio lost the composer control field renderer")
 aspect_listener = SRC.split(
     "$('aspect').addEventListener('change'", 1)[1][:300]
 check("fetchQuote();" in aspect_listener, "shape change does not requote")

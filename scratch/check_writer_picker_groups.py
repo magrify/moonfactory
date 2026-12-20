@@ -44,63 +44,52 @@ BY_ID = {m["id"]: m for m in llm_providers.DRAFT_MODELS}
 GROUP_OF = {"free": "Free Models", "regular": "Regular Models",
             "uncensored": "Uncensored Models"}
 
-SELECT_RE = re.compile(
-    r'<select id="((?:prompt|image|image-edit|short|drama)'
-    r'-draft-model)">(.*?)</select>', re.S)
-GROUP_RE = re.compile(
-    r'<optgroup label="([^"]+)">(.*?)</optgroup>', re.S)
-ROW_RE = re.compile(
-    r'<option disabled data-tier-sep="1">(\$+)</option>'
-    r'|<option value="([^"]+)"', re.S)
+# Exact composer re-pin (2026-12-19): the five native selects
+# are gone. Every writer surface (the composer's Enhance
+# picker, Shorts, Drama) reads the one served projection,
+# llm_providers.draft_model_options(), so the grouping
+# invariant is asserted once against that projection and
+# against the picker that renders it: each row carries its
+# registry group as its caption (Free group / Paid group /
+# Uncensored group) in the composer's enhancerList. The old
+# markup's $ tier separator rows and its cost-based filing
+# (a $0 uncensored route filed under Free Models) were
+# properties of the native select; the designed picker files
+# every model under its registry group and shows no price
+# tiers. What must never drift: every registered model is
+# offered exactly once, under its own group, and the Free
+# group holds exactly the free class.
+check(SRC.count('"draft_models": llm_providers.draft_model_options()') >= 2,
+      "the studio and Shorts/Drama configs serve the one "
+      "draft model projection")
+check("e.group === 'free' ? 'Free group'" in SRC
+      and "e.group === 'uncensored' ? 'Uncensored group'" in SRC
+      and "'Paid group'" in SRC,
+      "the composer picker captions every row with its group")
 
-blocks = SELECT_RE.findall(SRC)
-check(len(blocks) == 5,
-      f"expected the five writer selects, found {len(blocks)}")
-
-for sid, body in blocks:
-    groups = GROUP_RE.findall(body)
-    check([g for g, _ in groups]
-          == ["Free Models", "Regular Models", "Uncensored Models"],
-          f"{sid}: groups are Free Models, Regular Models, "
-          f"Uncensored Models in that order")
-    seen = []
-    for gname, gbody in groups:
-        rows = []
-        for tok in ROW_RE.finditer(gbody):
-            if tok.group(1) is not None:
-                rows.append(("sep", tok.group(1)))
-            else:
-                rows.append(("opt", tok.group(2)))
-        if gname == "Free Models":
-            check(all(kind == "opt" for kind, _ in rows),
-                  f"{sid}: no $ separator row sits inside "
-                  f"Free Models")
-        for kind, value in rows:
-            if kind != "opt":
-                continue
-            seen.append(value)
-            entry = BY_ID.get(value)
-            if not check(entry is not None,
-                         f"{sid}: {value} is a registered "
-                         f"draft model"):
-                continue
-            check(GROUP_OF[entry["group"]] == gname,
-                  f"{sid}: {value} sits in {gname}, its "
-                  f"registry group is "
-                  f"{GROUP_OF[entry['group']]}")
-            if value.endswith(":free"):
-                check(gname == "Free Models",
-                      f"{sid}: the $0 route {value} must sit "
-                      f"in Free Models, not {gname}")
-            if gname == "Free Models":
-                check(value.endswith(":free"),
-                      f"{sid}: Free Models holds only $0 "
-                      f"routes, found {value}")
-    check(sorted(seen) == sorted(BY_ID),
-          f"{sid}: every registered draft model appears "
-          f"exactly once, nothing added, nothing dropped")
-    check(len(seen) == len(set(seen)),
-          f"{sid}: no option value repeats")
+opts = llm_providers.draft_model_options()
+seen = [o["id"] for o in opts]
+check(sorted(seen) == sorted(BY_ID),
+      "every registered draft model appears exactly once, "
+      "nothing added, nothing dropped")
+check(len(seen) == len(set(seen)), "no option value repeats")
+for o in opts:
+    entry = BY_ID.get(o["id"])
+    if not check(entry is not None,
+                 f"{o['id']} is a registered draft model"):
+        continue
+    check(o["group"] == entry["group"],
+          f"{o['id']} is filed under {GROUP_OF[o['group']]}, "
+          f"its registry group is {GROUP_OF[entry['group']]}")
+    check(o["label"] == entry["label"],
+          f"{o['id']} carries its plain name {entry['label']}")
+free_ids = [o["id"] for o in opts if o["group"] == "free"]
+check(sorted(free_ids) == sorted(
+    m["id"] for m in BY_ID.values() if m["group"] == "free"),
+    "the Free group holds exactly the free class of models")
+check(all(o["price_tier"] == 0 for o in opts
+          if o["group"] == "free"),
+      "no $ tier rides inside the Free group")
 
 if failures:
     print("FAIL")
