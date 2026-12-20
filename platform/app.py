@@ -44713,6 +44713,13 @@ async function api(path, opts) {
         && typeof openAuthPanel === 'function') openAuthPanel();
     const err = new Error(httpErrText(r.status, body));
     err.status = r.status;
+    // The server's own plain detail rides along for the
+    // surfaces written to name a failure exactly (prompt
+    // help's 503s name the pick and say the words did not
+    // change); errText keeps the one error voice everywhere
+    // else.
+    err.detail = body && typeof body.detail === 'string'
+      ? body.detail : '';
     throw err;
   }
   if (attempt) attempt.clear();
@@ -54998,6 +55005,10 @@ if ('serviceWorker' in navigator) {
   align-self: center;
   mask-image: linear-gradient(to right, #000 96%, transparent);
 }
+.mfx-hero #tooltabs {
+  mask-image: linear-gradient(to right, #000 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 96%, transparent);
+}
 .mfx-hero .mini {
   flex: none; min-height: 36px; background: #fff1; border: 1px solid var(--edge);
   padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7;
@@ -55061,8 +55072,12 @@ if ('serviceWorker' in navigator) {
 .mfx-hero #editor .foot { color: #bab5cf; font-size: .9rem; align-self: end; }
 .mfx-hero #editor .accent { color: var(--tint); }
 .mfx-hero #values {
-  display: grid; align-content: center; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px;
+  display: grid; align-content: safe center; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #474553 transparent;
+}
+.mfx-hero .unit .fhint {
+  margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.35;
 }
 .mfx-hero #values:has(>:only-child) { grid-template-columns: 1fr; }
 .mfx-hero #values:has(>:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
@@ -55115,7 +55130,7 @@ if ('serviceWorker' in navigator) {
   max-height: min(90dvh, 890px); padding: 0; background: #181820;
   box-shadow: 0 20px 100px #0009; color: var(--text);
   border: 1px solid #ffffff24; border-radius: 24px;
-  overscroll-behavior: contain; scrollbar-width: thin;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
   scrollbar-color: #474553 transparent;
   font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
 }
@@ -55254,7 +55269,7 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #mainCard, .mfx-hero #editor {
     min-height: 0; grid-template-rows: 39px 73px 42px 106px; gap: 8px;
   }
-  .mfx-hero #editor { grid-template-rows: 38px 40px 1fr 36px; height: 284px; gap: 4px; }
+  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
   .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
     grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
   }
@@ -55453,7 +55468,7 @@ const AUDIO_GROUPS = {
   seed_audio_15: { Voice: ['speed', 'volume', 'pitch'] },
   seed_audio_10: { Voice: ['speed', 'volume', 'pitch'] },
   seed_dubbing: { Voice: ['speed', 'volume', 'pitch'] },
-  open_suno: { Song: ['suno_model', 'title', 'custom_mode', 'instrumental'], Style: ['style', 'negative_tags', 'vocal_gender'], Mix: ['duration', 'style_weight', 'weirdness_constraint', 'audio_weight'] },
+  open_suno: { Song: ['suno_model', 'title', 'custom_mode', 'duration', 'instrumental'], Style: ['style', 'negative_tags', 'vocal_gender'], Mix: ['style_weight', 'weirdness_constraint', 'audio_weight'] },
   suno_cover: { Song: ['suno_model', 'title'], Style: ['style', 'negative_tags'] },
   suno_extend_upload: { Song: ['suno_model', 'title', 'continue_at'], Style: ['style', 'negative_tags'] },
   suno_add_vocals: { Song: ['suno_model', 'title'], Style: ['style', 'negative_tags', 'tags', 'vocal_gender'] },
@@ -55903,7 +55918,7 @@ function videoCharOk(x) {
 }
 function strip() {
   const x = entry(), cur = currentItems(), rs = roles();
-  let head = '', tools = '';
+  let head = '', tools = '', charChip = '';
   if (mode === 2) {
     const t = TASKS[s.task];
     if (t) head = btn('task', ic('grid') + esc(t.name) + ic('down'), 'mini task');
@@ -55912,27 +55927,42 @@ function strip() {
     tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
       + btn('edit:Look', ic('wand') + 'Look', 'mini')
       + btn('edit:Sound', ic('audio') + 'Sound', 'mini')
-      + (videoCharOk(x)
-        ? btn('edit:Character', ic('person') + 'Character', 'mini') : '')
       + btn('soundtrack', 'Video audio tools', 'mini');
+    if (videoCharOk(x))
+      charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
       || x.pid === 'soul_id')) {
-    tools = btn('edit:Character', ic('person') + 'Character', 'mini');
+    charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
   } else {
     const names = groupNames();
     const last = names[names.length - 1];
     if (last) tools = btn('edit:' + last, ic('tune') + esc(last), 'mini');
   }
-  const chips = cur.map(e => btn('item:' + e.key,
-    token(e.item) + esc(e.role) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
-    'mini filled')).join('');
+  // The Character chip rides ahead of Refs (Jack,
+  // 2026-12-19): Start, End, Character, Refs. It is built
+  // under the same capability gates as before and spliced
+  // in just before the first Reference segment, filled or
+  // empty; a lane with no Reference segment keeps it last,
+  // where it rode before.
+  const segs = cur.map(e => ({ role: e.role,
+    html: btn('item:' + e.key,
+      token(e.item) + esc(e.role) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
+      'mini filled') }));
   const filled = new Set(cur.map(e => e.role));
-  const slots = rs.filter(r => !filled.has(r.name)).map(r =>
-    btn('source:' + r.name, slotIcon(r)
-      + (r.name === 'Reference' ? 'Refs' : esc(r.name)), 'mini')).join('');
+  for (const r of rs.filter(r => !filled.has(r.name))) {
+    segs.push({ role: r.name,
+      html: btn('source:' + r.name, slotIcon(r)
+        + (r.name === 'Reference' ? 'Refs' : esc(r.name)), 'mini') });
+  }
+  if (charChip) {
+    const at = segs.findIndex(e2 => e2.role === 'Reference');
+    if (at >= 0) segs.splice(at, 0, { role: 'Character', html: charChip });
+    else segs.push({ role: 'Character', html: charChip });
+  }
+  const chips = segs.map(e2 => e2.html).join('');
   const parked = allItems().length - cur.length;
   const el = $('#strip');
-  el.innerHTML = head + chips + slots + tools
+  el.innerHTML = head + chips + tools
     + (parked > 0 ? btn('parked', parked + ' on hold', 'mini') : '')
     + (mode === 0 && s.scenes && s.scenes.length
       ? btn('movie', 'Scene ' + (s.index + 1) + ' of ' + s.scenes.length, 'mini') : '');
@@ -56041,6 +56071,7 @@ function selField(label, values, o) {
 }
 function controlToField(cf) {
   const f = { label: cf.label, cid: cf.id, kind: cf.type };
+  if (cf.help) f.help = cf.help;
   if (cf.type === 'select') {
     f.kind = 'select';
     f.values = (cf.options || []).map(o => o.label);
@@ -56538,7 +56569,7 @@ function renderField(f) {
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   }
-  return `<label class="unit"><span>${n}</span>${el}</label>`;
+  return `<label class="unit"><span>${n}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
 }
 function exitEdit(save) {
   if (!save && editSnapshot) {
@@ -57584,7 +57615,45 @@ const SURPRISE_SCENES = [
   'A rose tinted perfume bottle spins gently between dew covered petals. The camera follows a drop of water down the edge of the glass as a prism of light moves across the label.',
   'Follow a single black umbrella through a narrow Tokyo alley in the rain. Red lanterns swing softly against pools of cyan light. Steam rises between the camera and the street.'];
 let lastPick = -1;
+// The shared idea pools (cinematic/Surprise.mjs, the
+// same ones the studio's Surprise me draws from): one
+// pool per kind, so an Audio pick reads as audio — a
+// song for a music task, a sound for a sound task,
+// spoken lines for a voice task — never a video scene.
+// Loaded lazily; until the module lands, and if it ever
+// fails to load, the inline pools below answer instead.
+let surpriseNextFn = null, surprisePoolsLoading = false;
+function loadSurprisePools() {
+  if (surpriseNextFn || surprisePoolsLoading) return;
+  surprisePoolsLoading = true;
+  import('/cinematic/Surprise.mjs').then(m => {
+    surpriseNextFn = m.createSurprise();
+  }).catch(() => { surprisePoolsLoading = false; });
+}
+function pooledSurprise() {
+  if (!surpriseNextFn) return null;
+  const x = entry();
+  const lyrics = mode === 2 && s.lyrics && x.takesLyrics;
+  const kind = mode === 2
+    ? (lyrics ? 'speech'
+      : { Music: 'music', Voice: 'speech',
+          'Sound effects': 'sound', Remix: 'music' }[taskCat(s.task)] || null)
+    : null;
+  try {
+    return surpriseNextFn({
+      mode: mode === 0 ? 'video' : mode === 1 ? 'image' : 'audio',
+      audioKind: kind,
+      visualReference: mode !== 2 && currentItems().length > 0,
+      maxLength: promptCap(),
+      current: lyrics ? s.lyricsText : s.text });
+  } catch (e) { return null; }
+}
 function surprise() {
+  loadSurprisePools();
+  if (!(mode === 0 && entry().pid === 'story')) {
+    const pooled = pooledSurprise();
+    if (pooled) { replaceText(pooled); return; }
+  }
   lastPick = (lastPick + 1 + Math.floor(Math.random() * 7)) % 8;
   let text = SURPRISE_SCENES[lastPick];
   if (mode === 1) text = ['A glass observatory among lavender clouds at dawn.', 'A study of a silver fish in pink translucent glass.', 'Portrait of a stargazer in the Utah desert, shot on 35mm.', 'A coastal inn carved into a chalk cliff at dusk.', 'A red paper boat in a sunlit forest stream.', 'A black silk ribbon suspended over a mirrored floor.', 'A perfume bottle in a bed of dewy rose petals.', 'Tokyo through a taxi window, neon lights on rain.'][lastPick];
@@ -57660,25 +57729,38 @@ async function enhanceOpen() {
   openSheet('Enhance prompt', `<div class="stack">
     <p>Suggestion · ${esc(name)} selected for production.</p>
     <textarea id="suggest" class="inputarea" rows="6" aria-label="Suggestion">Writing…</textarea>
-    ${btn('apply', 'Use suggestion', 'primary')}
+    <p class="note" id="suggest-note" hidden></p>
+    ${btn('apply', 'Use suggestion', 'primary', 'disabled')}
     ${btn('assistant', 'Choose prompt model', 'secondary')}</div>`);
   const kind = mode === 0
     ? (entry().pid === 'magi2' ? 'magi2'
       : entry().shorts ? 'script' : 'video')
     : mode === 1 ? 'image' : 'audio';
+  // A failure is a note under the box, never text inside
+  // it: the box only ever holds a real suggestion or the
+  // user's own words, and Use suggestion stays off until
+  // a suggestion lands, so an error can never be applied
+  // as if it were one (Jack's live shot, 2026-12-19).
+  const fail = (message) => {
+    const el = $('#suggest'), note = $('#suggest-note');
+    if (el) el.value = text;
+    if (note) { note.hidden = false; note.textContent = message; }
+  };
   try {
     const r = await promptHelpCall({ text, kind,
       draft_model: ENH.length ? ENH[s.enhancer].id : '' });
     const el = $('#suggest');
     if (!el) return;
     if (r.unchanged) {
-      el.value = 'That model sent your words back unchanged. Try another model.';
+      fail('That model sent your words back unchanged. Try another model.');
       return;
     }
     el.value = r.text;
+    const ap = document.querySelector('#sheet [data-action="apply"]');
+    if (ap) ap.disabled = false;
   } catch (e) {
-    const el = $('#suggest');
-    if (el) el.value = typeof errText === 'function' ? errText(e) : 'Prompt help failed.';
+    fail((e && e.detail)
+      || (typeof errText === 'function' ? errText(e) : 'Prompt help failed.'));
   }
 }
 function syncScene() {
@@ -58484,6 +58566,7 @@ function init() {
   const def = ENH.findIndex(e2 => /nemotron 3 ultra/i.test(e2.name));
   for (const st of states) st.enhancer = def >= 0 ? def : 0;
   restoreDraft();
+  loadSurprisePools();
   loadCreative();
   refreshCharacters().then(() => draw(true));
   draw(true);

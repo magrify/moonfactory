@@ -85,9 +85,12 @@ check("if (x.characters != null) return !!x.characters;" in src,
       "gate prefers the config verdict")
 check("return !!(x.refCaps && x.refCaps.images > 0);" in src,
       "gate falls back to the image reference cap")
-check("+ (videoCharOk(x)\n"
-      "        ? btn('edit:Character', ic('person') + 'Character', 'mini') : '')"
+check("if (videoCharOk(x))\n"
+      "      charChip = btn('edit:Character', ic('person') + 'Character', 'mini');"
       in src, "strip renders the Video Character chip under the gate")
+check("const at = segs.findIndex(e2 => e2.role === 'Reference');\n"
+      "    if (at >= 0) segs.splice(at, 0, { role: 'Character', html: charChip });"
+      in src, "strip rides the Character chip ahead of Refs")
 check("if (videoCharOk(x)) g.Character = characterFields();" in src,
       "video settings Cast group under the same gate")
 
