@@ -5391,6 +5391,8 @@ VIDEO_ASPECTS = {
                  "seedance2mini_unc", "seedance15pro_unc")},
     "wan3pro_unc": {m: _FIVE_ASPECTS + ("adaptive",)
                     for m in ("text", "image", "reference")},
+    "wan3primepro_unc": {m: _FIVE_ASPECTS + ("adaptive",)
+                         for m in ("text", "image", "reference")},
     "grok_unc": {m: HOUSE_ASPECTS + ("2:3",)
                  for m in ("text", "image", "reference")},
     "grok15_unc": {"text": HOUSE_ASPECTS + ("2:3", "3:2"),
@@ -5898,6 +5900,8 @@ MODELS = [
     {"id": "wan26_unc", "label": "Wan 2.6", "paid_only": True},
     {"id": "wan27_unc", "label": "Wan 2.7", "paid_only": True},
     {"id": "wan3pro_unc", "label": "Wan 3.0 Pro", "paid_only": True},
+    {"id": "wan3primepro_unc", "label": "Wan 3.0 Prime Pro",
+     "paid_only": True},
     # SpicyAPI catalog completion (2026-11-17): every remaining
     # spicy (uncensored) video family on the supplier's own
     # catalog, each wired from its own model page (lengths,
@@ -6025,6 +6029,9 @@ UNCENSORED_VIDEO_MODELS = (
     "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
     "seedance2fast_unc", "seedance2mini_unc", "seedance15pro_unc",
     "ltx23_unc", "ltx23_lora_unc",
+    # Wan 3.0 Prime Pro Uncensored (2026-12-20): the Wiro
+    # build, wired from its own model page; same treatment.
+    "wan3primepro_unc",
     # Grok Imagine's spicy mode (2026-11-27): the maker's own
     # less-restrictive content mode on the wired Kie route,
     # carried in the submit input; same treatment.
@@ -6843,6 +6850,7 @@ PER_SECOND_MODELS = (
     "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
     "seedance2fast_unc", "seedance2mini_unc", "seedance15pro_unc",
     "ltx23_unc", "ltx23_lora_unc", "grok_unc", "grok15_unc",
+    "wan3primepro_unc",
     "wan_motion", "kling26_motion", "kling3_motion",
     # VidLab lanes (2026-11-23).
     "vidlab15", "vidlab2", "vidra3", "seedance25_boost", "wan25",
@@ -7072,6 +7080,7 @@ MODEL_PROVIDER = {
     "wan26_unc": "spicyapi",
     "wan27_unc": "spicyapi",
     "wan3pro_unc": "spicyapi",
+    "wan3primepro_unc": "wiro",
     "wan3prime_unc": "spicyapi",
     "wan22_lora_unc": "spicyapi",
     "seedance2_unc": "spicyapi",
@@ -7471,6 +7480,8 @@ LANE_AUDIO = {
                   "note": "Wan 2.7 generates native dialogue, music and sound effects in the same pass (Alibaba's documentation read 2026-12-02); generate_audio on by default on the wired SpicyAPI route"},
     "wan3pro_unc": {"native_speech": True, "native_audio": True,
                     "note": "Wan 3.0 Pro generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired Wiro route's audio toggle is selected by default"},
+    "wan3primepro_unc": {"native_speech": True, "native_audio": True,
+                    "note": "Wan 3.0 Prime Pro generates native dialogue, music and sound effects in the same pass (maker documentation read 2026-12-02); the wired Wiro route's audio toggle is selected by default"},
     # SpicyAPI catalog completion (2026-11-17): audio follows
     # each build's own model page, same rule as above.
     "wan3prime_unc": {"native_speech": True, "native_audio": True,
@@ -10983,6 +10994,7 @@ MODEL_DURATION_BOUNDS = {
     # route's 5/10/15 steps no longer govern).
     "wan27_unc": (2, 15),
     "wan3pro_unc": (5, 30),
+    "wan3primepro_unc": (5, 30),
     # SpicyAPI catalog completion (2026-11-17), each from its
     # own model page.
     "wan3prime_unc": (2, 30),
@@ -11292,6 +11304,7 @@ MODEL_REF_CAPS = {
         "pixverse_v6_max", "wan22_unc", "wan3_unc",
         "seedance25_unc", "vidu_q3_unc", "wan26_unc",
         "wan27_unc", "wan3pro_unc", "wan3prime_unc",
+        "wan3primepro_unc",
         "wan22_lora_unc", "seedance2_unc",
         "seedance2fast_unc", "seedance2mini_unc",
         "seedance15pro_unc", "ltx23_unc", "ltx23_lora_unc")},
@@ -11677,6 +11690,7 @@ TEXT_IMAGE_ONLY_MODELS = (
     # Wiro Wan 3.0 Pro lane and, since their 2026-11-17 route
     # move, the SpicyAPI Wan 2.6 / 2.7 lanes).
     "wan26_unc", "wan27_unc", "wan3pro_unc",
+    "wan3primepro_unc",
     # Grok Imagine Video 1.5 Lite: text and image modes only on
     # every route (xAI's docs, read 2026-11-17); no reference
     # mode exists for the model.
@@ -24080,6 +24094,7 @@ document.getElementById('go').onclick = async () => {{
         "wan26_unc": "wan-2-6-uncensored",
         "wan27_unc": "wan-2-7-uncensored",
         "wan3pro_unc": "wan-3-0-pro-uncensored",
+        "wan3primepro_unc": "wan-3-0-prime-pro-uncensored",
     }
     # The supplier's resolution enum differs per model (its own
     # Tool/Detail parameter lists, read 2026-11-17).
@@ -24087,6 +24102,7 @@ document.getElementById('go').onclick = async () => {{
         "wan26_unc": {"720p": "720P", "1080p": "1080P"},
         "wan27_unc": {"720p": "720p", "1080p": "1080p"},
         "wan3pro_unc": {"1080p": "1080p", "2K": "2K", "4K": "4K"},
+        "wan3primepro_unc": {"1080p": "1080p"},
     }
 
     def _wiro_headers() -> dict:
@@ -24128,13 +24144,14 @@ document.getElementById('go').onclick = async () => {{
             "resolution": WIRO_RESOLUTIONS[model][params["resolution"]],
             "audioEnabled": "true",
         }
-        if model in ("wan26_unc", "wan3pro_unc"):
+        if model in ("wan26_unc", "wan3pro_unc", "wan3primepro_unc"):
             payload["ratio"] = params["aspect_ratio"]
         try:
             if params["mode"] == "image":
                 payload["inputImage"] = _beatapi_media_url(
                     params["start_image"], "first-frame")
-                if model == "wan3pro_unc" and params["end_image"]:
+                if model in ("wan3pro_unc", "wan3primepro_unc") \
+                        and params["end_image"]:
                     payload["inputImageLast"] = _beatapi_media_url(
                         params["end_image"], "last-frame")
         except Exception as exc:

@@ -200,7 +200,7 @@ for mid, exp in EXPECT.items():
               == exp["costs"][res],
               f"{mid} {res} owner rate is not the raw cost")
 
-check(len(app.MODELS) == 113,
+check(len(app.MODELS) == 114,
       "the picker shelf holds 113 video models (four catalog "
       "completeness lanes added 2026-12-20; was 109 after nine "
       "YouArt gap lanes added 2026-12-18; was 100)")

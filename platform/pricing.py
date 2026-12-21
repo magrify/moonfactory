@@ -1048,6 +1048,21 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # ($1.15 per 5 s = $0.23/s) tiers wired 2026-11-17,
     # parity pass, at the supplier's own tier labels.
     "wan3pro_unc": {"1080p": 14.4, "2K": 16.0, "4K": 18.4},
+    # Wan 3.0 Prime Pro Uncensored via Wiro (2026-12-20
+    # completeness wave): the supplier's own model page
+    # prices its published default shape at $1.30 per run
+    # (5 s at 1080p), and the model's R2V page states the
+    # family billing verbatim: per second at the resolution
+    # tier rate, 1080p $0.26 / 2K $0.28 / 4K $0.31. Only the
+    # 1080p tier is sold: its rate is the one the base
+    # model's own page confirms; the 2K and 4K tier rates
+    # are published only on the R2V endpoint's page, so
+    # those tiers are a named gap, not wired blind. Text
+    # and image modes with first and last frames, audio
+    # toggle selected on, 5 to 30 s. FLAGGED: the page
+    # banner announces a 25% price rise from Dec 23, 2026
+    # 17:00 UTC; the seed must be re-read after that date.
+    "wan3primepro_unc": {"1080p": 26.0},
     # --- VidLab wiring (2026-11-23, Jack's order). Every rate
     # below is VidLab's own catalog price (GET /v1/models, read
     # 2026-11-23), converted to cents per second. The platform
@@ -1574,6 +1589,7 @@ MODEL_RESOLUTIONS = {
     "wan26_unc": ("720p", "1080p"),
     "wan27_unc": ("720p", "1080p"),
     "wan3pro_unc": ("1080p", "2K", "4K"),
+    "wan3primepro_unc": ("1080p",),
     "wan3prime_unc": ("480p", "720p", "1080p"),
     "wan22_lora_unc": ("480p", "720p"),
     "seedance2_unc": ("480p", "720p", "1080p"),

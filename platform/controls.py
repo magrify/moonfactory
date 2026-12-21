@@ -630,6 +630,7 @@ VIDEO_CONTROLS = {
                                _supplied_audio(), _seed("spicyapi")),
                   "inputs": {}},
     "wan3pro_unc": {"controls": (), "inputs": {"end_frame": True}},
+    "wan3primepro_unc": {"controls": (), "inputs": {"end_frame": True}},
     "wan3prime_unc": {"controls": (_sound("spicyapi"),
                                    _expand_toggle(),
                                    _seed("spicyapi", 2147483647)),
