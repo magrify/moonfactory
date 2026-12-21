@@ -57425,24 +57425,36 @@ function refreshPick() {
     + (cur === o.i ? ic('check') : ''), 'row', flag(cur === o.i));
   // Price tier separators (Jack, 2026-12-19): a tiered
   // list (the model and workflow pickers) groups under
-  // Free, $, $$ and $$$ headers in that order, catalog
-  // order kept inside each tier (the sort is stable);
-  // unpriced entries ride last with no header. Search and
+  // Free, $, $$ and $$$ headers in that order; unpriced
+  // entries ride last with no header. Search and
   // the filter pills narrow this same grouped list, so a
   // header shows only while its tier has a visible entry.
+  // Inside each tier the rows sort cheapest first on the
+  // row's own cost basis (Jack, 2026-12-20: the pickers
+  // are organized by price and category): video rows
+  // carry their per second rate, image rows their per
+  // image price, audio rows their base price, enhancer
+  // rows their price tier; the sort is stable, so equal
+  // costs keep catalog order. A route swap that cheapens
+  // a lane therefore moves its row to its new place on
+  // the next render, with no second ordering to update.
   // Uncensored is its own category (Jack, 2026-12-20):
   // flagged rows never sit inside the standard groups;
   // they render after them under their own Uncensored
-  // header, in the tiered and the plain rendering alike.
+  // header, cheapest first on the same basis, in the
+  // tiered and the plain rendering alike.
   // Search narrows both parts the same way, so a name
   // shows its standard row and its Uncensored row under
   // their own headers.
+  const costOf = o => (o.cost == null ? Infinity : o.cost);
   const stdShown = shown.filter(o => !o.unc);
-  const uncShown = shown.filter(o => o.unc);
+  const uncShown = shown.filter(o => o.unc)
+    .slice().sort((a, b) => costOf(a) - costOf(b));
   let html;
   if (stdShown.some(o => o.tier !== undefined)) {
     const rank = o => (o.tier >= 0 && o.tier <= 3) ? o.tier : 4;
-    const grouped = stdShown.slice().sort((a, b) => rank(a) - rank(b));
+    const grouped = stdShown.slice().sort((a, b) =>
+      (rank(a) - rank(b)) || (costOf(a) - costOf(b)));
     let last = -1;
     html = grouped.map(o => {
       const r = rank(o);
@@ -57562,14 +57574,22 @@ function modelList() {
     } else {
       tier = audioTierOf(x);
     }
-    return { n: named, sub, group, groups, logo, tier, unc: !!x.unc };
+    // The row's cost basis for the cheapest first order
+    // inside its tier (see refreshPick): per second for
+    // video, per image for image, the base price for
+    // audio.
+    const cost = mode === 0 ? videoLaneCost(x)
+      : (x.price || 0);
+    return { n: named, sub, group, groups, logo, tier, unc: !!x.unc,
+      cost };
   });
   if (mode === 0) {
     for (const t of [5, 6, 7, 8, 9]) {
       const task = TASKS[t];
       if (task) list.push({ n: task.name, sub: AUDIOS[task.engine] ? AUDIOS[task.engine].name : '',
         group: 'Sound', logo: ic('audio'), workflow: t,
-        tier: audioTierOf(AUDIOS[task.engine]) });
+        tier: audioTierOf(AUDIOS[task.engine]),
+        cost: AUDIOS[task.engine] ? (AUDIOS[task.engine].price || 0) : 0 });
     }
   }
   const filters = mode === 2 ? TASK_CATS
@@ -57586,6 +57606,7 @@ function taskList(videoOnly = false) {
     const eng = AUDIOS[TASKS[i].engine];
     return {
     n: TASKS[i].name, group: taskCat(i), tier: audioTierOf(eng),
+    cost: eng ? (eng.price || 0) : 0,
     logo: (eng && labLogo(eng.pid))
       ? `<img class="logo" src="${esc(labLogo(eng.pid))}" alt="">`
       : ic('audio'),
@@ -57597,6 +57618,8 @@ function taskList(videoOnly = false) {
 function enhancerList() {
   pickList('Prompt models', ENH.map((e, i) => ({
     n: enhDisplayName(i), unc: e.group === 'uncensored',
+    tier: e.group === 'free' ? 0 : collapseTier(e.tier),
+    cost: e.tier,
     logo: (draftLabLogo(e.id) || labLogo(e.id))
       ? `<img class="logo" src="${esc(draftLabLogo(e.id) || labLogo(e.id))}" alt="">`
       : ic('wand'),
