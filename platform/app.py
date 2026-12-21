@@ -55878,7 +55878,17 @@ const AUDIO_ORDER = ['seed_audio_15', 'seed_audio_10', 'open_suno',
   'seed_translation', 'sonilo_sfx', 'sonilo_sfx_video',
   'sonilo_music_video', 'sonilo_text_sfx', 'suno_cover',
   'suno_extend_upload', 'suno_add_vocals', 'suno_add_instrumental',
-  'suno_mashup', 'suno_stems', 'seed_stems'];
+  'suno_mashup', 'suno_stems', 'seed_stems',
+  // The completeness wave lanes (2026-12-20): wired into
+  // the config payload in the provider completeness pass
+  // but missing here, so the picker never listed them.
+  // Every served audio lane belongs in this order or it
+  // cannot be picked at all.
+  'eleven_v4', 'eleven_turbo25', 'eleven_music25',
+  'eleven_sfx_v3', 'eleven_voice_changer', 'eleven_isolation',
+  'eleven_dubbing', 'stable_audio25', 'lyria35', 'lyria3_pro',
+  'lyria3_clip', 'lyria2', 'minimax_music26',
+  'minimax_speech28_hd', 'ace_step', 'cassetteai_music'];
 // Where each production audio control lives in the editor, by
 // lane and control id, following the approved grouping. Any
 // control a lane declares that is not listed rides in Model,
