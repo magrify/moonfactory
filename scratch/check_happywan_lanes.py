@@ -216,7 +216,7 @@ check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get("happywan")
       "happywan shelf is not frozen on the BeatAPI row")
 check('"happywan": "happywan-wan4",' in SRC,
       "FrameHush model id for happywan drifted")
-check(len(app.MODELS) == 114,
+check(len(app.MODELS) == 115,
       "the picker shelf holds 113 video models (four catalog "
       "completeness lanes added 2026-12-20; was 109 after nine "
       "YouArt gap lanes added 2026-12-18; was 100)")

@@ -1100,6 +1100,19 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # DISPLACED_RATES under seedance25_flash_vidlab, so customer
     # sells stay shelf-frozen while the true cost drops.
     "seedance25_flash": {"480p": 4.16, "720p": 8.96},
+    # Seedance 2.5 Draft via UnificAlly (new lane,
+    # 2026-12-20, cheapest-route wave 3): the draft step
+    # only, 480p at $0.13 a second with no reference video
+    # (UnificAlly's docs, read 2026-12-20). The cheaper
+    # $0.11 rate bills reference-video jobs on combined
+    # input plus output seconds, a shape this lane does
+    # not sell (its caps carry no reference videos), and
+    # the follow-on 1080p render at $0.67 a second rides
+    # a draft_task_id the composer has no action for, so
+    # it is a named gap, not part of this lane. No
+    # Higgsfield figure is recorded, so the lane sells
+    # at the x1.25 minimum.
+    "seedance25_draft": {"480p": 13.0},
     # PixVerse V6 via VidLab, UNPAUSED the same way: carried
     # at the WITH-AUDIO rates ($0.05/s at 720p, $0.10/s at
     # 1080p; the silent rates are $0.04 / $0.08) because the
@@ -1224,15 +1237,29 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     "vidu_q3_mix": {"720p": 12.0, "1080p": 15.0},
     # SkyReels V4 Fast via VidLab: $0.08 / $0.11 / $0.28.
     "skyreels_v4_fast": {"480p": 8.0, "720p": 11.0, "1080p": 28.0},
-    # Catalog completeness wave (2026-12-20): three VidLab
+    # LTX 2.5 Pro via Kie (rerouted 2026-12-20, cheapest-
+    # route wave 3): wired the same day on VidLab at
+    # $0.16 / $0.23 a second (the completeness wave below),
+    # then moved when the logged-in Kie sweep read Kie's
+    # own LTX 2.5 Pro prices at $0.072 (720p) / $0.102
+    # (1080p) a second — under half the VidLab rates at
+    # both tiers, on the same sold envelope: durations
+    # 6 / 8 / 10 only, seed, the lane's three shapes inside
+    # Kie's five, a start image with an optional end frame,
+    # and no reference mode on either route. The VidLab
+    # rates are recorded in DISPLACED_RATES below as
+    # ltx25_pro_vidlab and stay the fallback row; the
+    # VidLab submit spec stays wired in app.py as the
+    # spare. No Higgsfield figure is recorded, so the lane
+    # sells at the x1.25 minimum on the new cost.
+    "ltx25_pro": {"720p": 7.2, "1080p": 10.2},
+    # Catalog completeness wave (2026-12-20): two VidLab
     # models the catalog offered with no lane, priced from
-    # VidLab's own model pages read the same day. LTX 2.5
-    # Pro at $0.16 a second at 720p and $0.23 at 1080p;
-    # Wan 4 Preview at $0.025, $0.05 and $0.10; Wan 4 Prime
+    # VidLab's own model pages read the same day. Wan 4
+    # Preview at $0.025, $0.05 and $0.10; Wan 4 Prime
     # at $0.058, $0.116 and $0.231, its dearer plain rates
     # rather than the cheaper video input rates, so no
     # sold mode under-recovers.
-    "ltx25_pro": {"720p": 16.0, "1080p": 23.0},
     "wan4_preview": {"480p": 2.5, "720p": 5.0, "1080p": 10.0},
     "wan4_prime": {"480p": 5.8, "720p": 11.6, "1080p": 23.1},
     # Runway Gen-4 Turbo (2026-12-20): Runway's own API
@@ -1296,6 +1323,11 @@ FALLBACK_PROVIDER_RATES_CENTS_PER_SECOND = {
     # audit moved it to SpicyAPI; the fal endpoints stay
     # wired in app.py.
     "ltx25": {"720p": 12.0, "1080p": 17.0, "4K": 34.0},
+    # LTX 2.5 Pro via VidLab ($0.16 / $0.23 a second): the
+    # lane's primary for its first day (2026-12-20) until
+    # the cheapest-route wave moved it to Kie; the VidLab
+    # submit spec stays wired in app.py.
+    "ltx25_pro": {"720p": 16.0, "1080p": 23.0},
     "wan3": {"480p": 5.0, "720p": 10.0, "1080p": 20.0},
     "wan3_prime": {"480p": 6.8, "720p": 14.0, "1080p": 28.0},
     "kling3": {"720p": 12.6, "1080p": 16.8},
@@ -1505,6 +1537,7 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     "wan27_unifically": {"720p": 9.0, "1080p": 13.5},
     "ltx25_fast_fal": {"720p": 9.0, "1080p": 13.0,
                        "2K": 19.0, "4K": 30.0},
+    "ltx25_pro_vidlab": {"720p": 16.0, "1080p": 23.0},
     "seedance2fast_unc_spicyapi": {"480p": 8.1, "720p": 17.42},
     "seedance2mini_unc_spicyapi": {"480p": 3.87, "720p": 8.21},
     "seedance25_unc_spicyapi": {"480p": 21.6, "720p": 43.2,
@@ -1609,6 +1642,7 @@ MODEL_RESOLUTIONS = {
     "vidra3": ("480p", "720p", "1080p", "2K", "4K"),
     "seedance25_boost": ("1080p",),
     "seedance25_flash": ("480p", "720p"),
+    "seedance25_draft": ("480p",),
     "pixverse_v6": ("360p", "480p", "720p", "1080p"),
     "pixverse_v6_max": ("360p", "480p", "720p", "1080p"),
     "pixverse_v7": ("480p", "720p", "1080p", "2K"),
@@ -4088,11 +4122,16 @@ IMAGE_LANES = {
         # its single published flat rate $0.0675 against
         # VidLab's $0.07 (the 2.0 family's docs carry no
         # per-input billing note, unlike the 3.0 family's).
+        # Price corrected 2026-12-20 (cheapest-route wave 3):
+        # UnificAlly's current docs and pricing page both
+        # publish $0.0525 for this model, so the raw follows
+        # cost down to 5.25c; the customer price follows
+        # (8.4375c to 6.5625c before the shared rounding).
         "label": "Qwen Image 2.0 Pro · $$$",
         "provider": "unifically",
         "endpoint": "alibaba/qwen-image-2.0-pro",
         "ua_style": "flat",
-        "raw_cents": {"square": 6.75},
+        "raw_cents": {"square": 5.25},
     },
     "qwen_image30": {
         "label": "Qwen Image 3.0 · $$", "provider": "vidlab",
@@ -4369,12 +4408,18 @@ IMAGE_LANES = {
     "wan26_image": {
         # Wan 2.6 Image publishes no resolution choice;
         # text-to-image plus edit/style jobs ride its
-        # image_urls (1-4).
-        "label": "Wan 2.6 Image · $$", "provider": "unifically",
+        # image_urls (1-4). Price corrected 2026-12-20
+        # (cheapest-route wave 3): UnificAlly's current docs
+        # and pricing page both publish $0.021, not the
+        # $0.027 this lane carried, so the raw follows cost
+        # down to 2.1c and the customer price follows
+        # (3.375c to 2.625c before the shared rounding,
+        # which also moves the lane from the $$ band to $).
+        "label": "Wan 2.6 Image · $", "provider": "unifically",
         "endpoint": "alibaba/wan-2.6-image",
         "ua_style": "flat",
         "references": True,
-        "raw_cents": {"square": 2.7},
+        "raw_cents": {"square": 2.1},
     },
     "zimage_turbo": {
         # The standard Z-Image Turbo lane (the SpicyAPI

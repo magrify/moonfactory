@@ -5229,6 +5229,16 @@ VIDEO_ASPECTS = {
     "seedance25_flash": {"text": _ADAPTIVE_ASPECTS,
                          "image": HOUSE_ASPECTS,
                          "reference": _ADAPTIVE_ASPECTS},
+    # Seedance 2.5 Draft (UnificAlly's docs, read
+    # 2026-12-20): the same adaptive shape set as its
+    # family. The frame mode is not sold: the route
+    # requires a first and a last frame together, while
+    # platform image jobs carry a start frame with an
+    # optional end frame (the same mismatch that keeps
+    # the Flash lane's image mode on VidLab).
+    "seedance25_draft": {"text": _ADAPTIVE_ASPECTS,
+                         "image": (),
+                         "reference": _ADAPTIVE_ASPECTS},
     "seedance25_boost": {m: HOUSE_ASPECTS + (
         "4:3", "3:4", "adaptive")
         for m in ("text", "image", "reference")},
@@ -5337,8 +5347,11 @@ VIDEO_ASPECTS = {
               "reference": ("9:16", "16:9")},
     "ltx25_fast": {m: ("9:16", "16:9")
                    for m in ("text", "image", "reference")},
-    # LTX 2.5 Pro on VidLab (2026-12-20): its page names
-    # three shapes and no reference mode.
+    # LTX 2.5 Pro (2026-12-20): the lane sells three
+    # shapes and no reference mode; VidLab's page names
+    # the three, and Kie's listing (the route since the
+    # same evening's reroute) publishes those three
+    # inside its five.
     "ltx25_pro": {"text": ("16:9", "9:16", "1:1"),
                   "image": ("16:9", "9:16", "1:1"),
                   "reference": ()},
@@ -5581,6 +5594,7 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "seedance2_fast": 5000,
     "seedance2_mini": 5000,
     "seedance25_flash": 5000,
+    "seedance25_draft": 5000,
     "seedance10": 5000,
     "seedance10_pro": 5000,
     "seedance10pro_fast": 5000,
@@ -5873,6 +5887,11 @@ MODELS = [
     # 8 seconds.
     {"id": "vidu_20", "label": "Vidu 2.0", "paid_only": True},
     {"id": "seedance25_flash", "label": "Seedance 2.5 Flash", "paid_only": True},
+    # Seedance 2.5 Draft (2026-12-20, UnificAlly sweep):
+    # the 480p draft step of the 2.5 family as its own
+    # lane; the 1080p render step that follows a draft is
+    # not sold (see pricing.py).
+    {"id": "seedance25_draft", "label": "Seedance 2.5 Draft", "paid_only": True},
     # Seedance 2.5 Omni pair (2026-12-18, YouArt gap fill):
     # the Omni variants of the 2.5 pair on YouArt, the one
     # route that prices their reference video shape per
@@ -6844,7 +6863,7 @@ PER_SECOND_MODELS = (
     "minimax_h3", "grok", "grok15", "grok15_lite", "luma_ray32",
     "ltx25", "ltx25_fast",
     "happyhorse", "pika22", "vidu_q2", "vidu_q3", "vidu_q4",
-    "seedance25_flash", "pixverse_v6", "pixverse_v7", "runway_gen45",
+    "seedance25_flash", "seedance25_draft", "pixverse_v6", "pixverse_v7", "runway_gen45",
     "wan22_unc", "wan3_unc", "minimax_h3_unc", "seedance25_unc",
     "vidu_q3_unc", "wan26_unc", "wan27_unc", "wan3pro_unc",
     "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
@@ -7010,6 +7029,7 @@ MODEL_PROVIDER = {
     # three; the WaveSpeed submit paths stay wired as spares.
     "vidu_q4": "kie",
     "seedance25_flash": "unifically",
+    "seedance25_draft": "unifically",
     "pixverse_v6": "vidlab",
     "pixverse_v7": "kie",
     "runway_gen45": "runway",
@@ -7037,7 +7057,13 @@ MODEL_PROVIDER = {
     "vidu_q3_turbo": "vidu",
     "vidu_q3_mix": "vidlab",
     "skyreels_v4_fast": "vidlab",
-    "ltx25_pro": "vidlab",
+    # LTX 2.5 Pro rerouted to Kie 2026-12-20 (cheapest-
+    # route wave 3): Kie's own Pro endpoints price the
+    # lane's two tiers at $0.072 / $0.102 a second against
+    # VidLab's $0.16 / $0.23, on the same sold envelope
+    # (see pricing.py). The VidLab submit spec stays in
+    # VIDLAB_VIDEO_MODELS as the spare.
+    "ltx25_pro": "kie",
     "wan4_preview": "vidlab",
     "wan4_prime": "vidlab",
     "gen4_turbo": "runway",
@@ -7366,6 +7392,8 @@ LANE_AUDIO = {
                 "note": "Vidu Q4 native audio incl. speech; the VidLab route publishes no audio switch, so the model's own audio mode applies"},
     "seedance25_flash": {"native_speech": True, "native_audio": True,
                          "note": "Seedance native audio incl. dialogue; generate_audio on"},
+    "seedance25_draft": {"native_speech": True, "native_audio": True,
+                         "note": "Seedance 2.5 Draft generates native sound in the same pass; generate_audio on by default (UnificAlly's docs, read 2026-12-20)"},
     "pixverse_v6": {"native_speech": True, "native_audio": True,
                     "note": "PixVerse V6 generates dialogue, sound effects and ambient sound natively (PixVerse's own V6 page, read 2026-12-02); generate_audio on by default on the wired VidLab route, whose image route tops out at 10 seconds"},
     "pixverse_v7": {"native_speech": True, "native_audio": True,
@@ -7409,7 +7437,7 @@ LANE_AUDIO = {
     "vidu_q3_mix": {"native_speech": False, "native_audio": False,
                     "note": "no audio mode published on the wired route; music and voice run in post"},
     "ltx25_pro": {"native_speech": True, "native_audio": True,
-                  "note": "LTX 2.5 Pro generates native sound in the same pass (VidLab's model page, read 2026-12-20)"},
+                  "note": "LTX 2.5 Pro generates native sound in the same pass (the model's own pages on both its routes, read 2026-12-20)"},
     "wan4_preview": {"native_speech": True, "native_audio": True,
                      "note": "Wan 4 Preview generates sound in the same pass, on by default (VidLab's model page, read 2026-12-20)"},
     "wan4_prime": {"native_speech": True, "native_audio": True,
@@ -10933,6 +10961,7 @@ MODEL_DURATION_BOUNDS = {
     # model cannot make (verification pass, 2026-11-17).
     "vidu_q2": (1, 10),
     "seedance25_flash": (4, 30),
+    "seedance25_draft": (4, 30),
     "runway_gen45": (2, 10),
     # VidLab lanes (2026-11-23), from VidLab's own catalog
     # parameter bounds; stepped models live in
@@ -11035,8 +11064,11 @@ MODEL_DURATION_STEPS = {
     # (fal's LTX API docs, read 2026-11-17; the maker's facts
     # page caps the family at 20 seconds).
     "ltx25_fast": (6, 8, 10, 12, 14, 16, 18, 20),
-    # LTX 2.5 Pro on VidLab (2026-12-20): its page lists
-    # exactly 6, 8 and 10 second outputs.
+    # LTX 2.5 Pro (2026-12-20): VidLab's page lists
+    # exactly 6, 8 and 10 second outputs, and Kie's
+    # listing for the same endpoints (the route since
+    # the same evening's reroute) publishes the same
+    # three lengths.
     "ltx25_pro": (6, 8, 10),
     # Runway Gen-4 Turbo (2026-12-20): the Gen-4 family's
     # documented 5 and 10 second outputs.
@@ -11125,7 +11157,14 @@ UNIVERSAL_LONG_LENGTHS = (30, 45, 60, 90, 120)
 # would send that picture.
 CHAIN_CONTINUATION_MODELS = tuple(
     m for m in PER_SECOND_MODELS
-    if m not in ("magi2", "grok_unc", "grok15_lite"))
+    if m not in ("magi2", "grok_unc", "grok15_lite",
+                 # Seedance 2.5 Draft (2026-12-20): a
+                 # continuation segment starts from the
+                 # previous segment's last frame alone, and
+                 # the Draft route's frame mode requires a
+                 # first and a last frame together, so the
+                 # lane offers its native lengths only.
+                 "seedance25_draft"))
 
 # Per-lane reference caps (images, videos, audios), raised from
 # the old flat platform cap to what each model actually supports
@@ -11167,6 +11206,13 @@ MODEL_REF_CAPS = {
     # 5 videos / 5 audios (the BytePlus figures its old wiring
     # carried do not govern this route).
     "seedance25_flash": (10, 5, 5),
+    # Seedance 2.5 Draft (UnificAlly's docs, read
+    # 2026-12-20): 30 reference images and 10 reference
+    # audios publish; reference videos publish too, but
+    # they bill on combined input plus output seconds,
+    # which the lane's flat per-second price cannot
+    # express, so no reference videos sell here.
+    "seedance25_draft": (30, 0, 10),
     "seedance2": (9, 3, 3),
     "seedance2_fast": (9, 3, 3),
     "seedance2_mini": (9, 3, 3),
@@ -12078,6 +12124,9 @@ VIDLAB_VIDEO_MODELS = {
     # the Wan 4 pair takes the family's full input set,
     # frames, references of every kind and sound on by
     # default, the same shape as the Seedance boost lane.
+    # The ltx25_pro spec is the SPARE since the lane's
+    # 2026-12-20 reroute to Kie (MODEL_PROVIDER above);
+    # it stays wired for the flip back.
     "ltx25_pro": {"slug": "ltx-2.5-pro",
                   "rate_variants": {"720p": "720p",
                                     "1080p": "1080p"}},
@@ -21003,6 +21052,12 @@ document.getElementById('go').onclick = async () => {{
             # below would send fields they never published.
             _submit_kie_kling45(job, params, prompt)
             return
+        if model == "ltx25_pro":
+            # Its own submit below: the generic branches
+            # never apply a lane's controls, and this lane
+            # sells a seed the Kie endpoint documents.
+            _submit_kie_ltx25_pro(job, params, prompt)
+            return
         if model in ("veo3", "veo3_fast"):
             # The Quality and Fast tiers ride the same unified
             # veo-3-1 endpoint since the 2026-11-25 reroute,
@@ -21440,6 +21495,58 @@ document.getElementById('go').onclick = async () => {{
                         params["end_image"], "last-frame")
             else:
                 inp["aspect_ratio"] = params["aspect_ratio"]
+        except Exception as exc:
+            _submit_failed(job, f"media upload failed: {exc}")
+        apply_video_controls(inp, job, params, "kie")
+        data = _submit_post(
+            job, f"{KIE_BASE}/api/v1/jobs/createTask",
+            _api_headers("kie"), {"model": slug, "input": inp})
+        payload = data.get("data") or {}
+        task_id = (payload.get("taskId") or payload.get("task_id")
+                   or payload.get("id"))
+        if not task_id:
+            _submit_failed(job, "submit returned no task id")
+        job["provider_task_id"] = task_id
+        jobs[job["id"]] = job
+
+    def _submit_kie_ltx25_pro(job: dict, params: dict, prompt: str):
+        """LTX 2.5 Pro on Kie (lane rerouted 2026-12-20,
+        cheapest-route wave 3): POST /api/v1/jobs/createTask
+        with ltx/2-5-pro-text-to-video or
+        ltx/2-5-pro-image-to-video — the same endpoint pair
+        the ltx25 lane's generic branch already names —
+        polled by the shared Kie mirror. The input mirrors
+        that branch's shape (prompt, duration, aspect_ratio,
+        the tier as resolution, first_frame with an optional
+        last_frame on image jobs), with the lane's seed
+        applied through the controls path the generic branch
+        never calls: Kie's own LTX 2.5 Pro listing (read in
+        the logged-in sweep, 2026-12-20) documents the seed,
+        the 6 / 8 / 10 second durations the lane's steps
+        already sell, and five shapes covering the lane's
+        three. The model publishes no reference endpoint on
+        this route and the lane sells none (caps (0, 0, 0)),
+        so a reference job fails here honestly. The VidLab
+        submit stays wired as the spare. PAYLOAD-UNVERIFIED
+        until the first real job runs on the funded Kie
+        balance, like the rest of this supplier's submits."""
+        mode = params["mode"]
+        if mode not in ("text", "image"):
+            _submit_failed(
+                job, f"no kie route for ltx25_pro {mode} mode")
+        inp = {"prompt": prompt,
+               "duration": params["duration"],
+               "aspect_ratio": params["aspect_ratio"],
+               "resolution": params["resolution"]}
+        slug = "ltx/2-5-pro-text-to-video"
+        try:
+            if mode == "image":
+                slug = "ltx/2-5-pro-image-to-video"
+                inp["first_frame"] = _beatapi_media_url(
+                    params["start_image"], "first-frame")
+                if params.get("end_image"):
+                    inp["last_frame"] = _beatapi_media_url(
+                        params["end_image"], "last-frame")
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
         apply_video_controls(inp, job, params, "kie")
@@ -22002,6 +22109,8 @@ document.getElementById('go').onclick = async () => {{
         "grok15_lite": ("xai/grok-imagine-1.5-lite-video",
                         "grok_lite"),
         "seedance25_flash": ("bytedance/seedance-2.5-flash",
+                             "seedance"),
+        "seedance25_draft": ("bytedance/seedance-2.5-draft",
                              "seedance"),
         "seedance2": ("bytedance/seedance-2.0-pro", "seedance"),
         "seedance2_fast": ("bytedance/seedance-2.0-fast",

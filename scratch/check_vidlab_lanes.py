@@ -97,8 +97,11 @@ vidlab_models = sorted(
 # seven lanes off VidLab (Kling 4.0, Kling O1, Kling 2.6
 # Standard, Wan 2.7, Hailuo 2.3 Fast, Seedance 1.0 Pro
 # Fast, and Seedance 2.5 Flash's base route).
-check(len(vidlab_models) == 15,
-      f"expected 15 vidlab video models, found {len(vidlab_models)}")
+# 14 since the 2026-12-20 cheapest-route wave 3 moved
+# LTX 2.5 Pro to Kie (its VidLab spec stays wired as the
+# spare; see check_ltx25_pro_kie_reroute.py).
+check(len(vidlab_models) == 14,
+      f"expected 14 vidlab video models, found {len(vidlab_models)}")
 model_ids = {m["id"] for m in app.MODELS}
 for model in vidlab_models:
     check(model in model_ids, f"{model} missing from MODELS")

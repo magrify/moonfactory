@@ -46,7 +46,7 @@ LANES=("seedream55_unc seedream5pro_unc zimage_unc zimage_pro_unc "
  "zimage_turbo").split()
 check(controls.validate_schema() and len(LANES)==37
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
-check(len(controls.VIDEO_CONTROLS)==108
+check(len(controls.VIDEO_CONTROLS)==109
       and len(controls.IMAGE_CONTROLS)==82,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:

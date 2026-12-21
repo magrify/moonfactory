@@ -158,7 +158,7 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- video shelf count ------------------------------------------------
-check(len(app.MODELS) == 114,
+check(len(app.MODELS) == 115,
       "video shelf has 113 models (four catalog completeness "
       "lanes added 2026-12-20; was 109 after nine YouArt gap "
       "lanes added 2026-12-18; was 100)")

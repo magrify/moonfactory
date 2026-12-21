@@ -101,14 +101,15 @@ check('provider == "unifically"' in fn_source("submit_api_job"),
       "submit dispatch lost unifically")
 
 UA_MAP = literal_assign("UNIFICALLY_VIDEO_MODELS")
-check(isinstance(UA_MAP, dict) and len(UA_MAP) == 35,
-      f"UNIFICALLY_VIDEO_MODELS should hold 35 models, "
+check(isinstance(UA_MAP, dict) and len(UA_MAP) == 36,
+      f"UNIFICALLY_VIDEO_MODELS should hold 36 models, "
       f"found {len(UA_MAP or {})}")
 
 EXPECTED_MAP = {
     "grok15_unc": ("xai/grok-imagine-1.5-fast-video", "grok"),
     "grok15_lite": ("xai/grok-imagine-1.5-lite-video", "grok_lite"),
     "seedance25_flash": ("bytedance/seedance-2.5-flash", "seedance"),
+    "seedance25_draft": ("bytedance/seedance-2.5-draft", "seedance"),
     "seedance2": ("bytedance/seedance-2.0-pro", "seedance"),
     "seedance2_fast": ("bytedance/seedance-2.0-fast", "seedance"),
     "seedance2_mini": ("bytedance/seedance-2.0-mini", "seedance"),
@@ -652,8 +653,11 @@ IMG_SWAPS = {
     "grok_imagine_image20_quality": ("xai/grok-imagine-2.0-image",
                                      {"1K": 3.0, "1.5K": 3.5,
                                       "2K": 4.0}),
+    # 5.25 since the 2026-12-20 wave 3 price correction:
+    # UnificAlly's current docs publish $0.0525, not the
+    # $0.0675 this lane was wired at.
     "qwen_image20_pro": ("alibaba/qwen-image-2.0-pro",
-                         {"square": 6.75}),
+                         {"square": 5.25}),
     "seedream40": ("bytedance/seedream-4.0",
                    {"1K": 2.7, "2K": 2.7, "4K": 2.7}),
     "seedream45": ("bytedance/seedream-4.5",

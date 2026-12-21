@@ -302,6 +302,16 @@ VIDEO_CONTROLS = {
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios"),
                    "reference_total": 20}},
+    # Seedance 2.5 Draft (2026-12-20, UnificAlly sweep):
+    # text and reference modes on the shared seedance
+    # builder; the sound switch and the seed ride the
+    # unifically builder. No end frame (the route's frame
+    # mode needs a first and last frame together) and no
+    # reference videos (they bill on combined seconds).
+    "seedance25_draft": {
+        "controls": (_sound("unifically"),
+                     _seed("unifically", 2147483647)),
+        "inputs": {"references": ("images", "audios")}},
     "seedance25_boost": {
         "controls": (_sound("vidlab"),),
         "inputs": {"end_frame": True,
@@ -554,7 +564,9 @@ VIDEO_CONTROLS = {
     # pair takes the Seedance boost lane's input set on
     # VidLab (frames plus references of every kind, sound
     # on by default with its switch), LTX 2.5 Pro takes a
-    # start image only, and Gen-4 Turbo mirrors Gen-4.5.
+    # start image only (wired on VidLab that day, rerouted
+    # to Kie the same evening), and Gen-4 Turbo mirrors
+    # Gen-4.5.
     "wan4_preview": {
         "controls": (_sound("vidlab"), _seed("vidlab")),
         "inputs": {"end_frame": True,
@@ -563,7 +575,10 @@ VIDEO_CONTROLS = {
         "controls": (_sound("vidlab"), _seed("vidlab")),
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios")}},
-    "ltx25_pro": {"controls": (_seed("vidlab"),),
+    # LTX 2.5 Pro rerouted to Kie 2026-12-20 (cheapest-
+    # route wave 3): the seed rides the kie builder now;
+    # the VidLab spare applied it under its own name.
+    "ltx25_pro": {"controls": (_seed("kie"),),
                   "inputs": {"end_frame": True}},
     "gen4_turbo": {"controls": (_seed("runway"),), "inputs": {}},
     "skyreels_v4_std": {"controls": (),
