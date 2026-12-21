@@ -164,7 +164,7 @@ check(len(app.MODELS) == 113,
       "lanes added 2026-12-18; was 100)")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 77,
+check(len(pricing.IMAGE_LANES) == 81,
       "image shelf has 77 lanes (three catalog completeness lanes added 2026-12-20; was 74 after MiniMax H3 Image and H3 MiniMax H3 Image and H3 "
       "Edit added 2026-12-18 in the YouArt gap fill; Soul ID added 2026-12-18 as "
       "the character consumption lane on WaveSpeed; FLUX LoRA added "

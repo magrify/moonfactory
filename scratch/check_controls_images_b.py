@@ -47,7 +47,7 @@ LANES=("seedream55_unc seedream5pro_unc zimage_unc zimage_pro_unc "
 check(controls.validate_schema() and len(LANES)==37
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
 check(len(controls.VIDEO_CONTROLS)==107
-      and len(controls.IMAGE_CONTROLS)==78,"prior lanes preserved")
+      and len(controls.IMAGE_CONTROLS)==82,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
@@ -137,6 +137,14 @@ check(out["enable_thinking"] is False and out["output_format"]=="png"
       and out["resolution"]=="2k",f"seedream {out}")
 check(run("seedream55_unc","2K")=={"prompt":"prompt","resolution":"2k",
       "aspectRatio":"auto"},"wiro auto")
+check(run("seedream55_adv_unc","2048x2048")=={"prompt":"prompt",
+      "width":2048,"height":2048},"wiro advanced dims")
+check(run("seedream_v5pro_unc","1K")=={"prompt":"prompt","resolution":"1k",
+      "aspectRatio":"1:1","watermark":"false"},"wiro v5 pro")
+check(run("seedream_v5lite_unc","auto")=={"prompt":"prompt","maxImages":1,
+      "watermark":"false"},"wiro v5 lite")
+check(run("seedream_v45_unc","4K")=={"prompt":"prompt","resolution":"4k",
+      "maxImages":1,"watermark":"false"},"wiro v45")
 out=run("midjourney_v7","turbo-follow",{"seed":7},["a"])["input"]
 check(out=={"prompt":"prompt","images":["https://m/a"],"quality":"turbo",
       "seed":7},f"mj7 {out}")

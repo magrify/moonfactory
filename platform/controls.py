@@ -788,6 +788,13 @@ IMAGE_CONTROLS = {
     # expansions and fields or prices the route does not
     # publish are absent, never guessed.
     "seedream55_unc": {"controls": (), "inputs": {}},
+    # Wiro uncensored Seedream family (2026-12-20 completeness
+    # wave): text only in this pass, like seedream55_unc; the
+    # endpoints' reference and edit modes are not wired.
+    "seedream55_adv_unc": {"controls": (), "inputs": {}},
+    "seedream_v5pro_unc": {"controls": (), "inputs": {}},
+    "seedream_v5lite_unc": {"controls": (), "inputs": {}},
+    "seedream_v45_unc": {"controls": (), "inputs": {}},
     "seedream5pro_unc": {"controls": (
         {"id": "thinking", "type": "toggle",
          "label": "Let the model think first",

@@ -17573,14 +17573,39 @@ document.getElementById('go').onclick = async () => {{
                 raise RuntimeError("image submit returned no task id")
             job["provider_task_id"] = task_id
         elif provider == "wiro":
-            # Wiro's own quick-start requires a resolution on this
-            # model (lowercase values, "1k"/"1.5k"/"2k"); the
-            # submit previously sent none at all.
+            # Each Wiro image model takes its own quick-start
+            # shape (the supplier's published API examples, read
+            # 2026-12-20): seedream55_unc requires a lowercase
+            # resolution; the Advanced build takes independent
+            # width and height; V5 Pro takes a resolution, an
+            # aspect ratio and the watermark switch; V5 Lite's
+            # quick start sends no resolution at all; v4.5 takes
+            # its 2k/4k resolution with a single output count.
+            wiro_model = job["image_model"]
+            _, _, wiro_aspect = size.partition("-")
+            if wiro_model == "seedream55_adv_unc":
+                w, _, h = size.partition("x")
+                wiro_body = {"prompt": prompt,
+                             "width": int(w), "height": int(h)}
+            elif wiro_model == "seedream_v5pro_unc":
+                wiro_body = {"prompt": prompt,
+                             "resolution": size.lower(),
+                             "aspectRatio": wiro_aspect or "1:1",
+                             "watermark": "false"}
+            elif wiro_model == "seedream_v5lite_unc":
+                wiro_body = {"prompt": prompt, "maxImages": 1,
+                             "watermark": "false"}
+            elif wiro_model == "seedream_v45_unc":
+                wiro_body = {"prompt": prompt,
+                             "resolution": size.lower(),
+                             "maxImages": 1, "watermark": "false"}
+            else:
+                wiro_body = {"prompt": prompt,
+                             "resolution": size.lower(),
+                             "aspectRatio": "auto"}
             data = _submit_post(
                 job, f"{WIRO_BASE}/v1/Run/{endpoint}",
-                _wiro_headers(), {"prompt": prompt,
-                                  "resolution": size.lower(),
-                                  "aspectRatio": "auto"})
+                _wiro_headers(), wiro_body)
             task_id = (data.get("taskid") or data.get("taskId")
                        or data.get("id"))
             if not task_id:

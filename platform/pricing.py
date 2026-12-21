@@ -3414,6 +3414,69 @@ IMAGE_LANES = {
         # was wired before, and at the 1K price; corrected here.
         "raw_cents": {"1K": 2.8, "1.5K": 2.8, "2K": 4.3},
     },
+    "seedream55_adv_unc": {
+        "label": "Seedream 5.5 Advanced · $", "provider": "wiro",
+        "uncensored": True,
+        "endpoint": "bytedance/seedream-5-5-uncensored-advanced",
+        # Wiro's own model page (read 2026-12-20): usage priced
+        # at $0.008 per input image plus $0.020 per output image
+        # up to 2,601,123 pixels and $0.035 per output image
+        # above that, up to 4,624,220 pixels; width and height
+        # are set independently inside 921,600-4,624,220 px.
+        # The lane sells pixel sizes priced by that band rule,
+        # text only in this pass: the endpoint's edit mode (up
+        # to 10 references at the per input rate) and its
+        # transparent background option are NOT wired, the same
+        # text only shape seedream55_unc carries. PAYLOAD-
+        # UNVERIFIED until a funded job proves the submit.
+        "raw_cents": {"1024x1024": 2.0, "2048x1152": 2.0,
+                      "1152x2048": 2.0, "1536x1536": 2.0,
+                      "2048x2048": 3.5, "2560x1440": 3.5,
+                      "1440x2560": 3.5},
+    },
+    "seedream_v5pro_unc": {
+        "label": "Seedream V5 Pro · $$$", "provider": "wiro",
+        "uncensored": True,
+        "endpoint": "bytedance/seedream-v5-pro-uncensored",
+        # Wiro's own model page and pricing mirror (read
+        # 2026-12-20): two price options from $0.045 per run
+        # over its 1K and 2K resolution tiers. Only the 1K
+        # tier's price is published in readable form, so the
+        # lane sells 1K at the verified $0.045; the 2K tier is
+        # a named gap until its price is readable. The endpoint
+        # also takes up to 10 reference images; references are
+        # NOT wired in this pass (text only, like
+        # seedream55_unc). PAYLOAD-UNVERIFIED until a funded
+        # job proves the submit.
+        "raw_cents": {"1K": 4.5},
+    },
+    "seedream_v5lite_unc": {
+        "label": "Seedream V5 Lite · $$", "provider": "wiro",
+        "uncensored": True,
+        "endpoint": "bytedance/seedream-v5-lite-uncensored",
+        # Wiro's own model page (read 2026-12-20): "$0.035 per
+        # output file", flat at every size; its quick start
+        # sends no resolution or aspect, so the lane sells one
+        # auto size and the submit mirrors the quick start.
+        # FLAGGED: the page banner announces a 25% price rise
+        # from Dec 23, 2026 17:00 UTC (to $0.04375); the seed
+        # must be re-read after that date. Reference/edit mode
+        # not wired in this pass. PAYLOAD-UNVERIFIED.
+        "raw_cents": {"auto": 3.5},
+    },
+    "seedream_v45_unc": {
+        "label": "Seedream 4.5 · $$$", "provider": "wiro",
+        "uncensored": True,
+        "endpoint": "bytedance/seedream-v4-5-uncensored",
+        # Wiro's own model page (read 2026-12-20): "$0.04 per
+        # output file", flat across its documented 2k and 4k
+        # resolutions. FLAGGED: the page banner announces a
+        # 25% price rise from Dec 23, 2026 17:00 UTC (to
+        # $0.05); the seed must be re-read after that date.
+        # Reference/edit mode not wired in this pass.
+        # PAYLOAD-UNVERIFIED.
+        "raw_cents": {"2K": 4.0, "4K": 4.0},
+    },
     "seedream5pro_unc": {
         "label": "Seedream 5.0 Pro · $$",
         "provider": "spicyapi",
@@ -4385,6 +4448,17 @@ IMAGE_SIZE_LABELS = {
     "seedream55_unc": {"1K": "Auto shape · 1K",
                        "1.5K": "Auto shape · 1.5K",
                        "2K": "Auto shape · 2K"},
+    "seedream55_adv_unc": {"1024x1024": "1024 x 1024",
+                           "2048x1152": "2048 x 1152",
+                           "1152x2048": "1152 x 2048",
+                           "1536x1536": "1536 x 1536",
+                           "2048x2048": "2048 x 2048",
+                           "2560x1440": "2560 x 1440",
+                           "1440x2560": "1440 x 2560"},
+    "seedream_v5pro_unc": {"1K": "1024 x 1024"},
+    "seedream_v5lite_unc": {"auto": "Auto size"},
+    "seedream_v45_unc": {"2K": "2048 x 2048",
+                         "4K": "4096 x 4096"},
     "seedream5pro_unc": {"1K": "1024 x 1024", "1.5K": "1536 x 1536",
                          "2K": "2048 x 2048"},
     # Qwen Image Edit declares no sizes: the output keeps the
