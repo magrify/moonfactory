@@ -17594,6 +17594,24 @@ document.getElementById('go').onclick = async () => {{
                     job, f"{KIE_BASE}/api/v1/jobs/createTask",
                     _api_headers("kie"),
                     {"model": endpoint, "input": image_input})
+            elif job["image_model"] == "zimage_turbo":
+                # Z-Image Turbo on Kie (Jack's swap call,
+                # 2026-12-20): the z-image market model is the
+                # createTask model itself, and its verified
+                # input is the prompt plus an aspect_ratio in
+                # 1:1 / 4:3 / 3:4 / 16:9 / 9:16 - no seed, no
+                # prompt_extend (the lane sells neither). The
+                # endpoint's nsfw_checker field is not sent;
+                # its default applies. PAYLOAD-UNVERIFIED
+                # until a funded job proves the submit (Kie
+                # balance about $0.40; top-up is Jack's step).
+                tier, _, aspect = size.partition("-")
+                image_input = {"prompt": prompt,
+                               "aspect_ratio": aspect or "1:1"}
+                data = _submit_post(
+                    job, f"{KIE_BASE}/api/v1/jobs/createTask",
+                    _api_headers("kie"),
+                    {"model": endpoint, "input": image_input})
             else:
                 image_input = {"prompt": prompt,
                                "model": endpoint,

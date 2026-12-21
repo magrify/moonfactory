@@ -931,9 +931,12 @@ IMAGE_CONTROLS = {
         _prompt_toggle("unifically", "prompt_extend", default=True),
         _seed("unifically")),
         "inputs": {"references": 4}, "prompt_max": 2000},
-    "zimage_turbo": {"controls": (
-        _prompt_toggle("unifically", "prompt_extend", variant=True),
-        _seed("unifically")), "inputs": {}, "prompt_max": 800},
+    # Z-Image Turbo (2026-12-20 Kie swap, Jack's call): the
+    # Kie z-image endpoint takes a prompt and an aspect_ratio
+    # only - no seed, no prompt_extend - so the lane sells no
+    # settings, and its prompt cap is the endpoint's 1000.
+    "zimage_turbo": {"controls": (), "inputs": {},
+                     "prompt_max": 1000},
 }
 
 # Audio lanes (2026-12-18): the five models Jack named from

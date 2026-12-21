@@ -4422,15 +4422,26 @@ IMAGE_LANES = {
         "raw_cents": {"square": 2.1},
     },
     "zimage_turbo": {
-        # The standard Z-Image Turbo lane (the SpicyAPI
-        # spicy variants already ride as zimage_unc /
-        # zimage_pro_unc). Text-to-image only: the model
-        # takes no input images, and prompt_extend stays
-        # off (it would double the cost).
-        "label": "Z-Image Turbo · $", "provider": "unifically",
-        "endpoint": "alibaba/z-image-turbo",
-        "ua_style": "flat",
-        "raw_cents": {"square": 1.35},
+        # Swapped UnificAlly -> Kie on Jack's explicit call
+        # (2026-12-20), knowing the capability tradeoff: Kie's
+        # z-image endpoint ($0.004 per image flat, verified
+        # in-account) takes a prompt (at most 1000 chars) and
+        # an aspect_ratio in 1:1 / 4:3 / 3:4 / 16:9 / 9:16
+        # only, plus an nsfw_checker field the composer does
+        # not sell (the endpoint default applies). It has NO
+        # seed and NO prompt_extend, and no 2:3 / 3:2 shapes:
+        # the lane drops all three against the UnificAlly
+        # route (all 7 ratios, seed, prompt_extend at double
+        # cost) and saves about 70 percent (1.35c to 0.4c).
+        # The UnificAlly rate sits in DISPLACED_IMAGE_RATES
+        # below as zimage_turbo_unifically and its submit
+        # branch stays wired as the spare. Kie balance is
+        # about $0.40, so the lane cannot run until Jack tops
+        # Kie up; wired anyway on his order. PAYLOAD-
+        # UNVERIFIED until a funded job proves the submit.
+        "label": "Z-Image Turbo · $", "provider": "kie",
+        "endpoint": "z-image",
+        "raw_cents": {"square": 0.4},
     },
 }
 
@@ -4445,6 +4456,13 @@ IMAGE_LANES = {
 # 2026-11-27: image prices follow cost down), so no shelf
 # table accompanies this one.
 DISPLACED_IMAGE_RATES_CENTS = {
+    # UnificAlly rate displaced by the 2026-12-20 Kie swap
+    # (Jack's explicit call): Z-Image Turbo at $0.0135 per
+    # generation flat (verified in-account the same day;
+    # prompt_extend billed double, an arm that left with the
+    # route). The UnificAlly submit branch stays wired as
+    # the spare.
+    "zimage_turbo_unifically": {"square": 1.35},
     # VidLab rates displaced by the 2026-11-27 route audit
     # follow-up (BeatAPI for the first two, SpicyAPI for
     # Flux 3 Image).
@@ -4794,7 +4812,7 @@ IMAGE_ASPECTS = {
                                      "9:20", "21:9", "5:2", "auto"),
     "grok_imagine15_edit": ("1:1", "16:9", "9:16", "3:2", "2:3"),
     "wan26_image": ("2:3", "3:2", "3:4", "4:3", "9:16", "16:9"),
-    "zimage_turbo": ("2:3", "3:2", "3:4", "4:3", "9:16", "16:9"),
+    "zimage_turbo": ("3:4", "4:3", "9:16", "16:9"),
     # The UnificAlly NSFW channel's documented shapes for
     # Grok Imagine Image (its five ratios are 1:1 plus these
     # four; the plain tier is the square).
@@ -4962,11 +4980,13 @@ def image_lane_price(model: str, size: str, owner: bool = False,
     """(raw provider cost, customer debit) in cents per image."""
     raw = float(IMAGE_LANES[model]["raw_cents"][size])
     # Exact prompt expansion variants read 2026-12-15.
+    # (zimage_turbo's doubling arm left with its UnificAlly
+    # route in the 2026-12-20 Kie swap: the Kie endpoint has
+    # no prompt_extend, so the control and its variant price
+    # are gone from the lane.)
     if (picked or {}).get("expand_prompt"):
         if model == "zimage_unc":
             raw = 1.33
-        elif model == "zimage_turbo":
-            raw *= 2
     if reference_count:
         table = IMAGE_REFERENCE_RAW_CENTS.get(model)
         if table:

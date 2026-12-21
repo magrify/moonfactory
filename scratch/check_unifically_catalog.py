@@ -693,7 +693,7 @@ for key, row in IMG_DISPLACED.items():
 
 NEW_IMAGE = ["flux3_klein_base", "flux2_klein9b", "kling3_image",
              "kling3_omni_image", "kling4_image", "kling_o1_image",
-             "wan26_image", "zimage_turbo", "kling21_image"]
+             "wan26_image", "kling21_image"]
 for lane_id in NEW_IMAGE:
     lane = pricing.IMAGE_LANES.get(lane_id) or {}
     check(lane.get("provider") == "unifically",

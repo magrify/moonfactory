@@ -111,7 +111,7 @@ for lane,size,refs,picked in (
 check(pricing.image_lane_price("zimage_unc","1024x1024",
       picked={"expand_prompt":True})[0]==1.33,"z variant")
 check(abs(pricing.image_lane_price("zimage_turbo","square",
-      picked={"expand_prompt":True})[0]-2.7)<1e-9,"turbo double")
+      picked={"expand_prompt":True})[0]-0.4)<1e-9,"turbo no double on kie")
 check(abs(pricing.image_lane_price("kling4_image","2K",reference_count=2)[0]-5.544)<1e-9
       and pricing.image_lane_price("kling4_image","web_1K",reference_count=2)[0]==44.1,
       "kling surcharge scope")
