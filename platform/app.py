@@ -46178,6 +46178,10 @@ _FOOT_LANG_SCRIPT = """<script>
   var order = ['en', 'es', 'fr', 'de', 'pt'];
   var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
   var cur = (m && names[m[1]]) ? m[1] : 'en';
+  try {
+    var saved = localStorage.getItem('mf-lang');
+    if (order.includes(saved)) cur = saved;
+  } catch (e) {}
   var btn = document.querySelector('.foot-lang');
   if (!btn) return;
   btn.querySelector('span').textContent = flags[cur];
@@ -46429,6 +46433,10 @@ _INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-top"><div clas
   var order = ['en', 'es', 'fr', 'de', 'pt'];
   var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
   var cur = (m && names[m[1]]) ? m[1] : 'en';
+  try {
+    var saved = localStorage.getItem('mf-lang');
+    if (order.includes(saved)) cur = saved;
+  } catch (e) {}
   var btn = document.querySelector('.foot-lang');
   if (!btn) return;
   btn.querySelector('span').textContent = flags[cur];
@@ -46582,16 +46590,349 @@ def _localize_info(html_text: str, lang: str,
 # applies them to the page's text nodes in the browser,
 # the same strings the server pass uses. English readers
 # never fetch anything.
-_I18N_CLIENT_SCRIPT = r"""<script data-mf-i18n data-legal="__LEGAL__">
+_UI_LABEL_JS = r"""// Only fixed interface strings. Never translate prompts, character names,
+// job content, model ids, form values or provider payloads.
+const mfUi = (() => {
+  const rows = {"What will you": ["¿Qué vas a", "Qu’allez-vous", "Was wirst du", "O que vai"],
+    "create?": ["crear?", "créer ?", "erstellen?", "criar?"],
+    "Video Models": ["Modelos de video", "Modèles vidéo", "Videomodelle", "Modelos de vídeo"],
+    "Image Models": ["Modelos de imagen", "Modèles d’image", "Bildmodelle", "Modelos de imagem"],
+    "Characters & Soul": ["Personajes y Soul", "Personnages et Soul", "Figuren und Soul", "Personagens e Soul"],
+    "Platform": ["Plataforma", "Plateforme", "Plattform", "Plataforma"],
+    "MCP and CLI": ["MCP y CLI", "MCP et CLI", "MCP und CLI", "MCP e CLI"],
+    "Resources": ["Recursos", "Ressources", "Ressourcen", "Recursos"],
+    "Company": ["Empresa", "Entreprise", "Unternehmen", "Empresa"],
+    "Legal": ["Legal", "Mentions légales", "Rechtliches", "Legal"],
+    "Create mode": ["Modo de creación", "Mode de création", "Erstellungsmodus", "Modo de criação"],
+    "Start": ["Inicio", "Début", "Start", "Início"],
+    "End": ["Fin", "Fin", "Ende", "Fim"],
+    "Source": ["Origen", "Source", "Quelle", "Origem"],
+    "Refs": ["Referencias", "Références", "Referenzen", "Referências"],
+    "Music & speech": ["Música y voz", "Musique et voix", "Musik und Sprache", "Música e voz"],
+    "Video sound tools": ["Audio de video", "Outils audio vidéo", "Videoton", "Áudio do vídeo"],
+    "Audio guide": ["Guía de audio", "Guide audio", "Audiovorlage", "Guia de áudio"],
+    "Enhance": ["Mejorar", "Améliorer", "Verbessern", "Melhorar"],
+    "Enhance prompt": ["Mejorar descripción", "Améliorer la description", "Prompt verbessern", "Melhorar descrição"],
+    "Choose enhancement model": ["Elegir modelo de mejora", "Choisir le modèle d’amélioration", "Modell zur Verbesserung wählen", "Escolher modelo de melhoria"],
+    "Undo": ["Deshacer", "Annuler", "Rückgängig", "Desfazer"],
+    "Prompt": ["Descripción", "Description", "Beschreibung", "Descrição"],
+    "Lyrics": ["Letra", "Paroles", "Liedtext", "Letra"],
+    "Describe the sound": ["Describe el sonido", "Décrivez le son", "Beschreibe den Klang", "Descreva o som"],
+    "Describe your video…": ["Describe tu video…", "Décrivez votre vidéo…", "Beschreibe dein Video…", "Descreva seu vídeo…"],
+    "Describe the image you imagine…": ["Describe la imagen que imaginas…", "Décrivez l’image que vous imaginez…", "Beschreibe dein Wunschbild…", "Descreva a imagem que imagina…"],
+    "Describe a song…": ["Describe una canción…", "Décrivez une chanson…", "Beschreibe ein Lied…", "Descreva uma música…"],
+    "Describe the scene and its sound…": ["Describe la escena y el sonido…", "Décrivez la scène et le son…", "Beschreibe die Szene und den Ton…", "Descreva a cena e o som…"],
+    "Describe the song to cover…": ["Describe la canción para tu versión…", "Décrivez la chanson à reprendre…", "Beschreibe den Song für dein Cover…", "Descreva a música para o cover…"],
+    "Write the words to speak…": ["Escribe el texto para leer en voz alta…", "Écrivez le texte à prononcer…", "Gib den Sprechtext ein…", "Escreva o texto para ler em voz alta…"],
+    "Describe the voice and scene…": ["Describe la voz y la escena…", "Décrivez la voix et la scène…", "Beschreibe die Stimme und Szene…", "Descreva a voz e a cena…"],
+    "Add a recording to change its voice…": ["Añade una grabación para cambiar la voz…", "Ajoutez un enregistrement pour changer la voix…", "Füge eine Aufnahme zum Stimmenwechsel hinzu…", "Adicione uma gravação para mudar a voz…"],
+    "Write the new dialogue…": ["Escribe el nuevo diálogo…", "Écrivez le nouveau dialogue…", "Schreibe den neuen Dialog…", "Escreva o novo diálogo…"],
+    "Add a video to translate…": ["Añade un video para traducir…", "Ajoutez une vidéo à traduire…", "Füge ein Video zum Übersetzen hinzu…", "Adicione um vídeo para traduzir…"],
+    "Describe the sound for your video…": ["Describe el sonido para tu video…", "Décrivez le son de votre vidéo…", "Beschreibe den Ton für dein Video…", "Descreva o som do vídeo…"],
+    "Describe the score for your video…": ["Describe la banda sonora…", "Décrivez la bande originale…", "Beschreibe die Filmmusik…", "Descreva a trilha sonora…"],
+    "Describe a sound effect…": ["Describe un efecto de sonido…", "Décrivez un effet sonore…", "Beschreibe einen Soundeffekt…", "Descreva um efeito sonoro…"],
+    "Describe the sounds in your scene…": ["Describe los sonidos de tu escena…", "Décrivez les sons de la scène…", "Beschreibe die Geräusche deiner Szene…", "Descreva os sons da cena…"],
+    "Describe your cover…": ["Describe tu versión…", "Décrivez votre reprise…", "Beschreibe dein Cover…", "Descreva seu cover…"],
+    "Describe the next part…": ["Describe la siguiente parte…", "Décrivez la suite…", "Beschreibe den nächsten Teil…", "Descreva a próxima parte…"],
+    "Write your lyrics…": ["Escribe la letra…", "Écrivez les paroles…", "Schreibe deinen Liedtext…", "Escreva a letra…"],
+    "Describe the backing track…": ["Describe el acompañamiento…", "Décrivez l’accompagnement…", "Beschreibe die Begleitmusik…", "Descreva o acompanhamento…"],
+    "Add two tracks to mix…": ["Añade dos pistas para mezclar…", "Ajoutez deux pistes à mixer…", "Füge zwei Spuren zum Mischen hinzu…", "Adicione duas faixas para mixar…"],
+    "Add a recording to split…": ["Añade una grabación para separar las pistas…", "Ajoutez un enregistrement à séparer…", "Füge eine Aufnahme zum Trennen hinzu…", "Adicione uma gravação para separar…"],
+    "Add a recording to split and extend…": ["Añade una grabación para separar y ampliar…", "Ajoutez un enregistrement à séparer et prolonger…", "Füge eine Aufnahme zum Trennen und Verlängern hinzu…", "Adicione uma gravação para separar e estender…"],
+    "Describe the sound…": ["Describe el sonido…", "Décrivez le son…", "Beschreibe den Klang…", "Descreva o som…"],
+    "Write one line per scene…": ["Escribe una línea por escena…", "Écrivez une ligne par scène…", "Schreibe eine Zeile pro Szene…", "Escreva uma linha por cena…"],
+    "Describe your drama or paste a script…": ["Describe tu historia o pega un guion…", "Décrivez l’histoire ou collez un scénario…", "Beschreibe deine Geschichte oder füge ein Drehbuch ein…", "Descreva a história ou cole um roteiro…"],
+    "Write the text for your template…": ["Escribe el texto de la plantilla…", "Écrivez le texte du modèle…", "Gib den Vorlagentext ein…", "Escreva o texto do modelo…"],
+    "Enter one label and value per line…": ["Escribe una etiqueta y un valor por línea…", "Saisissez un libellé et une valeur par ligne…", "Gib eine Bezeichnung und einen Wert pro Zeile ein…", "Digite um rótulo e um valor por linha…"],
+    "Paste your chart data…": ["Pega los datos de la gráfica…", "Collez les données du graphique…", "Füge die Diagrammdaten ein…", "Cole os dados do gráfico…"],
+    "Enter words to animate…": ["Escribe las palabras para animar…", "Entrez les mots à animer…", "Gib den zu animierenden Text ein…", "Digite as palavras para animar…"],
+    "Write the presenter’s script…": ["Escribe el guion del presentador…", "Écrivez le texte de présentation…", "Schreibe den Moderationstext…", "Escreva o roteiro da apresentação…"],
+    "Prompt only. This model takes no added pictures.": ["Solo texto. Este modelo no admite imágenes.", "Texte uniquement. Ce modèle n’accepte pas d’images.", "Nur Text. Dieses Modell akzeptiert keine Bilder.", "Somente texto. Este modelo não aceita imagens."],
+    "In this scene": ["En esta escena", "Dans cette scène", "In dieser Szene", "Nesta cena"],
+    "Lead": ["Principal", "Rôle principal", "Hauptrolle", "Principal"],
+    "Add another": ["Añadir otro", "Ajouter", "Hinzufügen", "Adicionar outro"],
+    "Saved characters": ["Personajes guardados", "Personnages enregistrés", "Gespeicherte Figuren", "Personagens salvos"],
+    "Create a character": ["Crear un personaje", "Créer un personnage", "Figur erstellen", "Criar um personagem"],
+    "Upload reference photo": ["Subir foto de referencia", "Importer une photo de référence", "Referenzfoto hochladen", "Enviar foto de referência"],
+    "Character name": ["Nombre del personaje", "Nom du personnage", "Name der Figur", "Nome do personagem"],
+    "Appearance and notes (optional)": ["Apariencia y notas (opcional)", "Apparence et notes (facultatif)", "Aussehen und Notizen (optional)", "Aparência e notas (opcional)"],
+    "Appearance and notes": ["Apariencia y notas", "Apparence et notes", "Aussehen und Notizen", "Aparência e notas"],
+    "Create & add to scene": ["Crear y añadir a la escena", "Créer et ajouter à la scène", "Erstellen und zur Szene hinzufügen", "Criar e adicionar à cena"],
+    "Use characters": ["Usar personajes", "Utiliser les personnages", "Figuren verwenden", "Usar personagens"],
+    "Use {n} character": ["Usar {n} personaje", "Utiliser {n} personnage", "{n} Figur verwenden", "Usar {n} personagem"],
+    "Use {n} characters": ["Usar {n} personajes", "Utiliser {n} personnages", "{n} Figuren verwenden", "Usar {n} personagens"],
+    "No characters selected": ["Ningún personaje seleccionado", "Aucun personnage sélectionné", "Keine Figuren ausgewählt", "Nenhum personagem selecionado"],
+    "{n} character selected": ["{n} personaje seleccionado", "{n} personnage sélectionné", "{n} Figur ausgewählt", "{n} personagem selecionado"],
+    "{n} characters selected": ["{n} personajes seleccionados", "{n} personnages sélectionnés", "{n} Figuren ausgewählt", "{n} personagens selecionados"],
+    "Search characters": ["Buscar personajes", "Rechercher des personnages", "Figuren suchen", "Buscar personagens"],
+    "Search saved characters": ["Buscar personajes guardados", "Rechercher des personnages enregistrés", "Gespeicherte Figuren suchen", "Buscar personagens salvos"],
+    "Loading your saved characters.": ["Cargando personajes guardados.", "Chargement des personnages enregistrés.", "Gespeicherte Figuren werden geladen.", "Carregando personagens salvos."],
+    "No saved characters yet. Create one with the form.": ["Aún no tienes personajes. Crea uno con el formulario.", "Aucun personnage enregistré. Créez-en un avec le formulaire.", "Noch keine Figuren. Erstelle eine mit dem Formular.", "Nenhum personagem salvo. Crie um com o formulário."],
+    "No saved character matches that search.": ["No hay personajes que coincidan.", "Aucun personnage trouvé.", "Keine passenden Figuren gefunden.", "Nenhum personagem encontrado."],
+    "Tap + to add a character to the scene. The lead carries the scene. Tap Lead on another card to move the lead.": ["Pulsa + para añadir un personaje. Pulsa Principal en otra tarjeta para cambiar de protagonista.", "Touchez + pour ajouter un personnage. Touchez Rôle principal sur une autre carte pour changer de protagoniste.", "Tippe auf +, um eine Figur hinzuzufügen. Tippe auf Hauptrolle auf einer anderen Karte, um die Besetzung zu ändern.", "Toque em + para adicionar um personagem. Toque em Principal em outro cartão para trocar o protagonista."],
+    "Your videos": ["Tus videos", "Vos vidéos", "Deine Videos", "Seus vídeos"],
+    "Your images": ["Tus imágenes", "Vos images", "Deine Bilder", "Suas imagens"],
+    "Your library": ["Tu biblioteca", "Votre bibliothèque", "Deine Bibliothek", "Sua biblioteca"],
+    "Everything you have made, most recent first.": ["Todo lo que has creado, de más reciente a más antiguo.", "Vos créations, des plus récentes aux plus anciennes.", "Deine Werke, neueste zuerst.", "Tudo o que você criou, do mais recente ao mais antigo."],
+    "Your videos will show up here once you make one.": ["Tus videos aparecerán aquí cuando crees uno.", "Vos vidéos apparaîtront ici dès la première création.", "Hier erscheinen deine Videos, sobald du eines erstellst.", "Seus vídeos aparecerão aqui quando você criar um."],
+    "Your images will show up here once you make one.": ["Tus imágenes aparecerán aquí cuando crees una.", "Vos images apparaîtront ici dès la première création.", "Hier erscheinen deine Bilder, sobald du eines erstellst.", "Suas imagens aparecerão aqui quando você criar uma."],
+    "Loading...": ["Cargando...", "Chargement...", "Wird geladen...", "Carregando..."],
+    "Sign in to see your library.": ["Inicia sesión para ver tu biblioteca.", "Connectez-vous pour voir votre bibliothèque.", "Melde dich an, um deine Bibliothek zu sehen.", "Entre para ver sua biblioteca."],
+    "Sign in to see your characters.": ["Inicia sesión para ver tus personajes.", "Connectez-vous pour voir vos personnages.", "Melde dich an, um deine Figuren zu sehen.", "Entre para ver seus personagens."],
+    "No videos yet.": ["Aún no hay videos.", "Aucune vidéo.", "Noch keine Videos.", "Nenhum vídeo ainda."],
+    "No images yet.": ["Aún no hay imágenes.", "Aucune image.", "Noch keine Bilder.", "Nenhuma imagem ainda."],
+    "Show more videos": ["Ver más videos", "Voir plus de vidéos", "Mehr Videos anzeigen", "Ver mais vídeos"],
+    "Show more images": ["Ver más imágenes", "Voir plus d’images", "Mehr Bilder anzeigen", "Ver mais imagens"],
+    "Private to your account. Use one in Create or Clone.": ["Solo tú puedes verlos. Úsalos en Crear o Clonar.", "Privés. Utilisez-les dans Créer ou Cloner.", "Nur für dich sichtbar. Verwende sie unter Erstellen oder Klonen.", "Privados. Use em Criar ou Clonar."],
+    "New character": ["Nuevo personaje", "Nouveau personnage", "Neue Figur", "Novo personagem"],
+    "Name": ["Nombre", "Nom", "Name", "Nome"],
+    "Notes": ["Notas", "Notes", "Notizen", "Notas"],
+    "Photos, up to 10": ["Hasta 10 fotos", "Jusqu’à 10 photos", "Bis zu 10 Fotos", "Até 10 fotos"],
+    "Save character": ["Guardar personaje", "Enregistrer le personnage", "Figur speichern", "Salvar personagem"],
+    "No photos? Make one from a description in Create.": ["¿Sin fotos? Crea una con una descripción en Crear.", "Pas de photos ? Créez-en une avec une description dans Créer.", "Keine Fotos? Erstelle eins aus einer Beschreibung unter Erstellen.", "Sem fotos? Crie uma com uma descrição em Criar."],
+    "Clips are public by default. Paid accounts can opt out. Report clips that should not be here.": ["Los clips son públicos por defecto. Las cuentas de pago pueden cambiarlo. Reporta clips inapropiados.", "Les clips sont publics par défaut. Les comptes payants peuvent changer ce réglage. Signalez les clips inappropriés.", "Clips sind standardmäßig öffentlich. Zahlende Nutzer können das ändern. Melde unangebrachte Clips.", "Os clipes são públicos por padrão. Contas pagas podem mudar isso. Denuncie clipes inadequados."],
+    "Back": ["Volver", "Retour", "Zurück", "Voltar"],
+    "Get started with": ["Empieza con", "Commencez avec", "Starte mit", "Comece com"],
+    "Sign in to": ["Inicia sesión en", "Connexion à", "Anmelden bei", "Entre em"],
+    "Already have an account?": ["¿Ya tienes cuenta?", "Vous avez déjà un compte ?", "Schon registriert?", "Já tem uma conta?"],
+    "New to Moonfactory?": ["¿Primera vez en Moonfactory?", "Nouveau sur Moonfactory ?", "Neu bei Moonfactory?", "Novo no Moonfactory?"],
+    "Create an account": ["Crear una cuenta", "Créer un compte", "Konto erstellen", "Criar uma conta"],
+    "Sign in and your video starts.": ["Inicia sesión para iniciar tu video.", "Connectez-vous pour lancer votre vidéo.", "Melde dich an, um dein Video zu starten.", "Entre para iniciar seu vídeo."],
+    "Continue with email": ["Continuar con correo", "Continuer par e-mail", "Weiter mit E-Mail", "Continuar com email"],
+    "Email": ["Correo electrónico", "E-mail", "E-Mail", "Email"],
+    "Password (8+ characters)": ["Contraseña (mínimo 8 caracteres)", "Mot de passe (8 caractères minimum)", "Passwort (mindestens 8 Zeichen)", "Senha (mínimo de 8 caracteres)"],
+    "Forgot password": ["Olvidé mi contraseña", "Mot de passe oublié", "Passwort vergessen", "Esqueci minha senha"],
+    "Create account": ["Crear cuenta", "Créer un compte", "Konto erstellen", "Criar conta"],
+    "Back to your video": ["Volver a tu video", "Retour à votre vidéo", "Zurück zu deinem Video", "Voltar ao seu vídeo"],
+    "Need help?": ["¿Necesitas ayuda?", "Besoin d’aide ?", "Brauchst du Hilfe?", "Precisa de ajuda?"],
+    "New accounts must verify their email before creating.": ["Las cuentas nuevas deben verificar su correo antes de crear.", "Les nouveaux comptes doivent confirmer leur e-mail avant de créer.", "Neue Konten müssen zuerst ihre E-Mail-Adresse bestätigen.", "Novas contas precisam confirmar o email antes de criar."],
+    "Create AI videos and images in one studio.": ["Crea videos e imágenes con IA en un solo estudio.", "Créez des vidéos et images par IA dans un même studio.", "Erstelle KI-Videos und Bilder in einem Studio.", "Crie vídeos e imagens com IA em um só estúdio."],
+    "Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips.": ["Elige entre más de 160 modelos, paga menos que en Higgsfield y empieza con 5 clips gratis.", "Choisissez parmi plus de 160 modèles, payez moins que sur Higgsfield et commencez avec 5 clips gratuits.", "Wähle aus über 160 Modellen, zahle weniger als bei Higgsfield und starte mit 5 kostenlosen Clips.", "Escolha entre mais de 160 modelos, pague menos que no Higgsfield e comece com 5 clipes grátis."],
+    "Video link": ["Enlace del video", "Lien de la vidéo", "Videolink", "Link do vídeo"],
+    "Add a YouTube, Twitch, or Kick link, or upload a file. Get vertical captioned clips with hooks.": ["Pega un enlace de YouTube, Twitch o Kick, o sube un archivo. Crea clips verticales con subtítulos e inicios llamativos.", "Ajoutez un lien YouTube, Twitch ou Kick ou importez un fichier. Créez des clips verticaux sous-titrés avec des accroches.", "Füge einen Link von YouTube, Twitch oder Kick ein oder lade eine Datei hoch. Erstelle vertikale Clips mit Untertiteln und spannendem Einstieg.", "Adicione um link do YouTube, Twitch ou Kick ou envie um arquivo. Crie clipes verticais com legendas e aberturas atraentes."],
+    "Or upload a video file": ["O sube un video", "Ou importez une vidéo", "Oder lade ein Video hoch", "Ou envie um vídeo"],
+    "How many clips": ["Cantidad de clips", "Nombre de clips", "Anzahl der Clips", "Número de clipes"],
+    "Clip length": ["Duración del clip", "Durée du clip", "Cliplänge", "Duração do clipe"],
+    "Layout": ["Diseño", "Disposition", "Layout", "Layout"],
+    "No captions": ["Sin subtítulos", "Sans sous-titres", "Keine Untertitel", "Sem legendas"],
+    "Make clips": ["Crear clips", "Créer des clips", "Clips erstellen", "Criar clipes"],
+    "Your clips": ["Tus clips", "Vos clips", "Deine Clips", "Seus clipes"],
+    "No clips yet. Paste a link above and your clips will show up here.": ["Aún no tienes clips. Pega un enlace arriba para verlos aquí.", "Aucun clip. Collez un lien ci-dessus pour voir vos clips ici.", "Noch keine Clips. Füge oben einen Link ein, dann erscheinen deine Clips hier.", "Sem clipes. Cole um link acima para ver seus clipes aqui."],
+    "Add a video, keep its hook, and clone it with your character.": ["Añade un video, conserva el inicio y clónalo con tu personaje.", "Ajoutez une vidéo, gardez son accroche et clonez-la avec votre personnage.", "Füge ein Video hinzu, behalte den Einstieg und klone es mit deiner Figur.", "Adicione um vídeo, mantenha a abertura e clone com seu personagem."],
+    "Add a video": ["Añadir un video", "Ajouter une vidéo", "Video hinzufügen", "Adicionar vídeo"],
+    "Paste a link, upload a file, or pick a saved video. Free.": ["Pega un enlace, sube un archivo o elige un video guardado. Gratis.", "Collez un lien, importez un fichier ou choisissez une vidéo enregistrée. Gratuit.", "Füge einen Link ein, lade eine Datei hoch oder wähle ein gespeichertes Video. Kostenlos.", "Cole um link, envie um arquivo ou escolha um vídeo salvo. Grátis."],
+    "Pick from your library": ["Elegir de tu biblioteca", "Choisir dans la bibliothèque", "Aus Bibliothek auswählen", "Escolher da biblioteca"],
+    "Change": ["Cambiar", "Modifier", "Ändern", "Alterar"],
+    "Clear": ["Borrar", "Effacer", "Leeren", "Limpar"],
+    "Add this video": ["Añadir este video", "Ajouter cette vidéo", "Dieses Video hinzufügen", "Adicionar este vídeo"],
+    "Your video": ["Tu video", "Votre vidéo", "Dein Video", "Seu vídeo"],
+    "Choose your character": ["Elige tu personaje", "Choisissez votre personnage", "Wähle deine Figur", "Escolha seu personagem"],
+    "Your characters": ["Tus personajes", "Vos personnages", "Deine Figuren", "Seus personagens"],
+    "New character name": ["Nombre del nuevo personaje", "Nom du nouveau personnage", "Name der neuen Figur", "Nome do novo personagem"],
+    "Clone the character from this video": ["Clonar el personaje de este video", "Cloner le personnage de cette vidéo", "Figur aus diesem Video klonen", "Clonar o personagem deste vídeo"],
+    "Add the step 1 video first.": ["Añade primero el video del paso 1.", "Ajoutez d’abord la vidéo de l’étape 1.", "Füge zuerst das Video aus Schritt 1 hinzu.", "Primeiro adicione o vídeo da etapa 1."],
+    "Or make one from your own pictures": ["O crea uno con tus fotos", "Ou créez-en un avec vos photos", "Oder erstelle eine aus deinen Bildern", "Ou crie um com suas fotos"],
+    "Add pictures of your character": ["Añade fotos de tu personaje", "Ajoutez des photos de votre personnage", "Füge Bilder deiner Figur hinzu", "Adicione fotos do seu personagem"],
+    "Make character from my pictures": ["Crear personaje con mis fotos", "Créer à partir de mes photos", "Figur aus meinen Bildern erstellen", "Criar personagem com minhas fotos"],
+    "Or describe a new character": ["O describe un personaje nuevo", "Ou décrivez un nouveau personnage", "Oder beschreibe eine neue Figur", "Ou descreva um novo personagem"],
+    "Price portrait": ["Cotizar retrato", "Prix du portrait", "Porträtpreis anzeigen", "Ver preço do retrato"],
+    "Make portrait": ["Crear retrato", "Créer le portrait", "Porträt erstellen", "Criar retrato"],
+    "Trim the hook": ["Recortar el inicio", "Découper l’accroche", "Einstieg kürzen", "Cortar a abertura"],
+    "Keep only the hook": ["Conservar solo el inicio", "Garder seulement l’accroche", "Nur den Einstieg behalten", "Manter apenas a abertura"],
+    "Model and price": ["Modelo y precio", "Modèle et prix", "Modell und Preis", "Modelo e preço"],
+    "Clone mode": ["Modo de clonación", "Mode de clonage", "Klonmodus", "Modo de clonagem"],
+    "Clone prompt": ["Descripción del clon", "Description du clone", "Klonbeschreibung", "Descrição do clone"],
+    "Clone the video": ["Clonar el video", "Cloner la vidéo", "Video klonen", "Clonar o vídeo"],
+    "Create a model, add your product, make clips, then join them.": ["Crea un modelo, añade tu producto, crea clips y únelos.", "Créez un modèle, ajoutez votre produit, créez des clips puis assemblez-les.", "Erstelle ein Modell, füge dein Produkt hinzu, erstelle Clips und füge sie zusammen.", "Crie um modelo, adicione seu produto, crie clipes e junte tudo."],
+    "Upload a video file": ["Subir un video", "Importer une vidéo", "Video hochladen", "Enviar um vídeo"],
+    "Click to browse, or drop the file here.": ["Haz clic o arrastra el archivo aquí.", "Cliquez ou déposez le fichier ici.", "Klicke hier oder lege die Datei hier ab.", "Clique ou solte o arquivo aqui."],
+    "Click to browse, or drop them here. Up to 10 pictures.": ["Haz clic o arrastra hasta 10 fotos aquí.", "Cliquez ou déposez jusqu’à 10 photos ici.", "Klicke hier oder lege bis zu 10 Bilder hier ab.", "Clique ou solte até 10 fotos aqui."],
+    "Paste a link from TikTok, YouTube, X, Instagram, anywhere": ["Pega un enlace de TikTok, YouTube, X, Instagram u otro sitio", "Collez un lien TikTok, YouTube, X, Instagram ou autre", "Link von TikTok, YouTube, X, Instagram oder anderswo einfügen", "Cole um link do TikTok, YouTube, X, Instagram ou outro site"],
+    "Look, age, style, and role": ["Aspecto, edad, estilo y papel", "Apparence, âge, style et rôle", "Aussehen, Alter, Stil und Rolle", "Aparência, idade, estilo e papel"],
+    "Only clone videos you own or have permission to use.": ["Clona solo videos tuyos o que tengas permiso para usar.", "Ne clonez que vos vidéos ou celles que vous êtes autorisé à utiliser.", "Klone nur eigene Videos oder solche, die du verwenden darfst.", "Clone apenas vídeos seus ou que você tenha permissão para usar."],
+    "Your character replaces the person. Making one is free.": ["Tu personaje sustituye a la persona. Crearlo es gratis.", "Votre personnage remplace la personne. Sa création est gratuite.", "Deine Figur ersetzt die Person. Das Erstellen ist kostenlos.", "Seu personagem substitui a pessoa. Criar um é grátis."],
+    "It wakes up as soon as you give it a video above.": ["Se activa al añadir un video arriba.", "S’active dès l’ajout de la vidéo ci-dessus.", "Wird aktiv, sobald du oben ein Video hinzufügst.", "Ativado quando você adiciona um vídeo acima."],
+    "Nano Banana Pro makes the portrait. Price shows first.": ["Nano Banana Pro crea el retrato. Primero verás el precio.", "Nano Banana Pro crée le portrait. Le prix s’affiche avant.", "Nano Banana Pro erstellt das Porträt. Du siehst vorher den Preis.", "Nano Banana Pro cria o retrato. O preço aparece antes."],
+    "Keep the first 5 seconds as its own clip. Free and optional.": ["Guarda los primeros 5 segundos como clip. Gratis y opcional.", "Gardez les 5 premières secondes dans un clip séparé. Gratuit et facultatif.", "Speichere die ersten 5 Sekunden als eigenen Clip. Kostenlos und optional.", "Salve os primeiros 5 segundos como clipe separado. Grátis e opcional."],
+    "Pick a model. The exact total shows here before you create.": ["Elige un modelo. Verás el total exacto antes de crear.", "Choisissez un modèle. Le prix exact s’affichera avant la création.", "Wähle ein Modell. Vor dem Erstellen siehst du den Gesamtpreis.", "Escolha um modelo. O total exato aparece antes da criação."],
+    "Move. New scene from their picture": ["Mover. Nueva escena a partir de la foto", "Mouvement. Nouvelle scène à partir de la photo", "Bewegen. Neue Szene aus dem Bild", "Mover. Nova cena a partir da foto"],
+    "Mix. Keep my video scene and replace the person": ["Mezclar. Conservar la escena y cambiar a la persona", "Mixer. Garder la scène et remplacer la personne", "Mischen. Szene behalten und Person ersetzen", "Misturar. Manter a cena e substituir a pessoa"],
+    "Add a video and character to see the exact price.": ["Añade un video y un personaje para ver el precio exacto.", "Ajoutez une vidéo et un personnage pour voir le prix exact.", "Füge Video und Figur hinzu, um den Preis zu sehen.", "Adicione um vídeo e um personagem para ver o preço exato."],
+    "Setup is free. The clone uses the model price shown above.": ["Configurar es gratis. La clonación se cobra al precio indicado.", "Configuration gratuite. Le clonage coûte le prix indiqué.", "Einrichtung kostenlos. Für den Klon gilt der angezeigte Modellpreis.", "Configurar é grátis. A clonagem usa o preço do modelo acima."],
+    "Auto (15 to 90 seconds, picked per clip)": ["Auto (15 a 90 segundos por clip)", "Auto (15 à 90 secondes par clip)", "Auto (15 bis 90 Sekunden je Clip)", "Auto (15 a 90 segundos por clipe)"],
+    "Short (15 to 35 seconds)": ["Corto (15 a 35 segundos)", "Court (15 à 35 secondes)", "Kurz (15 bis 35 Sekunden)", "Curto (15 a 35 segundos)"],
+    "Medium (30 to 60 seconds)": ["Medio (30 a 60 segundos)", "Moyen (30 à 60 secondes)", "Mittel (30 bis 60 Sekunden)", "Médio (30 a 60 segundos)"],
+    "Long (45 to 90 seconds)": ["Largo (45 a 90 segundos)", "Long (45 à 90 secondes)", "Lang (45 bis 90 Sekunden)", "Longo (45 a 90 segundos)"],
+    "Auto lets the picker decide from the video itself how many clips to make and how long each one runs.": ["Auto elige la cantidad y duración de los clips según el video.", "Le mode Auto choisit le nombre et la durée des clips selon la vidéo.", "Auto wählt anhand des Videos die Anzahl und Länge der Clips.", "O modo Auto escolhe a quantidade e a duração dos clipes conforme o vídeo."],
+    "Fill with blur (whole video fits)": ["Fondo desenfocado (video completo)", "Fond flou (vidéo entière)", "Unscharfer Hintergrund (ganzes Video)", "Fundo desfocado (vídeo inteiro)"],
+    "Zoom backdrop (whole video fits)": ["Fondo ampliado (video completo)", "Fond agrandi (vidéo entière)", "Vergrößerter Hintergrund (ganzes Video)", "Fundo ampliado (vídeo inteiro)"],
+    "Solid background (whole video fits)": ["Fondo liso (video completo)", "Fond uni (vidéo entière)", "Einfarbiger Hintergrund (ganzes Video)", "Fundo sólido (vídeo inteiro)"],
+    "Clip only content you own or may use. Free uses one of your 5 clips. Creator uses included minutes, or pay 5 cents per source minute.": ["Usa solo contenido propio o autorizado. Gratis consume 1 de tus 5 clips. Creator usa los minutos incluidos o paga 5 centavos por minuto de origen.", "Utilisez uniquement vos contenus ou ceux autorisés. Le mode gratuit utilise 1 de vos 5 clips. Creator utilise les minutes incluses, sinon comptez 5 centimes de dollar par minute source.", "Nur eigene oder freigegebene Inhalte. Kostenlos nutzt einen deiner 5 Clips. Creator nutzt Inklusivminuten, sonst zahlst du 5 US-Cent pro Quellminute.", "Use apenas conteúdo próprio ou autorizado. Grátis usa 1 dos 5 clipes. Creator usa minutos incluídos, ou pague 5 centavos de dólar por minuto original."],
+    "Upload photos": ["Subir fotos", "Importer des photos", "Fotos hochladen", "Enviar fotos"],
+    "Click or drop photos here.": ["Haz clic o arrastra fotos aquí.", "Cliquez ou déposez les photos ici.", "Hier klicken oder Fotos ablegen.", "Clique ou solte fotos aqui."],
+    "Linked voice": ["Voz vinculada", "Voix associée", "Verknüpfte Stimme", "Voz vinculada"],
+    "Save notes and voice": ["Guardar notas y voz", "Enregistrer les notes et la voix", "Notizen und Stimme speichern", "Salvar notas e voz"],
+    "Add photos": ["Añadir fotos", "Ajouter des photos", "Fotos hinzufügen", "Adicionar fotos"],
+    "Upload more photos": ["Subir más fotos", "Importer plus de photos", "Weitere Fotos hochladen", "Enviar mais fotos"],
+    "Outfits and elements": ["Atuendos y elementos", "Tenues et éléments", "Outfits und Elemente", "Roupas e elementos"],
+    "Type": ["Tipo", "Type", "Typ", "Tipo"],
+    "Outfit": ["Atuendo", "Tenue", "Outfit", "Roupa"],
+    "Prop": ["Objeto", "Accessoire", "Requisite", "Objeto"],
+    "Location": ["Ubicación", "Lieu", "Ort", "Local"],
+    "Picture if you want one": ["Imagen opcional", "Image facultative", "Optionales Bild", "Imagem opcional"],
+    "Upload a picture": ["Subir imagen", "Importer une image", "Bild hochladen", "Enviar imagem"],
+    "Click or drop a picture here.": ["Haz clic o arrastra una imagen aquí.", "Cliquez ou déposez une image ici.", "Hier klicken oder Bild ablegen.", "Clique ou solte uma imagem aqui."],
+    "Save element": ["Guardar elemento", "Enregistrer l’élément", "Element speichern", "Salvar elemento"],
+    "Character sheet": ["Ficha del personaje", "Fiche du personnage", "Figurenblatt", "Ficha do personagem"],
+    "Nano Banana Pro. Exact price shows first.": ["Nano Banana Pro. Primero verás el precio exacto.", "Nano Banana Pro. Le prix exact s’affiche avant.", "Nano Banana Pro. Der genaue Preis erscheint vorher.", "Nano Banana Pro. O preço exato aparece antes."],
+    "Price sheet": ["Cotizar ficha", "Prix de la fiche", "Preis anzeigen", "Ver preço da ficha"],
+    "Make sheet": ["Crear ficha", "Créer la fiche", "Blatt erstellen", "Criar ficha"],
+    "Video sheet from your library": ["Ficha de video de tu biblioteca", "Fiche vidéo de votre bibliothèque", "Videoblatt aus deiner Bibliothek", "Ficha de vídeo da biblioteca"],
+    "Link video sheet": ["Vincular ficha de video", "Associer la fiche vidéo", "Videoblatt verknüpfen", "Vincular ficha de vídeo"],
+    "Training": ["Entrenamiento", "Entraînement", "Training", "Treinamento"],
+    "Trains this character for the Soul ID image model. It costs $2.50 once and needs 10 photos.": ["Entrena el personaje para Soul ID. Cuesta $2.50 una sola vez y requiere 10 fotos.", "Entraîne le personnage pour Soul ID. Un paiement unique de 2,50 $ et 10 photos sont nécessaires.", "Trainiert die Figur für Soul ID. Kostet einmalig 2,50 $ und erfordert 10 Fotos.", "Treina o personagem para Soul ID. Custa US$ 2,50 uma vez e requer 10 fotos."],
+    "Train this character ($2.50)": ["Entrenar personaje ($2.50)", "Entraîner le personnage (2,50 $)", "Figur trainieren (2,50 $)", "Treinar personagem (US$ 2,50)"],
+    "Train for Soul 2.0 ($2.50)": ["Entrenar para Soul 2.0 ($2.50)", "Entraîner pour Soul 2.0 (2,50 $)", "Für Soul 2.0 trainieren (2,50 $)", "Treinar para Soul 2.0 (US$ 2,50)"],
+    "Delete character": ["Eliminar personaje", "Supprimer le personnage", "Figur löschen", "Excluir personagem"],
+    "Name this character": ["Dale un nombre", "Nom du personnage", "Gib der Figur einen Namen", "Nome do personagem"],
+    "Choose a character": ["Elige un personaje", "Choisissez un personnage", "Figur auswählen", "Escolha um personagem"],
+    "Video models": ["Modelos de video", "Modèles vidéo", "Videomodelle", "Modelos de vídeo"],
+    "Image models": ["Modelos de imagen", "Modèles d’image", "Bildmodelle", "Modelos de imagem"],
+    "Audio models": ["Modelos de audio", "Modèles audio", "Audiomodelle", "Modelos de áudio"],
+    "Audio workflows": ["Tareas de audio", "Tâches audio", "Audioaufgaben", "Tarefas de áudio"],
+    "Prompt models": ["Modelos de texto", "Modèles de texte", "Textmodelle", "Modelos de texto"],
+    "Instruments": ["Instrumentos", "Instruments", "Instrumente", "Instrumentos"],
+    "Uncensored": ["Sin censura", "Sans censure", "Unzensiert", "Sem censura"],
+    "Free": ["Gratis", "Gratuit", "Kostenlos", "Grátis"],
+    "With references": ["Con referencias", "Avec références", "Mit Referenzen", "Com referências"],
+    "Text only": ["Solo texto", "Texte seul", "Nur Text", "Somente texto"],
+    "Templates": ["Plantillas", "Modèles de mise en page", "Vorlagen", "Modelos prontos"],
+    "No matches. Try a different search.": ["Sin resultados. Prueba otra búsqueda.", "Aucun résultat. Essayez une autre recherche.", "Keine Treffer. Versuche eine andere Suche.", "Nenhum resultado. Tente outra busca."],
+    "Make a song": ["Crear una canción", "Créer une chanson", "Lied erstellen", "Criar uma música"],
+    "Compose a scene": ["Componer una escena", "Composer une scène", "Szenenmusik komponieren", "Compor uma cena"],
+    "Speak text": ["Leer texto en voz alta", "Lire le texte", "Text vorlesen", "Ler texto em voz alta"],
+    "Voice a scene": ["Dar voz a una escena", "Donner une voix à une scène", "Szene vertonen", "Dar voz a uma cena"],
+    "Change the voice": ["Cambiar la voz", "Changer la voix", "Stimme ändern", "Mudar a voz"],
+    "Dub a video": ["Doblar un video", "Doubler une vidéo", "Video synchronisieren", "Dublar um vídeo"],
+    "Translate a video": ["Traducir un video", "Traduire une vidéo", "Video übersetzen", "Traduzir um vídeo"],
+    "Add sound to a video": ["Añadir sonido a un video", "Ajouter du son à une vidéo", "Ton zum Video hinzufügen", "Adicionar som ao vídeo"],
+    "Score a video": ["Crear música para un video", "Composer la musique d’une vidéo", "Filmmusik erstellen", "Criar trilha sonora"],
+    "Sound from words": ["Texto a sonido", "Du texte au son", "Text zu Ton", "Texto para som"],
+    "Sound a scene": ["Sonorizar una escena", "Sonoriser une scène", "Szene mit Ton versehen", "Sonorizar uma cena"],
+    "Cover a song": ["Crear una versión", "Reprendre une chanson", "Song covern", "Criar um cover"],
+    "Extend a song": ["Extender una canción", "Prolonger une chanson", "Song verlängern", "Estender uma música"],
+    "Add vocals": ["Añadir voces", "Ajouter du chant", "Gesang hinzufügen", "Adicionar vocais"],
+    "Add instrumental": ["Añadir instrumental", "Ajouter un accompagnement", "Instrumentalspur hinzufügen", "Adicionar instrumental"],
+    "Mash up two songs": ["Mezclar dos canciones", "Mixer deux chansons", "Zwei Songs mischen", "Misturar duas músicas"],
+    "Split stems": ["Separar pistas", "Séparer les pistes", "Spuren trennen", "Separar faixas"],
+    "Split, then extend": ["Separar y extender", "Séparer et prolonger", "Trennen und verlängern", "Separar e estender"],
+    "Song, then cover": ["Crear canción y versión", "Chanson puis reprise", "Song und Cover", "Música e cover"],
+    "Create": ["Crear", "Créer", "Erstellen", "Criar"],
+    "Clip": ["Clip", "Clip", "Clip", "Clipe"],
+    "Clone": ["Clonar", "Cloner", "Klonen", "Clonar"],
+    "Explore": ["Explorar", "Explorer", "Entdecken", "Explorar"],
+    "Gallery": ["Galería", "Galerie", "Galerie", "Galeria"],
+    "Library": ["Biblioteca", "Bibliothèque", "Bibliothek", "Biblioteca"],
+    "Characters": ["Personajes", "Personnages", "Charaktere", "Personagens"],
+    "Pricing": ["Precios", "Tarifs", "Preise", "Preços"],
+    "5 FREE CLIPS": ["5 CLIPS GRATIS", "5 CLIPS GRATUITS", "5 KOSTENLOSE CLIPS", "5 CLIPES GRÁTIS"],
+    "Get started": ["Empezar", "Commencer", "Loslegen", "Começar"],
+    "Sign in": ["Iniciar sesión", "Se connecter", "Anmelden", "Entrar"],
+    "Account": ["Cuenta", "Compte", "Konto", "Conta"],
+    "Billing": ["Facturación", "Facturation", "Abrechnung", "Faturamento"],
+    "Help": ["Ayuda", "Aide", "Hilfe", "Ajuda"],
+    "Log out": ["Cerrar sesión", "Se déconnecter", "Abmelden", "Sair"],
+    "Language": ["Idioma", "Langue", "Sprache", "Idioma"],
+    "Top Models": ["Top Models", "Top Models", "Top Models", "Top Models"],
+    "Help center": ["Centro de ayuda", "Centre d’aide", "Hilfebereich", "Central de ajuda"],
+    "API docs": ["Documentos API", "Docs API", "API Doku", "Docs API"],
+    "Cookie Notice": ["Aviso de cookies", "Avis sur les cookies", "Cookie Hinweis", "Aviso de cookies"],
+    "Cookie Settings": ["Ajustes de cookies", "Réglages des cookies", "Cookie Einstellungen", "Ajustes de cookies"],
+    "All rights reserved.": ["Todos los derechos reservados.", "Tous droits réservés.", "Alle Rechte vorbehalten.", "Todos os direitos reservados."],
+    "Affiliate Terms": ["Términos de afiliado", "Conditions d’affiliation", "Partnerbedingungen", "Termos de afiliado"],
+    "Report a vulnerability": ["Reportar una vulnerabilidad", "Signaler une vulnérabilité", "Sicherheitslücke melden", "Reportar uma vulnerabilidade"],
+    "Terms": ["Términos", "Conditions", "Bedingungen", "Termos"],
+    "Privacy": ["Privacidad", "Confidentialité", "Datenschutz", "Privacidade"],
+    "Acceptable use": ["Uso aceptable", "Usage acceptable", "Zulässige Nutzung", "Uso aceitável"],
+    "or continue with email": ["o continúa con tu correo", "ou continuez avec votre e-mail", "oder weiter mit E-Mail", "ou continue com seu e-mail"],
+    "Every model and every feature unlocks when you top up or pick a plan.": ["Cada modelo y cada función se desbloquea al recargar o elegir un plan.", "Chaque modèle et chaque fonction se débloque à la recharge ou avec un plan.", "Jedes Modell und jede Funktion wird beim Aufladen oder mit einem Plan frei.", "Cada modelo e recurso é liberado ao recarregar ou escolher um plano."],
+    "Video": ["Video", "Vidéo", "Video", "Vídeo"],
+    "Image": ["Imagen", "Image", "Bild", "Imagem"],
+    "Audio": ["Audio", "Audio", "Audio", "Áudio"],
+    "Model": ["Modelo", "Modèle", "Modell", "Modelo"],
+    "Caption style": ["Estilo de subtítulos", "Style des sous titres", "Untertitelstil", "Estilo de legenda"],
+    "Make a movie": ["Crear una película", "Créer un film", "Film erstellen", "Criar um filme"],
+    "Continue with ChatGPT": ["Continuar con ChatGPT", "Continuer avec ChatGPT", "Weiter mit ChatGPT", "Continuar com ChatGPT"],
+    "Continue with Apple": ["Continuar con Apple", "Continuer avec Apple", "Weiter mit Apple", "Continuar com Apple"],
+    "Continue with Google": ["Continuar con Google", "Continuer avec Google", "Weiter mit Google", "Continuar com Google"],
+    "Continue with Microsoft": ["Continuar con Microsoft", "Continuer avec Microsoft", "Weiter mit Microsoft", "Continuar com Microsoft"],
+    "Continue with SSO": ["Continuar con SSO", "Continuer avec SSO", "Weiter mit SSO", "Continuar com SSO"],
+    "Continue with X": ["Continuar con X", "Continuer avec X", "Weiter mit X", "Continuar com X"]};
+  const columns = ['es', 'fr', 'de', 'pt'];
+  const originals = new WeakMap();
+  let column = -1;
+  function t(key) {
+    return (Object.hasOwn(rows, key) && rows[key][column]) || key;
+  }
+  function localize(el) {
+    for (const n of el.childNodes) {
+      if (n.nodeType !== 3) continue;
+      const raw = originals.get(n) || n.nodeValue;
+      const key = raw.trim().replace(/\s+/g, ' ');
+      if (!Object.hasOwn(rows, key)) continue;
+      originals.set(n, raw);
+      const result = raw.replace(/\S[\s\S]*\S|\S/, () => t(key));
+      if (n.nodeValue !== result) n.nodeValue = result;
+    }
+    for (const name of ['aria-label','placeholder']) {
+      const attr = el.getAttributeNode(name);
+      if (!attr) continue;
+      const label = originals.get(attr) || attr.value;
+      if (!Object.hasOwn(rows, label)) continue;
+      originals.set(attr, label);
+      if (attr.value !== t(label)) attr.value = t(label);
+    }
+  }
+  const targets = [
+    'header :is(nav,button,a,span):not(#lang-menu *)',
+    'footer :is(.foot-head,.foot-tag,.foot-tag em,.foot-col,a,button,.foot-copy span)',
+    '#auth :is(h2,p,label,button,a,#auth-toggle-text,#auth-or-text):not(#botcheck *)',
+    '#clip-pane :is(label,button,h2,p.muted,option[value])',
+    '#clone-pane :is(label,button,h2,h3,p.helper,p.muted,p.under,summary,.big,.small,[placeholder],[aria-label],#ec-mode option)',
+    'main > h2,main > .hero :is(h1,p),main > div > h2,main > div > p.muted',
+    '#characters > h2,#characters > p,#character-create :is(label,button,h3,p,button span),#character-editor :is(label,h3:not(#lib-char-title),button,button span,p.muted,#lib-element-kind option):not(#lib-elements *)',
+    '#composer,#modes,#mf1-fold > summary,#mf1-fold > p,#mf2-fold > summary,#mf2-fold > p'
+  ].join(',');
+  const statuses = '#jobs > p.muted,#image-jobs > p.muted,#character-cards > p.muted,#items > p.muted,#jobs > button,#image-jobs > button';
+  function apply(lang) {
+    column = columns.indexOf(lang);
+    document.querySelectorAll(targets + ',' + statuses).forEach(localize);
+  }
+  // The login card switches modes and the library fills after load.
+  // Observe only those controls, never full job cards or the whole page.
+  const updates = new MutationObserver(changes => {
+    for (const { target } of changes) {
+      if (target.matches('#auth-heading,#auth-mode-link,#auth-toggle-text,#auth-intro')) localize(target);
+      else for (const el of target.children) if (el.matches(statuses)) localize(el);
+    }
+  });
+  document.querySelectorAll('#auth-heading,#auth-mode-link,#auth-toggle-text,#auth-intro,#jobs,#image-jobs,#character-cards,#items')
+    .forEach(el => updates.observe(el, { childList: true }));
+  return {apply,t};
+})();
+"""
+_I18N_CLIENT_SCRIPT = '<script data-mf-i18n data-legal="__LEGAL__">' + _UI_LABEL_JS + r"""
 (function () {
   var lang = null;
   try { lang = window.localStorage.getItem('mf-lang'); }
   catch (e) {}
-  if (!lang) {
+  if (!['en','es','fr','de','pt'].includes(lang)) {
     var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
     lang = m ? m[1] : null;
   }
-  if (!lang || lang === 'en') return;
+  if (!['es','fr','de','pt'].includes(lang)) return;
+  document.documentElement.lang = lang;
+  mfUi.apply(lang);
   fetch('/api/i18n-info?lang=' + lang)
     .then(function (r) { return r.json(); })
     .then(function (d) {
@@ -46606,15 +46947,23 @@ _I18N_CLIENT_SCRIPT = r"""<script data-mf-i18n data-legal="__LEGAL__">
       var nodes = [];
       while (walker.nextNode()) {
         var n = walker.currentNode;
-        if (n.parentElement && /^(SCRIPT|STYLE)$/
-            .test(n.parentElement.tagName)) continue;
+        if (n.parentElement && n.parentElement.closest(
+            'script,style,code,pre,textarea,header,#items,#jobs,#image-jobs,#character-cards,#character-editor,#auth')) continue;
         nodes.push(n);
       }
+      const prices = (d.pricing || []).map(([pattern, replacement]) =>
+        [new RegExp('^(?:' + pattern + ')$'), replacement]);
       nodes.forEach(function (n) {
         var t = n.nodeValue;
         if (!t || !t.trim()) return;
         var norm = t.replace(/\s+/g, ' ').trim();
-        if (dict[norm]) {
+        for (const [pattern, replacement] of prices) {
+          if (pattern.test(norm)) {
+            n.nodeValue = norm.replace(pattern, replacement);
+            return;
+          }
+        }
+        if (Object.hasOwn(dict, norm)) {
           var lead = (t.match(/^\s*/) || [''])[0];
           var tail = (t.match(/\s*$/) || [''])[0];
           n.nodeValue = lead + dict[norm] + tail;
@@ -46627,14 +46976,6 @@ _I18N_CLIENT_SCRIPT = r"""<script data-mf-i18n data-legal="__LEGAL__">
           }
         });
         if (out !== t) n.nodeValue = out;
-      });
-      (d.pricing || []).forEach(function (pair) {
-        var re = new RegExp(pair[0]);
-        nodes.forEach(function (n) {
-          if (!n.nodeValue) return;
-          var next = n.nodeValue.replace(re, pair[1]);
-          if (next !== n.nodeValue) n.nodeValue = next;
-        });
       });
       var copy = document.querySelector('.foot-copy');
       if (copy && d.company_pre !== undefined) {
@@ -46747,22 +47088,10 @@ def _localize_pricing(html_text: str, lang: str) -> str:
                     "__LEGAL__", "0") + "</body>", 1)
         return out
     out = _localize_info(html_text, lang)
-    tpl = _PRICING_TPL[lang]
-    out = re.sub(
-        r"(\d+) video, photo, and audio models and "
-        r"variants\. (\d+) make video\. (\d+) make "
-        r"photos\. (\d+) make music, voices, and sound\. "
-        r"Pay per video, per photo, and per audio piece, "
-        r"or subscribe and top up\.", tpl[0], out)
-    out = re.sub(
-        r"Add (.+?), or \$5 or more\. Balance never "
-        r"expires\. Exact prices show first\.", tpl[1], out)
-    out = re.sub(
-        r"Creator is \$(\d+) a month\. It opens the "
-        r"full studio with a monthly budget\. Top ups "
-        r"also work\.", tpl[2], out)
-    out = re.sub(r"(.+?) at (\d+p), (\d+) seconds",
-                 tpl[3], out)
+    for pattern, replacement in zip(_PRICING_SRC_PATTERNS, _PRICING_TPL[lang]):
+        # Match whitespace in wrapped paragraphs without crossing markup.
+        expression = pattern.replace(" ", r"\s+").replace("(.+?)", "([^<>]+?)")
+        out = re.sub(r"(?<=>)\s*" + expression + r"\s*(?=<)", replacement, out)
     return out
 
 
@@ -56575,9 +56904,8 @@ function mfModelTilesFromConfig(cfgd) {
 // swaps the chrome strings it covers (the header, the
 // hero, the composer tabs, the bottom nav, the account
 // menu, and the section titles) between the languages
-// below, and the choice is kept in this browser. Model
-// names, composer settings labels, FAQ answers, and the
-// legal pages stay in their own wording for now.
+// below. Keep the selected language in this browser.
+// Model identities and user content retain their original wording.
 const MF_I18N = {
   en: {"create": "Create", "clip": "Clip", "clone": "Clone", "explore": "Explore", "gallery": "Gallery", "library": "Library", "characters": "Characters", "pricing": "Pricing", "freeBadge": "5 FREE CLIPS", "getStarted": "Get started", "signIn": "Sign in", "account": "Account", "billing": "Billing", "api": "API", "help": "Help", "logout": "Log out", "language": "Language", "latestModels": "Latest models", "seeGallery": "See the gallery", "heroHtml": "What will you <em>create?</em>", "promptPh": "Describe your video…", "valueStrip": "Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.", "faqTitle": "Questions", "ready": "Are you ready?", "starTitle": "Which AI makes the best videos?", "starSub": "Every kind of clip, ranked on looks, motion and sound.", "starKicker": "Top Models", "starTabOverall": "Overall", "starTabT2v": "Text to Video", "starTabR2v": "Reference to Video", "starColModel": "Model", "starColScore": "Score", "starColTime": "Generation time", "starLoading": "Loading the board.", "starCatTitle": "Leaders by category", "starCritTitle": "Leaders by criteria", "starCritSub": "The top score for each strength on the board.", "starTimeTitle": "Generation time", "starTimeSub": "Median seconds per finished video, from Moonfactory jobs.", "starTimeEmpty": "Times appear here as jobs finish.", "starH2hTitle": "Head to head", "starH2hSub": "The edge each score carries over the others, in percent.", "newBadge": "New", "basisRefVideo": "Takes reference video", "basisCharacters": "Works with Characters", "basisFps": "Frame rate control built in", "basisEndFrame": "Start and end frames", "basisCamera": "Camera controls built in", "basisEdit": "Edits video you have", "basisLook": "Look controls built in", "basis4k": "Makes 4K video", "basisSpeech": "Speech made in the model", "basisAudio": "Sound made in the model", "basisMotion": "Motion control built in", "basisTop": "Top score overall", "crit0": "Reference Match", "crit1": "Physics & Interaction", "crit2": "Acting", "crit3": "FPS Control", "crit4": "Continuity & World Understanding", "crit5": "Camera Movement", "crit6": "Editing & Montage", "crit7": "Lighting & Color", "crit8": "Texture & Realism", "crit9": "Text Accuracy", "crit10": "Voice", "crit11": "Sound Effects", "crit12": "Motion Match", "faqQ1": "How do the free clips work?", "faqA1": "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.", "faqQ2": "Do I need a subscription?", "faqA2": "No. You can pay as you go with a balance that never expires. A plan is there if you want one.", "faqQ3": "Is anything locked behind a plan?", "faqA3": "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.", "faqQ4": "How is each model priced?", "faqA4": "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.", "faqQ5": "Does my balance expire?", "faqA5": "No. Money you add stays in your balance until you spend it.", "faqQ6": "What can I make?", "faqA6": "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.", "footHelp": "Help center", "footCookieNotice": "Cookie Notice", "footCookies": "Cookie Settings", "footAffiliate": "Affiliate Terms", "footReport": "Report a vulnerability", "footRights": "All rights reserved.", "footSupport": "Support", "footTerms": "Terms", "footPrivacy": "Privacy", "footAup": "Acceptable use", "footApi": "API docs", "setCancel": "Cancel", "setDone": "Done", "setReset": "Reset", "setMore": "More", "setPrev": "Previous", "authOr": "or continue with email", "authUnlock": "Every model and every feature unlocks when you top up or pick a plan.", "cookieTitle": "Cookie settings", "cookieEssential": "Essential cookies. Always on. They keep you signed in and keep the site working.", "cookieLang": "Language cookie. Remembers the language you picked.", "cookieSave": "Save choices", "footCompanyPre": " A ", "footCompanyPost": " company"},
   es: {"create": "Crear", "clip": "Clip", "clone": "Clonar", "explore": "Explorar", "gallery": "Galería", "library": "Biblioteca", "characters": "Personajes", "pricing": "Precios", "freeBadge": "5 CLIPS GRATIS", "getStarted": "Empezar", "signIn": "Iniciar sesión", "account": "Cuenta", "billing": "Facturación", "api": "API", "help": "Ayuda", "logout": "Cerrar sesión", "language": "Idioma", "latestModels": "Modelos recientes", "seeGallery": "Ver la galería", "heroHtml": "¿Qué vas a <em>crear?</em>", "promptPh": "Describe tu video…", "valueStrip": "Cinco clips gratis. Los pagados no tienen marca de agua. Tu saldo nunca vence.", "faqTitle": "Preguntas", "ready": "¿Estás listo?", "starTitle": "¿Qué IA hace los mejores videos?", "starSub": "Todo tipo de clips, clasificados por imagen, movimiento y sonido.", "starKicker": "Top Models", "starTabOverall": "General", "starTabT2v": "Texto a video", "starTabR2v": "Referencia a video", "starColModel": "Modelo", "starColScore": "Puntuación", "starColTime": "Tiempo de generación", "starLoading": "Cargando el tablero.", "starCatTitle": "Líderes por categoría", "starCritTitle": "Líderes por criterio", "starCritSub": "La mejor puntuación en cada punto fuerte.", "starTimeTitle": "Tiempo de generación", "starTimeSub": "Mediana de segundos por video terminado, de trabajos reales.", "starTimeEmpty": "Los tiempos aparecen cuando terminan los trabajos.", "starH2hTitle": "Cara a cara", "starH2hSub": "La ventaja de cada puntuación sobre las demás, en porcentaje.", "newBadge": "Nuevo", "basisRefVideo": "Acepta video de referencia", "basisCharacters": "Funciona con Personajes", "basisFps": "Control de fotogramas integrado", "basisEndFrame": "Fotogramas inicial y final", "basisCamera": "Controles de cámara integrados", "basisEdit": "Edita video que ya tienes", "basisLook": "Controles de estilo integrados", "basis4k": "Hace video en 4K", "basisSpeech": "Voz creada en el modelo", "basisAudio": "Sonido creado en el modelo", "basisMotion": "Control de movimiento integrado", "basisTop": "Mejor puntuación general", "crit0": "Coincidencia de referencia", "crit1": "Física e interacción", "crit2": "Actuación", "crit3": "Control de FPS", "crit4": "Continuidad y mundo", "crit5": "Movimiento de cámara", "crit6": "Edición y montaje", "crit7": "Luz y color", "crit8": "Textura y realismo", "crit9": "Precisión del texto", "crit10": "Voz", "crit11": "Efectos de sonido", "crit12": "Coincidencia de movimiento", "faqQ1": "¿Cómo funcionan los clips gratis?", "faqA1": "Cada cuenta nueva recibe 5 clips gratis con marca de agua. Cada generación cuenta para los 5. No se reponen.", "faqQ2": "¿Necesito una suscripción?", "faqA2": "No. Puedes pagar por uso con un saldo que nunca vence. Hay un plan si lo quieres.", "faqQ3": "¿Algo queda bloqueado tras un plan?", "faqA3": "No. Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada espera tras un nivel mayor.", "faqQ4": "¿Cómo se fija el precio de cada modelo?", "faqA4": "Cada modelo aparece por separado con su propio precio. Cada precio sigue la ruta más barata que podemos ejecutar. El precio exacto se muestra antes de generar.", "faqQ5": "¿Mi saldo vence?", "faqA5": "No. El dinero que añades queda en tu saldo hasta que lo gastas.", "faqQ6": "¿Qué puedo crear?", "faqA6": "Videos, fotos, música, voces y sonido. Elige un modelo, escribe una descripción y genera.", "footHelp": "Centro de ayuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Términos de afiliado", "footReport": "Reportar una vulnerabilidad", "footRights": "Todos los derechos reservados.", "footSupport": "Soporte", "footTerms": "Términos", "footPrivacy": "Privacidad", "footAup": "Uso aceptable", "footApi": "Documentos API", "setCancel": "Cancelar", "setDone": "Listo", "setReset": "Restablecer", "setMore": "Más", "setPrev": "Anterior", "authOr": "o continúa con tu correo", "authUnlock": "Cada modelo y cada función se desbloquea al recargar o elegir un plan.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies esenciales. Siempre activas. Mantienen tu sesión y el sitio en marcha.", "cookieLang": "Cookie de idioma. Recuerda el idioma que elegiste.", "cookieSave": "Guardar opciones", "footCompanyPre": " Una empresa de ", "footCompanyPost": ""},
@@ -56585,13 +56913,13 @@ const MF_I18N = {
   de: {"create": "Erstellen", "clip": "Clip", "clone": "Klonen", "explore": "Entdecken", "gallery": "Galerie", "library": "Bibliothek", "characters": "Charaktere", "pricing": "Preise", "freeBadge": "5 KOSTENLOSE CLIPS", "getStarted": "Loslegen", "signIn": "Anmelden", "account": "Konto", "billing": "Abrechnung", "api": "API", "help": "Hilfe", "logout": "Abmelden", "language": "Sprache", "latestModels": "Neueste Modelle", "seeGallery": "Galerie ansehen", "heroHtml": "Was wirst du <em>erstellen?</em>", "promptPh": "Beschreibe dein Video…", "valueStrip": "Fünf kostenlose Clips. Bezahlte Clips ohne Wasserzeichen. Guthaben verfällt nie.", "faqTitle": "Fragen", "ready": "Bist du bereit?", "starTitle": "Welche KI macht die besten Videos?", "starSub": "Jede Art von Clip, geordnet nach Bild, Bewegung und Ton.", "starKicker": "Top Models", "starTabOverall": "Gesamt", "starTabT2v": "Text zu Video", "starTabR2v": "Referenz zu Video", "starColModel": "Modell", "starColScore": "Wert", "starColTime": "Generierungszeit", "starLoading": "Lade die Rangliste.", "starCatTitle": "Spitzenreiter nach Kategorie", "starCritTitle": "Spitzenreiter nach Kriterium", "starCritSub": "Der beste Wert für jede Stärke.", "starTimeTitle": "Generierungszeit", "starTimeSub": "Median in Sekunden pro fertigem Video aus echten Jobs.", "starTimeEmpty": "Zeiten erscheinen, sobald Jobs fertig sind.", "starH2hTitle": "Direkter Vergleich", "starH2hSub": "Der Vorsprung jedes Werts vor den anderen, in Prozent.", "newBadge": "Neu", "basisRefVideo": "Nimmt Referenzvideo an", "basisCharacters": "Arbeitet mit Charakteren", "basisFps": "Bildratensteuerung eingebaut", "basisEndFrame": "Start und Endbilder", "basisCamera": "Kamerasteuerung eingebaut", "basisEdit": "Bearbeitet vorhandenes Video", "basisLook": "Look Steuerung eingebaut", "basis4k": "Erstellt Video in 4K", "basisSpeech": "Sprache im Modell erzeugt", "basisAudio": "Ton im Modell erzeugt", "basisMotion": "Bewegungssteuerung eingebaut", "basisTop": "Bester Gesamtwert", "crit0": "Referenztreue", "crit1": "Physik und Interaktion", "crit2": "Schauspiel", "crit3": "FPS Steuerung", "crit4": "Kontinuität und Welt", "crit5": "Kamerabewegung", "crit6": "Schnitt und Montage", "crit7": "Licht und Farbe", "crit8": "Textur und Realismus", "crit9": "Textgenauigkeit", "crit10": "Stimme", "crit11": "Soundeffekte", "crit12": "Bewegungstreue", "faqQ1": "Wie funktionieren die kostenlosen Clips?", "faqA1": "Jedes neue Konto erhält 5 kostenlose Clips mit Wasserzeichen. Jede Generierung zählt zu den 5. Sie füllen sich nicht wieder auf.", "faqQ2": "Brauche ich ein Abo?", "faqA2": "Nein. Du zahlst nach Nutzung mit einem Guthaben, das nie verfällt. Ein Plan ist da, wenn du einen willst.", "faqQ3": "Ist etwas hinter einem Plan gesperrt?", "faqA3": "Nein. Jedes Modell und jede Funktion wird frei, wenn du auflädst oder einen Plan wählst. Nichts wartet hinter einer höheren Stufe.", "faqQ4": "Wie wird jedes Modell bepreist?", "faqA4": "Jedes Modell steht einzeln mit eigenem Preis. Jeder Preis folgt der günstigsten Route, die wir ausführen können. Der genaue Preis steht vor dem Generieren da.", "faqQ5": "Verfällt mein Guthaben?", "faqA5": "Nein. Geld, das du hinzufügst, bleibt in deinem Guthaben, bis du es ausgibst.", "faqQ6": "Was kann ich erstellen?", "faqA6": "Videos, Fotos, Musik, Stimmen und Ton. Wähle ein Modell, schreibe eine Beschreibung und generiere.", "footHelp": "Hilfebereich", "footCookieNotice": "Cookie Hinweis", "footCookies": "Cookie Einstellungen", "footAffiliate": "Partnerbedingungen", "footReport": "Sicherheitslücke melden", "footRights": "Alle Rechte vorbehalten.", "footSupport": "Support", "footTerms": "Bedingungen", "footPrivacy": "Datenschutz", "footAup": "Zulässige Nutzung", "footApi": "API Doku", "setCancel": "Abbrechen", "setDone": "Fertig", "setReset": "Zurücksetzen", "setMore": "Mehr", "setPrev": "Zurück", "authOr": "oder weiter mit E-Mail", "authUnlock": "Jedes Modell und jede Funktion wird beim Aufladen oder mit einem Plan frei.", "cookieTitle": "Cookie Einstellungen", "cookieEssential": "Wichtige Cookies. Immer aktiv. Sie halten dich angemeldet und die Seite am Laufen.", "cookieLang": "Sprach Cookie. Merkt sich deine gewählte Sprache.", "cookieSave": "Auswahl speichern", "footCompanyPre": " Ein Unternehmen von ", "footCompanyPost": ""},
   pt: {"create": "Criar", "clip": "Clipe", "clone": "Clonar", "explore": "Explorar", "gallery": "Galeria", "library": "Biblioteca", "characters": "Personagens", "pricing": "Preços", "freeBadge": "5 CLIPES GRÁTIS", "getStarted": "Começar", "signIn": "Entrar", "account": "Conta", "billing": "Faturamento", "api": "API", "help": "Ajuda", "logout": "Sair", "language": "Idioma", "latestModels": "Modelos recentes", "seeGallery": "Ver a galeria", "heroHtml": "O que você vai <em>criar?</em>", "promptPh": "Descreva seu vídeo…", "valueStrip": "Cinco clipes grátis. Os pagos não têm marca de água. Seu saldo nunca vence.", "faqTitle": "Perguntas", "ready": "Você está pronto?", "starTitle": "Qual IA faz os melhores vídeos?", "starSub": "Todo tipo de clipe, classificado por imagem, movimento e som.", "starKicker": "Top Models", "starTabOverall": "Geral", "starTabT2v": "Texto para vídeo", "starTabR2v": "Referência para vídeo", "starColModel": "Modelo", "starColScore": "Pontuação", "starColTime": "Tempo de geração", "starLoading": "Carregando o ranking.", "starCatTitle": "Líderes por categoria", "starCritTitle": "Líderes por critério", "starCritSub": "A melhor pontuação em cada ponto forte.", "starTimeTitle": "Tempo de geração", "starTimeSub": "Mediana de segundos por vídeo pronto, de trabalhos reais.", "starTimeEmpty": "Os tempos aparecem quando os trabalhos terminam.", "starH2hTitle": "Cara a cara", "starH2hSub": "A vantagem de cada pontuação sobre as outras, em porcentagem.", "newBadge": "Novo", "basisRefVideo": "Aceita vídeo de referência", "basisCharacters": "Funciona com Personagens", "basisFps": "Controle de quadros integrado", "basisEndFrame": "Quadros inicial e final", "basisCamera": "Controles de câmera integrados", "basisEdit": "Edita vídeo que você já tem", "basisLook": "Controles de visual integrados", "basis4k": "Faz vídeo em 4K", "basisSpeech": "Voz criada no modelo", "basisAudio": "Som criado no modelo", "basisMotion": "Controle de movimento integrado", "basisTop": "Melhor pontuação geral", "crit0": "Fidelidade à referência", "crit1": "Física e interação", "crit2": "Atuação", "crit3": "Controle de FPS", "crit4": "Continuidade e mundo", "crit5": "Movimento de câmera", "crit6": "Edição e montagem", "crit7": "Luz e cor", "crit8": "Textura e realismo", "crit9": "Precisão do texto", "crit10": "Voz", "crit11": "Efeitos sonoros", "crit12": "Fidelidade de movimento", "faqQ1": "Como funcionam os clipes grátis?", "faqA1": "Cada conta nova recebe 5 clipes grátis com marca de água. Cada geração conta para os 5. Eles não se renovam.", "faqQ2": "Preciso de uma assinatura?", "faqA2": "Não. Você paga por uso com um saldo que nunca vence. Há um plano se você quiser.", "faqQ3": "Algo fica bloqueado atrás de um plano?", "faqA3": "Não. Cada modelo e cada recurso é liberado ao recarregar ou escolher um plano. Nada espera por um nível maior.", "faqQ4": "Como cada modelo é precificado?", "faqA4": "Cada modelo aparece sozinho com seu próprio preço. Cada preço segue a rota mais barata que podemos executar. O preço exato aparece antes de gerar.", "faqQ5": "Meu saldo vence?", "faqA5": "Não. O dinheiro que você adiciona fica no seu saldo até você gastar.", "faqQ6": "O que posso criar?", "faqA6": "Vídeos, fotos, música, vozes e som. Escolha um modelo, escreva uma descrição e gere.", "footHelp": "Central de ajuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Termos de afiliado", "footReport": "Reportar uma vulnerabilidade", "footRights": "Todos os direitos reservados.", "footSupport": "Suporte", "footTerms": "Termos", "footPrivacy": "Privacidade", "footAup": "Uso aceitável", "footApi": "Docs API", "setCancel": "Cancelar", "setDone": "Pronto", "setReset": "Redefinir", "setMore": "Mais", "setPrev": "Anterior", "authOr": "ou continue com seu e-mail", "authUnlock": "Cada modelo e recurso é liberado ao recarregar ou escolher um plano.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies essenciais. Sempre ativos. Mantêm sua sessão e o site no ar.", "cookieLang": "Cookie de idioma. Lembra o idioma que você escolheu.", "cookieSave": "Salvar escolhas", "footCompanyPre": " Uma empresa da ", "footCompanyPost": ""},
 };
-let mfLang = 'en';
-try { mfLang = localStorage.getItem('mf-lang') || 'en'; } catch (e) {}
-if (mfLang === 'en') {
+let mfLang = null;
+try { mfLang = localStorage.getItem('mf-lang'); } catch (e) {}
+if (!Object.hasOwn(MF_I18N, mfLang)) {
   const cm = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
   if (cm && MF_I18N[cm[1]]) mfLang = cm[1];
 }
-if (!MF_I18N[mfLang]) mfLang = 'en';
+if (!Object.hasOwn(MF_I18N, mfLang)) mfLang = 'en';
 const MF_SET_I18N = {"Characters": {"es": "Personajes", "fr": "Personnages", "de": "Charaktere", "pt": "Personagens"}, "Effects": {"es": "Efectos", "fr": "Effets", "de": "Effekte", "pt": "Efeitos"}, "Export": {"es": "Exportar", "fr": "Export", "de": "Export", "pt": "Exportar"}, "Lens": {"es": "Lente", "fr": "Objectif", "de": "Objektiv", "pt": "Lente"}, "Look": {"es": "Estilo visual", "fr": "Style visuel", "de": "Look", "pt": "Visual"}, "Model": {"es": "Modelo", "fr": "Modèle", "de": "Modell", "pt": "Modelo"}, "Motion": {"es": "Movimiento", "fr": "Mouvement", "de": "Bewegung", "pt": "Movimento"}, "Output": {"es": "Salida", "fr": "Sortie", "de": "Ausgabe", "pt": "Saída"}, "Sound": {"es": "Sonido", "fr": "Son", "de": "Ton", "pt": "Som"}, "Split": {"es": "División", "fr": "Division", "de": "Aufteilung", "pt": "Divisão"}, "Titles": {"es": "Títulos", "fr": "Titres", "de": "Titel", "pt": "Títulos"}, "Seed": {"es": "Semilla", "fr": "Graine", "de": "Seed", "pt": "Semente"}, "Video": {"es": "Video", "fr": "Vidéo", "de": "Video", "pt": "Vídeo"}, "Image": {"es": "Imagen", "fr": "Image", "de": "Bild", "pt": "Imagem"}, "Audio": {"es": "Audio", "fr": "Audio", "de": "Audio", "pt": "Áudio"}, "Scenes": {"es": "Escenas", "fr": "Scènes", "de": "Szenen", "pt": "Cenas"}, "Cast": {"es": "Reparto", "fr": "Distribution", "de": "Besetzung", "pt": "Elenco"}, "Story": {"es": "Historia", "fr": "Histoire", "de": "Story", "pt": "História"}, "Aspect": {"es": "Relación", "fr": "Format", "de": "Format", "pt": "Proporção"}, "Caption style": {"es": "Estilo de subtítulos", "fr": "Style des sous titres", "de": "Untertitelstil", "pt": "Estilo de legenda"}, "Captions": {"es": "Subtítulos", "fr": "Sous titres", "de": "Untertitel", "pt": "Legendas"}, "Dynamic range": {"es": "Rango dinámico", "fr": "Plage dynamique", "de": "Dynamikumfang", "pt": "Faixa dinâmica"}, "Effect": {"es": "Efecto", "fr": "Effet", "de": "Effekt", "pt": "Efeito"}, "Input": {"es": "Entrada", "fr": "Entrée", "de": "Eingabe", "pt": "Entrada"}, "Length": {"es": "Duración", "fr": "Durée", "de": "Länge", "pt": "Duração"}, "Music": {"es": "Música", "fr": "Musique", "de": "Musik", "pt": "Música"}, "Narrator": {"es": "Narrador", "fr": "Narrateur", "de": "Erzähler", "pt": "Narrador"}, "Shape": {"es": "Forma", "fr": "Format", "de": "Format", "pt": "Formato"}, "Size": {"es": "Tamaño", "fr": "Taille", "de": "Größe", "pt": "Tamanho"}, "Sound effects": {"es": "Efectos de sonido", "fr": "Effets sonores", "de": "Soundeffekte", "pt": "Efeitos sonoros"}, "Split script by": {"es": "Dividir el guion por", "fr": "Diviser le script par", "de": "Skript teilen nach", "pt": "Dividir o roteiro por"}, "Style": {"es": "Estilo", "fr": "Style", "de": "Stil", "pt": "Estilo"}, "Template": {"es": "Plantilla", "fr": "Modèle", "de": "Vorlage", "pt": "Modelo"}, "Visuals": {"es": "Imágenes", "fr": "Visuels", "de": "Bilder", "pt": "Visuais"}, "Voice": {"es": "Voz", "fr": "Voix", "de": "Stimme", "pt": "Voz"}, "Accent": {"es": "Acento", "fr": "Accent", "de": "Akzent", "pt": "Sotaque"}, "Adapt the motion to the subject": {"es": "Adaptar el movimiento al sujeto", "fr": "Adapter le mouvement au sujet", "de": "Bewegung an das Motiv anpassen", "pt": "Adaptar o movimento ao tema"}, "Allow filtered sound": {"es": "Permitir sonido filtrado", "fr": "Autoriser le son filtré", "de": "Gefilterten Ton erlauben", "pt": "Permitir som filtrado"}, "Anything to avoid": {"es": "Algo a evitar", "fr": "À éviter", "de": "Zu vermeiden", "pt": "Algo a evitar"}, "Audio weight": {"es": "Peso del audio", "fr": "Poids audio", "de": "Audio Gewicht", "pt": "Peso do áudio"}, "Background": {"es": "Fondo", "fr": "Arrière plan", "de": "Hintergrund", "pt": "Fundo"}, "Bitrate": {"es": "Tasa de bits", "fr": "Débit", "de": "Bitrate", "pt": "Taxa de bits"}, "Camera move": {"es": "Movimiento de cámara", "fr": "Mouvement de caméra", "de": "Kamerabewegung", "pt": "Movimento de câmera"}, "Clearer speech": {"es": "Voz más clara", "fr": "Parole plus claire", "de": "Klarere Sprache", "pt": "Fala mais clara"}, "Custom mode": {"es": "Modo personalizado", "fr": "Mode personnalisé", "de": "Eigener Modus", "pt": "Modo personalizado"}, "Extend from second": {"es": "Extender desde el segundo", "fr": "Prolonger dès la seconde", "de": "Ab Sekunde verlängern", "pt": "Estender do segundo"}, "File format": {"es": "Formato de archivo", "fr": "Format de fichier", "de": "Dateiformat", "pt": "Formato de arquivo"}, "File type": {"es": "Tipo de archivo", "fr": "Type de fichier", "de": "Dateityp", "pt": "Tipo de arquivo"}, "Frames each second": {"es": "Fotogramas por segundo", "fr": "Images par seconde", "de": "Bilder pro Sekunde", "pt": "Quadros por segundo"}, "How closely to follow the picture": {"es": "Cuánto seguir la imagen", "fr": "Suivre l’image de près", "de": "Wie genau dem Bild folgen", "pt": "Quanto seguir a imagem"}, "How closely to keep the face": {"es": "Cuánto mantener el rostro", "fr": "Garder le visage de près", "de": "Wie genau das Gesicht halten", "pt": "Quanto manter o rosto"}, "Instrumental only": {"es": "Solo instrumental", "fr": "Instrumental seulement", "de": "Nur instrumental", "pt": "Só instrumental"}, "Keep the camera still": {"es": "Mantener la cámara quieta", "fr": "Garder la caméra fixe", "de": "Kamera still halten", "pt": "Manter a câmera parada"}, "Keep voices in the sound": {"es": "Mantener las voces en el sonido", "fr": "Garder les voix dans le son", "de": "Stimmen im Ton behalten", "pt": "Manter as vozes no som"}, "Language": {"es": "Idioma", "fr": "Langue", "de": "Sprache", "pt": "Idioma"}, "Leave out": {"es": "Omitir", "fr": "Exclure", "de": "Weglassen", "pt": "Deixar de fora"}, "Length in seconds": {"es": "Duración en segundos", "fr": "Durée en secondes", "de": "Länge in Sekunden", "pt": "Duração em segundos"}, "Let the model expand the prompt": {"es": "Dejar que el modelo amplíe la descripción", "fr": "Laisser le modèle développer la description", "de": "Modell darf die Beschreibung erweitern", "pt": "Deixar o modelo expandir a descrição"}, "Let the model improve the prompt": {"es": "Dejar que el modelo mejore la descripción", "fr": "Laisser le modèle améliorer la description", "de": "Modell darf die Beschreibung verbessern", "pt": "Deixar o modelo melhorar a descrição"}, "Let the model think first": {"es": "Dejar que el modelo piense primero", "fr": "Laisser le modèle réfléchir d’abord", "de": "Modell darf zuerst nachdenken", "pt": "Deixar o modelo pensar primeiro"}, "Loop the clip": {"es": "Repetir el clip", "fr": "Boucler le clip", "de": "Clip in Schleife", "pt": "Repetir o clipe"}, "Model sound": {"es": "Sonido del modelo", "fr": "Son du modèle", "de": "Modellton", "pt": "Som do modelo"}, "Model watermark": {"es": "Marca de agua del modelo", "fr": "Filigrane du modèle", "de": "Modell Wasserzeichen", "pt": "Marca de água do modelo"}, "Movement": {"es": "Movimiento", "fr": "Mouvement", "de": "Bewegung", "pt": "Movimento"}, "New language": {"es": "Nuevo idioma", "fr": "Nouvelle langue", "de": "Neue Sprache", "pt": "Novo idioma"}, "New voice": {"es": "Nueva voz", "fr": "Nouvelle voix", "de": "Neue Stimme", "pt": "Nova voz"}, "Picture mode": {"es": "Modo de imagen", "fr": "Mode image", "de": "Bildmodus", "pt": "Modo de imagem"}, "Pitch shift": {"es": "Cambio de tono", "fr": "Changement de hauteur", "de": "Tonhöhe ändern", "pt": "Mudança de tom"}, "Planning before drawing": {"es": "Planificar antes de dibujar", "fr": "Planifier avant de dessiner", "de": "Vor dem Zeichnen planen", "pt": "Planejar antes de desenhar"}, "Prompt expansion": {"es": "Ampliación de la descripción", "fr": "Développement de la description", "de": "Beschreibung erweitern", "pt": "Expansão da descrição"}, "Prompt strength": {"es": "Fuerza de la descripción", "fr": "Force de la description", "de": "Stärke der Beschreibung", "pt": "Força da descrição"}, "Quality": {"es": "Calidad", "fr": "Qualité", "de": "Qualität", "pt": "Qualidade"}, "Reading numbers and dates": {"es": "Lectura de números y fechas", "fr": "Lecture des nombres et dates", "de": "Zahlen und Daten vorlesen", "pt": "Leitura de números e datas"}, "Sample rate": {"es": "Frecuencia de muestreo", "fr": "Fréquence d’échantillonnage", "de": "Abtastrate", "pt": "Taxa de amostragem"}, "Shots": {"es": "Tomas", "fr": "Plans", "de": "Einstellungen", "pt": "Tomadas"}, "Singer": {"es": "Cantante", "fr": "Chanteur", "de": "Sänger", "pt": "Cantor"}, "Smallest photo size": {"es": "Tamaño de foto más pequeño", "fr": "Plus petite taille de photo", "de": "Kleinste Fotogröße", "pt": "Menor tamanho de foto"}, "Song title": {"es": "Título de la canción", "fr": "Titre de la chanson", "de": "Songtitel", "pt": "Título da música"}, "Sound file link": {"es": "Enlace del archivo de sonido", "fr": "Lien du fichier son", "de": "Link zur Tondatei", "pt": "Link do arquivo de som"}, "Speed": {"es": "Velocidad", "fr": "Vitesse", "de": "Geschwindigkeit", "pt": "Velocidade"}, "Stability": {"es": "Estabilidad", "fr": "Stabilité", "de": "Stabilität", "pt": "Estabilidade"}, "Stem": {"es": "Pista", "fr": "Piste", "de": "Stem", "pt": "Faixa"}, "Steps": {"es": "Pasos", "fr": "Étapes", "de": "Schritte", "pt": "Passos"}, "Style strength": {"es": "Fuerza del estilo", "fr": "Force du style", "de": "Stärke des Stils", "pt": "Força do estilo"}, "Style tags": {"es": "Etiquetas de estilo", "fr": "Étiquettes de style", "de": "Stil Tags", "pt": "Etiquetas de estilo"}, "Surprise": {"es": "Sorpresa", "fr": "Surprise", "de": "Überraschung", "pt": "Surpresa"}, "Take out background noise": {"es": "Quitar el ruido de fondo", "fr": "Retirer le bruit de fond", "de": "Hintergrundgeräusch entfernen", "pt": "Remover o ruído de fundo"}, "Target length in seconds": {"es": "Duración objetivo en segundos", "fr": "Durée cible en secondes", "de": "Ziellänge in Sekunden", "pt": "Duração alvo em segundos"}, "Video format": {"es": "Formato de video", "fr": "Format vidéo", "de": "Videoformat", "pt": "Formato de vídeo"}, "Volume": {"es": "Volumen", "fr": "Volume", "de": "Lautstärke", "pt": "Volume"}, "What your pictures are for": {"es": "Para qué son tus imágenes", "fr": "À quoi servent vos images", "de": "Wofür deine Bilder sind", "pt": "Para que servem suas imagens"}, "Settings": {"es": "Ajustes", "fr": "Réglages", "de": "Einstellungen", "pt": "Ajustes"}, "Generate": {"es": "Generar", "fr": "Générer", "de": "Generieren", "pt": "Gerar"}, "Surprise me": {"es": "Sorpréndeme", "fr": "Surprends moi", "de": "Überrasch mich", "pt": "Surpreenda me"}, "Make a movie": {"es": "Crear una película", "fr": "Créer un film", "de": "Film erstellen", "pt": "Criar um filme"}, "Edit scenes": {"es": "Editar escenas", "fr": "Modifier les scènes", "de": "Szenen bearbeiten", "pt": "Editar cenas"}, "Save draft": {"es": "Guardar borrador", "fr": "Enregistrer le brouillon", "de": "Entwurf speichern", "pt": "Salvar rascunho"}, "Add media": {"es": "Añadir medios", "fr": "Ajouter un média", "de": "Medien hinzufügen", "pt": "Adicionar mídia"}, "Search": {"es": "Buscar", "fr": "Rechercher", "de": "Suchen", "pt": "Buscar"}, "All": {"es": "Todo", "fr": "Tout", "de": "Alle", "pt": "Tudo"}};
 const MF_LANG_NAMES = { en: 'English', es: 'Español',
   fr: 'Français', de: 'Deutsch', pt: 'Português' };
@@ -56600,7 +56928,7 @@ const MF_LANG_FLAGS = { en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷',
 function mfSetT(label) {
   if (mfLang === 'en') return label;
   const row = MF_SET_I18N[label];
-  return (row && row[mfLang]) || label;
+  return (row && row[mfLang]) || mfUi.t(label);
 }
 function mfT(key) {
   return (MF_I18N[mfLang] && MF_I18N[mfLang][key])
@@ -56608,6 +56936,7 @@ function mfT(key) {
 }
 function mfApplyLang() {
   document.documentElement.lang = mfLang;
+  mfUi.apply(mfLang);
   const set = (id, key) => {
     const el = document.getElementById(id);
     if (el) el.textContent = mfT(key);
@@ -56672,9 +57001,6 @@ function mfApplyLang() {
   try {
     if (mfStarData) mfStarRender();
   } catch (e) {}
-  try {
-    if (editorOpen && typeof edit === 'function') edit(s.tab, true);
-  } catch (e) {}
   set('tab-create', 'create');
   set('tab-clip', 'clip');
   set('tab-clone', 'clone');
@@ -56737,6 +57063,7 @@ function closeLangMenu() {
         document.cookie = 'mf_lang=' + mfLang
           + '; path=/; max-age=31536000; samesite=lax';
         mfApplyLang();
+        document.dispatchEvent(new Event('mf:language'));
         closeLangMenu();
       };
     });
@@ -60712,26 +61039,30 @@ function cleanEnhName(label) {
 }
 function draw(focusPrompt) {
   const x = entry();
-  $('#modes').innerHTML = MODES.map((n, j) =>
-    btn('mode:' + j, ic(['clap', 'image', 'audio'][j]) + n, '', flag(mode === j))).join('');
   const p = $('#prompt');
   if (document.activeElement !== p || focusPrompt) {
     const want = (mode === 2 && s.lyrics && entry().takesLyrics)
       ? s.lyricsText : s.text;
     if (p.value !== want) p.value = want;
   }
-  p.placeholder = promptsFor();
-  p.setAttribute('aria-label', writingLabel());
   p.maxLength = promptCap();
-  improve(); strip(); toolbar(); extras();
+  renderComposerLabels();
   saveDraft();
+}
+function renderComposerLabels() {
+  $('#modes').innerHTML = MODES.map((n, j) =>
+    btn('mode:' + j, ic(['clap', 'image', 'audio'][j]) + esc(mfSetT(n)), '', flag(mode === j))).join('');
+  const p = $('#prompt');
+  p.placeholder = mfSetT(promptsFor());
+  p.setAttribute('aria-label', mfSetT(writingLabel()));
+  improve(); strip(); toolbar(); extras();
 }
 function improve() {
   $('#improve').innerHTML =
-    (s.undo.length ? btn('undo', 'Undo', 'undo') : '')
-    + btn('enhance', ic('wand') + '<span>Enhance</span>', 'enhance',
-      'aria-label="Enhance prompt"')
-    + btn('assistant', ic('down'), 'toggle', 'aria-label="Choose enhancement model"');
+    (s.undo.length ? btn('undo', mfSetT('Undo'), 'undo') : '')
+    + btn('enhance', ic('wand') + '<span>' + esc(mfSetT('Enhance')) + '</span>', 'enhance',
+      `aria-label="${esc(mfSetT('Enhance prompt'))}"`)
+    + btn('assistant', ic('down'), 'toggle', `aria-label="${esc(mfSetT('Choose enhancement model'))}"`);
 }
 function mediaMode() {
   if (s.start) return 'image';
@@ -60845,7 +61176,7 @@ function strip() {
   let head = '', tools = '', charChip = '';
   if (mode === 2) {
     const t = TASKS[s.task];
-    if (t) head = btn('task', ic('grid') + esc(t.name) + ic('down'), 'mini task');
+    if (t) head = btn('task', ic('grid') + esc(mfSetT(t.name)) + ic('down'), 'mini task');
   } else if (mode === 0 && !x.template && !x.shorts && !x.drama) {
     const mv = (s.raw['Camera moves'] || []).length;
     // QA audit L2 (2026-12-19): the tool chips name what
@@ -60856,12 +61187,12 @@ function strip() {
     const lk = Object.values(s.look || {}).filter(Boolean);
     const fbk = fieldsByKey();
     const sndOn = keyRaw(fbk, 'music_prompt') || keyRaw(fbk, 'speech_script');
-    tools = btn('edit:Motion', ic('motion') + 'Motion' + (mv ? ' · ' + mv : ''), 'mini')
-      + btn('edit:Look', ic('wand') + 'Look' + (lk.length ? ' · ' + esc(lk[0]) : ''), 'mini')
-      + btn('edit:Sound', ic('audio') + 'Music & speech' + (sndOn ? ' · On' : ''), 'mini')
-      + btn('soundtrack', 'Video sound tools', 'mini');
+    tools = btn('edit:Motion', ic('motion') + esc(mfSetT('Motion')) + (mv ? ' · ' + mv : ''), 'mini')
+      + btn('edit:Look', ic('wand') + esc(mfSetT('Look')) + (lk.length ? ' · ' + esc(lk[0]) : ''), 'mini')
+      + btn('edit:Sound', ic('audio') + esc(mfSetT('Music & speech')) + (sndOn ? ' · On' : ''), 'mini')
+      + btn('soundtrack', esc(mfSetT('Video sound tools')), 'mini');
     if (videoCharOk(x))
-      charChip = btn('edit:Characters', ic('person') + 'Characters'
+      charChip = btn('edit:Characters', ic('person') + esc(mfSetT('Characters'))
         + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
       || x.pid === 'soul_id' || x.pid === 'soul2')) {
@@ -60869,7 +61200,7 @@ function strip() {
     // takes no pictures, but a character trained for it is
     // picked here, and training is offered here, so the
     // lane is never left with only the prompt-only note.
-    charChip = btn('edit:Characters', ic('person') + 'Characters'
+    charChip = btn('edit:Characters', ic('person') + esc(mfSetT('Characters'))
       + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else {
     const names = groupNames();
@@ -60886,9 +61217,9 @@ function strip() {
   // thing the user adds, not the plumbing — an audio file
   // is an "Audio guide", references are "Refs". The role
   // itself (the data-action and the item key) is unchanged.
-  const roleLabel = n => n === 'Audio' ? 'Audio guide'
+  const roleLabel = n => mfSetT(n === 'Audio' ? 'Audio guide'
     : n === 'Reference' ? 'Refs'
-    : n === 'Start' && mode === 1 ? 'Source' : n;
+    : n === 'Start' && mode === 1 ? 'Source' : n);
   const segs = cur.map(e => ({ role: e.role,
     html: btn('item:' + e.key,
       token(e.item) + esc(roleLabel(e.role)) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
@@ -60912,7 +61243,7 @@ function strip() {
   // a bug. The note rides only in Image mode, only when
   // the lane offers no slot and no character rides it.
   const noInput = mode === 1 && !rs.length && !charChip
-    ? '<span class="mini note">Prompt only. This model takes no added pictures.</span>'
+    ? `<span class="mini note">${esc(mfSetT('Prompt only. This model takes no added pictures.'))}</span>`
     : '';
   const el = $('#strip');
   el.innerHTML = head + chips + tools + noInput
@@ -60944,12 +61275,12 @@ function toolbar() {
   const dname = displayName(x,
     mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
   $('#toolbar').innerHTML =
-    (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
+    (rs.length ? btn('source', ic('plus'), 'pill add', `aria-label="${esc(mfSetT('Add media'))}"`) : '')
     + btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),
-      'pill model', `aria-label="Model ${esc(dname)}"`)
+      'pill model', `aria-label="${esc(mfSetT('Model'))} ${esc(dname)}"`)
     + btn('edit', `<span>${esc(sum || mfSetT('Settings'))}</span>` + ic('tune')
       + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
-      'pill settings', `aria-label="Settings ${esc(sum)}"`)
+      'pill settings', `aria-label="${esc(mfSetT('Settings'))} ${esc(sum)}"`)
     + btn('generate', ic('stars') + '<strong>' + mfSetT('Generate') + '</strong>', 'primary generate');
 }
 function extras() {
@@ -61772,9 +62103,9 @@ function renderCharacterPanel() {
   }).join('');
   const savedBody = !charactersCache.length
     ? (currentUser && !charactersLoaded
-      ? '<p class="fhint">Loading your saved characters.</p>'
-      : '<p class="fhint">No saved characters yet. Create one with the form.</p>')
-    : `<p class="fhint" data-char-nomatch="1"${q && charactersCache.every(c => !(c.name || '').toLowerCase().includes(q)) ? '' : ' hidden'}>No saved character matches that search.</p>`;
+      ? `<p class="fhint">${esc(mfSetT('Loading your saved characters.'))}</p>`
+      : `<p class="fhint">${esc(mfSetT('No saved characters yet. Create one with the form.'))}</p>`)
+    : `<p class="fhint" data-char-nomatch="1"${q && charactersCache.every(c => !(c.name || '').toLowerCase().includes(q)) ? '' : ' hidden'}>${esc(mfSetT('No saved character matches that search.'))}</p>`;
   const staged = (s.portraitFiles || []).length;
   const count = picked.length;
   return `<div class="charpanel">
@@ -61785,24 +62116,24 @@ function renderCharacterPanel() {
           <button type="button" class="charadd" data-char-add="1">${ic('plus')}<span>${esc(mfSetT('Add another'))}</span></button>
         </div>
         <div class="charhead"><h4>${esc(mfSetT('Saved characters'))}</h4>
-          <button type="button" class="chariconbtn" data-char-search-toggle="1" aria-expanded="${charSearchOpen}" aria-label="Search saved characters">${searchSvg}</button></div>
-        ${charSearchOpen ? `<input class="charsearch" data-char-search="1" type="text" placeholder="Search characters" aria-label="Search saved characters" value="${esc(charSearchText)}">` : ''}
+          <button type="button" class="chariconbtn" data-char-search-toggle="1" aria-expanded="${charSearchOpen}" aria-label="${esc(mfSetT('Search saved characters'))}">${searchSvg}</button></div>
+        ${charSearchOpen ? `<input class="charsearch" data-char-search="1" type="text" placeholder="${esc(mfSetT('Search characters'))}" aria-label="${esc(mfSetT('Search saved characters'))}" value="${esc(charSearchText)}">` : ''}
         <div class="chargrid saved">${savedCards}</div>
         ${savedBody}
-        <p class="fhint">Tap + to add a character to the scene. The lead carries the scene. Tap Lead on another card to move the lead.</p>
+        <p class="fhint">${esc(mfSetT('Tap + to add a character to the scene. The lead carries the scene. Tap Lead on another card to move the lead.'))}</p>
         ${soul2TrainBlock()}
       </div>
       <div class="charside">
         <div class="charhead"><h4>${ic('person')} ${esc(mfSetT('Create a character'))}</h4></div>
         ${btn('headshots', `${uploadSvg}<span>${esc(mfSetT('Upload reference photo'))}</span>${staged ? `<span class="charupnote">${staged} photo${staged === 1 ? '' : 's'} ready. Tap to change.</span>` : ''}`, 'charupload')}
-        <input class="charfield" data-field="New character name" type="text" maxlength="60" placeholder="${esc(mfSetT('Character name'))}" aria-label="Character name" value="${esc(s.values['New character name'] || '')}">
-        <textarea class="charfield charnotes" data-field="New character notes" maxlength="500" rows="3" placeholder="${esc(mfSetT('Appearance and notes (optional)'))}" aria-label="Appearance and notes">${esc(s.values['New character notes'] || '')}</textarea>
+        <input class="charfield" data-field="New character name" type="text" maxlength="60" placeholder="${esc(mfSetT('Character name'))}" aria-label="${esc(mfSetT('Character name'))}" value="${esc(s.values['New character name'] || '')}">
+        <textarea class="charfield charnotes" data-field="New character notes" maxlength="500" rows="3" placeholder="${esc(mfSetT('Appearance and notes (optional)'))}" aria-label="${esc(mfSetT('Appearance and notes'))}">${esc(s.values['New character notes'] || '')}</textarea>
         ${btn('character', `${ic('plus')} ${esc(mfSetT('Create & add to scene'))}`, 'charcreate')}
       </div>
     </div>
     <div class="charfoot">
-      <span class="charcount">${peopleSvg} ${count ? `${count} character${count === 1 ? '' : 's'} selected` : 'No characters selected'}</span>
-      <span class="charfootbtns">${btn('cancel', mfT('setCancel'))}${btn('done', `${ic('check')} ${count ? `Use ${count} character${count === 1 ? '' : 's'}` : 'Use characters'}`, 'charuse')}</span>
+      <span class="charcount">${peopleSvg} ${esc(mfSetT(count ? (count === 1 ? '{n} character selected' : '{n} characters selected') : 'No characters selected').replace('{n}', count))}</span>
+      <span class="charfootbtns">${btn('cancel', mfT('setCancel'))}${btn('done', `${ic('check')} ${esc(mfSetT(count ? (count === 1 ? 'Use {n} character' : 'Use {n} characters') : 'Use characters').replace('{n}', count))}`, 'charuse')}</span>
     </div>
   </div>`;
 }
@@ -61979,10 +62310,11 @@ function closeSheet() {
 }
 let pickState = null;
 function pickList(title, list, fn, cur, filters = []) {
-  openSheet(title, `<div class="stack">
-    <input id="query" type="search" placeholder="Search ${esc(title.toLowerCase())}" aria-label="Search">
+  const search = mfSetT('Search');
+  openSheet(mfSetT(title), `<div class="stack">
+    <input id="query" type="search" placeholder="${esc(search + ' ' + mfSetT(title).toLowerCase())}" aria-label="${esc(search)}">
     ${filters.length ? `<div class="pills">${['All', ...filters].map((x, i) =>
-      btn('filterList:' + i, esc(x), 'mini', flag(i === 0))).join('')}</div>` : ''}
+      btn('filterList:' + i, esc(mfSetT(x)), 'mini', flag(i === 0))).join('')}</div>` : ''}
     <div id="results"></div></div>`);
   pickState = { list, fn, cur, key: '', section: 'All', filters };
   // The picker opens with the current choice scrolled
@@ -62053,7 +62385,7 @@ function refreshPick() {
     html = grouped.map(o => {
       const r = rank(o);
       const head = r !== last && r < 4
-        ? `<div class="tierhead">${TIER_LABELS[r]}</div>` : '';
+        ? `<div class="tierhead">${esc(mfSetT(TIER_LABELS[r]))}</div>` : '';
       last = r;
       return head + rowHtml(o);
     }).join('');
@@ -62061,10 +62393,10 @@ function refreshPick() {
     html = stdShown.map(rowHtml).join('');
   }
   if (uncShown.length) {
-    html += `<div class="tierhead">Uncensored</div>`
+    html += `<div class="tierhead">${esc(mfSetT('Uncensored'))}</div>`
       + uncShown.map(rowHtml).join('');
   }
-  box.innerHTML = html || '<p>No matches. Try a different search.</p>';
+  box.innerHTML = html || `<p>${esc(mfSetT('No matches. Try a different search.'))}</p>`;
   // The sheet itself is the scroll container (see
   // pickList): a fresh render starts back at the top.
   const sh = $('#sheet');
@@ -62173,7 +62505,7 @@ function modelList() {
   if (mode === 0) {
     for (const t of [5, 6, 7, 8, 9]) {
       const task = TASKS[t];
-      if (task) list.push({ n: task.name, sub: AUDIOS[task.engine] ? AUDIOS[task.engine].name : '',
+      if (task) list.push({ n: mfSetT(task.name), sub: AUDIOS[task.engine] ? AUDIOS[task.engine].name : '',
         group: 'Sound', logo: ic('audio'), workflow: t,
         tier: audioTierOf(AUDIOS[task.engine]) });
     }
@@ -62191,7 +62523,7 @@ function taskList(videoOnly = false) {
   pickList('Audio workflows', ids.map(i => {
     const eng = AUDIOS[TASKS[i].engine];
     return {
-    n: TASKS[i].name, group: taskCat(i), tier: audioTierOf(eng),
+    n: mfSetT(TASKS[i].name), group: taskCat(i), tier: audioTierOf(eng),
     logo: (eng && labLogo(eng.pid))
       ? `<img class="logo" src="${esc(labLogo(eng.pid))}" alt="">`
       : ic('audio'),
@@ -64491,6 +64823,13 @@ function init() {
       if (tabBtn) tabBtn.click();
     }
   } catch (e) {}
+  // This composer owns the state and editor closure. A language change
+  // updates controls in place without replacing the draft or input field.
+  document.addEventListener('mf:language', () => {
+    if (!entry()) return;
+    renderComposerLabels();
+    if (editorOpen) edit(s.tab, true);
+  });
   loadSurprisePools();
   loadCreative();
   refreshCharacters().then(() => draw(true));
@@ -64671,7 +65010,8 @@ def _hashed_logo_page(html_text):
     return out
 
 
-APP_HTML = _hashed_logo_page(APP_HTML)
+APP_HTML = _hashed_logo_page(APP_HTML).replace(
+    "const MF_I18N = {", _UI_LABEL_JS + "const MF_I18N = {", 1)
 
 
 GALLERY_HTML = (
@@ -64906,6 +65246,10 @@ if ('serviceWorker' in navigator) {
   var order = ['en', 'es', 'fr', 'de', 'pt'];
   var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
   var cur = (m && names[m[1]]) ? m[1] : 'en';
+  try {
+    var saved = localStorage.getItem('mf-lang');
+    if (order.includes(saved)) cur = saved;
+  } catch (e) {}
   var btn = document.querySelector('.foot-lang');
   if (!btn) return;
   btn.querySelector('span').textContent = flags[cur];
@@ -65703,7 +66047,8 @@ if (new URLSearchParams(location.search).get('verified')) {
         "</body></html>")
 
 
-AUTH_HTML = _auth_html()
+AUTH_HTML = _auth_html().replace(
+    "</body>", _I18N_CLIENT_SCRIPT.replace("__LEGAL__", "0") + "</body>", 1)
 
 
 # Shell page validators (perf pass, Jack, 2026-11-24): the
@@ -65722,7 +66067,7 @@ def _page_etag(html_text: str) -> str:
 
 APP_ETAG = _page_etag(APP_HTML)
 GALLERY_HTML = _with_shared_header(GALLERY_HTML)
-GALLERY_ETAG = _page_etag(GALLERY_HTML)
+GALLERY_ETAG = _page_etag(GALLERY_HTML + _I18N_CLIENT_SCRIPT)
 LIBRARY_ETAG = _page_etag(LIBRARY_HTML)
 AUTH_ETAG = _page_etag(AUTH_HTML)
 
