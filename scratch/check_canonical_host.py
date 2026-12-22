@@ -117,8 +117,9 @@ for gone in ('"/app?', "{base}/app?", 'href="/app"',
 check(SRC.count('{base}/?checkout=success') == 5
       and SRC.count('{base}/?checkout=cancel') == 5,
       "every checkout return lands on the root")
-check('url="/?verified=1"' in SRC and SRC.count('url="/?oauth=error"') == 2,
-      "email verify and both OAuth failures land on the root")
+check('url="/?verified=1"' in SRC and SRC.count('url="/?oauth=error"') == 4,
+      "email verify and every OAuth failure lands on the root "
+      "(Google, X, the shared OIDC callback, Apple)")
 check('"/", "/pricing", "/gallery"' in SRC,
       "the sitemap no longer lists /app")
 # Registered callback addresses are untouched.
