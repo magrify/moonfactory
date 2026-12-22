@@ -19,9 +19,10 @@ Rules pinned here:
   button (auth-back-top): in place it closes the panel;
   after a /?signin=1 arrival it returns to the referring
   page, falling back to the homepage.
-- The composer Generate button wears a cloud: a full
-  pill body with two same gradient bumps over its top
-  edge; its label and states are its own.
+- The composer Generate button wears a cloud: one
+  inline SVG cloud (five lobes over a flat rounded
+  base, gradient filled) as its background, stretched
+  to the button box; its label and states are its own.
 
 No Modal calls, no network: pages are the built module
 constants, and the two scripts run in node against fake
@@ -107,13 +108,30 @@ check("border:1px solid var(--line-strong)" in css_rule("#nav-pricing"),
       "Pricing does not carry the outline border")
 
 # ---------------------------------------------------------------
-# The Generate cloud.
+# The Generate cloud. The mechanism is pinned, not just a
+# radius: one inline SVG cloud (five lobe circles over a
+# rounded base rect, gradient filled) painted as the
+# button background and stretched to the button box. The
+# first version (pill + ::before/::after bumps with
+# background:inherit) rendered as a plain pill in the real
+# browser, so its return is a failure here.
 # ---------------------------------------------------------------
-check("#create.mf-generate,#create.btn.gen{border-radius:999px"
-      in SRC, "the Generate body is not a pill")
-check("#create.mf-generate::before,#create.btn.gen::before" in SRC
-      and "background:inherit" in SRC,
-      "the Generate cloud bumps are missing")
+_gen_rule = css_rule("#create.mf-generate,#create.btn.gen")
+check("data:image/svg+xml" in _gen_rule
+      and "viewBox%3D%270%200%20260%20118%27" in _gen_rule
+      and _gen_rule.count("%3Ccircle") == 5
+      and "%3Crect" in _gen_rule,
+      "the Generate button does not carry the SVG cloud")
+check("center/100% 100% no-repeat" in _gen_rule,
+      "the Generate cloud is not stretched to the button box")
+check("border-radius:0" in _gen_rule and "min-height:62px" in _gen_rule,
+      "the Generate cloud lost its box (radius or height)")
+check("drop-shadow" in _gen_rule,
+      "the Generate glow does not follow the cloud outline")
+check("#create.mf-generate::before" not in SRC
+      and "#create.mf-generate,#create.btn.gen{border-radius:999px"
+      not in SRC,
+      "the pill-and-bumps cloud is back")
 
 # ---------------------------------------------------------------
 # The panel Back button: markup and wiring pins.

@@ -44742,25 +44742,27 @@ _CSS = """
   .sendbtn{width:47px;height:47px;background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%);color:#160e2b;
     box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 3px 20px rgba(152,117,255,.09)}
   .sendbtn:hover{box-shadow:0 1px 26px rgba(191,155,255,.31),inset 0 1px 1px rgba(255,255,255,.8);transform:none;filter:brightness(1.06)}
-  #create.mf-generate,#create.btn.gen{background:linear-gradient(105deg,#d6c6ff 2%,#b89dff 97%);color:#160e2b;
-    font-weight:700;min-height:47px;border-radius:14px;padding:0 23px;font-size:.98rem;
+  /* Generate wears a cloud (Jack, 2026-12-22, redone: the
+     first version, a pill with two pseudo-element bumps,
+     rendered as a plain pill in the real browser). The
+     silhouette is one inline SVG cloud, five lobes over a
+     flat rounded base, filled with the button's own
+     gradient and stretched to the button box, so the
+     outline is scalloped at any width and reads as a cloud
+     at normal size. The label sits in the cloud's lower
+     body (the extra top padding), the hover filter and the
+     disabled fade (.btn:disabled opacity) act on the whole
+     button so the states cover the silhouette, and the
+     glow is a drop-shadow filter so it follows the outline
+     instead of the box. */
+  #create.mf-generate,#create.btn.gen{color:#160e2b;
+    background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20260%20118%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cg%20fill%3D%27url%28%23g%29%27%3E%3Crect%20x%3D%2720%27%20y%3D%2758%27%20width%3D%27220%27%20height%3D%2748%27%20rx%3D%2724%27%2F%3E%3Ccircle%20cx%3D%2762%27%20cy%3D%2762%27%20r%3D%2729%27%2F%3E%3Ccircle%20cx%3D%27106%27%20cy%3D%2742%27%20r%3D%2740%27%2F%3E%3Ccircle%20cx%3D%27158%27%20cy%3D%2748%27%20r%3D%2735%27%2F%3E%3Ccircle%20cx%3D%27202%27%20cy%3D%2762%27%20r%3D%2728%27%2F%3E%3Ccircle%20cx%3D%27228%27%20cy%3D%2776%27%20r%3D%2717%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+    font-weight:700;min-height:62px;border-radius:0;padding:16px 34px 4px;font-size:.98rem;
     letter-spacing:-.025em;border:0;white-space:nowrap;width:auto;
-    box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 3px 20px rgba(152,117,255,.09)}
-  #create.mf-generate:hover,#create.btn.gen:hover{filter:brightness(1.06);
-    box-shadow:0 1px 26px rgba(191,155,255,.31),inset 0 1px 1px rgba(255,255,255,.8)}
-  /* Generate wears a cloud (Jack, 2026-12-22): the body
-     goes to a full pill and two bumps in the same
-     gradient rise over its top edge, so the silhouette
-     reads as a cloud at any width. The label, the states
-     and the tap target are the button's own, unchanged;
-     the disabled fade (.btn:disabled) covers the bumps
-     with the body. The top margin gives the bumps their
-     room in the composer row. */
-  #create.mf-generate,#create.btn.gen{border-radius:999px;position:relative;z-index:0;margin-top:12px}
-  #create.mf-generate::before,#create.btn.gen::before,
-  #create.mf-generate::after,#create.btn.gen::after{content:'';position:absolute;border-radius:50%;background:inherit;z-index:-1}
-  #create.mf-generate::before,#create.btn.gen::before{width:36px;height:36px;left:16%;top:-14px}
-  #create.mf-generate::after,#create.btn.gen::after{width:25px;height:25px;right:14%;top:-10px}
+    box-shadow:none;filter:drop-shadow(0 4px 16px rgba(152,117,255,.30))}
+  #create.mf-generate:hover,#create.btn.gen:hover{
+    filter:brightness(1.06) drop-shadow(0 4px 22px rgba(191,155,255,.45));
+    box-shadow:none}
   .composer-row #create{margin-left:8px}
   #attach-sheet{border-top:1px solid rgba(255,255,255,.07)}
   .drop{border:1.5px dashed rgba(192,181,222,.31);border-radius:14px;background:rgba(173,150,255,.03)}
@@ -44845,7 +44847,7 @@ _CSS = """
     .cbtn{width:42px;height:42px}
     .composer-row .prompt-chips{display:contents}
     .composer-row .pchip{flex:1 1 auto;justify-content:center}
-    .composer-row #create{flex:1 1 100%;width:100%;min-height:47px;font-size:1.025rem;margin-left:0}
+    .composer-row #create{flex:1 1 100%;width:100%;min-height:62px;font-size:1.025rem;margin-left:0}
     .sendbtn{width:42px;height:42px;margin-left:auto}
     .models{margin-top:27px}
     .models-head h3{font-size:1.29rem}
