@@ -39258,7 +39258,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if lang != "en":
             return HTMLResponse(_localize_info(
                 GALLERY_HTML, lang))
-        return _shell_page(request, GALLERY_HTML, GALLERY_ETAG,
+        html = GALLERY_HTML.replace(
+            "</body>",
+            _I18N_CLIENT_SCRIPT.replace(
+                "__LEGAL__", "0") + "</body>", 1)
+        return _shell_page(request, html, GALLERY_ETAG + "-i18n",
                            "public, max-age=300")
 
     @web.get("/library", response_class=HTMLResponse)
@@ -44645,7 +44649,13 @@ def _localize_pricing(html_text: str, lang: str) -> str:
     patterns, not fixed strings, so the figures the page
     computed stay the figures the translation shows."""
     if lang not in INFO_I18N:
-        return html_text
+        out = html_text
+        if "</body>" in out:
+            out = out.replace(
+                "</body>",
+                _I18N_CLIENT_SCRIPT.replace(
+                    "__LEGAL__", "0") + "</body>", 1)
+        return out
     out = _localize_info(html_text, lang)
     tpl = _PRICING_TPL[lang]
     out = re.sub(
