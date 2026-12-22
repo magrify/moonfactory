@@ -50148,6 +50148,7 @@ function renderControls(kind, entry, facts, onChange, keep) {
       if (f.step !== undefined) el.step = f.step;
       else if (f.type === 'int') el.step = 1;
       if (f.max_chars) el.maxLength = f.max_chars;
+      if (f.id === 'seed') el.placeholder = 'Random';
       if (f.type === 'toggle') el.checked = !!(held !== undefined ? held : f.default);
       else if (held !== undefined) el.value = held;
     }
@@ -61456,7 +61457,7 @@ function renderField(f) {
       ? picked.map(id => (MOVES.find(m => m.id === id) || {}).name || id).join(' · ')
       : 'Choose up to 3 moves', 'secondary');
   } else if (f.kind === 'number' || f.kind === 'range') {
-    el = `<input ${attr} type="number" min="${f.min != null ? f.min : 0}" max="${f.max != null ? f.max : ''}" step="${f.step != null ? f.step : 'any'}" placeholder="Auto" value="${esc(v)}">`;
+    el = `<input ${attr} type="number" min="${f.min != null ? f.min : 0}" max="${f.max != null ? f.max : ''}" step="${f.step != null ? f.step : 'any'}" placeholder="${f.cid === 'seed' ? 'Random' : 'Auto'}" value="${esc(v)}">`;
   } else if (f.kind === 'color') {
     el = `<input ${attr} type="color" value="${esc(v || '#6366f1')}">`;
   } else if (f.kind === 'checks') {

@@ -34,7 +34,10 @@ CONTROLS_VERSION = 1
 def _seed(builder, maximum=None, resolutions=None):
     record = {
         "id": "seed", "type": "int", "label": "Seed",
-        "help": "Leave it empty for a fresh result.",
+        "help": "Enter any number to lock the result. "
+                "The same number with the same prompt and "
+                "settings gives the same result again. "
+                "Leave it blank and every run is random.",
         "optional": True, "min": 0, "legacy": "seed",
         "billing": {"kind": "included"},
         "submit": {"builder": builder, "field": "seed"},
@@ -765,7 +768,10 @@ IMAGE_CONTROLS = {
     "soul_id": {"controls": (_seed("wavespeed"),), "inputs": {}},
     "soul2": {"controls": (
         {"id": "seed", "type": "int", "label": "Seed",
-         "help": "Leave it empty for a fresh result.",
+         "help": "Enter any number to lock the result. "
+                 "The same number with the same prompt and "
+                 "settings gives the same result again. "
+                 "Leave it blank and every run is random.",
          "optional": True, "min": 1, "max": 1000000, "legacy": "seed",
          "billing": {"kind": "included"},
          "submit": {"builder": "higgsfield", "field": "seed"}},

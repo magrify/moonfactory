@@ -66,6 +66,30 @@ check(isinstance(refused(lambda: controls.validate_video(
           "veo3", {"controls": []})), controls.ControlError),
       "settings list accepted")
 
+# -- the seed setting explains itself (Jack, 2026-12-22) ------------
+# A bare "Seed" label and a one line hint left customers asking
+# what to type. Every production seed control now carries the
+# full plain explanation, and both renderers give the empty
+# field a Random placeholder.
+SEED_HELP = ("Enter any number to lock the result. "
+             "The same number with the same prompt and "
+             "settings gives the same result again. "
+             "Leave it blank and every run is random.")
+seed_records = [record
+                for registry in (controls.VIDEO_CONTROLS,
+                                 controls.IMAGE_CONTROLS,
+                                 controls.AUDIO_CONTROLS)
+                for entry in registry.values()
+                for record in entry.get("controls") or ()
+                if record.get("id") == "seed"]
+check(len(seed_records) >= 10, "production seed controls found")
+check(all(record.get("help") == SEED_HELP for record in seed_records),
+      "every seed control carries the full explanation")
+check("f.cid === 'seed' ? 'Random' : 'Auto'" in SRC,
+      "studio seed field placeholder reads Random")
+check("if (f.id === 'seed') el.placeholder = 'Random';" in SRC,
+      "legacy seed field placeholder reads Random")
+
 # -- one fake family covers the schema ------------------------------
 
 FAKE = {"fake": {"controls": (
