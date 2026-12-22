@@ -58982,7 +58982,7 @@ if ('serviceWorker' in navigator) {
   display: grid; gap: 10px; min-height: 0; grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 40px 79px 44px 47px;
 }
-.mfx-hero #mainCard { grid-template-rows: 40px 73px 42px 60px; }
+.mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }
 .mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
 .mfx-hero #editor { grid-template-rows: 36px 40px minmax(0, 1fr) auto 34px; gap: 6px; min-height: 245px; }
 .mfx-hero #editor #values { overflow-y: auto; min-height: 0; }
@@ -59052,7 +59052,7 @@ if ('serviceWorker' in navigator) {
 .mfx-hero .thumb { width: 26px; height: 26px; object-fit: cover; border-radius: 7px; }
 .mfx-hero #toolbar {
   display: flex; align-items: center; gap: 9px; border-top: 1px solid #ffffff0e;
-  padding-top: 12px; height: 60px; align-self: end; margin-top: 10px;
+  padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;
 }
 .mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; }
 .mfx-hero .pill {
@@ -59085,24 +59085,25 @@ if ('serviceWorker' in navigator) {
 }
 .mfx-hero .primary .ic { width: 20px; height: 20px; }
 .mfx-hero .primary:hover { box-shadow: 0 1px 26px #bf9bff50, inset 0 1px 1px #ffffffcc; filter: brightness(1.06); }
-.mfx-hero .generate { margin-left: auto; min-width: 165px; }
+.mfx-hero .generate { margin-left: auto; min-width: 188px; }
 /* Generate wears a cloud on this surface (Jack, 2026-12-22,
-   corrective pass): the first cloud landed on the legacy
-   #create button, which this composer never shows; the
-   button below is the one toolbar() builds with classes
-   "primary generate". One inline SVG cloud, five lobes
-   over a flat rounded base, filled with the button's own
-   gradient and stretched to the button box, proportioned
-   for this button's wide, short box (165x47 desktop, full
-   width on phones) so the outline reads as a cloud at
-   normal size. The label sits in the cloud's lower body
-   (the extra top padding), the hover filter and the
-   disabled fade act on the whole button so the states
-   cover the silhouette, and the glow is a drop-shadow
-   filter so it follows the outline instead of the box. */
+   third pass): the silhouette is Jack's own uploaded cloud,
+   traced from his image (puffy lobes all around, a rounded
+   lobe dipping at the bottom, no flat base), viewBox
+   264x177 (aspect 1.49). The button box keeps that aspect
+   (aspect-ratio plus a taller min-height), so the shape is
+   never stretched into a wide smear; on narrow screens the
+   background is sized by height instead, so the cloud keeps
+   its outline inside the full width row. The label sits in
+   the cloud's body (the extra top padding), the hover
+   filter and the disabled fade act on the whole button so
+   the states cover the silhouette, and the glow is a
+   drop-shadow filter so it follows the outline instead of
+   the box. */
 .mfx-hero .primary.generate{color:#160e2b;
-  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20264%2076%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cg%20fill%3D%27url%28%23g%29%27%3E%3Crect%20x%3D%2716%27%20y%3D%2738%27%20width%3D%27232%27%20height%3D%2732%27%20rx%3D%2716%27%2F%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2736%27%20r%3D%2722%27%2F%3E%3Ccircle%20cx%3D%2796%27%20cy%3D%2727%27%20r%3D%2727%27%2F%3E%3Ccircle%20cx%3D%27142%27%20cy%3D%2725%27%20r%3D%2725%27%2F%3E%3Ccircle%20cx%3D%27186%27%20cy%3D%2729%27%20r%3D%2723%27%2F%3E%3Ccircle%20cx%3D%27224%27%20cy%3D%2740%27%20r%3D%2717%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
-  border:0;border-radius:0;padding:9px 23px 1px;
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27264%27%20height%3D%27177%27%20viewBox%3D%270%200%20264%20177%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%27url%28%23g%29%27%20d%3D%27M129.1%202.3%20L132.4%202.1%20L135.7%202.2%20L138.9%202.5%20L142.2%203.1%20L145.5%204.0%20L148.8%205.1%20L152.0%206.6%20L155.3%208.4%20L158.6%2010.7%20L161.7%2013.3%20L164.6%2016.4%20L167.2%2019.6%20L169.4%2022.8%20L171.6%2025.6%20L174.0%2027.3%20L177.0%2027.5%20L180.2%2027.2%20L183.5%2027.0%20L186.8%2027.1%20L190.1%2027.7%20L193.3%2028.6%20L196.6%2030.0%20L199.8%2031.9%20L203.0%2034.3%20L205.8%2037.1%20L208.4%2039.7%20L211.1%2041.0%20L214.2%2041.2%20L217.4%2041.0%20L220.7%2041.1%20L224.0%2041.5%20L227.3%2042.1%20L230.5%2042.9%20L233.8%2043.9%20L237.1%2045.2%20L240.3%2046.9%20L243.6%2048.9%20L246.8%2051.5%20L249.9%2054.4%20L252.7%2057.6%20L255.0%2060.9%20L256.8%2064.1%20L258.2%2067.4%20L259.4%2070.7%20L260.2%2073.9%20L260.8%2077.2%20L261.2%2080.5%20L261.3%2083.8%20L261.2%2087.0%20L260.8%2090.3%20L260.2%2093.6%20L259.4%2096.8%20L258.2%20100.1%20L256.8%20103.4%20L254.9%20106.7%20L252.7%20109.9%20L249.9%20113.1%20L246.8%20116.0%20L243.6%20118.5%20L240.3%20120.5%20L237.1%20122.2%20L233.8%20123.6%20L230.5%20124.6%20L227.3%20125.4%20L224.0%20126.0%20L220.7%20126.4%20L217.4%20126.6%20L214.3%20126.9%20L211.4%20127.8%20L209.1%20129.9%20L207.0%20132.8%20L204.7%20136.1%20L202.0%20139.2%20L199.0%20141.9%20L195.8%20144.2%20L192.5%20146.0%20L189.2%20147.5%20L186.0%20148.6%20L182.7%20149.3%20L179.4%20149.8%20L176.2%20149.9%20L172.9%20149.7%20L169.6%20149.1%20L166.3%20148.3%20L163.1%20147.1%20L159.8%20145.5%20L156.6%20143.7%20L153.7%20142.8%20L151.6%20143.8%20L150.2%20146.4%20L148.8%20149.6%20L147.1%20152.8%20L145.1%20156.1%20L142.6%20159.4%20L139.7%20162.5%20L136.5%20165.3%20L133.2%20167.6%20L130.0%20169.5%20L126.7%20171.0%20L123.4%20172.2%20L120.1%20173.2%20L116.9%20173.8%20L113.6%20174.2%20L110.3%20174.4%20L107.1%20174.4%20L103.8%20174.1%20L100.5%20173.5%20L97.3%20172.6%20L94.0%20171.4%20L90.7%20170.0%20L87.4%20168.1%20L84.2%20165.8%20L81.0%20163.1%20L78.1%20160.1%20L75.6%20156.9%20L73.4%20153.7%20L71.4%20150.9%20L69.0%20149.3%20L66.1%20149.2%20L62.9%20149.6%20L59.6%20149.9%20L56.4%20149.7%20L53.1%20149.2%20L49.8%20148.2%20L46.6%20146.9%20L43.4%20145.0%20L40.3%20142.7%20L37.6%20140.0%20L35.3%20136.9%20L33.5%20133.6%20L31.9%20130.5%20L30.1%20128.0%20L27.6%20126.5%20L24.5%20125.7%20L21.2%20124.8%20L17.9%20123.4%20L14.7%20121.6%20L11.6%20119.2%20L8.8%20116.3%20L6.5%20113.2%20L4.8%20109.9%20L3.6%20106.7%20L2.8%20103.4%20L2.4%20100.1%20L2.3%2096.8%20L2.6%2093.6%20L3.2%2090.3%20L4.3%2087.0%20L5.9%2083.8%20L8.1%2080.5%20L10.8%2077.5%20L13.9%2075.0%20L17.1%2073.1%20L20.4%2071.7%20L23.7%2070.6%20L26.7%2069.8%20L29.1%2068.4%20L30.1%2066.0%20L30.5%2062.9%20L30.7%2059.6%20L31.2%2056.4%20L32.0%2053.1%20L33.2%2049.8%20L34.6%2046.6%20L36.5%2043.3%20L38.8%2040.1%20L41.5%2037.0%20L44.6%2034.3%20L47.8%2032.0%20L51.1%2030.2%20L54.3%2028.8%20L57.6%2027.7%20L60.9%2027.1%20L64.1%2026.7%20L67.4%2026.7%20L70.7%2027.0%20L73.9%2027.6%20L77.2%2028.6%20L80.5%2030.0%20L83.8%2031.6%20L86.9%2033.3%20L89.7%2033.9%20L91.6%2032.5%20L93.0%2029.7%20L94.4%2026.5%20L96.1%2023.3%20L98.2%2020.0%20L100.8%2016.8%20L103.8%2013.7%20L107.1%2010.9%20L110.3%208.6%20L113.6%206.8%20L116.9%205.3%20L120.1%204.1%20L123.4%203.2%20L126.7%202.6%20Z%27%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+  border:0;border-radius:0;padding:24px 30px 8px;
+  aspect-ratio:264/177;min-height:106px;
   box-shadow:none;filter:drop-shadow(0 4px 16px rgba(152,117,255,.30))}
 .mfx-hero .primary.generate:hover{
   box-shadow:none;
@@ -59302,7 +59303,7 @@ if ('serviceWorker' in navigator) {
 /* Reference responsive rules for the composer and sheet. */
 @media (max-width: 1100px) {
   .mfx-hero .pill { padding: 0 12px; }
-  .mfx-hero .primary.generate { padding: 9px 17px 1px; }
+  .mfx-hero .primary.generate { padding: 22px 17px 7px; }
 }
 @media (max-width: 920px) {
   .mfx-hero .pill { gap: 7px; }
@@ -59326,7 +59327,7 @@ if ('serviceWorker' in navigator) {
   .mfx-hero .enhance { width: 34px; height: 34px; flex: none; margin: -3px 0 0 0; }
   .mfx-hero .enhance svg.ic { width: 20px; height: 20px; }
   .mfx-hero .enhance span { display: none; }
-  .mfx-hero #toolbar { display: flex; flex-wrap: wrap; gap: 8px 6px; height: 106px; padding-top: 7px; align-content: flex-end; }
+  .mfx-hero #toolbar { display: flex; flex-wrap: wrap; gap: 8px 6px; height: auto; min-height: 106px; padding-top: 7px; align-content: flex-end; }
   .mfx-hero #toolbar .pill { gap: 5px; font-size: .86rem; padding: 0 7px; height: 44px; }
   .mfx-hero .pill.model img { width: 16px; height: 16px; }
   .mfx-hero #toolbar .model { flex: 1.15 0 0; }
@@ -59340,11 +59341,11 @@ if ('serviceWorker' in navigator) {
   .mfx-hero .pill.settings .ic { width: 16px; height: 16px; }
   .mfx-hero .pill.model { letter-spacing: -.035em; }
   .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 18px; height: 18px; }
-  .mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; min-height: 47px; font-size: 1.025rem; }
+  .mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; aspect-ratio: auto; height: 104px; min-height: 104px; background-size: contain; font-size: 1.025rem; }
   .mfx-hero .extras { margin-top: 8px; gap: 15px; }
   .mfx-hero .extras button { font-size: .88rem; min-height: 44px; gap: 7px; }
   .mfx-hero #mainCard, .mfx-hero #editor {
-    min-height: 0; grid-template-rows: 39px 73px 42px 106px; gap: 8px;
+    min-height: 0; grid-template-rows: 39px 73px 42px auto; gap: 8px;
   }
   .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
   .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
@@ -62279,8 +62280,11 @@ function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
     try {
-      const clean = states.map(st => ({
-        id: st.id, task: st.task, text: st.text,
+      const lists = [VIDEOS, IMAGES, AUDIOS];
+      const clean = states.map((st, i) => ({
+        id: st.id,
+        pid: (lists[i] && lists[i][st.id]) ? lists[i][st.id].pid : null,
+        task: st.task, text: st.text,
         taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
@@ -62293,6 +62297,50 @@ function saveDraft() {
         JSON.stringify({ mode, states: clean }));
     } catch (e) {}
   }, 250);
+}
+// Draft restore hygiene (Jack, 2026-12-22): a draft saved
+// against an older catalog can land on a different lane (the
+// saved index moved when waves added lanes) and its values
+// were applied verbatim, so the composer showed another
+// model's settings on this one (Vidu Q2 wearing a 120s
+// length it cannot make). Every restored value is now
+// checked against the lane it lands on: a choice the lane
+// does not offer is dropped, so the lane's own default
+// takes its place, and a number outside the lane's range
+// is clamped into it.
+function sanitizeRestoredState(st, lane) {
+  if (!st || !lane) return;
+  const fields = [];
+  for (const g of Object.values(groups(lane) || {})) {
+    for (const f of g) fields.push(f);
+  }
+  if (!fields.length) return;
+  st.values = st.values || {};
+  st.raw = st.raw || {};
+  for (const f of fields) {
+    if (Array.isArray(f.values) && f.values.length
+        && st.values[f.label] !== undefined
+        && !f.values.includes(st.values[f.label])) {
+      delete st.values[f.label];
+      delete st.raw[f.label];
+    }
+    if (Array.isArray(f.raws) && f.raws.length
+        && st.raw[f.label] !== undefined
+        && !f.raws.includes(st.raw[f.label])) {
+      delete st.raw[f.label];
+    }
+    if (f.kind === 'range' || f.kind === 'number') {
+      for (const bag of [st.values, st.raw]) {
+        const v = bag[f.label];
+        if (v !== undefined && v !== '' && !isNaN(Number(v))) {
+          let n = Number(v);
+          if (f.min != null) n = Math.max(Number(f.min), n);
+          if (f.max != null) n = Math.min(Number(f.max), n);
+          bag[f.label] = typeof v === 'number' ? n : String(n);
+        }
+      }
+    }
+  }
 }
 function restoreDraft() {
   try {
@@ -62307,6 +62355,7 @@ function restoreDraft() {
       Object.assign(states[i], saved);
       if (byPid >= 0) states[i].id = byPid;
       else if (states[i].id >= list.length) states[i].id = 0;
+      sanitizeRestoredState(states[i], list[states[i].id]);
       states[i].start = null; states[i].end = null; states[i].drama = null;
       states[i].quote = null;
     });

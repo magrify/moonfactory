@@ -27,7 +27,16 @@ Rules pinned here:
   Generate label: the legacy #create and the mfx
   composer's .primary.generate (the one users press;
   the first cloud pass missed it and the live button
-  stayed a pill).
+  stayed a pill). The mfx cloud is Jack's own uploaded
+  silhouette (2026-12-22, third pass): puffy lobes all
+  around with a rounded bottom, traced to one path,
+  filled with the same lavender gradient, in a box
+  that keeps the silhouette's aspect.
+- Composer drafts restore by lane pid, not by catalog
+  index alone, and restored values are checked against
+  the lane they land on (see the draft pins below), so
+  a returning visitor's composer matches the fresh
+  default unless their own saved choices say otherwise.
 
 No Modal calls, no network: pages are the built module
 constants, and the two scripts run in node against fake
@@ -144,32 +153,67 @@ check("#create.mf-generate::before" not in SRC
 # classes "primary generate"; the first cloud landed on
 # the legacy #create button instead and the live button
 # stayed a pill through two "verified" reports that only
-# grepped the CSS asset. The cloud mechanism is pinned
-# on THIS selector: one inline SVG cloud (five lobes
-# over a flat rounded base, gradient filled, viewBox
-# proportioned for the wide short button box) painted
-# as the background and stretched to the box, radius 0,
-# glow as a drop-shadow on the outline. The narrow
-# viewport padding override must keep the cloud's
-# vertical padding, or the label rides up into the
-# lobes.
+# grepped the CSS asset. Third pass (Jack, 2026-12-22):
+# the shape is Jack's own uploaded silhouette, traced
+# from his image to a single path (puffy lobes all
+# around, a rounded lobe dipping at the bottom, no flat
+# base), filled with the same lavender gradient as the
+# earlier clouds. The button box keeps the silhouette's
+# aspect (aspect-ratio 264/177, min-height 106px), so
+# the shape is never stretched into a smear; the SVG
+# carries explicit width/height so the narrow full
+# width row can size it by height (contain) and keep
+# the outline. The toolbar row and the card's last
+# grid row grow with the taller button.
 # ---------------------------------------------------------------
 _mfx_gen_rule = css_rule(".mfx-hero .primary.generate")
 check("data:image/svg+xml" in _mfx_gen_rule
-      and "viewBox%3D%270%200%20264%2076%27" in _mfx_gen_rule
-      and _mfx_gen_rule.count("%3Ccircle") == 5
-      and "%3Crect" in _mfx_gen_rule,
-      "the mfx Generate button does not carry the SVG cloud")
+      and "viewBox%3D%270%200%20264%20177%27" in _mfx_gen_rule
+      and "width%3D%27264%27" in _mfx_gen_rule
+      and "height%3D%27177%27" in _mfx_gen_rule
+      and _mfx_gen_rule.count("%3Cpath") == 1
+      and "%23d6c6ff" in _mfx_gen_rule
+      and "%23b89dff" in _mfx_gen_rule,
+      "the mfx Generate button does not carry Jack's traced cloud")
 check("center/100% 100% no-repeat" in _mfx_gen_rule,
       "the mfx Generate cloud is not stretched to the button box")
 check("border-radius:0" in _mfx_gen_rule
+      and "aspect-ratio:264/177" in _mfx_gen_rule
+      and "min-height:106px" in _mfx_gen_rule
       and "drop-shadow" in _mfx_gen_rule,
-      "the mfx Generate cloud lost its box (radius or glow)")
+      "the mfx Generate cloud lost its box (radius, aspect, height or glow)")
 check("drop-shadow" in css_rule(".mfx-hero .primary.generate:hover"),
       "the mfx Generate hover glow does not follow the cloud outline")
 check(".mfx-hero .primary.generate { padding: 0 17px; }" not in SRC
-      and "padding: 9px 17px 1px" in SRC,
+      and "padding: 9px 17px 1px" not in SRC
+      and ".mfx-hero .primary.generate { padding: 22px 17px 7px; }" in SRC,
       "the narrow viewport padding strips the mfx cloud's label room")
+check("background-size: contain" in SRC
+      and ".mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; aspect-ratio: auto; height: 104px; min-height: 104px; background-size: contain; font-size: 1.025rem; }" in SRC,
+      "the phone width cloud is not sized by height (it would smear)")
+check(".mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }" in SRC
+      and "padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;" in SRC,
+      "the toolbar row cannot grow for the taller cloud button")
+
+# ---------------------------------------------------------------
+# Draft restore parity (Jack, 2026-12-22): the signed
+# out and signed in composers share one set of defaults;
+# a returning visitor differs only through their own
+# saved draft. Drafts therefore record the lane pid
+# (catalog indices move when waves add lanes, and the
+# restore used to trust the bare index, landing a draft
+# on the wrong model), and every restored choice is
+# checked against the lane it lands on: a value the
+# lane does not offer is dropped to the lane default.
+# ---------------------------------------------------------------
+check("pid: (lists[i] && lists[i][st.id]) ? lists[i][st.id].pid : null" in SRC,
+      "saveDraft does not record the lane pid")
+check("function sanitizeRestoredState(st, lane)" in SRC
+      and "sanitizeRestoredState(states[i], list[states[i].id])" in SRC,
+      "restoreDraft does not sanitize restored values")
+check("!f.values.includes(st.values[f.label])" in SRC
+      and "!f.raws.includes(st.raw[f.label])" in SRC,
+      "the restore sanitizer does not drop unoffered choices")
 
 # ---------------------------------------------------------------
 # The panel Back button: markup and wiring pins.
