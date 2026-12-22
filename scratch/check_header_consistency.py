@@ -23,6 +23,11 @@ Rules pinned here:
   inline SVG cloud (five lobes over a flat rounded
   base, gradient filled) as its background, stretched
   to the button box; its label and states are its own.
+  The cloud is pinned on BOTH buttons that carry the
+  Generate label: the legacy #create and the mfx
+  composer's .primary.generate (the one users press;
+  the first cloud pass missed it and the live button
+  stayed a pill).
 
 No Modal calls, no network: pages are the built module
 constants, and the two scripts run in node against fake
@@ -132,6 +137,39 @@ check("#create.mf-generate::before" not in SRC
       and "#create.mf-generate,#create.btn.gen{border-radius:999px"
       not in SRC,
       "the pill-and-bumps cloud is back")
+
+# ---------------------------------------------------------------
+# The cloud on the button users actually press. The mfx
+# composer builds its Generate button in toolbar() with
+# classes "primary generate"; the first cloud landed on
+# the legacy #create button instead and the live button
+# stayed a pill through two "verified" reports that only
+# grepped the CSS asset. The cloud mechanism is pinned
+# on THIS selector: one inline SVG cloud (five lobes
+# over a flat rounded base, gradient filled, viewBox
+# proportioned for the wide short button box) painted
+# as the background and stretched to the box, radius 0,
+# glow as a drop-shadow on the outline. The narrow
+# viewport padding override must keep the cloud's
+# vertical padding, or the label rides up into the
+# lobes.
+# ---------------------------------------------------------------
+_mfx_gen_rule = css_rule(".mfx-hero .primary.generate")
+check("data:image/svg+xml" in _mfx_gen_rule
+      and "viewBox%3D%270%200%20264%2076%27" in _mfx_gen_rule
+      and _mfx_gen_rule.count("%3Ccircle") == 5
+      and "%3Crect" in _mfx_gen_rule,
+      "the mfx Generate button does not carry the SVG cloud")
+check("center/100% 100% no-repeat" in _mfx_gen_rule,
+      "the mfx Generate cloud is not stretched to the button box")
+check("border-radius:0" in _mfx_gen_rule
+      and "drop-shadow" in _mfx_gen_rule,
+      "the mfx Generate cloud lost its box (radius or glow)")
+check("drop-shadow" in css_rule(".mfx-hero .primary.generate:hover"),
+      "the mfx Generate hover glow does not follow the cloud outline")
+check(".mfx-hero .primary.generate { padding: 0 17px; }" not in SRC
+      and "padding: 9px 17px 1px" in SRC,
+      "the narrow viewport padding strips the mfx cloud's label room")
 
 # ---------------------------------------------------------------
 # The panel Back button: markup and wiring pins.

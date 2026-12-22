@@ -59086,6 +59086,28 @@ if ('serviceWorker' in navigator) {
 .mfx-hero .primary .ic { width: 20px; height: 20px; }
 .mfx-hero .primary:hover { box-shadow: 0 1px 26px #bf9bff50, inset 0 1px 1px #ffffffcc; filter: brightness(1.06); }
 .mfx-hero .generate { margin-left: auto; min-width: 165px; }
+/* Generate wears a cloud on this surface (Jack, 2026-12-22,
+   corrective pass): the first cloud landed on the legacy
+   #create button, which this composer never shows; the
+   button below is the one toolbar() builds with classes
+   "primary generate". One inline SVG cloud, five lobes
+   over a flat rounded base, filled with the button's own
+   gradient and stretched to the button box, proportioned
+   for this button's wide, short box (165x47 desktop, full
+   width on phones) so the outline reads as a cloud at
+   normal size. The label sits in the cloud's lower body
+   (the extra top padding), the hover filter and the
+   disabled fade act on the whole button so the states
+   cover the silhouette, and the glow is a drop-shadow
+   filter so it follows the outline instead of the box. */
+.mfx-hero .primary.generate{color:#160e2b;
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20264%2076%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cg%20fill%3D%27url%28%23g%29%27%3E%3Crect%20x%3D%2716%27%20y%3D%2738%27%20width%3D%27232%27%20height%3D%2732%27%20rx%3D%2716%27%2F%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2736%27%20r%3D%2722%27%2F%3E%3Ccircle%20cx%3D%2796%27%20cy%3D%2727%27%20r%3D%2727%27%2F%3E%3Ccircle%20cx%3D%27142%27%20cy%3D%2725%27%20r%3D%2725%27%2F%3E%3Ccircle%20cx%3D%27186%27%20cy%3D%2729%27%20r%3D%2723%27%2F%3E%3Ccircle%20cx%3D%27224%27%20cy%3D%2740%27%20r%3D%2717%27%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+  border:0;border-radius:0;padding:9px 23px 1px;
+  box-shadow:none;filter:drop-shadow(0 4px 16px rgba(152,117,255,.30))}
+.mfx-hero .primary.generate:hover{
+  box-shadow:none;
+  filter:brightness(1.06) drop-shadow(0 4px 22px rgba(191,155,255,.45))}
+.mfx-hero .primary.generate:disabled{opacity:.45;cursor:default;box-shadow:none;filter:none}
 .mfx-hero .extras {
   display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 14px;
 }
@@ -59280,7 +59302,7 @@ if ('serviceWorker' in navigator) {
 /* Reference responsive rules for the composer and sheet. */
 @media (max-width: 1100px) {
   .mfx-hero .pill { padding: 0 12px; }
-  .mfx-hero .primary.generate { padding: 0 17px; }
+  .mfx-hero .primary.generate { padding: 9px 17px 1px; }
 }
 @media (max-width: 920px) {
   .mfx-hero .pill { gap: 7px; }
