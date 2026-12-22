@@ -294,8 +294,12 @@ input_refusal[0] = None
 # Exact composer re-pin (2026-12-19): the static image form
 # selects are gone. The character pick and the element picks
 # are composer state (charId and elems) carried into the
-# image body by charFields.
-for needle in ("body.character_id = s.charId;",
+# image body by charFields. Characters panel re-pin
+# (2026-12-22): character_id is the scene Lead — charFields
+# derives it from effectiveLead(), and syncLead keeps the
+# Lead equal to s.charId, so the named character is the
+# same pick this pin always guarded.
+for needle in ("body.character_id = lead;",
                "if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();",
                "body.character_element_ids = pickedElementIds('image-character-elements')",
                "Saved characters and picked elements can"):

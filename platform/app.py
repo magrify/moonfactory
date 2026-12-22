@@ -45588,6 +45588,54 @@ _CSS = """
   .charlist button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent-bright)}
   .charpicked{margin-bottom:8px}
   .charpicked button{border-color:var(--accent);color:var(--accent-bright)}
+  /* The Characters panel (Jack's mockup, 2026-12-22):
+     one wide card, two columns, photo cards with the
+     name over the picture, dashed add and upload areas,
+     lavender actions. No separator lines anywhere in
+     the panel: sections divide by spacing and headings
+     only. */
+  .charpanel{display:flex;flex-direction:column;gap:20px;width:100%}
+  .charcols{display:flex;gap:30px;align-items:flex-start}
+  .charmain{flex:1.6;min-width:0;display:flex;flex-direction:column;gap:10px}
+  .charside{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+  .charhead{display:flex;align-items:center;gap:8px}
+  .charhead h4{margin:0;font-size:17px;font-weight:700;display:flex;align-items:center;gap:7px}
+  .charhead h4 svg{width:19px;height:19px}
+  .charbadge{background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;border-radius:7px;padding:1px 8px;font-size:13px;font-weight:700}
+  .chargrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .charcard{position:relative;border-radius:14px;overflow:hidden;aspect-ratio:1.25;background:#101018;border:1px solid var(--line)}
+  .charcard img{width:100%;height:100%;object-fit:cover;display:block}
+  .chartile{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:34px;font-weight:800;color:#c5b1ff;background:linear-gradient(140deg,#262040,#14101f)}
+  .charmeta{position:absolute;left:0;right:0;bottom:0;padding:18px 10px 8px;background:linear-gradient(transparent,rgba(5,4,12,.85));display:flex;flex-direction:column;gap:1px}
+  .charnamerow{display:flex;align-items:center;gap:7px;min-width:0}
+  .charname{color:#fff;font-weight:700;font-size:15px;text-shadow:0 1px 6px rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chardesc{color:#cfc9e8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .leadtag{background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;border:1px solid transparent;border-radius:6px;padding:2px 7px;font-size:11px;font-weight:700;line-height:1.35;flex:none}
+  .leadtag.make{background:rgba(10,8,20,.55);color:#d9d2f5;border-color:rgba(197,177,255,.65);cursor:pointer}
+  .charx{position:absolute;top:7px;right:7px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(8,6,16,.62);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .charx svg{width:13px;height:13px}
+  .charplus{position:absolute;top:7px;right:7px;width:28px;height:28px;border-radius:50%;border:0;background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .charplus svg{width:14px;height:14px}
+  .charplus.on{box-shadow:inset 0 0 0 2px rgba(255,255,255,.8)}
+  .charadd{border:1.5px dashed rgba(197,177,255,.55);background:rgba(197,177,255,.05);border-radius:14px;color:#e6e0ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;aspect-ratio:1.25;font-size:14px;width:100%}
+  .charadd svg{width:20px;height:20px}
+  .chariconbtn{background:none;border:0;color:var(--gray);cursor:pointer;padding:4px;margin-left:auto;display:flex;align-items:center}
+  .charsearch{width:100%}
+  .charupload{border:1.5px dashed rgba(197,177,255,.55);background:rgba(197,177,255,.05);border-radius:14px;color:#e6e0ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:22px 12px;font-size:14.5px;width:100%}
+  .charupload svg{width:21px;height:21px}
+  .charupnote{font-size:12px;color:#bdb2e8}
+  .charcreate{background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;border:0;border-radius:13px;padding:13px 16px;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;width:100%}
+  .charcreate svg{width:16px;height:16px}
+  .charfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .charcount{display:flex;align-items:center;gap:8px;color:#d9d2f5;font-size:14px}
+  .charfootbtns{display:flex;gap:10px;align-items:center}
+  .charuse{background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;border:0;border-radius:12px;padding:10px 18px;font-weight:700;display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14.5px}
+  .charuse svg{width:15px;height:15px}
+  @media(max-width:820px){
+    .charcols{flex-direction:column}
+    .charside{width:100%}
+    .chargrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   .faq-ready{text-align:center;margin:30px 0 6px}
   .faq-ready-line{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0 0 14px}
 
@@ -59650,6 +59698,23 @@ if ('serviceWorker' in navigator) {
 .mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
 .mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
+.mfx-hero #values .charunit { grid-column: 1 / -1; }
+.mfx-hero #values .charpanel button {
+  height: auto; white-space: normal; overflow: visible; text-overflow: clip;
+}
+.mfx-hero #values .charpanel .charx, .mfx-hero #values .charpanel .charplus {
+  padding: 0; flex: none;
+}
+.mfx-hero #values .charpanel .charx { width: 26px; height: 26px; }
+.mfx-hero #values .charpanel .charplus { width: 28px; height: 28px; }
+.mfx-hero #values .charpanel .charfield,
+.mfx-hero #values .charpanel .charsearch {
+  height: auto; width: 100%; min-width: 0; padding: 11px 14px;
+  border: 1px solid var(--edge); border-radius: 13px;
+  background: #0d0d15; color: inherit; font-size: 1rem;
+}
+.mfx-hero #values .charpanel textarea.charfield { resize: vertical; }
+.mfx-hero #values .charpanel .charuse { padding: 10px 18px; }
 .mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
 .mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
 .mfx-hero .timing { position: relative; }
@@ -60375,7 +60440,7 @@ let charactersCache = [];
 function blankState() {
   return { id: 0, task: 0, text: '', lyricsText: '', values: {},
     raw: {}, files: [], start: null, end: null, enhance: true,
-    enhancer: 0, lyrics: false, tab: '', charId: '', charIds: [], elems: [],
+    enhancer: 0, lyrics: false, tab: '', charId: '', charIds: [], leadId: '', elems: [],
     look: {}, tpl: 'title', drama: null, quote: null,
     undo: [], scenes: [], index: 0, cache: null, portraitFiles: [],
     taskDrafts: {} };
@@ -60777,7 +60842,7 @@ function chooseMode(i) {
 function stashModel() {
   const cache = s.cache || (s.cache = {});
   cache[s.id] = { values: s.values, raw: s.raw, files: s.files,
-    start: s.start, end: s.end, charId: s.charId, charIds: s.charIds, elems: s.elems,
+    start: s.start, end: s.end, charId: s.charId, charIds: s.charIds, leadId: s.leadId, elems: s.elems,
     look: s.look, tpl: s.tpl, drama: s.drama, quote: s.quote,
     lyrics: s.lyrics, lyricsText: s.lyricsText };
 }
@@ -60787,12 +60852,13 @@ function applyModel(id) {
     s.values = c.values; s.raw = c.raw; s.files = c.files;
     s.start = c.start; s.end = c.end; s.charId = c.charId;
     s.charIds = c.charIds || (c.charId ? [c.charId] : []);
+    s.leadId = c.leadId || '';
     s.elems = c.elems; s.look = c.look; s.tpl = c.tpl;
     s.drama = c.drama; s.quote = c.quote; s.lyrics = c.lyrics;
     s.lyricsText = c.lyricsText;
   } else {
     s.values = {}; s.raw = {}; s.files = []; s.start = null; s.end = null;
-    s.charId = ''; s.charIds = []; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
+    s.charId = ''; s.charIds = []; s.leadId = ''; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
     s.lyrics = false; s.lyricsText = '';
     if (entry().titleCards) s.tpl = 'title';
   }
@@ -61001,23 +61067,55 @@ function videoGroups(x) {
   if (model.length) g.Model = model;
   return g;
 }
+function effectiveLead() {
+  // The Lead (2026-12-22): one character in the scene
+  // carries the lead role — the full character role the
+  // submit path gives body.character_id (start picture,
+  // voice, elements, training), while every other pick
+  // rides as an added character. The mark is explicit
+  // state (s.leadId), not just pick order: the first pick
+  // takes it, marking another character moves it, and it
+  // persists with the scene selection (drafts, model
+  // cache, editor snapshots). s.charId always mirrors the
+  // lead, so every reader of the single pick sees the
+  // same value it always saw.
+  if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
+  if (s.leadId && s.charIds.includes(s.leadId)) return s.leadId;
+  return s.charIds[0] || '';
+}
+function syncLead() {
+  const lead = effectiveLead();
+  const changed = s.charId !== lead;
+  s.leadId = lead;
+  s.charId = lead;
+  return changed;
+}
 function pickCharacter(id) {
-  // The picked set (2026-12-22): the first pick leads and
-  // keeps the full role the single pick always had. Every
-  // later pick rides as an added character. s.charId
-  // mirrors the lead, so every reader of the single pick
-  // sees the same value it always saw.
+  // The picked set (2026-12-22): the first pick takes
+  // the Lead and keeps the full role the single pick
+  // always had. Every later pick rides as an added
+  // character until it is marked Lead itself.
   if (!id) return;
   if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
   if (!s.charIds.includes(id)) s.charIds.push(id);
-  s.charId = s.charIds[0] || '';
+  syncLead();
 }
 function unpickCharacter(id) {
   if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
-  const lead = s.charIds[0];
+  const lead = effectiveLead();
   s.charIds = s.charIds.filter(x => x !== id);
-  s.charId = s.charIds[0] || '';
-  if (lead !== s.charId) s.elems = [];
+  if (s.leadId === id) s.leadId = '';
+  if (syncLead() || lead !== effectiveLead()) s.elems = [];
+}
+function setLead(id) {
+  // Marking another character Lead moves the role: the
+  // new lead's elements replace the old lead's in the
+  // Elements field, exactly as a lead change always did.
+  if (!id || !(s.charIds || []).includes(id)) return;
+  if (effectiveLead() === id) return;
+  s.leadId = id;
+  syncLead();
+  s.elems = [];
 }
 function characterFields() {
   const out = [{ label: 'Characters', kind: 'characters' }];
@@ -61193,6 +61291,17 @@ function sortGroups(g) {
 }
 function groups(x) { return sortGroups(groupsUnsorted(x)); }
 function spec(x, name) { return groups(x)[name] || []; }
+function tabFields(x, name) {
+  // The fields a tab renders. The Characters tab is one
+  // panel (2026-12-22): its name, notes and portrait
+  // fields stay in the spec — findField, reset and the
+  // create path read them there — but they render inside
+  // the composite panel field, never as separate units,
+  // so the tab never paginates into loose form fields.
+  const all = spec(x, name);
+  if (name !== 'Characters') return all;
+  return all.filter(f => f.kind === 'characters' || f.kind === 'checks');
+}
 function groupNames() { return Object.keys(groups(entry())); }
 function defaultFor(f) {
   if (f.def !== undefined && f.def !== null) return f.def;
@@ -61317,6 +61426,7 @@ function controlsPayload(kind) {
 // entry, Done commits, Reset restores one group.
 // ------------------------------------------------------------------
 let editSnapshot = null;
+let charSearchOpen = false, charSearchText = '';
 let editPage = 0;
 let editHeight = 0;
 function pageTurnLabel(fields, page, pages) {
@@ -61337,7 +61447,7 @@ function edit(tab, keep) {
   if (!names.length) return;
   if (!keep) {
     editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
-      look: s.look, charId: s.charId, charIds: s.charIds, elems: s.elems, tpl: s.tpl,
+      look: s.look, charId: s.charId, charIds: s.charIds, leadId: s.leadId, elems: s.elems, tpl: s.tpl,
       lyrics: s.lyrics, portraitFiles: s.portraitFiles,
       enhancer: s.enhancer });
     lastFocus = document.activeElement;
@@ -61357,7 +61467,7 @@ function edit(tab, keep) {
   const ed = $('#editor');
   ed.hidden = false;
   if (editHeight) ed.style.height = editHeight + 'px';
-  const fields = spec(x, s.tab);
+  const fields = tabFields(x, s.tab);
   const pages = Math.max(1, Math.ceil(fields.length / 4));
   if (editPage >= pages) editPage = 0;
   const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
@@ -61441,6 +61551,128 @@ function storedLength(arr, v, attr) {
     `<option ${v === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` +
     `<input type="range" id="lengthSlide" aria-label="Duration" aria-valuetext="${esc(durText(v))}" min="0" max="${arr.length - 1}" value="${Math.max(0, arr.indexOf(v))}"></div>`;
 }
+function charCardImg(c) {
+  // The character's first saved photo, the same image
+  // route the Library cards read. A character with no
+  // photo yet gets a letter tile in the same box.
+  if (c.image_count > 0) {
+    return `<img src="/api/characters/${esc(c.id)}/image/0" alt="" loading="lazy">`;
+  }
+  const letter = (c.name || '?').trim().charAt(0).toUpperCase() || '?';
+  return `<span class="chartile" aria-hidden="true">${esc(letter)}</span>`;
+}
+function soul2TrainBlock() {
+  // Soul 2.0 (2026-12-22): on its own lane the panel
+  // also carries each character's Soul 2.0 training
+  // state, and offers the training itself. Soul 2.0
+  // uses the trained version of a character, never a
+  // photo, so an untrained character shows the train
+  // action with its price instead of a picture slot.
+  let soul2Block = '';
+  if (entry() && entry().pid === 'soul2') {
+    const price = ((charactersCache.find(c => c.soul2_train_charge_cents)
+      || {}).soul2_train_charge_cents || 250) / 100;
+    const lines = charactersCache.map(c => {
+      const st = c.soul2_status || 'none';
+      if (st === 'ready')
+        return '<p class="fhint">' + esc(c.name)
+          + ' is trained for Soul 2.0 and ready.</p>';
+      if (st === 'training')
+        return '<p class="fhint">' + esc(c.name)
+          + ' is training for Soul 2.0. It will be ready here when it finishes.</p>';
+      return '<div class="group soul2train"><span>' + esc(c.name)
+        + '</span><button type="button" data-soul2-train="' + esc(c.id)
+        + '">' + (st === 'failed' ? 'Train again for Soul 2.0' : 'Train for Soul 2.0')
+        + ' · $' + price.toFixed(2) + '</button></div>'
+        + (st === 'failed'
+          ? '<p class="fhint">The last Soul 2.0 training for ' + esc(c.name)
+            + ' failed. You were not charged.</p>' : '');
+    }).join('');
+    soul2Block = '<div class="group">Soul 2.0</div>' + (lines
+      || '<p class="fhint">Soul 2.0 uses a trained character, not a photo. '
+        + 'Create a character below, then train it here for $'
+        + price.toFixed(2) + '.</p>');
+  }
+  return soul2Block;
+}
+function renderCharacterPanel() {
+  // The Characters panel (Jack's mockup, 2026-12-22):
+  // one wide card in two columns — the scene and the
+  // saved characters on the left, creating a character
+  // on the right — with no separator lines anywhere;
+  // sections divide by spacing and headings only. Every
+  // control is wired to the real machinery: the picks
+  // (s.charIds), the Lead (s.leadId, the character the
+  // job names as character_id), the saved character
+  // search, the headshot picker (s.portraitFiles) and
+  // the create path (saveCharacterFromEditor, reading
+  // the spec's name and notes fields, which render here
+  // and nowhere else). The notes field is the character
+  // record's stored description: it saves with the
+  // character, shows on its cards here, and edits later
+  // in the Library character editor.
+  const lead = effectiveLead();
+  const picked = (s.charIds || [])
+    .map(id => charactersCache.find(c => c.id === id)).filter(Boolean);
+  const inScene = new Set(picked.map(c => c.id));
+  const q = charSearchText.trim().toLowerCase();
+  const searchSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>';
+  const peopleSvg = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20"/><path d="M16 5.2a3.5 3.5 0 0 1 0 5.9M17.5 14.6a6.5 6.5 0 0 1 4 5.4"/></svg>';
+  const uploadSvg = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>';
+  const meta = (c, tag) => `<span class="charmeta"><span class="charnamerow"><span class="charname">${esc(c.name)}</span>${tag || ''}</span>${c.description
+    ? `<span class="chardesc">${esc(c.description)}</span>` : ''}</span>`;
+  const sceneCards = picked.map(c => {
+    const isLead = c.id === lead;
+    const tag = isLead
+      ? `<span class="leadtag">${esc(mfSetT('Lead'))}</span>`
+      : `<button type="button" class="leadtag make" data-char-lead="${esc(c.id)}" aria-label="Make ${esc(c.name)} the lead">${esc(mfSetT('Lead'))}</button>`;
+    return `<div class="charcard" data-char-card="${esc(c.id)}">${charCardImg(c)}
+      ${meta(c, tag)}
+      <button type="button" class="charx" data-char-remove="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">${ic('x')}</button>
+    </div>`;
+  }).join('');
+  const savedCards = charactersCache.map(c => {
+    const on = inScene.has(c.id);
+    const miss = q && !(c.name || '').toLowerCase().includes(q);
+    return `<div class="charcard" data-char-card="${esc(c.id)}" data-char-name="${esc((c.name || '').toLowerCase())}"${miss ? ' hidden' : ''}>${charCardImg(c)}
+      ${meta(c)}
+      <button type="button" class="charplus${on ? ' on' : ''}" data-char-toggle="${esc(c.id)}" aria-pressed="${on}" aria-label="${on ? 'Remove' : 'Add'} ${esc(c.name)} ${on ? 'from' : 'to'} the scene">${on ? ic('check') : ic('plus')}</button>
+    </div>`;
+  }).join('');
+  const savedBody = !charactersCache.length
+    ? '<p class="fhint">No saved characters yet. Create one with the form.</p>'
+    : `<p class="fhint" data-char-nomatch="1"${q && charactersCache.every(c => !(c.name || '').toLowerCase().includes(q)) ? '' : ' hidden'}>No saved character matches that search.</p>`;
+  const staged = (s.portraitFiles || []).length;
+  const count = picked.length;
+  return `<div class="charpanel">
+    <div class="charcols">
+      <div class="charmain">
+        <div class="charhead"><h4>${esc(mfSetT('In this scene'))}</h4><span class="charbadge">${count}</span></div>
+        <div class="chargrid scene">${sceneCards}
+          <button type="button" class="charadd" data-char-add="1">${ic('plus')}<span>${esc(mfSetT('Add another'))}</span></button>
+        </div>
+        <div class="charhead"><h4>${esc(mfSetT('Saved characters'))}</h4>
+          <button type="button" class="chariconbtn" data-char-search-toggle="1" aria-expanded="${charSearchOpen}" aria-label="Search saved characters">${searchSvg}</button></div>
+        ${charSearchOpen ? `<input class="charsearch" data-char-search="1" type="text" placeholder="Search characters" aria-label="Search saved characters" value="${esc(charSearchText)}">` : ''}
+        <div class="chargrid saved">${savedCards}</div>
+        ${savedBody}
+        <p class="fhint">Tap + to add a character to the scene. The lead carries the scene. Tap Lead on another card to move the lead.</p>
+        ${soul2TrainBlock()}
+      </div>
+      <div class="charside">
+        <div class="charhead"><h4>${ic('person')} ${esc(mfSetT('Create a character'))}</h4></div>
+        ${btn('headshots', `${uploadSvg}<span>${esc(mfSetT('Upload reference photo'))}</span>${staged ? `<span class="charupnote">${staged} photo${staged === 1 ? '' : 's'} ready. Tap to change.</span>` : ''}`, 'charupload')}
+        <input class="charfield" data-field="New character name" type="text" maxlength="60" placeholder="${esc(mfSetT('Character name'))}" aria-label="Character name" value="${esc(s.values['New character name'] || '')}">
+        <textarea class="charfield charnotes" data-field="New character notes" maxlength="500" rows="3" placeholder="${esc(mfSetT('Appearance and notes (optional)'))}" aria-label="Appearance and notes">${esc(s.values['New character notes'] || '')}</textarea>
+        ${btn('character', `${ic('plus')} ${esc(mfSetT('Create & add to scene'))}`, 'charcreate')}
+      </div>
+    </div>
+    <div class="charfoot">
+      <span class="charcount">${peopleSvg} ${count ? `${count} character${count === 1 ? '' : 's'} selected` : 'No characters selected'}</span>
+      <span class="charfootbtns">${btn('cancel', mfT('setCancel'))}${btn('done', `${ic('check')} ${count ? `Use ${count} character${count === 1 ? '' : 's'}` : 'Use characters'}`, 'charuse')}</span>
+    </div>
+  </div>`;
+}
 function renderField(f) {
   const v = fieldVal(f);
   const n = esc(f.label);
@@ -61466,56 +61698,7 @@ function renderField(f) {
   } else if (f.kind === 'longtext') {
     el = `<textarea ${attr} rows="3" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>${esc(v)}</textarea>`;
   } else if (f.kind === 'characters') {
-    // The cast picker (2026-12-22): picked characters sit
-    // on top as chips with an × to take one out, and every
-    // saved character below is one tap to add or remove.
-    // The first pick leads. Making a new one lives in
-    // this same group, in the fields under this one.
-    const picked = (s.charIds || [])
-      .map(id => charactersCache.find(c => c.id === id)).filter(Boolean);
-    const chips = picked.length
-      ? `<div class="group charpicked">${picked.map(c =>
-          `<button type="button" data-char-remove="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">${esc(c.name)} ×</button>`).join('')}</div>`
-      : '';
-    const rows = charactersCache.length
-      ? `<div class="group charlist">${charactersCache.map(c => {
-          const on = (s.charIds || []).includes(c.id);
-          return `<button type="button" data-char-toggle="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(c.name)}</button>`;
-        }).join('')}</div>`
-      : '<p class="fhint">No saved characters yet. Create one below.</p>';
-    // Soul 2.0 (2026-12-22): on its own lane the picker
-    // also carries each character's Soul 2.0 training
-    // state, and offers the training itself. Soul 2.0
-    // uses the trained version of a character, never a
-    // photo, so an untrained character shows the train
-    // action with its price instead of a picture slot.
-    let soul2Block = '';
-    if (entry() && entry().pid === 'soul2') {
-      const price = ((charactersCache.find(c => c.soul2_train_charge_cents)
-        || {}).soul2_train_charge_cents || 250) / 100;
-      const lines = charactersCache.map(c => {
-        const st = c.soul2_status || 'none';
-        if (st === 'ready')
-          return '<p class="fhint">' + esc(c.name)
-            + ' is trained for Soul 2.0 and ready.</p>';
-        if (st === 'training')
-          return '<p class="fhint">' + esc(c.name)
-            + ' is training for Soul 2.0. It will be ready here when it finishes.</p>';
-        return '<div class="group soul2train"><span>' + esc(c.name)
-          + '</span><button type="button" data-soul2-train="' + esc(c.id)
-          + '">' + (st === 'failed' ? 'Train again for Soul 2.0' : 'Train for Soul 2.0')
-          + ' · $' + price.toFixed(2) + '</button></div>'
-          + (st === 'failed'
-            ? '<p class="fhint">The last Soul 2.0 training for ' + esc(c.name)
-              + ' failed. You were not charged.</p>' : '');
-      }).join('');
-      soul2Block = '<div class="group">Soul 2.0</div>' + (lines
-        || '<p class="fhint">Soul 2.0 uses a trained character, not a photo. '
-          + 'Create a character below, then train it here for $'
-          + price.toFixed(2) + '.</p>');
-    }
-    el = chips + rows + soul2Block
-      + '<p class="fhint">Tap a name to add it. Tap again to take it out. The first one leads.</p>';
+    el = renderCharacterPanel();
   } else if (f.kind === 'character') {
     const opts = ['None'].concat(charactersCache.map(c => c.name));
     el = `<select ${attr}>${opts.map(o =>
@@ -61545,6 +61728,12 @@ function renderField(f) {
     const opts = f.kind === 'toggle' ? ['Off', 'On'] : f.values;
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  }
+  if (f.kind === 'characters') {
+    // The panel is a div, not a label: it carries its
+    // own text inputs, and a label wrapper would send
+    // every card click into the first input.
+    return `<div class="unit charunit">${el}</div>`;
   }
   return `<label class="unit"><span>${disp}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
 }
@@ -61616,6 +61805,8 @@ function exitEdit(save) {
       s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
       s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
       s.charIds = snap.charIds || (snap.charId ? [snap.charId] : []);
+      s.leadId = snap.leadId || '';
+      syncLead();
       s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
       if (snap.enhancer != null) s.enhancer = snap.enhancer;
     } catch (e) {}
@@ -62188,10 +62379,14 @@ function fieldsByKey() {
 function keyRaw(p, k) { return p[k] ? fieldRaw(p[k]) : undefined; }
 function keyDisp(p, k) { return p[k] ? fieldVal(p[k]) : ''; }
 function charFields(body) {
-  if (s.charId) {
-    body.character_id = s.charId;
+  // The Lead is the character the job names: it rides
+  // as character_id with the full role, and every other
+  // pick follows in extra_character_ids in scene order.
+  const lead = effectiveLead();
+  if (lead) {
+    body.character_id = lead;
     if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();
-    const extras = (s.charIds || []).filter(id => id !== s.charId);
+    const extras = (s.charIds || []).filter(id => id !== lead);
     if (extras.length) body.extra_character_ids = extras;
   }
   return body;
@@ -62844,7 +63039,7 @@ function saveDraft() {
         taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
-        charId: st.charId, charIds: st.charIds, elems: st.elems, look: st.look, tpl: st.tpl,
+        charId: st.charId, charIds: st.charIds, leadId: st.leadId, elems: st.elems, look: st.look, tpl: st.tpl,
         files: (st.files || []).filter(f => !f.dataUrl || !f.dataUrl.startsWith('data:'))
           .map(f => ({ name: f.name, kind: f.kind, role: f.role,
             url: f.url, dataUrl: f.dataUrl, plural: f.plural, note: f.note || '', seconds: f.seconds || '' }))
@@ -63164,8 +63359,13 @@ function characterSheet() {
     <button class="main" data-action="saveCharacter">Save character</button></div></div>`);
 }
 async function saveCharacterFromEditor() {
-  const nameF = findField('Character name');
-  const notesF = findField('Character notes');
+  // The spec fields are 'New character name' and 'New
+  // character notes' (characterFields); the lookups used
+  // to name shorter labels that do not exist, so the
+  // editor's create always stopped at the name check.
+  // The panel's create form writes these same fields.
+  const nameF = findField('New character name');
+  const notesF = findField('New character notes');
   const name = nameF ? fieldVal(nameF).trim() : '';
   if (!name) { toast('Enter a name first.'); return; }
   if (!currentUser) { openAuthPanel(); return; }
@@ -63180,7 +63380,19 @@ async function saveCharacterFromEditor() {
     const c = await post('/api/characters', body);
     await refreshCharacters();
     const created = (c && (c.character || c)) || {};
+    if (created.id && !charactersCache.find(ch => ch.id === created.id)) {
+      // The record the create returned is the truth;
+      // never let a stale list answer hide it.
+      charactersCache = charactersCache.concat([created]);
+    }
     if (created.id) pickCharacter(created.id);
+    // The form is scratch state for one create: clear
+    // it so the next character starts blank.
+    delete s.values['New character name'];
+    delete s.raw['New character name'];
+    delete s.values['New character notes'];
+    delete s.raw['New character notes'];
+    s.portraitFiles = [];
     edit(s.tab, true);
     draw();
     toast('Saved to Characters');
@@ -63289,6 +63501,7 @@ function restoreIntoComposer(d) {
       s.charIds = [b.character_id].concat(
         (b.extra_character_ids || []).filter(id => id !== b.character_id));
       s.charId = b.character_id;
+      s.leadId = b.character_id;
     }
   } else if (d.kind === 'audio') {
     mode = 2; s = states[2];
@@ -63344,6 +63557,7 @@ function restoreIntoComposer(d) {
       s.charIds = [b.character_id].concat(
         (b.extra_character_ids || []).filter(id => id !== b.character_id));
       s.charId = b.character_id;
+      s.leadId = b.character_id;
     }
     if (b.character_element_ids) s.elems = b.character_element_ids.slice();
     if (b.camera_presets) s.raw['Camera moves'] = b.camera_presets.slice();
@@ -63618,7 +63832,7 @@ function mfxAction(a, b, d) {
     }
     case 'cancel': exitEdit(false); break;
     case 'more': {
-      const pages = Math.max(1, Math.ceil(spec(entry(), s.tab).length / 4));
+      const pages = Math.max(1, Math.ceil(tabFields(entry(), s.tab).length / 4));
       editPage = editPage < pages - 1 ? editPage + 1 : 0;
       edit(s.tab, true);
       break;
@@ -63667,6 +63881,9 @@ function mfxAction(a, b, d) {
             file: f, url: URL.createObjectURL(f), dataUrl: '', note: '', seconds: '' });
         }
         toast(files.length + ' portraits selected');
+        // The Characters panel's upload area shows the
+        // staged count; refresh it in place.
+        if (editorOpen && s.tab === 'Characters') edit(s.tab, true);
       };
       u.value = '';
       u.click();
@@ -63812,6 +64029,28 @@ function mfxAction(a, b, d) {
     case 'saveCharacter': saveCharacter(); break;
   }
 }
+document.addEventListener('input', e => {
+  // The saved character search filters its grid in
+  // place: re-rendering on each keystroke would drop
+  // the focus mid-word, so the keystroke only hides
+  // the cards that stop matching. The query itself is
+  // kept in charSearchText, and the panel render bakes
+  // the same filter in after any rebuild.
+  const t = e.target;
+  if (!t || !t.dataset || t.dataset.charSearch === undefined) return;
+  charSearchText = t.value || '';
+  const q = charSearchText.trim().toLowerCase();
+  const panel = t.closest('.charpanel');
+  if (!panel) return;
+  let any = false;
+  panel.querySelectorAll('[data-char-name]').forEach(card => {
+    const miss = !!q && !(card.dataset.charName || '').includes(q);
+    card.hidden = miss;
+    if (!miss) any = true;
+  });
+  const note = panel.querySelector('[data-char-nomatch]');
+  if (note) note.hidden = any;
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('button');
   if (el && el.dataset && el.dataset.check) {
@@ -63845,6 +64084,38 @@ document.addEventListener('click', e => {
   }
   if (el && el.dataset && el.dataset.soul2Confirm) {
     soul2TrainStart(el.dataset.soul2Confirm);
+    return;
+  }
+  if (el && el.dataset && el.dataset.charLead) {
+    setLead(el.dataset.charLead);
+    edit(s.tab, true);
+    draw();
+    return;
+  }
+  if (el && el.dataset && el.dataset.charSearchToggle) {
+    charSearchOpen = !charSearchOpen;
+    if (!charSearchOpen) charSearchText = '';
+    edit(s.tab, true);
+    if (charSearchOpen) {
+      const si = document.querySelector('[data-char-search]');
+      if (si) si.focus();
+    }
+    return;
+  }
+  if (el && el.dataset && el.dataset.charAdd) {
+    // Add another: take the user to the saved grid —
+    // open the search and focus it when there is anyone
+    // saved to find; with nobody saved, start the
+    // create form instead.
+    if (charactersCache.length) {
+      charSearchOpen = true;
+      edit(s.tab, true);
+      const si = document.querySelector('[data-char-search]');
+      if (si) { si.focus(); si.scrollIntoView({ block: 'nearest' }); }
+    } else {
+      const ni = document.querySelector('[data-field="New character name"]');
+      if (ni) { ni.focus(); ni.scrollIntoView({ block: 'nearest' }); }
+    }
     return;
   }
   if (!el || !el.dataset || !el.dataset.action) return;
