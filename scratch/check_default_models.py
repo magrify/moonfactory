@@ -74,11 +74,17 @@ _local=[x for x in S.replace(_helper, "", 1).splitlines() if "localStorage" in x
 # boot and removes it in the same step. Neither key holds
 # a model pick or a default, and a first visit with
 # neither key still opens on the constants above.
+# Higgsfield parity exception (2026-12-22): 'mf-lang' is
+# the language switcher's stored UI language. It holds a
+# language code only, no model pick, no default and no
+# account data, and a first visit with no key still opens
+# on the constants above in English.
 assert _local and all("mf-create-attempts" in x or "mf-config" in x
                       or "moonfactory-draft" in x
                       or "moonfactory-library-drafts" in x
                       or "mf-use-prompt" in x
                       or "mf-reuse-job" in x
+                      or "mf-lang" in x
                       for x in _local), _local
 assert S.count("localStorage.getItem('mf-config')") == 1
 assert S.count("localStorage.setItem('mf-config'") == 1

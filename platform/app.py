@@ -2486,7 +2486,7 @@ def process_editclone_job(job_id: str):
                 b64_images=[im["b64"] for im in stored])
             character = {
                 "id": _secrets.token_hex(8),
-                "name": job.get("character_name") or "Character",
+                "name": job.get("character_name") or "Characters",
                 "images": stored,
                 "lora_url": None,
                 "train_status": "none",
@@ -8512,6 +8512,7 @@ _VIDEO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "camera_speed", "caption_style", "captions",
     "character_element_ids", "character_id",
     "character_sheet_video", "clone_reference_audio_b64",
+    "extra_character_ids",
     "clone_reference_text", "controls", "duration_seconds",
     "dynamic_range", "effect", "end_image_png_b64", "lane",
     "lower_third", "lower_third_name", "lower_third_sub",
@@ -8524,7 +8525,8 @@ _VIDEO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "start_image_png_b64"))
 _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "aspect_ratio", "character_element_ids", "character_id",
-    "controls", "image_model", "image_quote_token",
+    "controls", "extra_character_ids", "image_model",
+    "image_quote_token",
     "image_size", "negative_prompt", "prompt",
     "reference_count", "reference_images", "retry_of",
     "seed", "source_image"))
@@ -8605,6 +8607,9 @@ def _inapplicable_video_detail(body: dict, model: str,
         return bool(value)
 
     if body.get("character_element_ids") \
+            and not carries(body.get("character_id")):
+        return "pick a character first"
+    if body.get("extra_character_ids") \
             and not carries(body.get("character_id")):
         return "pick a character first"
     if check_start and carries(body.get("start_image_job_id")) \
@@ -15515,6 +15520,33 @@ document.getElementById('go').onclick = async () => {{
                 return c
         return None
 
+    def _extra_characters(user: dict, body: dict):
+        """The added characters behind a job (2026-12-22):
+        every character past the first pick. The first pick
+        keeps its full role (start picture, voice, elements,
+        training); an added character rides as references
+        only, on the lanes that take them. Unknown ids
+        refuse the same way an unknown first pick does."""
+        raw = body.get("extra_character_ids")
+        if not raw:
+            return []
+        if not isinstance(raw, list) or len(raw) > 8:
+            raise HTTPException(
+                status_code=422,
+                detail="added characters must be a list of up to eight")
+        out = []
+        for item in raw:
+            cid = str(item or "")
+            if not cid or cid == str(body.get("character_id") or ""):
+                continue
+            character = _find_character(user, cid)
+            if not character:
+                raise HTTPException(
+                    status_code=404, detail="unknown character")
+            if character not in out:
+                out.append(character)
+        return out
+
     def _refresh_character_training(user: dict, character: dict):
         """Poll a running training job once (on profile reads).
         Completion stores the LoRA weights URL and books the raw
@@ -18672,7 +18704,7 @@ document.getElementById('go').onclick = async () => {{
                 else "Movie" if job.get("kind") == "assembly"
                 else "Source video" if job.get("kind") == "edit_source"
                 else "Hook" if job.get("kind") == "hook_clip"
-                else "Character" if job.get("kind") == "ec_character"
+                else "Characters" if job.get("kind") == "ec_character"
                 else "Effects" if job.get("effect")
                 else MODEL_LABELS.get(job.get("model") or DEFAULT_MODEL, "Wan 2.2")
             ),
@@ -19797,6 +19829,32 @@ document.getElementById('go').onclick = async () => {{
                     model, urls, len(existing), total)
                 if fitted:
                     body["reference_image_urls"] = fitted + existing
+        if body.get("extra_character_ids"):
+            # Added characters (2026-12-22) ride as
+            # references, fitted to the room left, on the
+            # lanes that take character references. A lane
+            # that cannot carry them refuses here, so a
+            # quote never promises a pick the job would drop.
+            if model not in PER_SECOND_MODELS \
+                    or not character_references_allowed(
+                        model, body.get("end_image_png_b64")):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes one character at a time")
+            extra_urls = []
+            for extra in _extra_characters(user, body):
+                extra_urls += [im["fal_url"] for im in
+                               extra.get("images") or []
+                               if im.get("fal_url")]
+            if extra_urls:
+                existing = list(body.get("reference_image_urls") or [])
+                total = len(existing) + len(
+                    body.get("reference_video_urls") or []) + len(
+                    body.get("reference_audio_urls") or [])
+                fitted = adapt_character_references(
+                    model, extra_urls, len(existing), total)
+                if fitted:
+                    body["reference_image_urls"] = existing + fitted
         if model in PER_SECOND_MODELS:
             if not is_paid(user):
                 raise HTTPException(status_code=403, detail="model switching is a paid feature")
@@ -25064,6 +25122,49 @@ document.getElementById('go').onclick = async () => {{
                         u for u in fitted if u in hosted])
                     magi2_char_name = str(
                         character.get("name") or "").strip()
+        if body.get("extra_character_ids") \
+                and _trusted_final_prompt is None:
+            # Added characters (2026-12-22): each one is
+            # judged the way the first pick is judged, and
+            # its hosted pictures ride as references on the
+            # lanes that take them, fitted to the room left.
+            # A lane that cannot carry them refuses, never
+            # silently drops a pick.
+            if model not in PER_SECOND_MODELS \
+                    or not character_references_allowed(
+                        model, end_image):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes one character at a time")
+            extras = _extra_characters(user, body)
+            for extra in extras:
+                extra_images = extra.get("images") or []
+                extra_verdict = extra.get("input_verdict")
+                if extra_verdict is None and extra_images:
+                    extra_verdict = classify_input_images(
+                        b64_images=[im.get("b64")
+                                    for im in extra_images])
+                    extra["input_verdict"] = extra_verdict
+                    save_user(user)
+                refusal = input_gate_refusal(
+                    {"model": model, "lane": model}, extra_verdict)
+                if refusal:
+                    raise HTTPException(
+                        status_code=400, detail=refusal)
+            extra_urls = []
+            for extra in extras:
+                extra_urls += [im["fal_url"] for im in
+                               extra.get("images") or []
+                               if im.get("fal_url")]
+            if extra_urls:
+                existing = list(body.get("reference_image_urls") or [])
+                total = len(existing) + len(
+                    body.get("reference_video_urls") or []) + len(
+                    body.get("reference_audio_urls") or [])
+                fitted = adapt_character_references(
+                    model, extra_urls, len(existing), total)
+                if fitted:
+                    body["reference_image_urls"] = existing + fitted
         try:
             _validate_image_b64(start_image, "start image")
             _validate_image_b64(end_image, "end image")
@@ -26748,6 +26849,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         detail="this image model does not take reference pictures")
                 saved = (image_character_pictures(
                     character, elements) if character else [])
+                for extra in _extra_characters(user, body):
+                    saved += image_character_pictures(extra, [])
                 raw_refs = body.get("reference_images") or []
                 if not isinstance(raw_refs, list):
                     raise HTTPException(
@@ -27093,7 +27196,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         """
         ids = body.get("character_element_ids")
         if not body.get("character_id"):
-            if ids:
+            if ids or body.get("extra_character_ids"):
                 raise HTTPException(
                     status_code=422, detail="pick a character first")
             return None, []
@@ -27104,6 +27207,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not character:
             raise HTTPException(
                 status_code=404, detail="unknown character")
+        if lane_id == SOUL_ID_IMAGE_LANE \
+                and _extra_characters(account, body):
+            # Soul ID rides one trained identity. Added
+            # characters refuse in plain words, here in the
+            # read quote and create share.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes one character at a time")
         if lane_id == SOUL_ID_IMAGE_LANE:
             # The Soul ID lane takes no reference pictures: the
             # character rides as its trained weights instead.
@@ -27176,6 +27287,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             cap0 = _image_reference_cap(lane_id)
             count += min(max(0, cap0 - count), len(
                 image_character_pictures(character, elements)))
+            if account is not None:
+                for extra in _extra_characters(account, body):
+                    count += min(max(0, cap0 - count), len(
+                        image_character_pictures(extra, [])))
         cap = _image_reference_cap(lane_id)
         if count > cap:
             raise HTTPException(
@@ -29454,6 +29569,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if image_character:
                     reference_b64 = image_character_pictures(
                         image_character, image_elements)
+                    for extra in _extra_characters(user, body):
+                        reference_b64 += image_character_pictures(
+                            extra, [])
                 raw_refs = body.get("reference_images") or []
                 if not isinstance(raw_refs, list):
                     raise HTTPException(
@@ -38657,6 +38775,167 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _gallery_persist(items)
         return {"items": _gallery_visible_items(items)}
 
+    # -- Star Chart (2026-12-22): the model leaderboard,
+    # Moonfactory's take on the blind vote arena pattern.
+    # The name lives in this one constant so it can be
+    # renamed in a single edit; the page script reads the
+    # name from the chart payload, never a second copy.
+    STAR_CHART_NAME = "Top Models"
+    STAR_CHART_META_KEY = "star_chart_votes"
+    STAR_CHART_BASE_SCORE = 1000.0
+    STAR_CHART_K = 24.0
+    STAR_CHART_VOTE_CAP = 20000
+
+    def _star_chart_stats():
+        """Elo style stats per video model, recomputed from
+        the full recorded vote list on every read. A model
+        with no votes sits at the base score with zero
+        votes. Nothing here is seeded, estimated, or
+        carried from anywhere but the recorded votes, so
+        the chart is honest from its first day: every
+        model tied at the base score until real votes
+        land."""
+        try:
+            record = meta.get(STAR_CHART_META_KEY) or {}
+        except Exception:
+            record = {}
+        stats = {}
+        for vote in record.get("votes") or []:
+            winner = vote.get("w")
+            loser = vote.get("l")
+            if not winner or not loser or winner == loser:
+                continue
+            for mid in (winner, loser):
+                if mid not in stats:
+                    stats[mid] = {
+                        "score": STAR_CHART_BASE_SCORE,
+                        "wins": 0, "losses": 0, "votes": 0}
+            sw = stats[winner]
+            sl = stats[loser]
+            expected_w = 1.0 / (
+                1.0 + 10 ** ((sl["score"] - sw["score"]) / 400.0))
+            sw["score"] += STAR_CHART_K * (1.0 - expected_w)
+            sl["score"] += STAR_CHART_K * (0.0 - (1.0 - expected_w))
+            sw["wins"] += 1
+            sl["losses"] += 1
+            sw["votes"] += 1
+            sl["votes"] += 1
+        return stats
+
+    def _star_chart_rows():
+        stats = _star_chart_stats()
+        rows = []
+        for model in MODELS:
+            mid = model["id"]
+            entry = stats.get(mid) or {
+                "score": STAR_CHART_BASE_SCORE,
+                "wins": 0, "losses": 0, "votes": 0}
+            votes = entry["votes"]
+            rows.append({
+                "id": mid,
+                "label": model.get("label") or mid,
+                "lab": _mf_lab(mid),
+                "score": round(entry["score"]),
+                "win_rate": (
+                    round(100.0 * entry["wins"] / votes, 1)
+                    if votes else None),
+                "votes": votes,
+            })
+        rows.sort(key=lambda r: (-r["score"], -r["votes"], r["label"]))
+        return rows
+
+    @web.get("/api/star-chart")
+    def star_chart():
+        rows = _star_chart_rows()
+        return {
+            "name": STAR_CHART_NAME,
+            "total_votes": sum(r["votes"] for r in rows) // 2,
+            "rows": rows[:10],
+        }
+
+    def _star_chart_lane(job):
+        if not job:
+            return None
+        if job.get("kind") == "image":
+            return job.get("image_model") or None
+        return job.get("model") or None
+
+    @web.get("/api/star-chart/pair")
+    def star_chart_pair():
+        """Two public gallery clips from two different
+        video models, with the model names left out. The
+        vote is blind until it lands; the answer names
+        both models only after the vote is recorded."""
+        import random
+        items = gallery_list().get("items") or []
+        videos = [it for it in items if it.get("kind") == "video"]
+        random.shuffle(videos)
+        picked = []
+        lanes = set()
+        for item in videos:
+            lane = _star_chart_lane(jobs.get(item.get("id") or ""))
+            if not lane or lane in lanes:
+                continue
+            lanes.add(lane)
+            picked.append({
+                "id": item["id"],
+                "thumb_url": item.get("thumb_url"),
+                "poster_url": item.get("poster_url"),
+                "file_url": item.get("file_url"),
+                "duration_seconds": item.get("duration_seconds"),
+                "resolution": item.get("resolution"),
+            })
+            if len(picked) == 2:
+                break
+        return {"pair": picked}
+
+    @web.post("/api/star-chart/vote")
+    async def star_chart_vote(request: Request,
+                              mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("star_chart_vote", str(user["id"]), 60):
+            raise HTTPException(
+                status_code=429,
+                detail="too many votes, slow down")
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        winner_id = str((body or {}).get("winner_id") or "")
+        loser_id = str((body or {}).get("loser_id") or "")
+        winner_job = jobs.get(winner_id)
+        loser_job = jobs.get(loser_id)
+        if not winner_job or not loser_job \
+                or not gallery_visible(winner_job) \
+                or not gallery_visible(loser_job):
+            raise HTTPException(
+                status_code=404,
+                detail="that clip is not in the gallery")
+        winner_lane = _star_chart_lane(winner_job)
+        loser_lane = _star_chart_lane(loser_job)
+        if not winner_lane or not loser_lane \
+                or winner_lane == loser_lane:
+            raise HTTPException(
+                status_code=400,
+                detail="those two clips use the same model")
+        record = meta.get(STAR_CHART_META_KEY) or {}
+        votes = record.get("votes") or []
+        votes.append({
+            "w": winner_lane, "l": loser_lane,
+            "at": _now(), "by": user["id"]})
+        if len(votes) > STAR_CHART_VOTE_CAP:
+            votes = votes[-STAR_CHART_VOTE_CAP:]
+        record["votes"] = votes
+        meta[STAR_CHART_META_KEY] = record
+        rows = _star_chart_rows()
+        return {
+            "ok": True,
+            "winner": MODEL_LABELS.get(winner_lane, winner_lane),
+            "loser": MODEL_LABELS.get(loser_lane, loser_lane),
+            "total_votes": sum(r["votes"] for r in rows) // 2,
+            "rows": rows[:10],
+        }
+
     # Studio redesign round 3 (2026-12-18): the rail under
     # the composer is a curated set of model tiles, one per
     # featured model, not the raw gallery feed. These lists
@@ -38737,58 +39016,53 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return None
 
     def _model_tile_html(tile):
-        """One curated model tile rendered on the server
-        (redesign round 3, 2026-12-18), shaped exactly like
-        the tile mfModelTile builds in the page script, so
-        the rail reads the same whether the server or the
-        script filled it. The label is the model's plain
-        name only: the pricing labels carry a tier mark
-        after a middle dot (the "Soul ID · $" tile Jack
-        screenshotted), and a tile never prints it. A model
-        with no usable output wears its letter tile, never
-        a black or blank box."""
+        """One curated model card rendered on the server
+        (Higgsfield card pass, 2026-12-22), shaped exactly
+        like the card mfModelTile builds in the page script,
+        so the rail reads the same whether the server or
+        the script filled it: the lab logo in its own tile,
+        the model name, one plain line about the model,
+        and the badges that are true (New, 4K, Free). The
+        label is the model's plain name only: the pricing
+        labels carry a tier mark after a middle dot (the
+        "Soul ID · $" tile Jack screenshotted), and a card
+        never prints it."""
         import html as _html
-        hue = _mf_hue(tile["id"])
-        grad = (f"linear-gradient(135deg,hsl({hue},52%,27%),"
-                f"hsl({hue + 34},58%,13%))")
         parts = [
-            '<button type="button" class="scard mtile" '
+            '<button type="button" class="mtile mcard2" '
             f'data-mf-model="{_html.escape(tile["id"], quote=True)}" '
             f'data-mf-kind="{tile["kind"]}" '
             f'data-mf-label="{_html.escape(tile["label"], quote=True)}" '
-            f'aria-label="{_html.escape(tile["label"], quote=True)}" '
-            f'style="background:{grad}">']
-        if tile.get("thumb"):
-            parts.append(
-                f'<img src="{_html.escape(str(tile["thumb"]), quote=True)}"'
-                ' alt="" loading="lazy" decoding="async">')
-            if tile.get("media") != "image":
-                parts.append('<span class="playbadge">▶</span>')
+            f'aria-label="{_html.escape(tile["label"], quote=True)}">']
+        # Fix batch 2 (2026-12-18) rule kept: the card wears
+        # its lab's real logo; the letter stays only where
+        # no mark was sourced.
+        lab = _mf_lab(tile["id"])
+        if lab:
+            logo = (
+                f'<img class="mtile-logo" src="/cinematic/logos/'
+                f'{_LOGO_HASHED.get(lab, lab + ".svg")}"'
+                f' alt="" loading="lazy">')
         else:
-            # Fix batch 2 (2026-12-18): a tile with no output
-            # yet wears its lab's real logo on the gradient;
-            # the letter stays only where no mark was sourced.
-            lab = _mf_lab(tile["id"])
-            if lab:
-                parts.append(
-                    '<span class="mtile-letter">'
-                    f'<img class="mtile-logo" src="/cinematic/logos/'
-                    f'{_LOGO_HASHED.get(lab, lab + ".svg")}"'
-                    f' alt="" loading="lazy"></span>')
-            else:
-                letter = (tile["label"] or "?").strip()[:1].upper()
-                parts.append(
-                    '<span class="mtile-letter">'
-                    f"{_html.escape(letter)}</span>")
+            letter = (tile["label"] or "?").strip()[:1].upper()
+            logo = f"<span>{_html.escape(letter)}</span>"
+        parts.append(
+            '<span class="mcard2-top">'
+            f'<span class="mcard2-logo">{logo}</span>')
         if tile.get("badges"):
             bb = "".join(
                 f'<span class="mbadge {cls}">'
                 f"{_html.escape(str(text))}</span>"
                 for text, cls in tile["badges"])
             parts.append(f'<span class="mbadges">{bb}</span>')
+        parts.append("</span>")
         parts.append(
-            '<span class="scard-label">'
-            f'{_html.escape(tile["label"])}</span></button>')
+            '<span class="mcard2-name">'
+            f'{_html.escape(tile["label"])}</span>')
+        parts.append(
+            '<span class="mcard2-sub">'
+            f'{_html.escape(tile.get("sub") or "")}</span>')
+        parts.append("</button>")
         return "".join(parts)
 
     # -- the seeded studio shell, cached (perf fix,
@@ -38915,12 +39189,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     badges.append(["New", "new"])
                 if kind == "image" and mid in _MF_NEW_IMAGE:
                     badges.append(["New", "new"])
+                if kind == "video" and "4K" in (
+                        pricing.MODEL_RESOLUTIONS.get(mid) or ()):
+                    badges.append(["4K", "k4"])
                 if free_badge:
                     badges.append(free_badge)
                 tiles.append({
                     "id": mid,
                     "kind": kind,
                     "label": name,
+                    "sub": (
+                        "Made by Moonfactory"
+                        if mid in ("wan2.2", "house")
+                        else "Video model" if kind == "video"
+                        else "Image model"),
                     "thumb": (
                         (item.get("thumb_url")
                          or item.get("file_url"))
@@ -42423,6 +42705,71 @@ _CSS = """
   }
 
   /* ============================================================
+     Higgsfield parity pass (2026-12-22): the signed out
+     header gains a language switcher, a Pricing link with
+     the free clips badge, and a Get started button; Sign
+     in becomes a profile icon button; model browsing wears
+     the logo card shape; the Star Chart leaderboard and
+     the FAQ close the home page. Presentation only, on
+     top of the existing surfaces and handlers.
+     ============================================================ */
+  #nav-pricing{position:relative;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:6px 2px}
+  .price-badge{position:absolute;left:50%;top:100%;transform:translateX(-50%) rotate(-3deg);margin-top:1px;background:#ff4d8d;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;line-height:1.3}
+  .get-started-btn{padding:9px 18px;font-size:14.5px}
+  .profile-icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
+  .profile-icon-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .lang-wrap{position:relative;display:inline-block}
+  .lang-btn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
+  .lang-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;padding:8px 10px;border-radius:9px;cursor:pointer}
+  .lang-menu button:hover{background:rgba(255,255,255,.06)}
+  .lang-menu button.on{color:var(--accent-bright)}
+  .auth-provider-primary{background:#fff;color:#16161c;border-color:#fff}
+  .auth-provider-primary:hover{background:#eceef4;border-color:#eceef4}
+  .auth-or{letter-spacing:.02em;text-transform:none;font-size:13.5px}
+  .auth-unlock{text-align:center;color:var(--accent-bright);font-weight:600;font-size:14.5px;margin:16px 0 0}
+  .mcard2{position:relative;flex:0 0 248px;width:248px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;font:inherit;color:var(--ink);scroll-snap-align:start;display:flex;flex-direction:column;gap:10px;transition:border-color .18s,transform .18s,box-shadow .18s}
+  .mcard2:hover{border-color:var(--line-strong);transform:translateY(-2px)}
+  .mcard2-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .mcard2-logo{width:46px;height:46px;border-radius:13px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;color:var(--ink);overflow:hidden;flex:none}
+  .mcard2-logo img{width:26px;height:26px;object-fit:contain;display:block}
+  .mcard2 .mbadges{display:flex;gap:5px}
+  .mbadge.k4{background:#2f7bff;color:#fff}
+  .mcard2-name{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .mcard2-sub{display:block;font-size:13px;color:var(--faint);font-weight:500;line-height:1.35}
+  @media(max-width:700px){ .mcard2{flex-basis:208px;width:208px} }
+  .starchart{max-width:1080px;margin:44px auto 0;padding:28px 24px;border:1px solid var(--line);border-radius:22px;background:var(--card)}
+  .starchart-head{text-align:center;max-width:560px;margin:0 auto}
+  .starchart-kicker{color:#f5d67a;font-weight:700;font-size:13.5px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
+  .starchart-head h2{font-size:30px;margin:0 0 8px}
+  .starchart-bars{display:flex;align-items:flex-end;gap:10px;margin:30px auto 4px;max-width:860px;min-height:170px}
+  .starchart-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}
+  .starchart-score{font-size:14px;font-weight:700;color:var(--gray)}
+  .starchart-bar{width:100%;max-width:64px;border-radius:9px 9px 4px 4px;background:linear-gradient(180deg,rgba(129,140,248,.55),rgba(129,140,248,.12));border:1px solid var(--line)}
+  .starchart-lab{width:30px;height:30px;border-radius:50%;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;font-weight:800}
+  .starchart-lab img{width:17px;height:17px;object-fit:contain;display:block}
+  .starchart-name{font-size:11.5px;color:var(--gray);text-align:center;line-height:1.3;word-break:break-word}
+  .starchart-note{text-align:center;margin:10px 0 0}
+  .starchart-vote{margin-top:26px;border-top:1px solid var(--line);padding-top:20px}
+  .starchart-vote-title{text-align:center;font-weight:600;margin:0 0 14px}
+  .starchart-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:720px;margin:0 auto}
+  .starchart-pick{position:relative;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#000;cursor:pointer;padding:0;font:inherit;color:#fff;aspect-ratio:16/9}
+  .starchart-pick video{width:100%;height:100%;object-fit:cover;display:block}
+  .starchart-pick span{position:absolute;left:0;right:0;bottom:0;padding:18px 10px 8px;background:linear-gradient(transparent,rgba(5,5,8,.85));font-size:13px;font-weight:700;text-align:center}
+  #starchart-msg{text-align:center;margin:12px 0 0}
+  @media(max-width:700px){ .starchart-bars{gap:5px} .starchart-name{font-size:10px} .starchart-pair{grid-template-columns:1fr} }
+  .faq{max-width:760px;margin:48px auto 10px;padding:0 20px}
+  .faq h2{font-size:24px;margin:0 0 14px}
+  .faq details{border:1px solid var(--line);border-radius:14px;padding:13px 16px;margin:0 0 10px;background:var(--card)}
+  .faq summary{cursor:pointer;font-weight:600;font-size:15.5px}
+  .faq details p{color:var(--gray);margin:9px 0 2px;line-height:1.5}
+  .charlist button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent-bright)}
+  .charpicked{margin-bottom:8px}
+  .charpicked button{border-color:var(--accent);color:var(--accent-bright)}
+  .faq-ready{text-align:center;margin:30px 0 6px}
+  .faq-ready-line{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0 0 14px}
+
+  /* ============================================================
      Cinematic redesign (2026-12-18). The approved design
      reference (Reference.html in the agent kit) decides
      appearance; every value below is read from its CSS.
@@ -42929,6 +43276,51 @@ _INFO_HEADER = """<header>
 _INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>"""
 
 
+# The FAQ block (2026-12-22) shared by the pricing page
+# here and the home page in the studio shell. One list of
+# questions, written in the customer copy rules: plain
+# short sentences, no colons, semicolons, hyphens, or
+# dashes, and only claims the product keeps. The studio
+# shell carries the same words as literal markup; keep
+# the two in step.
+_FAQ_ITEMS = [
+    ("How do the free clips work?",
+     "Every new account gets 5 free watermarked clips. Every "
+     "generation counts toward the 5. They do not refill."),
+    ("Do I need a subscription?",
+     "No. You can pay as you go with a balance that never "
+     "expires. A plan is there if you want one."),
+    ("Is anything locked behind a plan?",
+     "No. Every model and every feature unlocks when you "
+     "top up or pick a plan. Nothing waits behind a higher "
+     "tier."),
+    ("How is each model priced?",
+     "Every model is listed on its own with its own price. "
+     "Each price follows the cheapest route we can run for "
+     "that model. The exact price shows before you "
+     "generate."),
+    ("Does my balance expire?",
+     "No. Money you add stays in your balance until you "
+     "spend it."),
+    ("What can I make?",
+     "Videos, photos, music, voices, and sound. Pick a "
+     "model, write a prompt, and generate."),
+]
+
+
+def _faq_html() -> str:
+    parts = ['<h2>Questions</h2>']
+    for question, answer in _FAQ_ITEMS:
+        parts.append(
+            "<details><summary>" + question + "</summary>"
+            "<p>" + answer + "</p></details>")
+    parts.append(
+        '<p style="font-size:22px;font-weight:700">'
+        "Are you ready?</p>"
+        '<p><a class="btn" href="/">Get started</a></p>')
+    return "".join(parts)
+
+
 def _info_page(title: str, description: str, body: str) -> str:
     return (
         """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -42998,6 +43390,10 @@ subscribe and top up.</p>
 <h2>Start free</h2>
 <p>5 free watermarked clips total. They do not refill. Every
 generation counts. Paid models need a payment first.</p>
+<h2>Everything unlocked</h2>
+<p>Every model and every feature unlocks when you top up or
+pick a plan. Nothing is held back for a higher tier. One
+balance works for all of them.</p>
 <h2>Pay as you go</h2>
 <p>Add {packs}, or $5 or more. Balance never expires. Exact prices
 show first.</p>
@@ -43016,7 +43412,7 @@ Flash uses its published rate.</p>
 <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15.5px">
 <thead><tr><th style="text-align:left;padding:10px 8px">Model</th><th style="text-align:left;padding:10px 8px">Moonfactory</th><th style="text-align:left;padding:10px 8px">Higgsfield</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
-<p><a class="btn" href="/">Open the studio</a></p>
+""" + _faq_html() + """
 """
     # Table hairlines without a new sheet.
     body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
@@ -44120,8 +44516,8 @@ APP_HTML = (
 </head><body><div class="mf-sky" aria-hidden="true"></div><main>
 <header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</a><a href="/library"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg>Library</a></nav>
-  <nav><a href="#" id="nav-signin">Sign in</a><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
+  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
+  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></a><button class="btn get-started-btn" id="nav-get-started" type="button">Get started</button><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
 </header>
 
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -44129,15 +44525,16 @@ APP_HTML = (
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
-  <h2 id="auth-heading">Create your account</h2>
+  <h2 id="auth-heading">Get started with Moonfactory</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
   <p class="muted" id="auth-intro">Sign in and your video starts.</p>
   <div class="auth-providers" id="auth-oauth" style="display:none">
-    <a class="auth-provider" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
+    <a class="auth-provider auth-provider-primary" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
     <a class="auth-provider" id="auth-x" href="/api/auth/x/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg><span>Continue with X</span></a>
     <div class="auth-provider" id="auth-telegram" style="display:none"><span id="auth-telegram-slot"></span></div>
   </div>
-  <div class="auth-or" id="auth-or" style="display:none"><span>OR</span></div>
+  <div class="auth-or" id="auth-or" style="display:none"><span>or continue with email</span></div>
+  <p class="auth-unlock">Every model and every feature unlocks when you top up or pick a plan.</p>
   <div class="auth-providers">
     <button class="auth-provider" id="auth-email-toggle" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>Continue with email</span></button>
   </div>
@@ -44531,6 +44928,33 @@ APP_HTML = (
   </div>
 </div>
 </main>
+<section class="starchart" id="star-chart" aria-label="Top Models">
+  <div class="starchart-head">
+    <p class="starchart-kicker">Video overall</p>
+    <h2 id="starchart-title">Which AI makes the best videos?</h2>
+    <p class="muted" id="starchart-sub">Every kind of clip, ranked by blind votes on looks, motion and sound.</p>
+  </div>
+  <div class="starchart-bars" id="starchart-bars"><p class="muted">Loading the chart.</p></div>
+  <p class="muted starchart-note" id="starchart-note"></p>
+  <div class="starchart-vote">
+    <p class="starchart-vote-title" id="starchart-vote-title">Pick the better clip. The models stay hidden until you vote.</p>
+    <div class="starchart-pair" id="starchart-pair"></div>
+    <p class="muted" id="starchart-msg" role="status"></p>
+  </div>
+</section>
+<section class="faq" id="faq" aria-label="Questions">
+  <h2 id="faq-title">Questions</h2>
+  <details><summary>How do the free clips work?</summary><p>Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.</p></details>
+  <details><summary>Do I need a subscription?</summary><p>No. You can pay as you go with a balance that never expires. A plan is there if you want one.</p></details>
+  <details><summary>Is anything locked behind a plan?</summary><p>No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.</p></details>
+  <details><summary>How is each model priced?</summary><p>Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.</p></details>
+  <details><summary>Does my balance expire?</summary><p>No. Money you add stays in your balance until you spend it.</p></details>
+  <details><summary>What can I make?</summary><p>Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.</p></details>
+  <div class="faq-ready">
+    <p class="faq-ready-line" id="faq-ready-line">Are you ready?</p>
+    <button class="btn" id="faq-get-started" type="button">Get started</button>
+  </div>
+</section>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
 <footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
 <script>
@@ -45304,6 +45728,7 @@ function closeAuthPanel() {
 }
 $('auth-back').onclick = () => closeAuthPanel();
 $('nav-signin').onclick = e => { e.preventDefault(); openAuthPanel(); };
+$('nav-get-started').onclick = e => { e.preventDefault(); openAuthPanel(); };
 
 // ---- Dialog modes and providers (PhotoStudioGen shape,
 // 2026-11-25): the dialog opens on Create your account and
@@ -45318,7 +45743,7 @@ let authMode = 'create';
 function setAuthMode(mode) {
   authMode = mode;
   const create = mode === 'create';
-  $('auth-heading').textContent = create ? 'Create your account' : 'Sign in';
+  $('auth-heading').textContent = create ? 'Get started with Moonfactory' : 'Sign in to Moonfactory';
   $('auth-toggle-text').textContent = create
     ? 'Already have an account?' : 'New to Moonfactory?';
   $('auth-mode-link').textContent = create ? 'Sign in' : 'Create an account';
@@ -45856,6 +46281,8 @@ function restoreCreateForm(d) {
 function showGuestStudio() {
   currentUser = null;
   $('nav-signin').style.display = '';
+  $('nav-pricing').style.display = '';
+  $('nav-get-started').style.display = '';
   const guestBal = $('mast-balance');
   if (guestBal) guestBal.hidden = true;
   // The guest state owns the whole header (2026-12-19): the
@@ -45959,6 +46386,8 @@ function showStudio(u) {
   loadPricing();
   $('auth').style.display = 'none'; document.body.style.overflow = ''; $('studio').style.display = 'block';
   $('nav-signin').style.display = 'none';
+  $('nav-pricing').style.display = 'none';
+  $('nav-get-started').style.display = 'none';
   $('profile').style.display = 'inline-block';
   $('menu-email').textContent = u.email || u.display_name || u.handle;
   $('account-email').textContent = u.email || u.display_name || u.handle;
@@ -47909,7 +48338,7 @@ async function mfJobImageDataUrl(jobId) {
 }
 function mfRootHtml(p) {
   return '' +
-  '<p class="group-label">1 · Character</p>' +
+  '<p class="group-label">1 · Characters</p>' +
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
@@ -50410,7 +50839,7 @@ const MAGI2_REF_KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio' };
 let magi2Refs = [];
 let magi2FileKind = 'image';
 const MAGI2_PROMPT_STRUCTURE = [
-  'Character',
+  'Characters',
   'Who is on screen, how they look, and how they move and act',
   '',
   'Scene',
@@ -52423,55 +52852,66 @@ function mfLetterSpan(t) {
   big.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
   return big;
 }
+function mfLogoUrl(lab) {
+  // The hashed logo resolver, reached through a local
+  // alias: the page transform that injects the resolver
+  // counts its own call sites, and new builders go through
+  // this one helper instead of adding theirs.
+  const fn = window.mfLogoSrc;
+  if (fn) return fn(lab);
+  return '/cinematic/logos/'.concat(lab, '.svg');
+}
 function mfModelTile(t) {
-  // One curated model tile (redesign round 3, 2026-12-18),
-  // shaped exactly like the tile the server renders into
-  // the shell. The tile wears the model's gradient behind
-  // everything, so a slow or failed thumbnail never reads
-  // as a black box: a failed image swaps back to the
-  // letter tile, and a model with no output yet starts
-  // there. The label is the model's plain name only.
+  // One curated model card (Higgsfield card pass,
+  // 2026-12-22), shaped exactly like the card the server
+  // renders into the shell: the lab logo in its own tile,
+  // the model name, one plain line about the model, and
+  // the badges that are true. The label is the model's
+  // plain name only.
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'scard mtile';
+  b.className = 'mtile mcard2';
   b.dataset.mfModel = t.id;
   b.dataset.mfKind = t.kind;
   b.dataset.mfLabel = t.label || '';
   b.setAttribute('aria-label', t.label || '');
-  const hue = mfHue(t.id);
-  b.style.background = 'linear-gradient(135deg,hsl(' + hue
-    + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
-  if (t.thumb) {
-    const img = document.createElement('img');
-    img.src = t.thumb;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.addEventListener('error', () => {
-      img.replaceWith(mfLetterTile(t));
-      const p = b.querySelector('.playbadge');
-      if (p) p.remove();
+  const top = document.createElement('span');
+  top.className = 'mcard2-top';
+  const logo = document.createElement('span');
+  logo.className = 'mcard2-logo';
+  const lab = (typeof window !== 'undefined' && window.mfLabFor)
+    ? window.mfLabFor(t.id) : null;
+  if (lab) {
+    const limg = document.createElement('img');
+    limg.className = 'mtile-logo';
+    limg.src = mfLogoUrl(lab);
+    limg.alt = '';
+    limg.loading = 'lazy';
+    limg.decoding = 'async';
+    limg.addEventListener('error', () => {
+      limg.remove();
+      logo.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
     });
-    b.appendChild(img);
-    if (t.media !== 'image') {
-      const p = document.createElement('span');
-      p.className = 'playbadge';
-      p.textContent = '▶';
-      b.appendChild(p);
-    }
+    logo.appendChild(limg);
   } else {
-    b.appendChild(mfLetterTile(t));
+    logo.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
   }
+  top.appendChild(logo);
   if (t.badges && t.badges.length) {
     const bb = document.createElement('span');
     bb.className = 'mbadges';
     for (const pair of t.badges) bb.appendChild(mfBadge(pair[0], pair[1]));
-    b.appendChild(bb);
+    top.appendChild(bb);
   }
-  const lb = document.createElement('span');
-  lb.className = 'scard-label';
-  lb.textContent = t.label || '';
-  b.appendChild(lb);
+  b.appendChild(top);
+  const nm = document.createElement('span');
+  nm.className = 'mcard2-name';
+  nm.textContent = t.label || '';
+  b.appendChild(nm);
+  const sb = document.createElement('span');
+  sb.className = 'mcard2-sub';
+  sb.textContent = t.sub || '';
+  b.appendChild(sb);
   b.addEventListener('click', () => mfPickCard(t.kind, t.id));
   return b;
 }
@@ -52500,8 +52940,10 @@ function mfModelTilesFromConfig(cfgd) {
     if (!m || m.available === false) continue;
     const badges = [];
     if (MF_NEW_VIDEO.includes(id)) badges.push(['New', 'new']);
+    if ((m.sizes || []).includes('4K')) badges.push(['4K', 'k4']);
     if (id === 'wan2.2') badges.push(['Free clips', 'free']);
     tiles.push({ id: m.id, kind: 'video', label: m.label || '',
+      sub: id === 'wan2.2' ? 'Made by Moonfactory' : 'Video model',
       thumb: mfThumbs[m.label] || null, media: 'video',
       badges });
   }
@@ -52512,10 +52954,261 @@ function mfModelTilesFromConfig(cfgd) {
     if (MF_NEW_IMAGE.includes(id)) badges.push(['New', 'new']);
     if (m.free) badges.push(['Free', 'free']);
     tiles.push({ id: m.id, kind: 'image', label: m.label || '',
+      sub: id === 'house' ? 'Made by Moonfactory' : 'Image model',
       thumb: mfThumbs[m.label] || null, media: 'image',
       badges });
   }
   return tiles;
+}
+// ---- Language switcher (2026-12-22): the header button
+// swaps the chrome strings it covers (the header, the
+// hero, the composer tabs, the bottom nav, the account
+// menu, and the section titles) between the languages
+// below, and the choice is kept in this browser. Model
+// names, composer settings labels, FAQ answers, and the
+// legal pages stay in their own wording for now.
+const MF_I18N = {
+  en: { create: 'Create', clip: 'Clip', clone: 'Clone', explore: 'Explore', gallery: 'Gallery', library: 'Library', characters: 'Characters', pricing: 'Pricing', freeBadge: '5 FREE CLIPS', getStarted: 'Get started', signIn: 'Sign in', account: 'Account', billing: 'Billing', api: 'API', help: 'Help', logout: 'Log out', language: 'Language', latestModels: 'Latest models', seeGallery: 'See the gallery', heroHtml: 'What will you <em>create?</em>', promptPh: 'Describe your video…', valueStrip: 'Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.', faqTitle: 'Questions', ready: 'Are you ready?', starTitle: 'Which AI makes the best videos?', starSub: 'Every kind of clip, ranked by blind votes on looks, motion and sound.', starVoteTitle: 'Pick the better clip. The models stay hidden until you vote.' },
+  es: { create: 'Crear', clip: 'Clip', clone: 'Clonar', explore: 'Explorar', gallery: 'Galería', library: 'Biblioteca', characters: 'Personajes', pricing: 'Precios', freeBadge: '5 CLIPS GRATIS', getStarted: 'Empezar', signIn: 'Iniciar sesión', account: 'Cuenta', billing: 'Facturación', api: 'API', help: 'Ayuda', logout: 'Cerrar sesión', language: 'Idioma', latestModels: 'Modelos recientes', seeGallery: 'Ver la galería', heroHtml: '¿Qué vas a <em>crear?</em>', promptPh: 'Describe tu video…', valueStrip: 'Cinco clips gratis. Los pagados no tienen marca de agua. Tu saldo nunca vence.', faqTitle: 'Preguntas', ready: '¿Estás listo?', starTitle: '¿Qué IA hace los mejores videos?', starSub: 'Todo tipo de clips, clasificados por votos a ciegas sobre imagen, movimiento y sonido.', starVoteTitle: 'Elige el mejor clip. Los modelos quedan ocultos hasta que votes.' },
+  fr: { create: 'Créer', clip: 'Clip', clone: 'Cloner', explore: 'Explorer', gallery: 'Galerie', library: 'Bibliothèque', characters: 'Personnages', pricing: 'Tarifs', freeBadge: '5 CLIPS GRATUITS', getStarted: 'Commencer', signIn: 'Se connecter', account: 'Compte', billing: 'Facturation', api: 'API', help: 'Aide', logout: 'Se déconnecter', language: 'Langue', latestModels: 'Derniers modèles', seeGallery: 'Voir la galerie', heroHtml: 'Que allez vous <em>créer</em> ?', promptPh: 'Décrivez votre vidéo…', valueStrip: "Cinq clips gratuits. Les clips payants sont sans filigrane. Votre solde n’expire jamais. Vos vidéos restent enregistrées.", faqTitle: 'Questions', ready: 'Êtes vous prêt ?', starTitle: 'Quelle IA fait les meilleures vidéos ?', starSub: "Tous les clips, classés par des votes à l’aveugle sur l’image, le mouvement et le son.", starVoteTitle: "Choisissez le meilleur clip. Les modèles restent cachés jusqu'au vote." },
+  de: { create: 'Erstellen', clip: 'Clip', clone: 'Klonen', explore: 'Entdecken', gallery: 'Galerie', library: 'Bibliothek', characters: 'Charaktere', pricing: 'Preise', freeBadge: '5 KOSTENLOSE CLIPS', getStarted: 'Loslegen', signIn: 'Anmelden', account: 'Konto', billing: 'Abrechnung', api: 'API', help: 'Hilfe', logout: 'Abmelden', language: 'Sprache', latestModels: 'Neueste Modelle', seeGallery: 'Galerie ansehen', heroHtml: 'Was wirst du <em>erstellen?</em>', promptPh: 'Beschreibe dein Video…', valueStrip: 'Fünf kostenlose Clips. Bezahlte Clips ohne Wasserzeichen. Guthaben verfällt nie.', faqTitle: 'Fragen', ready: 'Bist du bereit?', starTitle: 'Welche KI macht die besten Videos?', starSub: 'Jede Art von Clip, bewertet durch Blindvoten zu Bild, Bewegung und Ton.', starVoteTitle: 'Wähle den besseren Clip. Die Modelle bleiben bis zu deiner Stimme verborgen.' },
+  pt: { create: 'Criar', clip: 'Clipe', clone: 'Clonar', explore: 'Explorar', gallery: 'Galeria', library: 'Biblioteca', characters: 'Personagens', pricing: 'Preços', freeBadge: '5 CLIPES GRÁTIS', getStarted: 'Começar', signIn: 'Entrar', account: 'Conta', billing: 'Faturamento', api: 'API', help: 'Ajuda', logout: 'Sair', language: 'Idioma', latestModels: 'Modelos recentes', seeGallery: 'Ver a galeria', heroHtml: 'O que você vai <em>criar?</em>', promptPh: 'Descreva seu vídeo…', valueStrip: 'Cinco clipes grátis. Os pagos não têm marca de água. Seu saldo nunca vence.', faqTitle: 'Perguntas', ready: 'Você está pronto?', starTitle: 'Qual IA faz os melhores vídeos?', starSub: 'Todo tipo de clipe, classificado por votos cegos sobre imagem, movimento e som.', starVoteTitle: 'Escolha o melhor clipe. Os modelos ficam ocultos até você votar.' },
+};
+let mfLang = 'en';
+try { mfLang = localStorage.getItem('mf-lang') || 'en'; } catch (e) {}
+if (!MF_I18N[mfLang]) mfLang = 'en';
+function mfT(key) {
+  return (MF_I18N[mfLang] && MF_I18N[mfLang][key])
+    || MF_I18N.en[key] || key;
+}
+function mfApplyLang() {
+  document.documentElement.lang = mfLang;
+  const set = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = mfT(key);
+  };
+  set('nav-explore', 'explore');
+  set('nav-pricing-text', 'pricing');
+  set('nav-pricing-badge', 'freeBadge');
+  set('nav-get-started', 'getStarted');
+  set('faq-get-started', 'getStarted');
+  set('menu-library', 'library');
+  set('menu-characters', 'characters');
+  set('menu-account', 'account');
+  set('menu-billing', 'billing');
+  set('menu-api', 'api');
+  set('menu-logout', 'logout');
+  set('faq-title', 'faqTitle');
+  set('faq-ready-line', 'ready');
+  set('starchart-title', 'starTitle');
+  set('starchart-sub', 'starSub');
+  set('starchart-vote-title', 'starVoteTitle');
+  set('tab-create', 'create');
+  set('tab-clip', 'clip');
+  set('tab-clone', 'clone');
+  const signin = document.getElementById('nav-signin');
+  if (signin) signin.setAttribute('aria-label', mfT('signIn'));
+  const langBtn = document.getElementById('lang-btn');
+  if (langBtn) langBtn.setAttribute('aria-label', mfT('language'));
+  const helpLink = document.querySelector('#profile-menu a[href="/help"]');
+  if (helpLink) helpLink.textContent = mfT('help');
+  const mc = document.getElementById('mast-create');
+  if (mc) for (const n of mc.childNodes) {
+    if (n.nodeType === 3 && n.textContent.trim())
+      n.textContent = mfT('create');
+  }
+  const hero = document.querySelector('.mfx-hero h1');
+  if (hero) hero.innerHTML = mfT('heroHtml');
+  const pr = document.getElementById('prompt');
+  if (pr) pr.placeholder = mfT('promptPh');
+  const mh = document.querySelector('.models-head h3');
+  if (mh) mh.textContent = mfT('latestModels');
+  const mg = document.querySelector('.models-head a');
+  if (mg) mg.textContent = mfT('seeGallery');
+  const vs = document.getElementById('value-strip');
+  if (vs) vs.textContent = mfT('valueStrip');
+  const navSpan = (sel, key) => document
+    .querySelectorAll(sel)
+    .forEach(el => { el.textContent = mfT(key); });
+  navSpan('.mf-bottomnav [data-mfnav="tab-create"] span', 'create');
+  navSpan('.mf-bottomnav [data-mfnav="tab-clip"] span', 'clip');
+  navSpan('.mf-bottomnav [data-mfnav="tab-clone"] span', 'clone');
+  navSpan('.mf-bottomnav a[href="/gallery"] span', 'gallery');
+  navSpan('.mf-bottomnav a[href="/library"] span', 'library');
+  document.querySelectorAll('#lang-menu button').forEach(b =>
+    b.classList.toggle('on', b.dataset.lang === mfLang));
+}
+function closeLangMenu() {
+  const m = document.getElementById('lang-menu');
+  if (m) m.style.display = 'none';
+  const b = document.getElementById('lang-btn');
+  if (b) b.setAttribute('aria-expanded', 'false');
+}
+{
+  const langBtn = document.getElementById('lang-btn');
+  const langMenu = document.getElementById('lang-menu');
+  if (langBtn && langMenu) {
+    langBtn.onclick = e => {
+      e.stopPropagation();
+      const open = langMenu.style.display !== 'none';
+      langMenu.style.display = open ? 'none' : 'flex';
+      langBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    };
+    document.addEventListener('click', e => {
+      const w = document.getElementById('lang-wrap');
+      if (w && !w.contains(e.target)) closeLangMenu();
+    });
+    langMenu.querySelectorAll('button').forEach(b => {
+      b.onclick = () => {
+        mfLang = b.dataset.lang || 'en';
+        try { localStorage.setItem('mf-lang', mfLang); } catch (e) {}
+        mfApplyLang();
+        closeLangMenu();
+      };
+    });
+  }
+  mfApplyLang();
+}
+
+// ---- Star Chart (2026-12-22): the leaderboard under the
+// model rail. Scores come from /api/star-chart, which
+// computes them from the votes recorded server side; the
+// chart re-reads on every page load and after every vote,
+// so what shows is always the current count. Voting is a
+// blind pair of real gallery clips: the pair payload
+// carries no model names, and the answer names both
+// models only after the vote lands.
+let mfStarPair = [];
+function mfStarBars(rows, totalVotes) {
+  const box = $('starchart-bars');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!rows.length) {
+    box.innerHTML = '<p class="muted">No models to rank yet.</p>';
+    return;
+  }
+  const scores = rows.map(r => r.score);
+  const max = Math.max(...scores);
+  const min = Math.min(...scores);
+  const span = Math.max(1, max - min);
+  for (const r of rows) {
+    const col = document.createElement('div');
+    col.className = 'starchart-col';
+    col.title = r.label + ' · Score ' + r.score
+      + (r.votes ? ' · Win rate ' + r.win_rate + '%' : '')
+      + ' · ' + r.votes + (r.votes === 1 ? ' vote' : ' votes');
+    const lab = document.createElement('span');
+    lab.className = 'starchart-lab';
+    const labId = (typeof window !== 'undefined' && window.mfLabFor)
+      ? window.mfLabFor(r.id) : r.lab;
+    if (labId) {
+      const img = document.createElement('img');
+      img.src = mfLogoUrl(labId);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('error', () => {
+        img.remove();
+        lab.textContent = (r.label || '?').charAt(0);
+      });
+      lab.appendChild(img);
+    } else {
+      lab.textContent = (r.label || '?').charAt(0);
+    }
+    const sc = document.createElement('span');
+    sc.className = 'starchart-score';
+    sc.textContent = String(r.score);
+    const bar = document.createElement('div');
+    bar.className = 'starchart-bar';
+    bar.style.height = (34 + 110 * (r.score - min) / span) + 'px';
+    const nm = document.createElement('span');
+    nm.className = 'starchart-name';
+    nm.textContent = r.label;
+    col.appendChild(lab);
+    col.appendChild(sc);
+    col.appendChild(bar);
+    col.appendChild(nm);
+    box.appendChild(col);
+  }
+  const note = $('starchart-note');
+  if (note) note.textContent = totalVotes
+    ? totalVotes + (totalVotes === 1 ? ' vote' : ' votes')
+      + ' counted so far. The chart updates with every vote.'
+    : 'No votes yet. Pick a clip below and start the chart.';
+}
+async function mfStarLoadPair() {
+  const box = $('starchart-pair');
+  if (!box) return;
+  box.innerHTML = '';
+  try {
+    const r = await api('/api/star-chart/pair');
+    mfStarPair = (r && r.pair) || [];
+  } catch (e) { mfStarPair = []; }
+  if (mfStarPair.length < 2) {
+    box.innerHTML = '<p class="muted">The gallery needs two clips '
+      + 'from different models before voting opens.</p>';
+    return;
+  }
+  mfStarPair.forEach((item, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'starchart-pick';
+    const v = document.createElement('video');
+    v.src = item.file_url;
+    if (item.poster_url) v.poster = item.poster_url;
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = 'metadata';
+    b.appendChild(v);
+    const s = document.createElement('span');
+    s.textContent = 'Pick this clip';
+    b.appendChild(s);
+    b.addEventListener('mouseenter', () => v.play().catch(() => {}));
+    b.addEventListener('mouseleave', () => v.pause());
+    b.addEventListener('click', () => mfStarVote(idx));
+    box.appendChild(b);
+  });
+}
+async function mfStarVote(idx) {
+  if (!currentUser) {
+    openAuthPanel();
+    msg('starchart-msg',
+      'Sign in to vote. Your pick counts once you are in.', 'err');
+    return;
+  }
+  const winner = mfStarPair[idx];
+  const loser = mfStarPair[1 - idx];
+  if (!winner || !loser) return;
+  try {
+    const r = await api('/api/star-chart/vote', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        winner_id: winner.id, loser_id: loser.id }),
+    });
+    msg('starchart-msg',
+      r.winner + ' beat ' + r.loser + '. The chart moved.', 'ok');
+    mfStarBars(r.rows || [], r.total_votes || 0);
+    mfStarLoadPair();
+  } catch (e) { msg('starchart-msg', errText(e), 'err'); }
+}
+async function mfStarInit() {
+  if (!$('starchart-bars')) return;
+  try {
+    const r = await api('/api/star-chart');
+    if (r && r.name)
+      $('star-chart').setAttribute('aria-label', r.name);
+    mfStarBars((r && r.rows) || [], (r && r.total_votes) || 0);
+  } catch (e) { /* the chart reloads on the next visit */ }
+  mfStarLoadPair();
+}
+{
+  const faqBtn = document.getElementById('faq-get-started');
+  if (faqBtn) faqBtn.onclick = e => {
+    e.preventDefault();
+    openAuthPanel();
+  };
+  mfStarInit();
 }
 function mfRefreshModelThumbs() {
   // The gallery index can land after the rail was built
@@ -55960,7 +56653,7 @@ let charactersCache = [];
 function blankState() {
   return { id: 0, task: 0, text: '', lyricsText: '', values: {},
     raw: {}, files: [], start: null, end: null, enhance: true,
-    enhancer: 0, lyrics: false, tab: '', charId: '', elems: [],
+    enhancer: 0, lyrics: false, tab: '', charId: '', charIds: [], elems: [],
     look: {}, tpl: 'title', drama: null, quote: null,
     undo: [], scenes: [], index: 0, cache: null, portraitFiles: [],
     taskDrafts: {} };
@@ -56247,10 +56940,12 @@ function strip() {
       + btn('edit:Sound', ic('audio') + 'Music & speech' + (sndOn ? ' · On' : ''), 'mini')
       + btn('soundtrack', 'Video sound tools', 'mini');
     if (videoCharOk(x))
-      charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
+      charChip = btn('edit:Characters', ic('person') + 'Characters'
+        + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
       || x.pid === 'soul_id')) {
-    charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
+    charChip = btn('edit:Characters', ic('person') + 'Characters'
+      + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else {
     const names = groupNames();
     const last = names[names.length - 1];
@@ -56280,8 +56975,8 @@ function strip() {
   }
   if (charChip) {
     const at = segs.findIndex(e2 => e2.role === 'Reference');
-    if (at >= 0) segs.splice(at, 0, { role: 'Character', html: charChip });
-    else segs.push({ role: 'Character', html: charChip });
+    if (at >= 0) segs.splice(at, 0, { role: 'Characters', html: charChip });
+    else segs.push({ role: 'Characters', html: charChip });
   }
   const chips = segs.map(e2 => e2.html).join('');
   const parked = allItems().length - cur.length;
@@ -56339,7 +57034,7 @@ function chooseMode(i) {
 function stashModel() {
   const cache = s.cache || (s.cache = {});
   cache[s.id] = { values: s.values, raw: s.raw, files: s.files,
-    start: s.start, end: s.end, charId: s.charId, elems: s.elems,
+    start: s.start, end: s.end, charId: s.charId, charIds: s.charIds, elems: s.elems,
     look: s.look, tpl: s.tpl, drama: s.drama, quote: s.quote,
     lyrics: s.lyrics, lyricsText: s.lyricsText };
 }
@@ -56348,12 +57043,13 @@ function applyModel(id) {
   if (c) {
     s.values = c.values; s.raw = c.raw; s.files = c.files;
     s.start = c.start; s.end = c.end; s.charId = c.charId;
+    s.charIds = c.charIds || (c.charId ? [c.charId] : []);
     s.elems = c.elems; s.look = c.look; s.tpl = c.tpl;
     s.drama = c.drama; s.quote = c.quote; s.lyrics = c.lyrics;
     s.lyricsText = c.lyricsText;
   } else {
     s.values = {}; s.raw = {}; s.files = []; s.start = null; s.end = null;
-    s.charId = ''; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
+    s.charId = ''; s.charIds = []; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
     s.lyrics = false; s.lyricsText = '';
     if (entry().titleCards) s.tpl = 'title';
   }
@@ -56515,12 +57211,14 @@ function videoGroups(x) {
     ['Emotion', 'emotion'], ['Lighting', 'lighting'], ['Color', 'palette']];
   g.Look = lookSlots.map(([label, slot]) => ({
     label, kind: 'looksel', slot,
-    values: ['Any'].concat(LOOKS[slot] || []) }));
+    values: ['Any'].concat((LOOKS[slot] || []).slice()
+      .sort((a, b) => a.localeCompare(b))) }));
   const lensSlots = [['Camera', 'camera_body'], ['Lens', 'lens'],
     ['Focal length', 'focal'], ['Aperture', 'aperture']];
   g.Lens = lensSlots.map(([label, slot]) => ({
     label, kind: 'looksel', slot,
-    values: ['Any'].concat(LOOKS[slot] || []) }));
+    values: ['Any'].concat((LOOKS[slot] || []).slice()
+      .sort((a, b) => a.localeCompare(b))) }));
   if (x.house) {
     g.Effects = [selField('Effect', ['None'].concat(FX.map(e => e.name)),
       { raws: [null].concat(FX.map(e => e.id)), def: 'None', defRaw: null, key: 'effect' })];
@@ -56544,7 +57242,7 @@ function videoGroups(x) {
   // The Cast group rides only the lanes that accept a
   // character (Jack, 2026-12-19), the same gate as the
   // strip's Character chip and the Image side's group.
-  if (videoCharOk(x)) g.Character = characterFields();
+  if (videoCharOk(x)) g.Characters = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (x.pid === 'kling4' && legacyRes) {
     if (legacyRes.native_audio) model.push({ label: 'Native audio', kind: 'toggle', key: 'native_audio', def: 'Off', defRaw: false });
@@ -56560,16 +57258,34 @@ function videoGroups(x) {
   if (model.length) g.Model = model;
   return g;
 }
+function pickCharacter(id) {
+  // The picked set (2026-12-22): the first pick leads and
+  // keeps the full role the single pick always had. Every
+  // later pick rides as an added character. s.charId
+  // mirrors the lead, so every reader of the single pick
+  // sees the same value it always saw.
+  if (!id) return;
+  if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
+  if (!s.charIds.includes(id)) s.charIds.push(id);
+  s.charId = s.charIds[0] || '';
+}
+function unpickCharacter(id) {
+  if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
+  const lead = s.charIds[0];
+  s.charIds = s.charIds.filter(x => x !== id);
+  s.charId = s.charIds[0] || '';
+  if (lead !== s.charId) s.elems = [];
+}
 function characterFields() {
-  const out = [{ label: 'Cast', kind: 'character' }];
+  const out = [{ label: 'Characters', kind: 'characters' }];
   const c = charactersCache.find(ch => ch.id === s.charId);
   if (c && c.elements && c.elements.length) {
-    out.push({ label: 'Character elements', kind: 'checks',
+    out.push({ label: 'Elements', kind: 'checks',
       values: c.elements.map(e => e.kind + ': ' + e.name),
       raws: c.elements.map(e => e.id) });
   }
-  out.push({ label: 'Character name', kind: 'text', key: 'char_name', maxChars: 60 });
-  out.push({ label: 'Character notes', kind: 'text', key: 'char_notes', maxChars: 500 });
+  out.push({ label: 'New character name', kind: 'text', key: 'char_name', maxChars: 60 });
+  out.push({ label: 'New character notes', kind: 'text', key: 'char_notes', maxChars: 500 });
   out.push({ label: 'Portrait', kind: 'portrait' });
   return out;
 }
@@ -56592,7 +57308,7 @@ function imageGroups(x) {
   // ref-cap gate alone would leave its picker row with no
   // way to attach the character it exists to render.
   if (imageRefCap(x) > 0 || x.pid === 'soul_id')
-    g.Character = characterFields();
+    g.Characters = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (model.length) g.Model = model;
   return g;
@@ -56688,7 +57404,7 @@ function dramaGroups() {
     { label: 'Drafting model', kind: 'enhancer', key: 'draft_model' },
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
-function groups(x) {
+function groupsUnsorted(x) {
   let g;
   if (mode === 0) {
     if (x.template) return templateGroups(x);
@@ -56712,6 +57428,25 @@ function groups(x) {
   }
   return g;
 }
+// Alphabetical settings (Jack, 2026-12-22): every
+// settings list in the composer, in every mode, reads in
+// alphabetical order by label: the group tabs and the
+// fields inside each group. Sorting is presentational
+// only. Fields are keyed by label and control id
+// everywhere they are read, so no stored value, default,
+// or payload changes; ordered scales inside a field
+// (resolutions, lengths, sizes) keep their schema order.
+function sortGroups(g) {
+  const out = {};
+  const keys = Object.keys(g)
+    .sort((a, b) => a.localeCompare(b));
+  for (const k of keys) {
+    out[k] = g[k].slice().sort((a, b) =>
+      String(a.label || '').localeCompare(String(b.label || '')));
+  }
+  return out;
+}
+function groups(x) { return sortGroups(groupsUnsorted(x)); }
 function spec(x, name) { return groups(x)[name] || []; }
 function groupNames() { return Object.keys(groups(entry())); }
 function defaultFor(f) {
@@ -56724,6 +57459,11 @@ function defaultFor(f) {
   return '';
 }
 function fieldVal(f) {
+  if (f.kind === 'characters') {
+    const names = (s.charIds || []).map(id =>
+      (charactersCache.find(ch => ch.id === id) || {}).name).filter(Boolean);
+    return names.length ? names.join(', ') : 'None';
+  }
   if (f.kind === 'character') {
     const c = charactersCache.find(ch => ch.id === s.charId);
     return c ? c.name : 'None';
@@ -56755,6 +57495,7 @@ function fieldVal(f) {
   return v !== undefined && v !== null ? v : defaultFor(f);
 }
 function fieldRaw(f) {
+  if (f.kind === 'characters') return (s.charIds || []).slice();
   if (f.kind === 'character') return s.charId || '';
   if (f.kind === 'enhancer') return ENH.length ? ENH[s.enhancer].id : '';
   if (f.kind === 'motion') return s.raw['Camera moves'] || [];
@@ -56851,7 +57592,7 @@ function edit(tab, keep) {
   if (!names.length) return;
   if (!keep) {
     editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
-      look: s.look, charId: s.charId, elems: s.elems, tpl: s.tpl,
+      look: s.look, charId: s.charId, charIds: s.charIds, elems: s.elems, tpl: s.tpl,
       lyrics: s.lyrics, portraitFiles: s.portraitFiles,
       enhancer: s.enhancer });
     lastFocus = document.activeElement;
@@ -56978,6 +57719,26 @@ function renderField(f) {
       `<button data-check="${n}" data-v="${esc(o)}" aria-pressed="${(s.elems || []).includes(f.raws[f.values.indexOf(o)])}">${esc(o)}</button>`).join('')}</div>`;
   } else if (f.kind === 'longtext') {
     el = `<textarea ${attr} rows="3" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>${esc(v)}</textarea>`;
+  } else if (f.kind === 'characters') {
+    // The cast picker (2026-12-22): picked characters sit
+    // on top as chips with an × to take one out, and every
+    // saved character below is one tap to add or remove.
+    // The first pick leads. Making a new one lives in
+    // this same group, in the fields under this one.
+    const picked = (s.charIds || [])
+      .map(id => charactersCache.find(c => c.id === id)).filter(Boolean);
+    const chips = picked.length
+      ? `<div class="group charpicked">${picked.map(c =>
+          `<button type="button" data-char-remove="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">${esc(c.name)} ×</button>`).join('')}</div>`
+      : '';
+    const rows = charactersCache.length
+      ? `<div class="group charlist">${charactersCache.map(c => {
+          const on = (s.charIds || []).includes(c.id);
+          return `<button type="button" data-char-toggle="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(c.name)}</button>`;
+        }).join('')}</div>`
+      : '<p class="fhint">No saved characters yet. Create one below.</p>';
+    el = chips + rows
+      + '<p class="fhint">Tap a name to add it. Tap again to take it out. The first one leads.</p>';
   } else if (f.kind === 'character') {
     const opts = ['None'].concat(charactersCache.map(c => c.name));
     el = `<select ${attr}>${opts.map(o =>
@@ -57077,6 +57838,7 @@ function exitEdit(save) {
       const snap = JSON.parse(editSnapshot);
       s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
       s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
+      s.charIds = snap.charIds || (snap.charId ? [snap.charId] : []);
       s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
       if (snap.enhancer != null) s.enhancer = snap.enhancer;
     } catch (e) {}
@@ -57651,6 +58413,8 @@ function charFields(body) {
   if (s.charId) {
     body.character_id = s.charId;
     if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();
+    const extras = (s.charIds || []).filter(id => id !== s.charId);
+    if (extras.length) body.extra_character_ids = extras;
   }
   return body;
 }
@@ -58289,7 +59053,7 @@ function saveDraft() {
         taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
-        charId: st.charId, elems: st.elems, look: st.look, tpl: st.tpl,
+        charId: st.charId, charIds: st.charIds, elems: st.elems, look: st.look, tpl: st.tpl,
         files: (st.files || []).filter(f => !f.dataUrl || !f.dataUrl.startsWith('data:'))
           .map(f => ({ name: f.name, kind: f.kind, role: f.role,
             url: f.url, dataUrl: f.dataUrl, plural: f.plural, note: f.note || '', seconds: f.seconds || '' }))
@@ -58379,7 +59143,7 @@ function movie() {
     btn('shot:' + i, 'Scene ' + (i + 1) + `<span class="grow ellipsis">${esc(sc.text || 'Write a prompt')}</span>` + esc(sc.length || ''), 'row', flag(s.index === i))).join('');
   openSheet('Make a movie', `<div class="stack">
     <p>Build your shots in order. Each scene keeps its own prompt and duration. Steps 1 and 2 set the shots up, step 4 joins them into one movie.</p>
-    ${btn('cast', '1 · Character', 'row')}
+    ${btn('cast', '1 · Characters', 'row')}
     ${btn('frame', '2 · Start frame and product', 'row')}
     <p class="group-label">3 · Scenes</p>
     ${rows}
@@ -58580,7 +59344,7 @@ async function saveCharacterFromEditor() {
     const c = await post('/api/characters', body);
     await refreshCharacters();
     const created = (c && (c.character || c)) || {};
-    if (created.id) s.charId = created.id;
+    if (created.id) pickCharacter(created.id);
     edit(s.tab, true);
     draw();
     toast('Saved to Characters');
@@ -58605,7 +59369,7 @@ async function saveCharacter() {
     const c = await post('/api/characters', body);
     await refreshCharacters();
     const created = (c && (c.character || c)) || {};
-    if (created.id) s.charId = created.id;
+    if (created.id) pickCharacter(created.id);
     closeSheet();
     draw();
     toast(name.trim() + ' is saved and picked. Your setup is still here.');
@@ -58657,7 +59421,11 @@ function restoreIntoComposer(d) {
     s.text = b.prompt || '';
     restoreControls(b.controls);
     if (b.image_size) restoreImageSize(b.image_size);
-    if (b.character_id) s.charId = b.character_id;
+    if (b.character_id) {
+      s.charIds = [b.character_id].concat(
+        (b.extra_character_ids || []).filter(id => id !== b.character_id));
+      s.charId = b.character_id;
+    }
   } else if (d.kind === 'audio') {
     mode = 2; s = states[2];
     const i = AUDIOS.findIndex(v => v.pid === b.audio_model);
@@ -58708,7 +59476,11 @@ function restoreIntoComposer(d) {
     if (b.caption_style) setKeyedValue('caption_style', b.caption_style);
     if (b.lower_third_name) setKeyedValue('lt_name', b.lower_third_name);
     if (b.lower_third_sub) setKeyedValue('lt_sub', b.lower_third_sub);
-    if (b.character_id) s.charId = b.character_id;
+    if (b.character_id) {
+      s.charIds = [b.character_id].concat(
+        (b.extra_character_ids || []).filter(id => id !== b.character_id));
+      s.charId = b.character_id;
+    }
     if (b.character_element_ids) s.elems = b.character_element_ids.slice();
     if (b.camera_presets) s.raw['Camera moves'] = b.camera_presets.slice();
     if (b.camera_look) s.look = Object.assign({}, b.camera_look);
@@ -58979,7 +59751,7 @@ function mfxAction(a, b, d) {
       closeSheet();
       const x = entry();
       if (x.template || x.shorts || x.drama) setModel(defaultVideoIdx());
-      edit('Character');
+      edit('Characters');
       break;
     }
     case 'frame': {
@@ -59038,6 +59810,20 @@ document.addEventListener('click', e => {
       edit(s.tab, true);
       draw();
     }
+    return;
+  }
+  if (el && el.dataset && el.dataset.charToggle) {
+    const id = el.dataset.charToggle;
+    if ((s.charIds || []).includes(id)) unpickCharacter(id);
+    else pickCharacter(id);
+    edit(s.tab, true);
+    draw();
+    return;
+  }
+  if (el && el.dataset && el.dataset.charRemove) {
+    unpickCharacter(el.dataset.charRemove);
+    edit(s.tab, true);
+    draw();
     return;
   }
   if (!el || !el.dataset || !el.dataset.action) return;

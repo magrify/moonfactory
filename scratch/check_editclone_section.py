@@ -660,7 +660,7 @@ retry = func_src("retry_job")
 check('"hook_clip"' in retry and '"ec_character"' in retry,
       "retry would rebuild a Clone step as a generation")
 pub = func_src("public_job")
-for label in ('"Source video"', '"Hook"', '"Character"'):
+for label in ('"Source video"', '"Hook"', '"Characters"'):
     check(label in pub, f"public_job has no {label} label")
 
 # -- library picker copy control (restored, 2026-11-27) ---------------------
