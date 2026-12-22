@@ -543,6 +543,32 @@ check(auth_block.count('class="auth-card"') == 1
       "the sign in contents do not sit inside the one card")
 check('class="auth-card"' in app.AUTH_HTML,
       "the standalone sign in page lost the card")
+# The card's brand lockup is the header's own (Jack,
+# 2026-12-22): the moon mark beside the Moonfactory
+# wordmark in the header's markup and colors (.logo),
+# never the lone mark in a tile above the heading.
+check('class="auth-tile"' not in auth_block
+      and ".auth-tile{" not in SRC,
+      "the lone mark tile is back on the sign in card")
+lockup = ('<span class="logo auth-logo">'
+          '<svg width="27" height="27" viewBox="0 0 48 48"')
+check(auth_block.count(lockup) == 1
+      and "<span>Moon<em>factory</em></span>" in auth_block
+      and auth_block.find('class="auth-mark"')
+      < auth_block.find('id="auth-heading"'),
+      "the sign in card lost the header brand lockup "
+      "over its heading")
+check('class="logo auth-logo"' in app.AUTH_HTML,
+      "the standalone sign in page lost the header lockup")
+header_lockup = app._HEADER_HTML.split(
+    '<a class="logo" href="/">', 1)[1].split("</a>", 1)[0]
+card_lockup = (auth_block.split(
+    '<span class="logo auth-logo">', 1)[1].split(
+    "</span></div>", 1)[0]
+    if '<span class="logo auth-logo">' in auth_block else "")
+check(card_lockup.strip() == header_lockup.strip(),
+      "the card lockup artwork or wordmark differs from "
+      "the header's")
 media_line = next(
     (ln for ln in SRC.splitlines()
      if ".starchart-pair{grid-template-columns:1fr}" in ln), "")

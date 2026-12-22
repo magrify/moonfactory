@@ -2,8 +2,11 @@
 and the Google social sign-in behind it (Jack, 2026-11-25).
 
 Rules pinned here:
-- The dialog carries the design Jack pointed at: the Play
-  Hollow mark centered in a tile, a bold Create your account
+- The dialog carries the design Jack pointed at: the
+  header's brand lockup centered over the heading (the
+  moon mark beside the Moonfactory wordmark, header
+  colors; the lone mark in a tile was replaced on Jack's
+  order, 2026-12-22), a bold Create your account
   heading, an Already have an account? Sign in toggle line
   that swaps the dialog between create and sign in modes, a
   Continue with Google pill, an OR hairline divider, a
@@ -75,9 +78,15 @@ def func_src(name):
 # -- the dialog carries the design ------------------------------
 auth = HTML.split('<div id="auth"', 1)[1].split(
     '<div id="adult-gate"', 1)[0]
-check('class="auth-tile"' in auth
-      and "M23.3 8A16 16 0 1 0 32.6 37.5" in auth,
-      "the Play Hollow mark sits centered in its tile")
+check('class="auth-tile"' not in auth,
+      "the lone mark in a tile is gone from the dialog "
+      "(header lockup, Jack, 2026-12-22)")
+check('class="logo auth-logo"' in auth
+      and "M23.3 8A16 16 0 1 0 32.6 37.5" in auth
+      and "<span>Moon<em>factory</em></span>" in auth,
+      "the header brand lockup tops the dialog: the moon "
+      "mark beside the Moonfactory wordmark in the "
+      "header's own markup and colors")
 check('<h2 id="auth-heading">Create your account</h2>' in auth,
       "the dialog opens on the Create your account heading")
 check('<span id="auth-toggle-text">Already have an account?</span>'

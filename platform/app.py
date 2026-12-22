@@ -45059,8 +45059,11 @@ _CSS = """
   .switch input:disabled + .track{opacity:.45}
   .switch input:focus-visible + .track{outline:2px solid var(--accent-bright);outline-offset:2px}
   /* Sign-in dialog (PhotoStudioGen shape, Jack, 2026-11-25):
-     the Play Hollow mark centered in a quiet tile over a bold
-     heading, a create / sign in toggle line under it, full
+     the header's own brand lockup centered over a bold
+     heading (the moon mark beside the Moonfactory wordmark
+     in the header's colors — Jack, 2026-12-22, replacing
+     the lone mark in a tile), a create / sign in toggle
+     line under it, full
      width provider pills with the provider mark at the left,
      a hairline OR divider, and the email path as one more
      pill that opens the form this dialog has always carried.
@@ -45073,16 +45076,16 @@ _CSS = """
      backdrop over the page, and the whole dialog inside
      one contained card (.auth-card, 480px at most) that
      sits centered on the page instead of sprawling across
-     it. The mark tile stays directly over the heading,
-     both centered in the card. Closing or completing
-     sign in returns to the studio exactly as it was. */
+     it. The brand lockup (.logo, the header's component)
+     stays directly over the heading, both centered in the
+     card. Closing or completing sign in returns to the
+     studio exactly as it was. */
   #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:rgba(5,5,10,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);overflow-y:auto;padding:28px 16px;display:flex}
   .auth-card{margin:auto;width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 30px 24px;box-shadow:0 34px 90px rgba(0,0,0,.62)}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
   .auth-back-row{margin:0 0 4px;display:flex}
   .auth-back-btn{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:6px 8px 6px 2px;border-radius:9px}
   .auth-back-btn:hover{background:rgba(255,255,255,.06)}
-  .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
   #auth h2{text-align:center;font-size:29px;letter-spacing:-.025em;margin:0 0 8px}
   .auth-toggle{text-align:center;margin:0 0 6px;font-size:14.5px}
   .auth-toggle a{font-weight:700;color:var(--ink);text-decoration:none}
@@ -47991,7 +47994,7 @@ APP_HTML = (
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
  <div class="auth-card">
   <p class="auth-back-row"><button class="auth-back-btn" id="auth-back-top" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></p>
-  <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
+  <div class="auth-mark"><span class="logo auth-logo"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div>
   <h2 id="auth-heading">Get started with Moonfactory</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
   <p class="muted" id="auth-intro">Sign in and your video starts.</p>
