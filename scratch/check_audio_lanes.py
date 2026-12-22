@@ -264,6 +264,61 @@ check(suno.get("custom_mode") is False and suno.get("model") is None
       or suno.get("suno_model") == "V6",
       "Open Suno defaults must ride along for the Kie task")
 
+# --- Length controls (2026-12-22) -----------------------------------
+# Exactly two lanes take a length the customer picks, each
+# on its provider's own schema: Open Suno (the Kie
+# duration, custom mode only) and Sonilo text sound
+# effects (the fal duration). fal's live OpenAPI document
+# for Seed Audio 1.5 (read 2026-12-22) carries no duration
+# field, so the Seed Audio pair declares none, and
+# neither does any other lane: speech follows its text,
+# the upload family follows its source recording, and the
+# video sound lanes follow their video.
+for lane_id in LANES:
+    ids = [r["id"] for r in
+           (controls.audio_entry(lane_id) or {}).get("controls") or ()]
+    check(("duration" in ids) == (lane_id in ("open_suno",
+                                              "sonilo_text_sfx")),
+          f"{lane_id} length control presence drifted: {ids}")
+
+
+def _record(lane_id, cid):
+    for record in (controls.audio_entry(lane_id) or {}
+                   ).get("controls") or ():
+        if record["id"] == cid:
+            return record
+    return {}
+
+
+suno_dur = _record("open_suno", "duration")
+check(suno_dur.get("type") == "int" and suno_dur.get("min") == 10
+      and suno_dur.get("max") == 360
+      and suno_dur.get("submit") == {"builder": "kie",
+                                     "field": "duration"},
+      f"Open Suno length record drifted: {suno_dur}")
+sonilo_dur = _record("sonilo_text_sfx", "duration")
+check(sonilo_dur.get("type") == "number"
+      and sonilo_dur.get("min") == 0.5
+      and sonilo_dur.get("max") == 180
+      and sonilo_dur.get("step") == 0.5
+      and sonilo_dur.get("submit") == {"builder": "fal",
+                                       "field": "duration"},
+      f"Sonilo length record drifted: {sonilo_dur}")
+picked_fx = controls.validate_audio(
+    "sonilo_text_sfx", {"controls": {"duration": 12.5}})
+fx_payload = {"prompt": "rain"}
+controls.apply_controls(fx_payload, "audio", "sonilo_text_sfx",
+                        picked_fx, "fal")
+check(fx_payload.get("duration") == 12.5,
+      f"a picked Sonilo length must reach the fal payload: {fx_payload}")
+unpicked_fx = controls.validate_audio(
+    "sonilo_text_sfx", {"controls": {}})
+fx_payload2 = {"prompt": "rain"}
+controls.apply_controls(fx_payload2, "audio", "sonilo_text_sfx",
+                        unpicked_fx, "fal")
+check("duration" not in fx_payload2,
+      "an unpicked Sonilo length must stay home")
+
 # --- Reference declarations (2026-12-19) ------------------------------
 def declared(lane_id):
     return controls.public_audio(lane_id).get("inputs") or {}
@@ -353,7 +408,7 @@ for needle in ('@web.post("/api/audio/quote")',
 WANTED = {"_audio_ext", "_fal_audio_delivery", "_submit_provider_audio",
           "_settle_provider_audio", "_fail_provider_audio",
           "mirror_provider_audio", "_audio_file_seconds",
-          "_kie_audio_input", "_kie_host_ref",
+          "_kie_audio_input", "_kie_host_ref", "_audio_bill",
           "_audio_references", "_audio_require_refs",
           "_audio_input_seconds", "_probe_audio_seconds"}
 funcs = {}
@@ -702,6 +757,47 @@ check(job["status"] == "done", "Sonilo job must settle done")
 check(job["audio_charge_cents"] == 67.5,
       f"Sonilo must settle at 60 delivered seconds: "
       f"{job['audio_charge_cents']}")
+
+# Sonilo text sound effects: the picked length rides the
+# fal payload, and the bill holds at the pick, because fal
+# bills this endpoint per second of the duration it is
+# handed (its own model page, read 2026-12-22). No pick
+# keeps the maximum hold, the owner pays raw at the pick,
+# and a length handed to a lane that declares none (Seed
+# Audio 1.5, whose live fal schema has no such field)
+# changes nothing.
+bill = ns["_audio_bill"]({}, "sonilo_text_sfx", "rain",
+                         picked={"duration": 12.5})
+check(bill["quantity"] == 12.5 and bill["hold"] is True
+      and bill["raw_cents"] == 2.25
+      and bill["charge_cents"] == pricing.audio_lane_charge_cents(
+          "sonilo_text_sfx", 12.5),
+      f"a picked Sonilo length must price the quote: {bill}")
+bill = ns["_audio_bill"]({}, "sonilo_text_sfx", "rain", picked={})
+check(bill["quantity"] == 180.0
+      and bill["charge_cents"] == pricing.audio_lane_cap(
+          "sonilo_text_sfx")[1],
+      f"an unpicked Sonilo job keeps the maximum hold: {bill}")
+bill = ns["_audio_bill"]({"is_owner": True}, "sonilo_text_sfx",
+                         "rain", picked={"duration": 12.5})
+check(bill["charge_cents"] == 2.25,
+      f"the owner pays raw at the pick: {bill}")
+bill = ns["_audio_bill"]({}, "seed_audio_15", "rain",
+                         picked={"duration": 30})
+check(bill["quantity"] == 360.0 and bill["charge_cents"] == 112.5,
+      f"a lane with no length control keeps the maximum hold: {bill}")
+job, user = fresh_job("sonilo_text_sfx", 2.8125)
+job["controls"] = controls.validate_audio(
+    "sonilo_text_sfx", {"controls": {"duration": 12.5}})
+ns["_submit_provider_audio"](job, "heavy rain on a tin roof")
+url, sent = fake.posts[-1]
+check(url == "https://queue.fal.run/sonilo/v1.1/text-to-sound-effects",
+      f"Sonilo text effects submit url drifted: {url}")
+check(sent.get("duration") == 12.5,
+      f"the picked length must reach the fal payload: {sent}")
+ns["mirror_provider_audio"](job)
+check(job["status"] == "done",
+      "Sonilo text effects job must settle done")
 
 # Voice Changer: Runway task shape, poll, settle at the price
 # the probed seconds fixed at create.

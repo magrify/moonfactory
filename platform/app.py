@@ -30252,9 +30252,28 @@ document.getElementById('login').addEventListener('submit', async event => {{
         lane = pricing.AUDIO_LANES[lane_id]
         owner = is_owner(user)
         if lane["unit"] == "output_second":
-            raw, charge = pricing.audio_lane_cap(lane_id, owner=owner)
-            return {"quantity": float(lane["max_output_seconds"]),
-                    "raw_cents": raw, "charge_cents": charge,
+            # A lane whose own schema takes a length the
+            # customer picks is held at the pick, not at the
+            # model's maximum: fal bills the one such
+            # endpoint (Sonilo text sound effects, read
+            # 2026-12-22) per second of the duration it is
+            # handed, so the quote moves with the pick
+            # exactly as the settle does. A lane with no
+            # length pick keeps the maximum hold, since the
+            # model chooses its length.
+            quantity = float(lane["max_output_seconds"])
+            picked_duration = (picked or {}).get("duration")
+            lane_entry = controls.audio_entry(lane_id) or {}
+            if picked_duration is not None and any(
+                    record.get("id") == "duration"
+                    for record in lane_entry.get("controls") or ()):
+                quantity = min(float(picked_duration), quantity)
+            raw, _debit = pricing.audio_lane_price(
+                lane_id, quantity, owner=owner)
+            return {"quantity": quantity,
+                    "raw_cents": raw,
+                    "charge_cents": pricing.audio_lane_charge_cents(
+                        lane_id, quantity, owner=owner),
                     "hold": True}
         raw_override = None
         if lane.get("raw_cents_by_control"):

@@ -1262,6 +1262,13 @@ AUDIO_CONTROLS = {
     # for both endpoints take reference audio clips and one
     # reference image, never both kinds at once. The 1.5
     # schema takes up to 6 clips, the 1.0 schema up to 3.
+    # Neither schema takes a duration: fal's live OpenAPI
+    # document for the 1.5 endpoint (read 2026-12-22) lists
+    # prompt, references, output format, sample rate, speed,
+    # volume and pitch, and no length field, whatever third
+    # party schema mirrors claim. The prompt sets the
+    # length and the lane settles on the delivered seconds,
+    # so no length control is declared here.
     "seed_audio_15": {"controls": _seed_audio_controls(),
                       "inputs": {"references": ("audios", "images"),
                                  "reference_total": 6,
@@ -1538,6 +1545,10 @@ AUDIO_CONTROLS = {
         "prompt_max": 5000},
     # Sonilo text sound effects (2026-12-19): words in, one
     # sound out, its length picked here up to three minutes.
+    # fal bills this endpoint per second of the duration it
+    # is handed (its own model page, read 2026-12-22), so
+    # the pick prices the job: the bill holds at the picked
+    # length and settles on the delivered seconds.
     "sonilo_text_sfx": {"controls": (
         {"id": "duration", "type": "number",
          "label": "Length in seconds",
