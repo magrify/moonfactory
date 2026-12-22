@@ -46425,6 +46425,7 @@ _CSS = """
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
     body.mf-guest #nav-pricing-badge{top:-7px;left:auto;right:10px;transform:none;margin-top:0}
+    body.mf-guest .models .showcase-rail .mcard2{width:auto}
     body.mf-guest header.mf-burger-open nav:not(.mast-nav){position:absolute;top:calc(100% + 8px);right:10px;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:216px;background:#14141d;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 22px 60px rgba(3,2,11,.55);z-index:80}
     body.mf-guest header.mf-burger-open #lang-wrap,body.mf-guest header.mf-burger-open #nav-signin,body.mf-guest header.mf-burger-open #nav-pricing{display:flex}
     body.mf-guest header.mf-burger-open #lang-wrap{flex-direction:column;align-items:stretch}

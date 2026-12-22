@@ -729,9 +729,12 @@ check("body.mf-guest .mfx-hero #modes { background: "
       and "body.mf-guest .mfx-hero #improve { flex: none; }"
       in SRC
       and "body.mf-guest .mfx-hero #strip { flex-wrap: wrap; "
-      "overflow: visible;" in SRC,
+      "overflow: visible;" in SRC
+      and "body.mf-guest .models .showcase-rail "
+      ".mcard2{width:auto}" in SRC,
       "the guest phone composer rows can still spill past "
-      "the card (modes row fixed, chips do not wrap)")
+      "the card (modes row fixed, chips do not wrap), or "
+      "the fixed width showcase cards still widen the page")
 check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
       and "body.mf-guest .mfx-hero .mfx-botchecks "
       "{ order: 4; margin-top: auto; }" in SRC,
