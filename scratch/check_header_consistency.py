@@ -214,12 +214,19 @@ check("#create.mf-generate::before" not in SRC
 # around, a rounded lobe dipping at the bottom, no flat
 # base), filled with the same lavender gradient as the
 # earlier clouds. The button box keeps the silhouette's
-# aspect (aspect-ratio 264/177, min-height 106px), so
-# the shape is never stretched into a smear; the SVG
-# carries explicit width/height so the narrow full
-# width row can size it by height (contain) and keep
-# the outline. The toolbar row and the card's last
-# grid row grow with the taller button.
+# aspect (aspect-ratio 264/177), so the shape is never
+# stretched into a smear; the SVG carries explicit
+# width/height so the narrow full width row can size it
+# by height (contain) and keep the outline. The toolbar
+# row and the card's last grid row grow with the button.
+# Fourth pass (Jack, 2026-12-22): the third pass box
+# (188x126, min-height 106px, padding 24px 30px 8px)
+# dwarfed the label, with a large empty gap between the
+# cloud border and the text. The box is tightened to hug
+# the content (min-width 148px, min-height 92px, balanced
+# padding 10px 20px, about 148x99 rendered) so the
+# sparkle and label sit centered in the cloud's visual
+# body, and the phone row drops to 84px tall.
 # ---------------------------------------------------------------
 _mfx_gen_rule = css_rule(".mfx-hero .primary.generate")
 check("data:image/svg+xml" in _mfx_gen_rule
@@ -234,17 +241,22 @@ check("center/100% 100% no-repeat" in _mfx_gen_rule,
       "the mfx Generate cloud is not stretched to the button box")
 check("border-radius:0" in _mfx_gen_rule
       and "aspect-ratio:264/177" in _mfx_gen_rule
-      and "min-height:106px" in _mfx_gen_rule
+      and "min-height:92px" in _mfx_gen_rule
+      and "padding:10px 20px" in _mfx_gen_rule
       and "drop-shadow" in _mfx_gen_rule,
       "the mfx Generate cloud lost its box (radius, aspect, height or glow)")
+check(".mfx-hero .generate { margin-left: auto; min-width: 148px; }" in SRC
+      and "min-width: 188px" not in css_rule(".mfx-hero .generate"),
+      "the mfx Generate cloud is not tightened to hug its label")
 check("drop-shadow" in css_rule(".mfx-hero .primary.generate:hover"),
       "the mfx Generate hover glow does not follow the cloud outline")
 check(".mfx-hero .primary.generate { padding: 0 17px; }" not in SRC
       and "padding: 9px 17px 1px" not in SRC
-      and ".mfx-hero .primary.generate { padding: 22px 17px 7px; }" in SRC,
+      and ".mfx-hero .primary.generate { padding: 22px 17px 7px; }" not in SRC
+      and ".mfx-hero .primary.generate { padding: 9px 15px; }" in SRC,
       "the narrow viewport padding strips the mfx cloud's label room")
 check("background-size: contain" in SRC
-      and ".mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; aspect-ratio: auto; height: 104px; min-height: 104px; background-size: contain; font-size: 1.025rem; }" in SRC,
+      and ".mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; aspect-ratio: auto; height: 84px; min-height: 84px; background-size: contain; font-size: 1.025rem; }" in SRC,
       "the phone width cloud is not sized by height (it would smear)")
 check(".mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }" in SRC
       and "padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;" in SRC,
