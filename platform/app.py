@@ -44564,8 +44564,8 @@ _CSS = """
   header nav a{text-decoration:none;color:var(--gray);font-size:14.5px;padding:7px 13px;border-radius:999px;transition:background .15s,color .15s}
   header nav a:hover{color:var(--ink);background:rgba(255,255,255,.06)}
   .profile{position:relative}
-  .avatar{width:34px;height:34px;border-radius:50%;background:var(--accent);color:#fff;border:0;padding:0;font:inherit;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.12);transition:background .15s}
-  .avatar:hover{background:var(--accent-bright)}
+  .avatar{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.03);color:var(--ink);border:0;padding:0;font:inherit;font-size:15px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background .15s}
+  .avatar:hover{background:rgba(255,255,255,.06)}
   .avatar img{width:100%;height:100%;object-fit:cover;display:block}
   .menu{position:absolute;right:0;top:calc(100% + 10px);z-index:60;min-width:216px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:var(--float-shadow);flex-direction:column}
   .menu a,.menu button{display:block;width:100%;box-sizing:border-box;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;padding:9px 10px;border-radius:9px;cursor:pointer;text-decoration:none}
@@ -45046,12 +45046,20 @@ _CSS = """
      the FAQ close the home page. Presentation only, on
      top of the existing surfaces and handlers.
      ============================================================ */
-  #nav-pricing{position:relative;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--line-strong);border-radius:12px}
-  #nav-pricing:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  /* Header reorder (Jack, 2026-12-22): the account icon
+     moves up beside the language button and wears its
+     exact treatment (the translucent square below, and
+     the same for the signed in avatar in the base sheet);
+     Pricing drops its border and fill to plain text; the
+     free clips badge moves from Pricing to Get started,
+     whose label now lives in its own span so the language
+     swap cannot wipe the badge. */
+  #nav-pricing{color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:8px 14px;background:transparent;border:0;border-radius:0}
+  #nav-pricing:hover{color:#fff;background:transparent}
   .price-badge{position:absolute;left:50%;top:100%;transform:translateX(-50%) rotate(-3deg);margin-top:1px;background:#ff4d8d;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;line-height:1.3}
-  .get-started-btn{padding:9px 18px;font-size:14.5px;border-radius:12px}
-  .profile-icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid transparent;background:var(--accent);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
-  .profile-icon-btn:hover{border-color:transparent;background:var(--accent-bright)}
+  .get-started-btn{position:relative;padding:9px 18px;font-size:14.5px;border-radius:12px}
+  .profile-icon-btn{width:38px;height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .15s}
+  .profile-icon-btn:hover{background:rgba(255,255,255,.06)}
   .lang-wrap{position:relative;display:inline-block}
   .lang-btn{width:38px;height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .15s}
   .lang-btn:hover{background:rgba(255,255,255,.06)}
@@ -45679,7 +45687,7 @@ _INFO_CSS = """
 _HEADER_HTML = """<header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
   <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
-  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></a><button class="btn get-started-btn" id="nav-get-started" type="button">Get started</button><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
+  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span></a><button class="btn get-started-btn" id="nav-get-started" type="button"><span id="nav-get-started-text">Get started</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button></nav>
 </header>"""
 
 # The shared header script (see its own note): the
@@ -56003,7 +56011,7 @@ function mfApplyLang() {
   set('nav-explore', 'explore');
   set('nav-pricing-text', 'pricing');
   set('nav-pricing-badge', 'freeBadge');
-  set('nav-get-started', 'getStarted');
+  set('nav-get-started-text', 'getStarted');
   set('faq-get-started', 'getStarted');
   set('menu-library', 'library');
   set('menu-characters', 'characters');
