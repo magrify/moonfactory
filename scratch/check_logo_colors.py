@@ -100,7 +100,11 @@ def check(cond, msg):
 
 
 files = {p.stem: p.read_text() for p in LOGOS.glob("*.svg")}
-check(len(files) == 43, f"expected 43 logo files, found {len(files)}")
+# The registry adds FramePack and the TBC mark for Mischief 1.
+new_marks = {"framepack", "tbc"}
+check(new_marks <= set(files), "missing FramePack or TBC logo")
+check(len(set(files) - new_marks) == 43,
+      f"expected 43 original marks plus FramePack and TBC, found {len(files)} logos")
 
 for name, text in sorted(files.items()):
     fills = set(re.findall(r'fill="([^"]+)"', text))
