@@ -45290,26 +45290,58 @@ _CSS = """
   .ec-step.done .ec-step-num{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:var(--glow)}
   .ec-step-head h3{margin:0;font-size:17.5px;letter-spacing:-.01em}
   .ec-step .helper{color:var(--faint);font-size:14px;line-height:1.55;margin:6px 0 12px}
-  /* Footer (Higgsfield-pattern rebuild, 2026-12-22, Jack:
-     "improve our footer to be like theirs too ours is messy
-     looking. dont forget or leave out any of the nonduplicate
-     footer links"): a contained band of tidy link columns
-     grouped by kind (Product, Resources, Legal) beside the
-     brand lockup, a bottom row inside the band with the
-     address on the left and the socials on the right, then a
-     separate darker utility bar carrying the centered
-     copyright line and the utility links. Every link the old
-     stacked footer carried survives; the columns replace the
-     two flat wrapping rows that overflowed small viewports. */
+  /* Footer (mega sitemap rebuild, 2026-12-22, Jack:
+     "do Moonfactory's version of this" over two shots of
+     Higgsfield's footer, with his dedupe call: "some are
+     duplicates. like help center and support"): the band is
+     now the full sitemap in Moonfactory colors. A brand
+     block on the left carries the lockup and the studio's
+     own headline as the tagline; beside it, eight real
+     groups (Create, Video Models, Image Models, Characters
+     & Soul, Platform, Resources, Company, Legal) in five
+     columns, every entry a working link (the studio
+     entries land with their mode, model or tab picked).
+     Help center appears once (it carries the support
+     contact form and email, so the old Support entry was
+     the duplicate); Explore appears once for /gallery.
+     Below the columns, the address row (address left, X
+     right), then the darker utility bar with the centered
+     copyright line and the utility links. The responsive
+     pattern is Higgsfield's own, measured off their live
+     footer: at 1280 and up the top is a row (tagline
+     block left, five true columns right, paired groups
+     stacked in a column); below 1280 the tagline takes
+     its own row and the groups flow through a 3 column
+     grid (the column wrappers go display:contents, the
+     way theirs do); on phones the grid is 2 across, the
+     tagline shrinks to 24px, and links may wrap. Two
+     deliberate deviations, both from Jack's standing
+     rules: the utility bar stays visible on phones
+     (theirs hides it; ours carries the only Terms and
+     Privacy links) and the X icon stays in the address
+     row on phones (theirs hides five text socials; ours
+     is the one real social). */
   footer{border-top:1px solid var(--line);color:var(--faint);font-size:14px}
-  .foot-band{max-width:1280px;margin:0 auto;padding:42px 24px 30px;display:flex;flex-direction:column;gap:34px}
-  .foot-cols{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:26px 34px}
+  .foot-band{max-width:1400px;margin:0 auto;padding:44px 32px 34px;display:flex;flex-direction:column;gap:44px}
+  .foot-top{display:flex;justify-content:space-between;gap:48px}
+  .foot-brandcol{flex:0 1 360px;min-width:0}
+  .foot-tag{font-size:40px;line-height:1.08;font-weight:600;letter-spacing:-.02em;color:var(--ink);margin:24px 0 0}
+  .foot-tag em{font-family:"Lora",Georgia,serif;font-style:italic;font-weight:400;color:#d1bdff}
+  .foot-groups{display:flex;gap:56px}
+  .foot-colwrap{display:flex;flex-direction:column;gap:44px;min-width:0}
   .foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-  .foot-head{color:var(--gray);font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
-  .foot-col a{color:var(--faint);text-decoration:none;padding:2px 0}
+  .foot-head{color:var(--gray);font-size:15px;font-weight:600}
+  .foot-col a{color:var(--faint);text-decoration:none;padding:3px 0;font-size:16px;white-space:nowrap}
   .foot-col a:hover{color:var(--ink)}
   .foot-base{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px}
   .foot-bar{background:rgba(255,255,255,.025);border-top:1px solid var(--line);padding:20px 24px 26px;display:flex;flex-direction:column;align-items:center;gap:14px}
+  @media(max-width:1279px){
+    .foot-top{display:grid;gap:40px}
+    .foot-brandcol{flex:none}
+    .foot-groups{display:grid;grid-template-columns:repeat(3,1fr);
+      gap:40px 32px}
+    .foot-colwrap{display:contents}
+  }
   /* Fix batch 3 (2026-12-19): the footer lockup IS the
      header lockup — same mark size, same wordmark size,
      weight, spacing and colors (Jack: the footer one was
@@ -45825,8 +45857,10 @@ _CSS = """
     /* The copyright line never wraps (Jack, 2026-12-18):
        it shrinks to fit the phone footer on one line. */
     .foot-copy{font-size:10.5px}
-    .foot-band{padding:32px 16px 24px;gap:26px}
-    .foot-cols{grid-template-columns:1fr 1fr}
+    .foot-band{padding:32px 16px 24px;gap:30px}
+    .foot-groups{grid-template-columns:1fr 1fr;gap:30px 24px}
+    .foot-tag{font-size:24px;margin-top:16px}
+    .foot-col a{white-space:normal;font-size:14px}
     .foot-bar{padding:16px 16px 20px}
     :root{--sky-h:clamp(365px,101vw,505px)}
     .mf-sky{background:linear-gradient(transparent 65%,var(--page)),url(/cinematic/sky-square.webp) center top/100% 100% no-repeat}
@@ -46350,7 +46384,7 @@ def _with_shared_header(html_text: str) -> str:
 
 _INFO_HEADER = _HEADER_HTML
 
-_INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs">API docs</a><a href="/support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer><script>
+_INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-top"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-tag">What will you <em>create?</em></p></div><div class="foot-groups"><div class="foot-colwrap"><nav class="foot-col" aria-label="Create"><span class="foot-head">Create</span><a href="/?mode=video">Video</a><a href="/?mode=image">Image</a><a href="/?mode=audio">Audio</a><a href="/?tab=clip">Clip</a><a href="/?tab=clone">Clone</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Video Models"><span class="foot-head">Video Models</span><a href="/?model=seedance">Seedance 2.5</a><a href="/?model=veo3">Veo 3.1</a><a href="/?model=kling4">Kling 4.0</a><a href="/?model=minimax_h3">MiniMax H3</a><a href="/?model=pixverse_v7">PixVerse V7</a><a href="/?model=wan2.2">Wan 2.2</a><a href="/?model=grok15">Grok Imagine Video 1.5</a><a href="/?model=hailuo23">Hailuo 2.3</a><a href="/?model=ltx23">LTX 2.3</a><a href="/?model=vidu_q4">Vidu Q4</a><a href="/?model=omni12">Gemini Omni 1.2 Flash</a></nav><nav class="foot-col" aria-label="Image Models"><span class="foot-head">Image Models</span><a href="/?model=nano_banana_pro">Nano Banana Pro</a><a href="/?model=nano_banana_3">Nano Banana 3</a><a href="/?model=seedream5pro">Seedream 5.0 Pro</a><a href="/?model=gpt_image25_flare">GPT Image 2.5 Flare</a><a href="/?model=flux2_pro">Flux 2 Pro</a><a href="/?model=house">Z-Image Turbo</a><a href="/?model=qwen_edit_unc">Qwen Image Edit</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Characters &amp; Soul"><span class="foot-head">Characters &amp; Soul</span><a href="/library#characters">Characters</a><a href="/?model=soul2">Soul 2.0</a><a href="/?model=soul_id">Soul ID</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Platform"><span class="foot-head">Platform</span><a href="/pricing">Pricing</a><a href="/api-docs">API docs</a><a href="/api-docs#agents">MCP and CLI</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/gallery">Explore</a><a href="/#star-chart">Top Models</a><a href="/help">Help center</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Company"><span class="foot-head">Company</span><a href="https://magrify.com">Magrify</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div></div></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer><script>
 (function () {
   var names = { en: 'English', es: 'Español', fr: 'Français',
     de: 'Deutsch', pt: 'Português' };
@@ -47938,7 +47972,7 @@ still be running.</li>
 <p>120 calls a minute per key. Create pace and jobs in flight
 match the website.</p>
 
-<h2>Agents and the command line</h2>
+<h2 id="agents">Agents and the command line</h2>
 <p>Agents can use remote MCP with the same key and balance. They
 can read models, quote jobs, clip owned uploads, clone owned
 videos with characters, and plan work.
@@ -48445,7 +48479,7 @@ APP_HTML = (
   </div>
 </section>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
-<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing" id="foot-pricing">Pricing</a><a href="/library#characters" id="foot-characters">Characters</a><a href="/gallery" id="foot-explore">Explore</a><a href="/gallery" id="foot-gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs" id="foot-api">API docs</a><a href="/support" id="foot-support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use" id="foot-aup">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span id="foot-rights">All rights reserved.</span><span id="foot-company-pre"> A </span><a href="https://magrify.com">Magrify</a><span id="foot-company-post"> company</span></span><nav class="foot-links foot-row2"><button type="button" class="foot-lang" id="foot-lang"><span id="foot-lang-flag">🇺🇸</span> <span id="foot-lang-name">English</span></button><a href="/help" id="foot-help">Help center</a><a href="/cookie-notice" id="foot-cookie-notice">Cookie Notice</a><button type="button" class="foot-linkbtn" id="foot-cookie-settings">Cookie Settings</button><a href="/terms" id="foot-terms">Terms</a><a href="/privacy" id="foot-privacy">Privacy</a><a href="/affiliate-terms" id="foot-affiliate">Affiliate Terms</a><a href="/security" id="foot-report">Report a vulnerability</a></nav></div></footer>
+<footer><div class="foot-band"><div class="foot-top"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-tag">What will you <em>create?</em></p></div><div class="foot-groups"><div class="foot-colwrap"><nav class="foot-col" aria-label="Create"><span class="foot-head">Create</span><a href="/?mode=video">Video</a><a href="/?mode=image">Image</a><a href="/?mode=audio">Audio</a><a href="/?tab=clip">Clip</a><a href="/?tab=clone">Clone</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Video Models"><span class="foot-head">Video Models</span><a href="/?model=seedance">Seedance 2.5</a><a href="/?model=veo3">Veo 3.1</a><a href="/?model=kling4">Kling 4.0</a><a href="/?model=minimax_h3">MiniMax H3</a><a href="/?model=pixverse_v7">PixVerse V7</a><a href="/?model=wan2.2">Wan 2.2</a><a href="/?model=grok15">Grok Imagine Video 1.5</a><a href="/?model=hailuo23">Hailuo 2.3</a><a href="/?model=ltx23">LTX 2.3</a><a href="/?model=vidu_q4">Vidu Q4</a><a href="/?model=omni12">Gemini Omni 1.2 Flash</a></nav><nav class="foot-col" aria-label="Image Models"><span class="foot-head">Image Models</span><a href="/?model=nano_banana_pro">Nano Banana Pro</a><a href="/?model=nano_banana_3">Nano Banana 3</a><a href="/?model=seedream5pro">Seedream 5.0 Pro</a><a href="/?model=gpt_image25_flare">GPT Image 2.5 Flare</a><a href="/?model=flux2_pro">Flux 2 Pro</a><a href="/?model=house">Z-Image Turbo</a><a href="/?model=qwen_edit_unc">Qwen Image Edit</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Characters &amp; Soul"><span class="foot-head">Characters &amp; Soul</span><a href="/library#characters" id="foot-characters">Characters</a><a href="/?model=soul2">Soul 2.0</a><a href="/?model=soul_id">Soul ID</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Platform"><span class="foot-head">Platform</span><a href="/pricing" id="foot-pricing">Pricing</a><a href="/api-docs" id="foot-api">API docs</a><a href="/api-docs#agents">MCP and CLI</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/gallery" id="foot-explore">Explore</a><a href="/#star-chart">Top Models</a><a href="/help" id="foot-help">Help center</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Company"><span class="foot-head">Company</span><a href="https://magrify.com">Magrify</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use" id="foot-aup">Acceptable use</a></nav></div></div></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span id="foot-rights">All rights reserved.</span><span id="foot-company-pre"> A </span><a href="https://magrify.com">Magrify</a><span id="foot-company-post"> company</span></span><nav class="foot-links foot-row2"><button type="button" class="foot-lang" id="foot-lang"><span id="foot-lang-flag">🇺🇸</span> <span id="foot-lang-name">English</span></button><a href="/cookie-notice" id="foot-cookie-notice">Cookie Notice</a><button type="button" class="foot-linkbtn" id="foot-cookie-settings">Cookie Settings</button><a href="/terms" id="foot-terms">Terms</a><a href="/privacy" id="foot-privacy">Privacy</a><a href="/affiliate-terms" id="foot-affiliate">Affiliate Terms</a><a href="/security" id="foot-report">Report a vulnerability</a></nav></div></footer>
 <script>
 const $ = id => document.getElementById(id) || _mfGoneEl(id);
 // The exact composer (2026-12-19) replaced the stacked form
@@ -56580,10 +56614,8 @@ function mfApplyLang() {
   set('foot-pricing', 'pricing');
   set('foot-characters', 'characters');
   set('foot-explore', 'explore');
-  set('foot-gallery', 'gallery');
   set('foot-api', 'footApi');
   set('foot-aup', 'footAup');
-  set('foot-support', 'footSupport');
   set('foot-help', 'footHelp');
   set('foot-cookie-notice', 'footCookieNotice');
   set('foot-cookie-settings', 'footCookies');
@@ -64286,6 +64318,40 @@ function init() {
       s.undo = [];
     }
   } catch (e) {}
+  // Footer deep links (Jack, 2026-12-22): the mega
+  // footer's studio entries land with their surface
+  // picked, not just on the home page. ?mode=video,
+  // image or audio picks the composer mode, ?model=<pid>
+  // picks that lane in its own mode (the pid resolution
+  // restoreDraft uses, sanitized the same way), and
+  // ?tab=clip or clone opens that studio tab the way a
+  // tap on its button does. An unknown value changes
+  // nothing.
+  try {
+    const q = new URLSearchParams(location.search);
+    const wantMode = { video: 0, image: 1, audio: 2 }[q.get('mode')];
+    if (wantMode !== undefined && states[wantMode]) {
+      mode = wantMode; s = states[mode];
+    }
+    const wantPid = q.get('model');
+    if (wantPid) {
+      const lists = [VIDEOS, IMAGES, AUDIOS];
+      for (let i = 0; i < lists.length; i++) {
+        const at = lists[i].findIndex(x => x.pid === wantPid);
+        if (at >= 0) {
+          states[i].id = at;
+          sanitizeRestoredState(states[i], lists[i][at]);
+          mode = i; s = states[i];
+          break;
+        }
+      }
+    }
+    const wantTab = q.get('tab');
+    if (wantTab === 'clip' || wantTab === 'clone') {
+      const tabBtn = document.getElementById('tab-' + wantTab);
+      if (tabBtn) tabBtn.click();
+    }
+  } catch (e) {}
   loadSurprisePools();
   loadCreative();
   refreshCharacters().then(() => draw(true));
@@ -64495,7 +64561,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs">API docs</a><a href="/support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer>
+<footer><div class="foot-band"><div class="foot-top"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-tag">What will you <em>create?</em></p></div><div class="foot-groups"><div class="foot-colwrap"><nav class="foot-col" aria-label="Create"><span class="foot-head">Create</span><a href="/?mode=video">Video</a><a href="/?mode=image">Image</a><a href="/?mode=audio">Audio</a><a href="/?tab=clip">Clip</a><a href="/?tab=clone">Clone</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Video Models"><span class="foot-head">Video Models</span><a href="/?model=seedance">Seedance 2.5</a><a href="/?model=veo3">Veo 3.1</a><a href="/?model=kling4">Kling 4.0</a><a href="/?model=minimax_h3">MiniMax H3</a><a href="/?model=pixverse_v7">PixVerse V7</a><a href="/?model=wan2.2">Wan 2.2</a><a href="/?model=grok15">Grok Imagine Video 1.5</a><a href="/?model=hailuo23">Hailuo 2.3</a><a href="/?model=ltx23">LTX 2.3</a><a href="/?model=vidu_q4">Vidu Q4</a><a href="/?model=omni12">Gemini Omni 1.2 Flash</a></nav><nav class="foot-col" aria-label="Image Models"><span class="foot-head">Image Models</span><a href="/?model=nano_banana_pro">Nano Banana Pro</a><a href="/?model=nano_banana_3">Nano Banana 3</a><a href="/?model=seedream5pro">Seedream 5.0 Pro</a><a href="/?model=gpt_image25_flare">GPT Image 2.5 Flare</a><a href="/?model=flux2_pro">Flux 2 Pro</a><a href="/?model=house">Z-Image Turbo</a><a href="/?model=qwen_edit_unc">Qwen Image Edit</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Characters &amp; Soul"><span class="foot-head">Characters &amp; Soul</span><a href="/library#characters">Characters</a><a href="/?model=soul2">Soul 2.0</a><a href="/?model=soul_id">Soul ID</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Platform"><span class="foot-head">Platform</span><a href="/pricing">Pricing</a><a href="/api-docs">API docs</a><a href="/api-docs#agents">MCP and CLI</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/gallery">Explore</a><a href="/#star-chart">Top Models</a><a href="/help">Help center</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Company"><span class="foot-head">Company</span><a href="https://magrify.com">Magrify</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div></div></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -65188,17 +65254,9 @@ async function loadJobs(keepPages) {
         '<div id="botcheck6" style="max-width:640px;'
         'margin:18px auto 0"></div>\n'
         "</main>\n"
-        '<footer><div class="foot-band"><div class="foot-cols">'
-        '<div class="foot-brandcol"><span class="foot-brand">'
+        '<footer><div class="foot-band"><div class="foot-top"><div class="foot-brandcol"><span class="foot-brand">'
         + logo
-        + '<span>Moon<em>factory</em></span></span></div>'
-        '<nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span>'
-        '<a href="/pricing">Pricing</a><a href="/library#characters">Characters</a>'
-        '<a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav>'
-        '<nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span>'
-        '<a href="/api-docs">API docs</a><a href="/support">Support</a></nav>'
-        '<nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span>'
-        '<a href="/acceptable-use">Acceptable use</a></nav></div>'
+        + '<span>Moon<em>factory</em></span></span><p class="foot-tag">What will you <em>create?</em></p></div><div class="foot-groups"><div class="foot-colwrap"><nav class="foot-col" aria-label="Create"><span class="foot-head">Create</span><a href="/?mode=video">Video</a><a href="/?mode=image">Image</a><a href="/?mode=audio">Audio</a><a href="/?tab=clip">Clip</a><a href="/?tab=clone">Clone</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Video Models"><span class="foot-head">Video Models</span><a href="/?model=seedance">Seedance 2.5</a><a href="/?model=veo3">Veo 3.1</a><a href="/?model=kling4">Kling 4.0</a><a href="/?model=minimax_h3">MiniMax H3</a><a href="/?model=pixverse_v7">PixVerse V7</a><a href="/?model=wan2.2">Wan 2.2</a><a href="/?model=grok15">Grok Imagine Video 1.5</a><a href="/?model=hailuo23">Hailuo 2.3</a><a href="/?model=ltx23">LTX 2.3</a><a href="/?model=vidu_q4">Vidu Q4</a><a href="/?model=omni12">Gemini Omni 1.2 Flash</a></nav><nav class="foot-col" aria-label="Image Models"><span class="foot-head">Image Models</span><a href="/?model=nano_banana_pro">Nano Banana Pro</a><a href="/?model=nano_banana_3">Nano Banana 3</a><a href="/?model=seedream5pro">Seedream 5.0 Pro</a><a href="/?model=gpt_image25_flare">GPT Image 2.5 Flare</a><a href="/?model=flux2_pro">Flux 2 Pro</a><a href="/?model=house">Z-Image Turbo</a><a href="/?model=qwen_edit_unc">Qwen Image Edit</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Characters &amp; Soul"><span class="foot-head">Characters &amp; Soul</span><a href="/library#characters">Characters</a><a href="/?model=soul2">Soul 2.0</a><a href="/?model=soul_id">Soul ID</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Platform"><span class="foot-head">Platform</span><a href="/pricing">Pricing</a><a href="/api-docs">API docs</a><a href="/api-docs#agents">MCP and CLI</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/gallery">Explore</a><a href="/#star-chart">Top Models</a><a href="/help">Help center</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Company"><span class="foot-head">Company</span><a href="https://magrify.com">Magrify</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div></div></div>'
         '<div class="foot-base">'
         '<p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p>'
         '<div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div>'
@@ -65207,7 +65265,7 @@ async function loadJobs(keepPages) {
         '<span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span>'
         '<nav class="foot-links foot-row2">'
         '<button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button>'
-        '<a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a>'
+        '<a href="/cookie-notice">Cookie Notice</a>'
         '<a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a>'
         '<a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a>'
         '<a href="/security">Report a vulnerability</a></nav></div></footer>\n'
