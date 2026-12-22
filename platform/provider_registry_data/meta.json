@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 215,
+  "lanes_main": 213,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2596,7 +2596,12 @@
      "image",
      "text"
     ],
-    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+    "merged_into": "grok",
+    "linked_products": [
+     "xai-grok-imagine-video"
+    ],
+    "evidence": "fal endpoint xai/grok-imagine-video is xAI's Grok Imagine Video; the grok lane dispatches the same build as ToAPIs grok-video-1.0 and Kie grok-imagine (platform/app.py dispatch ids, read 2026-12-22)",
+    "source": "identity resolution, Dec 22, 2026 (finding 5): alternative provider for an existing lane's build, kept as competing routes, never a duplicate customer lane"
    },
    {
     "lane_id": "longcat_video",
@@ -2666,9 +2671,33 @@
      "image",
      "text"
     ],
-    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+    "merged_into": "omni12",
+    "linked_products": [
+     "gemini-omni-flash-v1-2"
+    ],
+    "evidence": "fal endpoint google/gemini-omni-flash/v1.2 is the Gemini Omni Flash v1.2 build; the omni12 lane dispatches the same build as BeatAPI gemini-omni-1.2-flash and UnificAlly google/gemini-omni-flash-1.2-video; omni10 is the separate v1.0 build on YouArt (platform/app.py dispatch ids, read 2026-12-22)",
+    "source": "identity resolution, Dec 22, 2026 (finding 5): alternative provider for an existing lane's build, kept as competing routes, never a duplicate customer lane"
    }
   ]
+ },
+ "identity_resolutions": {
+  "note": "Duplicate-label resolutions from Jack's review of 79f1448 (Dec 22, 2026), settled on endpoint evidence: grok_imagine and gemini_omni_flash are alternative providers for builds the grok and omni12 lanes already sell, so they register as identity links (competing routes) on the surviving lanes, never as duplicate customer lanes. Named for exactly these two; the Wan and Kling identity splits stand untouched.",
+  "resolutions": {
+   "grok_imagine": {
+    "into_lane": "grok",
+    "linked_products": [
+     "xai-grok-imagine-video"
+    ],
+    "evidence": "fal endpoint xai/grok-imagine-video is xAI's Grok Imagine Video; the grok lane dispatches the same build as ToAPIs grok-video-1.0 and Kie grok-imagine (platform/app.py dispatch ids, read 2026-12-22)"
+   },
+   "gemini_omni_flash": {
+    "into_lane": "omni12",
+    "linked_products": [
+     "gemini-omni-flash-v1-2"
+    ],
+    "evidence": "fal endpoint google/gemini-omni-flash/v1.2 is the Gemini Omni Flash v1.2 build; the omni12 lane dispatches the same build as BeatAPI gemini-omni-1.2-flash and UnificAlly google/gemini-omni-flash-1.2-video; omni10 is the separate v1.0 build on YouArt (platform/app.py dispatch ids, read 2026-12-22)"
+   }
+  }
  },
  "openrouter_reconciliation": {
   "count": 33,

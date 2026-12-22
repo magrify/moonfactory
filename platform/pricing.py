@@ -741,7 +741,6 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # Grok Imagine Video: 480p $0.05, 720p $0.07; image mode
     # adds a $0.002 image input fee, below cent rounding and
     # not modelled here.
-    "grok_imagine": {"480p": 5.0, "720p": 7.0},
     # LongCat Video: 480p $0.025, 720p $0.04 (the 720p figure
     # is fal's own pricing line; the 480p figure is the
     # audit's captured fal rate for the 480p endpoint).
@@ -763,12 +762,6 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # schema).
     "hailuo02": {"720p": 4.5},
     "hailuo02_pro": {"1080p": 8.0},
-    # Gemini Omni Flash v1.2: 360p $0.0273, 720p $0.0819,
-    # 1080p $0.1229, 4K $0.2457, native audio included; fal
-    # also bills input tokens at $1.50 per million, which
-    # this row does not model.
-    "gemini_omni_flash": {"360p": 2.73, "720p": 8.19,
-                          "1080p": 12.29, "4K": 24.57},
     # Wan 3.0 Omni Reference via fal (fal's own model file
     # for alibaba/wan-3.0/reference-to-video, read
     # 2026-12-18): per second by tier; reference video
@@ -1588,14 +1581,12 @@ MODEL_RESOLUTIONS = {
     "ltx23": ("1080p", "2K", "4K"),
     "framepack": ("480p", "720p"),
     "mischief1": ("480p", "720p"),
-    "grok_imagine": ("480p", "720p"),
     "longcat_video": ("480p", "720p"),
     "longcat_video_distilled": ("480p", "720p"),
     "ltx23_fast": ("1080p", "2K", "4K"),
     "flux3_max": ("720p", "1080p", "2K", "4K"),
     "hailuo02": ("720p",),
     "hailuo02_pro": ("1080p",),
-    "gemini_omni_flash": ("360p", "720p", "1080p", "4K"),
     "wan3_omni_ref": ("480p", "720p", "1080p"),
     "kling_o3_vref": ("720p",),
     "happyhorse_ref": ("720p", "1080p"),

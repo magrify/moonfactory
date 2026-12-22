@@ -40,6 +40,7 @@ Derivation rules carried from the handoff (Dec 22, 2026):
   (inputs/equivalence.csv is empty and stays that way here).
 """
 
+import ast
 import csv
 import json
 import sys
@@ -216,6 +217,225 @@ def build_lanes(fixture, tag, endpoint_overrides, branch_restored):
             "fixture_override": fixture_overrides.get(lid),
         }
     return lanes
+
+
+# ------------------------------------------------------------------
+# per-second basis whitelist (second defect fix, Dec 22, 2026)
+# ------------------------------------------------------------------
+
+_PER_SECOND_BASIS_MARKERS = (
+    "PROVIDER_RATES base rate",
+    "billing_snapshot raw_output_cents_per_second",
+    "raw_cents (output_second)",
+)
+
+
+def _basis_is_per_second(basis):
+    """True only when the audit's own basis string for a
+    code-cost row is a per-second billing formula. Flat
+    per-clip bases ('flat per-clip raw (flat_clip_raw_cents)'),
+    per-generation, per-character and input-second bases are
+    native formulas of other shapes and never derive a
+    per-second rate."""
+    return any(m in (basis or "") for m in _PER_SECOND_BASIS_MARKERS)
+
+
+# ------------------------------------------------------------------
+# dispatch endpoint extraction from the application's own code
+# (finding 1 fix, Dec 22, 2026)
+# ------------------------------------------------------------------
+# The audit fixture's dispatch maps left 137 of the sweep's
+# accepted configurations with a blank endpoint: the fixture
+# was extracted from an older snapshot and several providers'
+# model tables never entered it. The application's CURRENT
+# dispatch code (platform/app.py, the same file the Modal app
+# runs) carries every one of those tables: the named provider
+# maps (FAL_ENDPOINTS, VIDLAB_VIDEO_MODELS, BEATAPI_MODEL_IDS,
+# ...) and the small lane->id / (lane, mode)->slug dicts inside
+# each submit_<provider>_job function. The builder now reads
+# them out of the live source with the AST, so a registry
+# endpoint is the endpoint the application actually dispatches
+# to, tagged endpoint_source "dispatch_code". Values are taken
+# by literal evaluation only; nothing in app.py is executed.
+
+_NAMED_DISPATCH_MAPS = {
+    "FAL_ENDPOINTS": "fal",
+    "VIDLAB_VIDEO_MODELS": "vidlab",
+    "BEATAPI_MODEL_IDS": "beatapi",
+    "YOUART_MODEL_IDS": "youart",
+    "HIGGSFIELD_VIDEO_MODELS": "higgsfield",
+    "FRAMEHUSH_VIDEO_MODELS": "framehush",
+    "UNIFICALLY_VIDEO_MODELS": "unifically",
+    "SPICYAPI_MODEL_IDS": "spicyapi",
+    "TOAPIS_VIDEO_MODELS": "toapis",
+    "WIRO_MODEL_SLUGS": "wiro",
+}
+
+# Endpoints the submit code builds without a lane table (a URL
+# pattern or a payload literal), read directly from the named
+# submit functions in platform/app.py on Dec 22, 2026. "*" as
+# the mode fills every mode the lane record carries.
+_SPECIAL_DISPATCH_ENDPOINTS = {
+    # submit_novita_job posts to /v3/async/vidu-q3-turbo-{suffix}
+    # with suffix t2v / i2v (f2v when an end frame rides, an
+    # image-mode variant of the same endpoint family).
+    ("novita", "vidu_q3", "text"): "vidu-q3-turbo-t2v",
+    ("novita", "vidu_q3", "image"): "vidu-q3-turbo-i2v",
+    # submit_hotapi_job posts the lane to /v1/minimax-h3-spicy
+    # for every mode.
+    ("hotapi", "minimax_h3_unc", "*"): "minimax-h3-spicy",
+    # submit_replicate_job posts to
+    # /v1/models/lightricks/ltx-2.5-fast/predictions.
+    ("replicate", "ltx25_fast", "*"): "lightricks/ltx-2.5-fast",
+    # submit_runway_job sends payload model "gen4.5".
+    ("runway", "runway_gen45", "*"): "gen4.5",
+    # submit_openrouter_job sends payload model
+    # "alibaba/happyhorse-1.1".
+    ("openrouter", "happyhorse", "*"): "alibaba/happyhorse-1.1",
+    # submit_vidu_job's vidu_20 branch sends model "vidu2.0",
+    # and a vidu_q3_pro reference job rides the turbo model
+    # (the only Q3 build that takes references).
+    ("vidu", "vidu_20", "*"): "vidu2.0",
+    ("vidu", "vidu_q3_pro", "reference"): "viduq3-turbo",
+    # _submit_kie_veo / _submit_kie_veo_lite post the unified
+    # Kie model id veo-3-1 for the Veo 3.1 lanes (the tier
+    # rides inside the input, not the model id).
+    ("kie", "veo3", "*"): "veo-3-1",
+    ("kie", "veo3_fast", "*"): "veo-3-1",
+    ("kie", "veo3_lite", "*"): "veo-3-1",
+    # _submit_kie_kling45 posts kling-4.5-preview/{mode}-to-video
+    # for text and image; it refuses every other mode itself.
+    ("kie", "kling45_preview", "text"):
+        "kling-4.5-preview/text-to-video",
+    ("kie", "kling45_preview", "image"):
+        "kling-4.5-preview/image-to-video",
+    # _submit_kie_pixverse_v7 builds pixverse-v7/{mode}-to-video.
+    ("kie", "pixverse_v7", "text"): "pixverse-v7/text-to-video",
+    ("kie", "pixverse_v7", "image"): "pixverse-v7/image-to-video",
+    ("kie", "pixverse_v7", "reference"):
+        "pixverse-v7/reference-to-video",
+}
+
+
+def _literal(node):
+    try:
+        return ast.literal_eval(node)
+    except Exception:
+        return None
+
+
+def _absorb_endpoint_table(out, res_out, provider, table, lane_ids):
+    """Absorb one dispatch table into {(provider, lane, mode):
+    endpoint} (and the by-resolution variant map). Table shapes
+    seen in app.py: {(lane, mode): str | {resolution: str}},
+    {lane: str}, {lane: {mode: str}}, {lane: {"slug": str}},
+    {lane: (endpoint, kind)}."""
+    if not isinstance(table, dict):
+        return
+    for key, val in table.items():
+        if isinstance(key, tuple) and len(key) == 2 \
+                and all(isinstance(x, str) for x in key):
+            lane, mode = key
+            if lane not in lane_ids:
+                continue
+            if isinstance(val, str):
+                out[(provider, lane, mode)] = val
+            elif isinstance(val, dict) and val and all(
+                    isinstance(v, str) for v in val.values()):
+                res_out[(provider, lane, mode)] = dict(val)
+            continue
+        if not isinstance(key, str) or key not in lane_ids:
+            continue
+        lane = key
+        if isinstance(val, str):
+            for mode in _MODE_KEYS:
+                out.setdefault((provider, lane, mode), val)
+        elif isinstance(val, tuple) and val \
+                and isinstance(val[0], str):
+            for mode in _MODE_KEYS:
+                out.setdefault((provider, lane, mode), val[0])
+        elif isinstance(val, dict):
+            if isinstance(val.get("slug"), str):
+                for mode in _MODE_KEYS:
+                    out.setdefault((provider, lane, mode),
+                                   val["slug"])
+            else:
+                for mode, ep in val.items():
+                    if mode in _MODE_KEYS and isinstance(ep, str):
+                        out[(provider, lane, mode)] = ep
+
+
+def _submit_provider_name(func_name):
+    """submit_kie_job / _submit_kie_veo -> 'kie'; None for
+    functions that are not provider submit paths."""
+    n = func_name
+    for prefix in ("submit_", "_submit_"):
+        if n.startswith(prefix):
+            rest = n[len(prefix):]
+            return rest.split("_")[0] or None
+    return None
+
+
+def app_dispatch_endpoints(app_source, lane_ids):
+    """{(provider, lane, mode): endpoint} plus a by-resolution
+    table, extracted from the application's dispatch code.
+    Local dicts inside a submit function count only when every
+    key is a lane id (a (lane, mode) slug table) or a lane id
+    mapped to a string (a model-id table), so size tables,
+    resolution tables and mode tables inside the same
+    functions are never mistaken for endpoints."""
+    tree = ast.parse(app_source)
+    out, res_out = {}, {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name) \
+                and node.targets[0].id in _NAMED_DISPATCH_MAPS:
+            _absorb_endpoint_table(
+                out, res_out,
+                _NAMED_DISPATCH_MAPS[node.targets[0].id],
+                _literal(node.value), lane_ids)
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef,
+                                 ast.AsyncFunctionDef)):
+            continue
+        provider = _submit_provider_name(node.name)
+        if not provider:
+            continue
+        for sub in ast.walk(node):
+            if not isinstance(sub, ast.Dict):
+                continue
+            keys = []
+            ok = True
+            for k in sub.keys:
+                if isinstance(k, ast.Tuple) and len(k.elts) == 2:
+                    pair = _literal(k)
+                    if not (isinstance(pair, tuple)
+                            and isinstance(pair[0], str)):
+                        ok = False
+                        break
+                    keys.append(pair)
+                elif isinstance(k, ast.Constant) \
+                        and isinstance(k.value, str):
+                    keys.append(k.value)
+                else:
+                    ok = False
+                    break
+            if not ok or not keys:
+                continue
+            if all(isinstance(k, tuple) for k in keys):
+                if not all(k[0] in lane_ids for k in keys):
+                    continue
+            elif not all(k in lane_ids for k in keys):
+                continue
+            _absorb_endpoint_table(out, res_out, provider,
+                                   _literal(sub), lane_ids)
+    for (prov, lane, mode), ep in _SPECIAL_DISPATCH_ENDPOINTS.items():
+        if mode == "*":
+            for m in _MODE_KEYS:
+                out.setdefault((prov, lane, m), ep)
+        else:
+            out[(prov, lane, mode)] = ep
+    return out, res_out
 
 
 # ------------------------------------------------------------------
@@ -455,12 +675,92 @@ INTEGRATION_LANES = {
 }
 
 
+# ------------------------------------------------------------------
+# identity resolutions (finding 5 fix, Dec 22, 2026)
+# ------------------------------------------------------------------
+# Jack's review of 79f1448 named two duplicate customer labels.
+# Endpoint evidence (the dispatch ids in platform/app.py, read
+# Dec 22, 2026) settles both: neither is a distinct build.
+#
+# * grok_imagine (fal "xai/grok-imagine-video") is xAI's Grok
+#   Imagine Video, the same build the grok lane already sells
+#   through ToAPIs ("grok-video-1.0") and Kie ("grok-imagine").
+#   Alternative provider, not a new model.
+# * gemini_omni_flash (fal "google/gemini-omni-flash/v1.2") is
+#   the Gemini Omni Flash v1.2 build, the same build the
+#   omni12 lane already sells through BeatAPI
+#   ("gemini-omni-1.2-flash") and UnificAlly
+#   ("google/gemini-omni-flash-1.2-video"). omni10 is the
+#   earlier v1.0 build on YouArt and stays its own lane; the
+#   fal lane's label merely collided with its name.
+#
+# Resolution, per the picker rule (one row per model name per
+# category): the two are NOT separate customer lanes. Their
+# routes stay registered in the inventory and their quote
+# records stay in quotes.json under their own product ids;
+# the builder links those product ids to the surviving lane
+# (lanes["identity_links"]) so the router weighs the routes
+# as competing routes of the one lane -- public leads at
+# their evidence class, never a second picker row. This is a
+# named, evidence-backed resolution for exactly these two
+# lanes, not a general identity merge: the Wan and Kling
+# splits stand untouched.
+IDENTITY_RESOLUTIONS = {
+    "grok_imagine": {
+        "into_lane": "grok",
+        "linked_products": ["xai-grok-imagine-video"],
+        "evidence": "fal endpoint xai/grok-imagine-video is "
+                    "xAI's Grok Imagine Video; the grok lane "
+                    "dispatches the same build as ToAPIs "
+                    "grok-video-1.0 and Kie grok-imagine "
+                    "(platform/app.py dispatch ids, read "
+                    "2026-12-22)",
+    },
+    "gemini_omni_flash": {
+        "into_lane": "omni12",
+        "linked_products": ["gemini-omni-flash-v1-2"],
+        "evidence": "fal endpoint google/gemini-omni-flash/"
+                    "v1.2 is the Gemini Omni Flash v1.2 build; "
+                    "the omni12 lane dispatches the same build "
+                    "as BeatAPI gemini-omni-1.2-flash and "
+                    "UnificAlly google/gemini-omni-flash-1.2-"
+                    "video; omni10 is the separate v1.0 build "
+                    "on YouArt (platform/app.py dispatch ids, "
+                    "read 2026-12-22)",
+    },
+}
+
+
 def add_integration_lanes(lanes):
     """Merge INTEGRATION_LANES into the main revision's lane
     table and code-cost rows. Returns the overlay record for
-    meta.json."""
+    meta.json. Lanes named in IDENTITY_RESOLUTIONS are not
+    added as lanes: they are alternative providers for a
+    build an existing lane already sells, so they register
+    as identity links on the surviving lane instead."""
     overlay = []
+    identity_links = {}
     for lane_id, spec in INTEGRATION_LANES.items():
+        merged = IDENTITY_RESOLUTIONS.get(lane_id)
+        if merged:
+            identity_links.setdefault(
+                merged["into_lane"], set()).update(
+                merged["linked_products"])
+            overlay.append({
+                "lane_id": lane_id,
+                "product": spec["product"],
+                "provider": spec["base_provider"],
+                "modes": sorted(spec["modes"]),
+                "merged_into": merged["into_lane"],
+                "linked_products": merged["linked_products"],
+                "evidence": merged["evidence"],
+                "source": "identity resolution, Dec 22, 2026 "
+                          "(finding 5): alternative provider "
+                          "for an existing lane's build, kept "
+                          "as competing routes, never a "
+                          "duplicate customer lane",
+            })
+            continue
         mode_records = {}
         for mode, endpoint in spec["modes"].items():
             if isinstance(endpoint, dict):
@@ -526,6 +826,9 @@ def add_integration_lanes(lanes):
                       "as wired 2026-12-22; fal docs read "
                       "2026-12-22",
         })
+    lanes["identity_links"] = {
+        lane: sorted(products)
+        for lane, products in identity_links.items()}
     return overlay
 
 
@@ -733,7 +1036,25 @@ def main(argv):
         # that bill input seconds keep no rate: their cost is
         # shape-bound and the router says so rather than
         # scaling them wrong.
-        if row["input_seconds"] is None and row["output_seconds"]:
+        # Second defect fix (Dec 22, 2026, Jack's review of
+        # 79f1448): the first version derived the rate from
+        # EVERY output-only row, which converted 110 flat
+        # per-clip records across seven lanes (vidu_q2, the
+        # Veo 3.1 family, omni10, omni11) into per-second
+        # rates -- a five second Vidu Q2 clip read $0.1505
+        # instead of its flat $0.3005. Native billing formulas
+        # are preserved: a per-second rate is derived ONLY
+        # from a basis that is itself per-second (the provider
+        # rate table, a billing snapshot's output rate, or a
+        # lane entry priced per output second). Flat per-clip
+        # rows, per-generation rows, per-character rows and
+        # input-second rows carry no derived rate; the router
+        # prices them at their recorded shape or says the
+        # price is not established, and the application bridge
+        # prices flat lanes through pricing.flat_clip_raw_cents
+        # itself.
+        if row["input_seconds"] is None and row["output_seconds"] \
+                and _basis_is_per_second(row["basis"]):
             row["per_second_usd"] = round(
                 row["cost_usd"] / row["output_seconds"], 9)
         code_costs[key] = row
@@ -794,6 +1115,91 @@ def main(argv):
                         rr["endpoint_source"] = "code_cost_record"
                     else:
                         rr["endpoint_source"] = "unresolved"
+
+    # Dispatch-code endpoint fill (finding 1 fix, Dec 22,
+    # 2026): the audit fixture's maps left endpoints blank
+    # that the application's CURRENT dispatch code carries
+    # outright (the fal tuple table, the Kie slug table, the
+    # per-provider model-id tables inside the submit
+    # functions). Extract them from platform/app.py itself and
+    # fill every blank the code resolves, tagged
+    # "dispatch_code" -- the same provenance the integration
+    # lanes carry, because it is the same evidence: the code
+    # that actually dispatches. A blank that survives this
+    # fill is a genuine exception and stays "unresolved".
+    app_source = (HERE / "app.py").read_text()
+    all_lane_ids = set(INTEGRATION_LANES)
+    for tag in ("main", "branch"):
+        all_lane_ids.update(lanes[tag])
+    app_eps, app_res_eps = app_dispatch_endpoints(app_source,
+                                                  all_lane_ids)
+    for tag in ("main", "branch"):
+        for lid, lane in lanes[tag].items():
+            for md, mode in lane["modes"].items():
+                if mode["endpoint"]:
+                    continue
+                ep = app_eps.get((mode["provider"], lid, md))
+                if ep:
+                    mode["endpoint"] = ep
+                    mode["endpoint_source"] = "dispatch_code"
+                    continue
+                by_res = app_res_eps.get((mode["provider"],
+                                          lid, md))
+                if by_res:
+                    mode["resolution_endpoints"] = dict(by_res)
+                    mode["endpoint_source"] = "dispatch_code"
+            for md, per in (lane.get("resolution_routes")
+                            or {}).items():
+                for res, rr in per.items():
+                    if rr["endpoint"]:
+                        continue
+                    ep = app_eps.get((rr["provider"], lid, md))
+                    if ep:
+                        rr["endpoint"] = ep
+                        rr["endpoint_source"] = "dispatch_code"
+    # Unsupported-mode classification (Dec 22, 2026): a mode a
+    # lane's mode override names a provider for, that the
+    # fixture carries no dispatch for, and that NO provider's
+    # dispatch code carries an endpoint for, is not a blank --
+    # it is a mode the application does not offer. The four
+    # LTX 2.5 reference rows are the case Jack named: the app
+    # exposes only text and image endpoints for ltx25 and its
+    # reference capacity is zero, so reference requests are
+    # refused at validation. Record the mode explicitly as
+    # unsupported (provider from the override, endpoint blank
+    # by classification, never routed) instead of leaving it
+    # indistinguishable from a missing record.
+    for tag, fx_name in (("main", "code_fixture.json"),
+                         ("branch", "code_fixture_branch.json")):
+        fixture = json.loads((inputs / fx_name).read_text())
+        fmaps = {ent.get("name", ""): ent.get("value")
+                 for ent in fixture.get("dispatch_maps", [])}
+        mode_overrides = fmaps.get(
+            "MODEL_PROVIDER_MODE_OVERRIDES") or {}
+        ref_caps_map = fmaps.get("MODEL_REF_CAPS") or {}
+        for lid, lane in lanes[tag].items():
+            for md, prov in (mode_overrides.get(lid)
+                             or {}).items():
+                if md in lane["modes"]:
+                    continue
+                if any(key[1] == lid and key[2] == md
+                       for key in app_eps):
+                    continue
+                caps = ref_caps_map.get(lid)
+                lane["modes"][md] = {
+                    "provider": prov,
+                    "endpoint": "",
+                    "endpoint_source": "unsupported",
+                    "unsupported": (
+                        "the application names this provider "
+                        "for the mode but carries no dispatch "
+                        "endpoint for it on any provider"
+                        + (" and the lane's reference capacity "
+                           "is zero" if caps == [0, 0, 0] else "")
+                        + "; the mode is refused at validation "
+                          "and is classified unsupported, "
+                          "never routed"),
+                }
     integration_overlay = add_integration_lanes(lanes)
     (OUT / "lanes.json").write_text(json.dumps(lanes))
 
@@ -902,6 +1308,20 @@ def main(argv):
                     "published docs; product states in "
                     "products.json remain the audit's.",
             "lanes": integration_overlay,
+        },
+        "identity_resolutions": {
+            "note": "Duplicate-label resolutions from Jack's "
+                    "review of 79f1448 (Dec 22, 2026), settled "
+                    "on endpoint evidence: grok_imagine and "
+                    "gemini_omni_flash are alternative "
+                    "providers for builds the grok and omni12 "
+                    "lanes already sell, so they register as "
+                    "identity links (competing routes) on the "
+                    "surviving lanes, never as duplicate "
+                    "customer lanes. Named for exactly these "
+                    "two; the Wan and Kling identity splits "
+                    "stand untouched.",
+            "resolutions": IDENTITY_RESOLUTIONS,
         },
         "openrouter_reconciliation": {
             "count": len(reconciliation),

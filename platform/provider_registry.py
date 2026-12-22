@@ -154,6 +154,16 @@ class Registry:
         for q in self.quotes:
             self._quotes_by_product.setdefault(q["product"], []) \
                 .append(q)
+        self._route_keys_folded = {r["key"].casefold()
+                                   for r in self.routes}
+        # Identity links (builder-recorded, Dec 22, 2026):
+        # product ids that endpoint evidence shows are the
+        # SAME build as a lane's own product, sold through an
+        # alternative provider (grok_imagine's fal routes are
+        # the grok lane's build; the fal v1.2 Omni Flash
+        # routes are omni12's build). Their quotes compete as
+        # routes of the one lane at their own evidence class.
+        self.identity_links = self.lanes.get("identity_links", {})
         self._lane_product = {}
         for key, cc in self.lanes.get("_code_costs", {}).items():
             rev, lane, _mode = key.split("|")[:3]
@@ -183,6 +193,27 @@ class Registry:
 
     def lane_product(self, revision, lane_id):
         return self._lane_product.get((revision, lane_id))
+
+    def lane_products(self, revision, lane_id):
+        """The lane's own product plus any identity-linked
+        products (same build, alternative provider; see
+        IDENTITY_RESOLUTIONS in the builder). Quotes for every
+        product in this list compete as routes of the lane."""
+        out = []
+        own = self.lane_product(revision, lane_id)
+        if own:
+            out.append(own)
+        for pid in self.identity_links.get(lane_id, []):
+            if pid not in out:
+                out.append(pid)
+        return out
+
+    def route_registered(self, route_key):
+        """True when a route key is in the registry's route
+        inventory (case-insensitive on the provider segment,
+        which the inventory records in mixed case)."""
+        return bool(route_key) \
+            and route_key.casefold() in self._route_keys_folded
 
     def current_route(self, revision, lane_id, mode, resolution=""):
         """The route the lane's dispatch code selects for this
@@ -220,20 +251,52 @@ class Registry:
         if by_res:
             endpoint = by_res.get(resolution) \
                 or next(iter(by_res.values()), "")
-        return {"provider": m["provider"], "endpoint": endpoint,
-                "endpoint_source": m.get("endpoint_source", "unresolved"),
-                "route_key": f"{m['provider']}::{endpoint}"}
+        route = {"provider": m["provider"], "endpoint": endpoint,
+                 "endpoint_source": m.get("endpoint_source",
+                                          "unresolved"),
+                 "route_key": f"{m['provider']}::{endpoint}"}
+        if m.get("endpoint_source") == "unsupported":
+            # The builder classified this mode unsupported:
+            # the application names a provider for it but
+            # carries no dispatch endpoint for it anywhere
+            # (the LTX 2.5 reference rows). The record says so
+            # outright instead of reading as a missing record.
+            route["unsupported"] = m.get("unsupported", "")
+        return route
 
     def code_cost(self, revision, lane_id, mode, resolution, audio):
         """The code-estimate cost for a job shape, with the 116
         input-duration corrections applied (final package table).
-        Image/audio lanes record mode '' in that table."""
+        Image/audio lanes record mode '' in that table.
+
+        An 'unspecified' audio posture (the request carries no
+        sound toggle) falls back to the recorded postures when
+        they all price the shape identically -- the posture
+        then demonstrably does not move the price -- and to
+        nothing when they disagree, because an absent toggle
+        does not establish which posture bills (defect fix,
+        Dec 22, 2026)."""
         cc = self.lanes.get("_code_costs", {})
         for m in (mode, ""):
             row = cc.get("|".join([revision, lane_id, m,
                                    resolution, audio]))
             if row:
                 return row
+        if audio == "unspecified":
+            agreed = []
+            for m in (mode, ""):
+                rows = [cc.get("|".join([revision, lane_id, m,
+                                          resolution, a]))
+                        for a in ("on", "off")]
+                rows = [r for r in rows if r]
+                if rows and all(
+                        r["cost_usd"] == rows[0]["cost_usd"]
+                        and r.get("per_second_usd")
+                        == rows[0].get("per_second_usd")
+                        for r in rows):
+                    agreed.append(rows[0])
+            if agreed:
+                return agreed[0]
         return None
 
     def funding(self, balances=None):
@@ -250,25 +313,39 @@ class Registry:
 
 def runtime_eligible(provider, cost_usd, funding):
     """Funding decides runtime eligibility only. Returns
-    (eligible, reason). A provider with no funding record is
-    'unknown', not blocked: the registry never removes a route
-    over funding. A top-up restores eligibility automatically
-    because this is a pure function of the balances handed in."""
+    (eligible, reason, established). 'Established' means the
+    funding picture is actually known: a funding record
+    exists, billing is set up, and a recorded balance covers
+    the quote (or the route sits inside a free allowance).
+    A provider with no funding record is 'unknown', not
+    blocked: the registry never removes a route over funding,
+    and the candidate stays on the record for engineering --
+    but unknown is NOT established, and a switch is never
+    recommended on an unknown funding picture (defect fix,
+    Dec 22, 2026: Jack's review probes showed synthetic
+    quotes with unknown funding still recommended). A top-up
+    restores eligibility automatically because this is a
+    pure function of the balances handed in."""
     rec = funding.get(provider.casefold())
     if rec is None:
-        return True, "no funding record; eligibility unknown"
+        return True, "no funding record; eligibility unknown", False
     if rec.get("free_allowance"):
-        return True, "inside the provider's free allowance"
+        return True, "inside the provider's free allowance", True
     if cost_usd is None:
-        return True, "no priced quote to test against the balance"
+        return True, ("no priced quote to test against the "
+                      "balance"), False
     if not rec.get("billing_set_up", True):
-        return False, "billing is not set up on the provider account"
+        return False, ("billing is not set up on the provider "
+                       "account"), True
     bal = rec.get("spendable_usd")
     if bal is None:
-        return True, "balance not recorded; eligibility unknown"
+        return True, ("balance not recorded; eligibility "
+                      "unknown"), False
     if bal >= cost_usd:
-        return True, f"balance ${bal:.2f} covers the ${cost_usd:.2f} quote"
-    return False, f"balance ${bal:.2f} is below the ${cost_usd:.2f} quote"
+        return True, (f"balance ${bal:.2f} covers the "
+                      f"${cost_usd:.2f} quote"), True
+    return False, (f"balance ${bal:.2f} is below the "
+                   f"${cost_usd:.2f} quote"), True
 
 
 # ------------------------------------------------------------------
@@ -484,16 +561,37 @@ def _current_price(cc, req):
     if out and f_out and (abs(out - f_out) > 1e-9
                           or abs(inp - f_in) > 1e-9):
         return None, ("current route price is recorded at a "
-                      "different input-billed shape; not "
+                      "different shape (its billing formula is "
+                      "not a per-second rate that scales); not "
                       "established for this request shape")
     return cc["cost_usd"], ""
 
 
-def route_request(reg, req, balances=None, activation=False):
+# Source statuses that mean a route is not enabled. A quote
+# whose source record carries one of these never grounds a
+# recommendation, whatever its price (defect fix, Dec 22,
+# 2026: a synthetic quote marked paused was recommended).
+_DISABLED_SOURCE_STATUSES = {"paused", "disabled", "suspended",
+                             "retired", "inactive", "off"}
+
+
+def route_request(reg, req, balances=None, activation=False,
+                  current_price_usd=None):
     """Route one request in shadow mode. With activation=False
     (the only mode this build ships), `selected` is always the
     revision's current dispatch route: fallback parity with
-    today's behavior is structural, not a test artifact."""
+    today's behavior is structural, not a test artifact.
+
+    `current_price_usd` lets the application bridge hand in
+    the current route's price computed by the application's
+    own pricing functions (pricing.per_second_estimate's raw
+    basis, pricing.flat_clip_raw_cents for flat lanes) for the
+    exact request shape. The audit's code-cost table records
+    one fixture shape per lane and cannot price every
+    accepted shape; when the bridge supplies the application
+    price it governs, marked evidence class
+    'application_pricing', and the table remains the fallback
+    for standalone use."""
     if activation:
         raise ValueError("activation is not authorized in this "
                          "build; the router runs in shadow mode")
@@ -509,15 +607,27 @@ def route_request(reg, req, balances=None, activation=False):
     cc = reg.code_cost(req.revision, req.lane_id, req.mode,
                        req.resolution, req.audio)
     cur_price, cur_price_note = _current_price(cc, req)
+    evidence = "code_estimate" if cc else None
+    if current_price_usd is not None:
+        cur_price = float(current_price_usd)
+        cur_price_note = ""
+        evidence = "application_pricing"
     current = dict(cur or {})
     current.update({
         "price_usd": cur_price,
-        "evidence_class": "code_estimate" if cc else None,
+        "evidence_class": evidence,
         "product": product,
     })
     dec = Decision(request=req, current=current, selected=dict(current))
     if cur_price_note:
         dec.notes.append(cur_price_note)
+    if cur and cur.get("unsupported"):
+        dec.notes.append(
+            f"{req.lane_id} {req.mode} is classified "
+            "unsupported: the application carries no dispatch "
+            "endpoint for this mode and refuses it at "
+            "validation; the record is kept for engineering "
+            "and never routed")
 
     if (req.lane_id, req.mode) in REQUIRED_IMAGE_DISPATCH_CONFLICTS \
             and not req.has_image_input:
@@ -541,7 +651,13 @@ def route_request(reg, req, balances=None, activation=False):
     candidates = []
 
     # -- quote-backed candidates for the lane's product -----------
-    for q in reg._quotes_by_product.get(product or "", []):
+    # Identity-linked products (same build, alternative
+    # provider) compete as routes of this lane too, at their
+    # own evidence class.
+    _quote_pool = []
+    for _pid in reg.lane_products(req.revision, req.lane_id):
+        _quote_pool.extend(reg._quotes_by_product.get(_pid, []))
+    for q in _quote_pool:
         # The FrameHush #58/#60 quote rows are the disabled
         # channels in flat form; the structured channel candidates
         # below carry their capability rules (exclusions,
@@ -571,6 +687,7 @@ def route_request(reg, req, balances=None, activation=False):
         cand = {"route_key": route_key, "provider": q["provider"],
                 "endpoint": q["endpoint"], "status": status,
                 "evidence_class": q["evidence_class"],
+                "source_status": q.get("source_status", ""),
                 "price_usd": price, "reasons": reasons,
                 "losses": losses, "quote_id": q["id"]}
         if q["evidence_class"] == "public_lead":
@@ -603,8 +720,17 @@ def route_request(reg, req, balances=None, activation=False):
                 "compatibility": status})
 
     # -- recommendation: cheapest compatible account-quote route --
-    # -- that is enabled, funded at runtime, endpoint-resolved, ---
-    # -- and not barred by a pin / no-chase / restriction. --------
+    # -- that is REGISTERED in the route inventory, ENABLED, -----
+    # -- endpoint-resolved on both sides, runtime-eligible on ---
+    # -- an ESTABLISHED funding picture, cheaper than the -------
+    # -- current route, and not barred by a pin / no-chase / ----
+    # -- restriction. Every disqualifier is independent and -----
+    # -- recorded on the candidate; a disqualified candidate -----
+    # -- stays in alternatives for engineering, never as a -------
+    # -- recommendation (defect fix, Dec 22, 2026: synthetic -----
+    # -- quotes with a blank endpoint, a paused source status, ---
+    # -- an unregistered route, or unknown funding were all ------
+    # -- recommended by the previous build). ----------------------
     best = None
     for cand in candidates:
         if cand["status"] == "same_endpoint":
@@ -620,11 +746,44 @@ def route_request(reg, req, balances=None, activation=False):
         if cand["price_usd"] is None:
             dec.alternatives.append(cand)
             continue
-        ok, why = runtime_eligible(cand["provider"],
-                                   cand["price_usd"], funding)
+        disqualifier = None
+        if not cand["endpoint"]:
+            disqualifier = (
+                "endpoint_missing",
+                "the candidate route carries no endpoint; a "
+                "route with no resolved endpoint cannot be "
+                "recommended")
+        elif not reg.route_registered(cand["route_key"]):
+            disqualifier = (
+                "route_not_registered",
+                "the candidate route is not in the registry's "
+                "route inventory; only a registered route can "
+                "be recommended")
+        elif (cand.get("source_status") or "").strip().casefold() \
+                in _DISABLED_SOURCE_STATUSES:
+            disqualifier = (
+                "route_not_enabled",
+                f"the candidate's source status is "
+                f"{cand.get('source_status')!r}; a route that "
+                "is not enabled cannot be recommended")
+        if disqualifier:
+            cand["status"] = disqualifier[0]
+            cand.setdefault("reasons", []).append(disqualifier[1])
+            dec.alternatives.append(cand)
+            continue
+        ok, why, established = runtime_eligible(
+            cand["provider"], cand["price_usd"], funding)
         cand.setdefault("reasons", []).append(f"funding: {why}")
         if not ok:
             cand["status"] = "runtime_ineligible"
+            dec.alternatives.append(cand)
+            continue
+        if not established:
+            cand["status"] = "eligibility_not_established"
+            cand["reasons"].append(
+                "runtime eligibility is not established: the "
+                "funding picture for this provider is unknown, "
+                "so no savings claim can rest on it")
             dec.alternatives.append(cand)
             continue
         if best is None or cand["price_usd"] < best["price_usd"]:
@@ -639,6 +798,17 @@ def route_request(reg, req, balances=None, activation=False):
             dec.alternatives.append(best)
         elif product in reg.restricted_products:
             best["status"] = "restricted"
+            dec.alternatives.append(best)
+        elif not (cur or {}).get("endpoint"):
+            # A runtime savings claim needs BOTH endpoints:
+            # the candidate's (checked above) and the current
+            # route's. An unresolved current endpoint means
+            # the dispatch being compared against is itself
+            # not established.
+            best["status"] = "saving_not_established"
+            best.setdefault("reasons", []).append(
+                "the current route's endpoint is not resolved, "
+                "so no switch can be recommended against it")
             dec.alternatives.append(best)
         elif cur_price is None:
             # A saving cannot be claimed against a current

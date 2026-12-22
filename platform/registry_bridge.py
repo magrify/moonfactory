@@ -171,20 +171,96 @@ def _decision_json(dec) -> dict:
     }
 
 
+def app_price_usd(lane_id: str, params: dict):
+    """The current route's price for this exact request,
+    computed by the application's own pricing functions -- the
+    shared clip and segment functions the quote path itself
+    runs (Dec 22, 2026, finding 1/2/3 fix):
+
+    * a flat per-clip lane prices through
+      pricing.flat_clip_raw_cents (the flat cost times the
+      segment count for the length, plus its per-second
+      companion where the supplier bills one), so a five
+      second Vidu Q2 720p clip is $0.3005 at every audio
+      posture, exactly as the application prices it;
+    * a per-second lane with a billing variant (audio
+      postures, route splits, reference-video rates) prices
+      through pricing._video_billing_snapshot, the segment
+      function _quote_for's estimate is built on, taking the
+      snapshot's raw provider rates (Moonfactory's uniform
+      post cost is not a provider price and never enters a
+      route comparison);
+    * any other per-second lane prices at the provider rate
+      table's rate for the billed seconds, the same rate the
+      registry's rate-table checks compare against
+      (FramePack at five seconds and 720p is $0.25).
+
+    Returns None when application pricing does not cover the
+    shape (an image or audio lane, a missing rate): the
+    router then falls back to the registry's code-cost table.
+    An absent audio toggle is priced by the application's own
+    default for the lane, never by inventing a posture: the
+    snapshot machinery reads the controls exactly as the
+    quote path hands them over."""
+    try:
+        import pricing
+    except Exception:
+        return None
+    resolution = params.get("resolution") or ""
+    out = float(params.get("generated_seconds") or 0)
+    if not resolution or out <= 0:
+        return None
+    try:
+        if pricing.flat_clip_cost_cents(lane_id, resolution) \
+                is not None:
+            return pricing.flat_clip_raw_cents(
+                lane_id, resolution, out) / 100.0
+        if lane_id not in pricing.PROVIDER_RATES_CENTS_PER_SECOND:
+            return None
+        ref = float(params.get("reference_video_seconds") or 0)
+        snap = pricing._video_billing_snapshot(
+            lane_id, resolution, params.get("mode") or "text",
+            params.get("controls") or {}, ref,
+            params.get("plan_segments"), out, None)
+        if snap is not None:
+            first = min(out, float(snap["first_seconds"]))
+            cents = (
+                first * float(
+                    snap["raw_first_output_cents_per_second"])
+                + (out - first) * float(
+                    snap["raw_output_cents_per_second"])
+                + ref * float(
+                    snap["raw_input_cents_per_second"]))
+            return cents / 100.0
+        rates = pricing.rates_for_selection(
+            lane_id, resolution,
+            params.get("dynamic_range") or "standard")
+        rate = pricing._provider_rate_cents(lane_id, resolution,
+                                            rates)
+        return rate * (out + ref) / 100.0
+    except Exception:
+        return None
+
+
 def shadow_decision(lane_id: str, params: dict,
                     balances: dict | None = None):
     """The router's shadow decision for one validated request,
     or None when the registry cannot answer (lane unknown to
     the registry, data unavailable). Activation is never
     requested: provider_registry raises on activation=True in
-    this build, and this bridge passes activation=False."""
+    this build, and this bridge passes activation=False. The
+    current route's price is the application's own pricing
+    for the exact request (app_price_usd); the registry's
+    code-cost table is the fallback when application pricing
+    does not cover the shape."""
     reg = registry()
     if reg is None:
         return None
     try:
         req = request_from_params(lane_id, params)
-        dec = _engine.route_request(reg, req, balances=balances,
-                                    activation=False)
+        dec = _engine.route_request(
+            reg, req, balances=balances, activation=False,
+            current_price_usd=app_price_usd(lane_id, params))
     except Exception as exc:
         global last_error
         last_error = f"{type(exc).__name__}: {exc}"

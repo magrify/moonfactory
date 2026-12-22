@@ -35,9 +35,21 @@ Journeys:
      actual create core runs to the stubbed boundary and the
      stored job carries the full shadow decision, as video
      and image creates do.
-  G. The defect-fix expansion lanes: eight fal lanes wired
+  G. The defect-fix expansion lanes: six fal lanes wired
      from fal's own endpoint docs, each through picker,
      quote and a simulated submission to its own endpoint.
+  H. The unproven-lane submission gate: with the gate
+     closed, a real submission on LTX 2.3 is refused before
+     any hold or submit while its quote still prices, and a
+     proven lane is unaffected.
+  I. Duplicate labels resolved on endpoint evidence: the
+     fal Grok Imagine and Gemini Omni Flash v1.2 routes are
+     not lanes; they compete as registry routes of the grok
+     and omni12 lanes, and picker labels are unique.
+  J. Shadow cost is application pricing: Vidu Q2's flat
+     $0.3005 at five seconds (default and audio-off alike)
+     and FramePack's $0.25 rate-table cost, through the
+     bridge.
 
 Run:  modal-venv/bin/python scratch/check_registry_integration_journeys.py
 """
@@ -205,6 +217,15 @@ for name in (
 # calls; the harness wants fresh reads of the real builders.
 ns["_startup_cached"] = lambda key: None
 ns["_startup_store"] = lambda key, value: value
+
+# The unproven-lane submission gate (Dec 22, 2026) refuses
+# real customer submissions on the eleven doc-wired lanes.
+# These journeys submit at a MOCKED boundary -- simulated
+# submissions, zero spend -- so the harness opens the gate
+# in its own namespace, exactly as Jack's authorization
+# would in production. Journey H closes it again to prove
+# the refusal.
+ns["UNPROVEN_LANES_OPEN"] = True
 
 
 def paid_user():
@@ -475,10 +496,6 @@ check(adec.get("posture") == "shadow"
 # here are simulated at the boundary, zero spend.
 
 _G_LANES = (
-    ("grok_imagine",
-     {"duration_seconds": 6, "resolution": "720p"},
-     "xai/grok-imagine-video/text-to-video",
-     {"duration": 6, "resolution": "720p"}),
     ("longcat_video",
      {"duration_seconds": 5, "resolution": "720p"},
      "fal-ai/longcat-video/text-to-video/720p",
@@ -505,10 +522,6 @@ _G_LANES = (
      {"duration_seconds": 6, "resolution": "1080p"},
      "fal-ai/minimax/hailuo-02/pro/text-to-video",
      {"duration": "6"}),
-    ("gemini_omni_flash",
-     {"duration_seconds": 8, "resolution": "720p"},
-     "google/gemini-omni-flash/v1.2/text-to-video",
-     {"duration": 8, "resolution": "720p"}),
 )
 for _lane_id, _extra, _endpoint, _payload_bits in _G_LANES:
     _entry = entries[_lane_id]
@@ -544,13 +557,141 @@ for _lane_id, _extra, _endpoint, _payload_bits in _G_LANES:
           "endpoint")
 
 # ------------------------------------------------------------------
+# Journey H: the unproven-lane submission gate (Dec 22, 2026)
+# ------------------------------------------------------------------
+# The eleven doc-wired lanes stay listed and quotable, but
+# real submissions are disabled until Jack authorizes them.
+# With the gate closed in this namespace, a create on LTX 2.3
+# is refused in plain words before any hold or submit, while
+# its quote still prices; a proven lane (Seedance 2.6 Flash)
+# is unaffected. The harness then reopens the gate.
+
+ns["UNPROVEN_LANES_OPEN"] = False
+SUBMITS.clear()
+JOBS.clear()
+_refused = None
+try:
+    ns["create_api_job"](paid_user(),
+                         {"model": "ltx23", "prompt": "a gate test",
+                          "duration_seconds": 6,
+                          "resolution": "1080p",
+                          "controls": {"audio": True}},
+                         "ltx23", "https://moonfactory.app",
+                         "a gate test", "")
+except HTTPException as exc:
+    _refused = exc
+check(_refused is not None and _refused.status_code == 503
+      and _refused.detail == "This model is not open for jobs yet."
+      and not SUBMITS and not JOBS,
+      "H: a real submission on an unproven lane is refused "
+      "before any hold or submit while the gate is closed")
+_quote = ns["quote_job_core"](paid_user(),
+                              {"model": "ltx23", "prompt": "a gate test",
+                               "duration_seconds": 6,
+                               "resolution": "1080p",
+                               "controls": {"audio": True}})
+check(_quote["payment"]["method"] in ("balance", "included"),
+      "H: the unproven lane still quotes while submissions "
+      "are gated")
+SUBMITS.clear()
+JOBS.clear()
+ns["create_api_job"](paid_user(),
+                     {"model": "seedance26_flash",
+                      "prompt": "a river at dawn",
+                      "duration_seconds": 10, "resolution": "720p"},
+                     "seedance26_flash", "https://moonfactory.app",
+                     "a river at dawn", "")
+check(len(SUBMITS) == 1,
+      "H: a proven lane submits normally with the gate closed")
+ns["UNPROVEN_LANES_OPEN"] = True
+
+# ------------------------------------------------------------------
+# Journey I: duplicate labels resolved on endpoint evidence
+# ------------------------------------------------------------------
+# Grok Imagine Video's fal route is the grok lane's own build
+# through another provider, and the fal Gemini Omni Flash
+# v1.2 route is the omni12 lane's build: neither is a
+# customer lane any more (one row per model name), and each
+# competes in the registry as a route of the surviving lane.
+
+_ids = [m["id"] for m in app.MODELS]
+check("grok_imagine" not in _ids and "gemini_omni_flash" not in _ids,
+      "I: the duplicate fal lanes are out of the picker")
+# One row per model name per category: within the standard
+# category every display name is unique. (An uncensored
+# build sharing its base model's name is the picker's own
+# design -- the name appears once in standard and once in
+# Uncensored, e.g. the house Wan 2.2 pair -- and is not a
+# duplicate.)
+_std_labels = [app.model_display_name(m) for m in app.MODELS
+               if m["id"] not in app.UNCENSORED_VIDEO_MODELS]
+check(len(_std_labels) == len(set(_std_labels)),
+      "I: every standard-category customer label is unique")
+for _lane, _name in (("grok", "Grok Imagine Video"),
+                     ("omni10", "Gemini Omni Flash"),
+                     ("omni12", "Gemini Omni 1.2 Flash")):
+    check(entries[_lane]["label"] == _name
+          if "label" in entries[_lane]
+          else app.model_display_name(
+              next(m for m in app.MODELS if m["id"] == _lane)) == _name,
+          f"I: {_lane} keeps its own label {_name!r}")
+_params = ns["_api_job_params"](
+    {"model": "grok", "prompt": "clouds", "duration_seconds": 10,
+     "resolution": "720p"}, "grok", for_quote=True)
+_dec = registry_bridge.shadow_decision("grok", _params)
+check(any(l.get("provider") == "fal" for l in _dec["leads"]),
+      "I: the fal Grok Imagine route competes as a route of "
+      "the grok lane")
+_params = ns["_api_job_params"](
+    {"model": "omni12", "prompt": "clouds", "duration_seconds": 10,
+     "resolution": "720p"}, "omni12", for_quote=True)
+_dec = registry_bridge.shadow_decision("omni12", _params)
+check(any(l.get("provider") == "fal" for l in _dec["leads"]),
+      "I: the fal Gemini Omni Flash v1.2 route competes as a "
+      "route of the omni12 lane")
+
+# ------------------------------------------------------------------
+# Journey J: shadow cost is the application's own pricing
+# ------------------------------------------------------------------
+# Finding 1/2/3 regressions through the bridge: a flat lane
+# prices by its native flat formula at the requested length
+# (Vidu Q2, 720p, five seconds: $0.3005, at the default
+# posture and with audio explicitly off alike), and a new
+# per-second lane with no audio toggle prices at its rate
+# table cost (FramePack, 720p, five seconds: $0.25).
+
+_params = ns["_api_job_params"](
+    {"model": "vidu_q2", "prompt": "a flower",
+     "duration_seconds": 5, "resolution": "720p"},
+    "vidu_q2", for_quote=True)
+_dec = registry_bridge.shadow_decision("vidu_q2", _params)
+check(abs(_dec["selected"]["price_usd"] - 0.3005) < 1e-9,
+      "J: vidu_q2 720p five seconds prices at its flat "
+      "$0.3005 through the bridge")
+_dec_off = registry_bridge.shadow_decision(
+    "vidu_q2", dict(_params, controls={"audio": False}))
+check(abs(_dec_off["selected"]["price_usd"] - 0.3005) < 1e-9,
+      "J: vidu_q2 with audio explicitly off still prices at "
+      "the flat $0.3005, never a derived per-second figure")
+_params = ns["_api_job_params"](
+    {"model": "framepack", "prompt": "a flower",
+     "duration_seconds": 5, "resolution": "720p",
+     "start_image_png_b64": PNG_B64},
+    "framepack", for_quote=True)
+_dec = registry_bridge.shadow_decision("framepack", _params)
+check(abs(_dec["selected"]["price_usd"] - 0.25) < 1e-9,
+      "J: framepack 720p five seconds prices at its $0.25 "
+      "rate table cost with no audio toggle present")
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-G "
+print("PASS check_registry_integration_journeys: journeys A-J "
       "complete (picker, quote, validation, simulated "
       "submission, fallback parity, audio create stamp, "
-      "expansion lanes), zero spend")
+      "expansion lanes, submission gate, identity resolution, "
+      "application pricing), zero spend")

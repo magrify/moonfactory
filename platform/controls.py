@@ -457,8 +457,7 @@ VIDEO_CONTROLS = {
     # takes a seed; Grok Imagine Video, the Hailuo 02 pair
     # and Gemini Omni Flash publish no seed or switch on
     # their wired fal schemas, so they carry no controls.
-    # None of the eight takes an end frame or references.
-    "grok_imagine": {"controls": (), "inputs": {}},
+    # None of the six takes an end frame or references.
     "longcat_video": {"controls": (_seed("fal"),), "inputs": {}},
     "longcat_video_distilled": {"controls": (_seed("fal"),),
                                 "inputs": {}},
@@ -466,7 +465,6 @@ VIDEO_CONTROLS = {
     "flux3_max": {"controls": (_sound("fal"),), "inputs": {}},
     "hailuo02": {"controls": (), "inputs": {}},
     "hailuo02_pro": {"controls": (), "inputs": {}},
-    "gemini_omni_flash": {"controls": (), "inputs": {}},
     "wan3_omni_ref": {
         "controls": (_seed("fal"),),
         "inputs": {"references": ("images", "videos", "audios")}},

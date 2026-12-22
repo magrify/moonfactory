@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 215 after integration overlays",
-      len(REG.lanes["main"]) == 215)
+check("main lanes 213 after integration overlays",
+      len(REG.lanes["main"]) == 213)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -86,6 +86,24 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
       len(REG.meta["integration_lanes"]["lanes"]) == 11)
+# Identity resolutions (Jack's review of 79f1448, Dec 22,
+# 2026): two of the eleven integration lanes were duplicate
+# customer labels for builds other lanes already sell --
+# endpoint evidence settles them as alternative providers, so
+# they register as identity links on the surviving lanes and
+# never as lanes of their own.
+check("grok_imagine is an identity link on grok, not a lane",
+      REG.lane("main", "grok_imagine") is None
+      and "xai-grok-imagine-video" in REG.lane_products("main", "grok")
+      and REG.route_registered("fal::xai/grok-imagine-video/text-to-video"))
+check("gemini_omni_flash is an identity link on omni12",
+      REG.lane("main", "gemini_omni_flash") is None
+      and "gemini-omni-flash-v1-2" in REG.lane_products("main", "omni12")
+      and REG.route_registered(
+          "fal::google/gemini-omni-flash/v1.2/text-to-video"))
+check("identity resolutions recorded in meta",
+      set(REG.meta["identity_resolutions"]["resolutions"])
+      == {"grok_imagine", "gemini_omni_flash"})
 _dec = pr.route_request(REG, pr.Request(
     lane_id="ltx23", mode="text", resolution="1080p",
     audio="on", output_seconds=10.0))
@@ -240,12 +258,18 @@ d = pr.route_request(REG, pr.Request(lane_id="vidu_q3", mode="image",
                                      output_seconds=10,
                                      reference_kind="image",
                                      has_image_input=True))
-fal_leads = [l for l in d.leads if l["provider"] == "fal"]
-check("vidu_q3 dispatch endpoint is missing: no saving can be claimed",
-      d.current["endpoint"] == "" and d.recommended is None and
-      fal_leads and all(l["status"] == "unverified" and
-                        l["price_usd"] is None for l in fal_leads),
-      str(fal_leads))
+# Dec 22, 2026 (second fix pass): the vidu_q3 endpoint the
+# first build called missing was in the application all
+# along -- the lane's own Novita submit function names
+# vidu-q3-turbo-i2v for image jobs. The builder now reads
+# dispatch endpoints out of the submit code itself, and the
+# route resolves; no cheaper verified route exists, so no
+# recommendation is made.
+check("vidu_q3 dispatch endpoint resolves from the submit code",
+      d.current["provider"] == "novita" and
+      d.current["endpoint"] == "vidu-q3-turbo-i2v" and
+      d.current["endpoint_source"] == "dispatch_code" and
+      d.recommended is None, str(d.current))
 d = pr.route_request(REG, pr.Request(lane_id="wan26_flash", mode="text",
                                      resolution="1080p", audio="off",
                                      output_seconds=10,
@@ -285,20 +309,27 @@ check("branch seedance26 current dispatch IS channel 60 (per-revision)",
 # 8. funding: runtime eligibility only, top-up restores
 # ------------------------------------------------------------------
 fund = REG.funding()
-ok, why = pr.runtime_eligible("beatapi", 4.846, fund)
+ok, why, _est = pr.runtime_eligible("beatapi", 4.846, fund)
 check("beatapi funded for the seedance26 job", ok, why)
-ok0, _ = pr.runtime_eligible("beatapi", 4.846,
-                             REG.funding({"beatapi": {
-                                 "spendable_usd": 0.0,
-                                 "billing_set_up": True}}))
+ok0, _, _ = pr.runtime_eligible("beatapi", 4.846,
+                                REG.funding({"beatapi": {
+                                    "spendable_usd": 0.0,
+                                    "billing_set_up": True}}))
 check("zero balance makes the route runtime-ineligible", not ok0)
-ok1, _ = pr.runtime_eligible("beatapi", 4.846,
-                             REG.funding({"beatapi": {
-                                 "spendable_usd": 50.0,
-                                 "billing_set_up": True}}))
+ok1, _, _ = pr.runtime_eligible("beatapi", 4.846,
+                                REG.funding({"beatapi": {
+                                    "spendable_usd": 50.0,
+                                    "billing_set_up": True}}))
 check("a top-up restores eligibility with no rebuild", ok1)
-ok2, why2 = pr.runtime_eligible("framehush", 0.16, fund)
+ok2, why2, _ = pr.runtime_eligible("framehush", 0.16, fund)
 check("framehush $4.60 covers the channel 58 quote", ok2, why2)
+# established-ness (second fix pass): a provider with no
+# funding record at all is runtime-eligible in the catalog
+# sense but its eligibility is NOT established, and the
+# recommendation gate refuses to switch onto it.
+oku, _, estu = pr.runtime_eligible("nowhere", 1.0, fund)
+check("unknown funding is eligible but not established",
+      oku and not estu)
 check("funding never removes registry entries",
       REG.lane("main", "seedance26") is not None and
       len(REG.products) == 11320)
@@ -388,13 +419,19 @@ check("seedance2 720p endpoint is the UnificAlly dispatch slug",
 # ltx25's reference mode is override-governed (SpicyAPI), so
 # the builder records no resolution routes for it, while its
 # text mode at 720p resolves through the resolution table to
-# Kie. (The lane's reference mode itself has no dispatch
-# endpoint in the captured maps on any provider; it stays on
-# the unresolved-endpoints blocker list.)
+# Kie. The lane's reference mode has no dispatch endpoint on
+# any provider and zero reference capacity in the app, so the
+# second fix pass classifies it unsupported -- named as such
+# in the registry, never left blank.
 _l25 = REG.lane("main", "ltx25")
 check("ltx25 mode-overridden mode gets no resolution routes",
       "reference" not in (_l25.get("resolution_routes") or {}),
       str(_l25.get("resolution_routes")))
+_r = REG.current_route("main", "ltx25", "reference")
+check("ltx25 reference mode is classified unsupported",
+      _r is not None and bool(_r.get("unsupported"))
+      and _r["endpoint_source"] == "unsupported"
+      and _r["endpoint"] == "", str(_r))
 _r = REG.current_route("main", "ltx25", "text", "720p")
 check("ltx25 text at 720p resolves to kie",
       _r["provider"] == "kie", str(_r))
@@ -434,16 +471,57 @@ for _secs, _want in ((6, 0.48), (8, 0.64), (10, 0.80)):
     check(f"ltx23 1080p {_secs}s prices at ${_want}",
           abs(d.current["price_usd"] - _want) < 1e-9,
           str(d.current["price_usd"]))
-# the whole defect class: every output-billed code-cost row
-# carries a per-second rate, and every input-billed row does
-# not (its price is shape-bound, never scaled wrong).
+# the whole defect class, second fix pass (Jack's review of
+# 79f1448): per-second derivation is a WHITELIST, not a
+# blanket. The first fix derived a per-second rate from every
+# output-only fixture row, which converted 110 flat clip
+# records across seven lanes into per-second rates. Only a
+# row whose captured basis is genuinely per-second (the
+# app's PROVIDER_RATES table, a billing snapshot's raw
+# output rate, or an output-second lane entry) may carry
+# per_second_usd; flat per-clip rows never do.
 _cc = REG.lanes["_code_costs"]
-check("every output-billed code-cost row carries per_second_usd",
-      all("per_second_usd" in r for r in _cc.values()
-          if not r["input_seconds"] and r["output_seconds"]))
+check("per_second_usd appears only on genuinely per-second "
+      "output rows",
+      all(("output_second" in r["basis"]
+           or "PROVIDER_RATES" in r["basis"]
+           or "raw_output_cents_per_second" in r["basis"])
+          and not r["input_seconds"]
+          for r in _cc.values() if "per_second_usd" in r)
+      and all("per_second_usd" not in r for r in _cc.values()
+              if r["basis"].startswith("flat per-clip")))
 check("no input-billed code-cost row carries per_second_usd",
       all("per_second_usd" not in r for r in _cc.values()
           if r["input_seconds"]))
+# Jack's exact census: the 110 flat output-only fixture rows
+# across the seven lanes stay flat, lane by lane.
+from collections import Counter as _Counter
+_flat = _Counter()
+for _k, _r in _cc.items():
+    if _k.startswith("main|") \
+            and _r["basis"].startswith("flat per-clip") \
+            and _r["output_seconds"] and not _r["input_seconds"]:
+        _flat[_k.split("|")[1]] += 1
+check("the 110 flat rows across seven lanes stay flat",
+      dict(_flat) == {"omni11": 24, "veo3": 18, "veo3_fast": 18,
+                      "veo3_lite": 18, "veo3_lite_relaxed": 18,
+                      "vidu_q2": 8, "omni10": 6}
+      and sum(_flat.values()) == 110, str(dict(_flat)))
+# and the audio dimension of a flat lane prices identically
+# in both directions at the fixture shape: Vidu Q2's 720p
+# ten-second fixture is $0.301 with audio on and with audio
+# off alike. (The five-second $0.3005 case is the
+# application's own flat formula and is pinned through the
+# bridge in the journeys, journey J; the router had produced
+# $0.1505 for explicit off from a derived per-second rate.)
+for _aud in ("on", "off"):
+    d = pr.route_request(REG, pr.Request(
+        lane_id="vidu_q2", mode="text", resolution="720p",
+        audio=_aud, output_seconds=10, reference_kind="none"))
+    check(f"vidu_q2 720p 10s audio {_aud} prices at the flat "
+          "$0.301",
+          abs(d.current["price_usd"] - 0.301) < 1e-9,
+          str(d.current))
 # an input-billed fixture at a different shape: price is not
 # established, never scaled.
 _inp = next((k for k, r in _cc.items() if r["input_seconds"]),
@@ -494,29 +572,100 @@ d = pr.route_request(REG, pr.Request(
 check("seedance26_flash current cost is the $1.285 BeatAPI route",
       abs(d.current["price_usd"] - 1.285) < 1e-9
       and d.current["provider"] == "beatapi", str(d.current))
+# Second fix pass (Jack's review of 79f1448): the gate is
+# stricter than price. The $80 synthetic names an endpoint
+# no route inventory carries, so it is disqualified as an
+# unregistered route before price is even compared -- on
+# 79f1448 it was recommended outright.
 check("the funded $80 alternative is never recommended",
       d.recommended is None
       and any(a["provider"] == "Synthetic"
-              and a["status"] == "not_cheaper_than_current"
+              and a["status"] == "route_not_registered"
               and abs(a["price_usd"] - 80.0) < 1e-9
               for a in d.alternatives), str(d.alternatives))
-# and the gate is a comparison, not a block: a genuinely
-# cheaper compatible account quote IS recommended.
-_cheap = dict(_synth, id="synthetic-cheap",
-              unit_price_usd=0.05,
-              endpoint="synthetic/seedance-flash-cheap")
-REG._quotes_by_product["seedance-2-6-flash"].append(_cheap)
+# The positive control: a genuinely cheaper account quote on
+# a REGISTERED route, verified, with established funding, IS
+# recommended -- the gate is a gate, not a block. The route
+# is UnificAlly's real seedance-2.6-flash inventory key.
+_gate = {"id": "gate-control", "product": "seedance-2-6-flash",
+         "provider": "UnificAlly",
+         "endpoint": "bytedance/seedance-2.6-flash",
+         "operation": "t2v", "op_set": ["t2v", "i2v"],
+         "resolution": "720p", "audio": "off",
+         "reference_kind": "image",
+         "duration_basis": "per_second",
+         "input_billing": "output_only",
+         "charge_unit": "per_second", "unit_price_usd": 0.05,
+         "minimum_usd": None, "ref_billing_min_ratio": None,
+         "ref_billing_rounding": "", "requires_image": False,
+         "evidence_class": "account_quote",
+         "source_status": "verified", "future_only": False,
+         "effective_date": "", "evidence": "gate positive control"}
+_funded = {"unifically": {"spendable_usd": 100.0,
+                          "billing_set_up": True}}
+REG._quotes_by_product["seedance-2-6-flash"].append(_gate)
 d = pr.route_request(REG, pr.Request(
     lane_id="seedance26_flash", mode="text", resolution="720p",
     audio="off", output_seconds=10, reference_kind="none",
-    has_image_input=False), balances=_rich)
-check("a genuinely cheaper quote is still recommended",
+    has_image_input=False), balances=_funded)
+check("a cheaper quote on a registered, verified, funded "
+      "route is recommended",
       d.recommended is not None
+      and d.recommended["provider"] == "UnificAlly"
       and abs(d.recommended["price_usd"] - 0.50) < 1e-9,
       str(d.recommended))
+# Each disqualifier independently (Jack's finding 4): the
+# same control quote, one defect at a time. The clean
+# control leaves the table first, so nothing else in the
+# decision can be recommended while a variant is on trial.
+REG._quotes_by_product["seedance-2-6-flash"] = [
+    x for x in REG._quotes_by_product["seedance-2-6-flash"]
+    if x["id"] != "gate-control"]
+
+def _gate_variant(**over):
+    q = dict(_gate, id="gate-variant")
+    q.update(over)
+    REG._quotes_by_product["seedance-2-6-flash"] = [
+        x for x in REG._quotes_by_product["seedance-2-6-flash"]
+        if x["id"] != "gate-variant"]
+    REG._quotes_by_product["seedance-2-6-flash"].append(q)
+    return pr.route_request(REG, pr.Request(
+        lane_id="seedance26_flash", mode="text", resolution="720p",
+        audio="off", output_seconds=10, reference_kind="none",
+        has_image_input=False), balances=_funded)
+
+def _variant_status(dec):
+    return next((a["status"] for a in dec.alternatives
+                 if a.get("quote_id") == "gate-variant"), None)
+
+d = _gate_variant(endpoint="")
+check("gate: a blank endpoint disqualifies",
+      d.recommended is None
+      and _variant_status(d) == "endpoint_missing",
+      str(d.alternatives))
+d = _gate_variant(source_status="paused")
+check("gate: a paused route disqualifies",
+      d.recommended is None
+      and _variant_status(d) == "route_not_enabled",
+      str(d.alternatives))
+d = _gate_variant()
+d = pr.route_request(REG, pr.Request(
+    lane_id="seedance26_flash", mode="text", resolution="720p",
+    audio="off", output_seconds=10, reference_kind="none",
+    has_image_input=False),
+    balances={"unifically": None})
+check("gate: unknown funding disqualifies",
+      d.recommended is None
+      and _variant_status(d) == "eligibility_not_established",
+      str(d.alternatives))
+d = _gate_variant(endpoint="unregistered/seedance-flash")
+check("gate: an unregistered route disqualifies",
+      d.recommended is None
+      and _variant_status(d) == "route_not_registered",
+      str(d.alternatives))
 REG._quotes_by_product["seedance-2-6-flash"] = [
     q for q in REG._quotes_by_product["seedance-2-6-flash"]
-    if not q["id"].startswith("synthetic")]
+    if not q["id"].startswith(("synthetic", "gate-"))]
 
 # ------------------------------------------------------------------
 # 15. defect fix: registry integrity (whitespace)
@@ -548,10 +697,6 @@ check("all 15,054 product route keys resolve exactly",
 # 16. defect-fix expansion lanes (Dec 22, 2026)
 # ------------------------------------------------------------------
 for _lane, _mode, _endpoint in (
-        ("grok_imagine", "text",
-         "xai/grok-imagine-video/text-to-video"),
-        ("grok_imagine", "image",
-         "xai/grok-imagine-video/image-to-video"),
         ("ltx23_fast", "text", "fal-ai/ltx-2.3/text-to-video/fast"),
         ("ltx23_fast", "image",
          "fal-ai/ltx-2.3/image-to-video/fast"),
@@ -562,14 +707,16 @@ for _lane, _mode, _endpoint in (
         ("hailuo02", "text",
          "fal-ai/minimax/hailuo-02/standard/text-to-video"),
         ("hailuo02_pro", "image",
-         "fal-ai/minimax/hailuo-02/pro/image-to-video"),
-        ("gemini_omni_flash", "text",
-         "google/gemini-omni-flash/v1.2/text-to-video")):
+         "fal-ai/minimax/hailuo-02/pro/image-to-video")):
     _route = REG.current_route("main", _lane, _mode)
     check(f"expansion lane {_lane} {_mode} resolves",
           _route is not None
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
+# The other two expansion lanes of the first pass --
+# grok_imagine and gemini_omni_flash -- are not lanes at
+# all after the identity resolution (section 1): their fal
+# endpoints compete as routes of the grok and omni12 lanes.
 # LongCat endpoints are keyed by resolution inside the mode
 for _res, _endpoint in (
         ("480p", "fal-ai/longcat-video/text-to-video/480p"),
