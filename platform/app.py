@@ -64912,36 +64912,73 @@ if ('serviceWorker' in navigator) {
 # share one source and cannot drift apart.
 
 _CHARACTERS_LIBRARY_HTML = """
+<style>
+/* The Library Characters hub in the composer panel's
+   design language (Jack, 2026-12-22): saved characters
+   as photo cards with the name over the picture, dashed
+   upload areas instead of the native file input, the
+   panel's strong bordered fields, lavender saves. The
+   panel classes (.charcard, .charmeta, .charupload,
+   .charcreate) come from the shared sheet; what follows
+   is only what the hub adds on top. */
+#characters .libform{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:18px}
+#characters .libform h3{margin-top:0}
+#characters .libchargrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 4px}
+#characters .libcard{cursor:pointer}
+#characters .libcard[aria-pressed="true"]{outline:2px solid var(--accent);outline-offset:2px}
+#characters .libmanage{position:absolute;top:7px;right:7px;border:1px solid rgba(197,177,255,.45);background:rgba(8,6,16,.62);color:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;z-index:2}
+#characters .libcard[aria-pressed="true"] .libmanage{background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;border-color:transparent}
+#characters .libfield{border:1px solid var(--line-strong);border-radius:13px;background:var(--inset)}
+#characters input.libfile{display:none}
+#characters .charupload{font:inherit;text-align:center}
+#characters .charupload.libdragover{border-color:#e2d7ff;background:rgba(197,177,255,.14)}
+#characters .charcreate:disabled{opacity:.45;cursor:default}
+#characters .libstage{display:flex;flex-wrap:wrap;gap:8px}
+#characters .libstage:not(:empty){margin:10px 0 4px}
+#characters .libthumb{position:relative;width:78px;height:78px;border-radius:12px;overflow:hidden;border:1px solid var(--line);flex:none}
+#characters .libthumb img{width:100%;height:100%;object-fit:cover;display:block}
+#characters .libthumb button{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;border:0;background:rgba(8,6,16,.68);color:#fff;font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+#characters .libbtn{display:inline-block;background:linear-gradient(105deg,#d6c6ff,#b89dff);color:#160e2b;padding:11px 22px;border-radius:12px;border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:700}
+#characters .libbtn:disabled{opacity:.45;cursor:default}
+#characters .libelrow{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:0 0 8px;background:var(--inset)}
+#characters .libelrow .grow{flex:1;min-width:0}
+</style>
 <section id="characters" style="max-width:640px;margin:30px auto 0">
 <h2>Characters</h2>
 <p class="muted">Private to your account. Use one in Create or Clone.</p>
 <div id="character-cards"><p class="muted">Loading...</p></div>
-<div id="character-create">
+<div id="character-create" class="libform">
 <h3>New character</h3>
-<label>Name</label><input id="lib-char-name" maxlength="60">
-<label>Notes</label><textarea id="lib-char-desc" rows="2" maxlength="500"></textarea>
+<label>Name</label><input class="libfield" id="lib-char-name" maxlength="60">
+<label>Notes</label><textarea class="libfield" id="lib-char-desc" rows="2" maxlength="500"></textarea>
 <label>Photos, up to 10</label>
-<input id="lib-char-files" type="file" accept="image/png,image/jpeg" multiple>
-<p><button class="btn secondary" id="lib-char-save" type="button">Save character</button></p>
+<button type="button" class="charupload" id="lib-char-drop"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><span>Upload photos</span><span class="charupnote">Click or drop photos here.</span></button>
+<input class="libfile" id="lib-char-files" type="file" accept="image/png,image/jpeg" multiple>
+<div class="libstage" id="lib-char-stage"></div>
+<p><button class="charcreate" id="lib-char-save" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Save character</button></p>
 <p class="muted">No photos? Make one from a description in Create.</p>
 </div>
-<div id="character-editor" style="display:none">
+<div id="character-editor" class="libform" style="display:none">
 <h3 id="lib-char-title"></h3>
-<label>Notes</label><textarea id="lib-edit-desc" rows="2" maxlength="500"></textarea>
-<label>Linked voice</label><select id="lib-char-voice"></select>
-<p><button class="btn secondary" id="lib-char-update" type="button">Save notes and voice</button></p>
+<label>Notes</label><textarea class="libfield" id="lib-edit-desc" rows="2" maxlength="500"></textarea>
+<label>Linked voice</label><select class="libfield" id="lib-char-voice"></select>
+<p><button class="libbtn" id="lib-char-update" type="button">Save notes and voice</button></p>
 <label>Add photos</label>
-<input id="lib-add-files" type="file" accept="image/png,image/jpeg" multiple>
-<p><button class="btn secondary" id="lib-add-photos" type="button">Add photos</button></p>
+<button type="button" class="charupload" id="lib-add-drop"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><span>Upload more photos</span><span class="charupnote">Click or drop photos here.</span></button>
+<input class="libfile" id="lib-add-files" type="file" accept="image/png,image/jpeg" multiple>
+<div class="libstage" id="lib-add-stage"></div>
+<p><button class="libbtn" id="lib-add-photos" type="button">Add photos</button></p>
 <h3>Outfits and elements</h3><div id="lib-elements"></div>
-<label>Type</label><select id="lib-element-kind">
+<label>Type</label><select class="libfield" id="lib-element-kind">
 <option value="outfit">Outfit</option><option value="prop">Prop</option>
 <option value="location">Location</option></select>
-<label>Name</label><input id="lib-element-name" maxlength="60">
-<label>Notes</label><textarea id="lib-element-desc" rows="2" maxlength="300"></textarea>
+<label>Name</label><input class="libfield" id="lib-element-name" maxlength="60">
+<label>Notes</label><textarea class="libfield" id="lib-element-desc" rows="2" maxlength="300"></textarea>
 <label>Picture if you want one</label>
-<input id="lib-element-file" type="file" accept="image/png,image/jpeg">
-<p><button class="btn secondary" id="lib-element-save" type="button">Save element</button></p>
+<button type="button" class="charupload" id="lib-element-drop"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg><span>Upload a picture</span><span class="charupnote">Click or drop a picture here.</span></button>
+<input class="libfile" id="lib-element-file" type="file" accept="image/png,image/jpeg">
+<div class="libstage" id="lib-element-stage"></div>
+<p><button class="libbtn" id="lib-element-save" type="button">Save element</button></p>
 <h3>Character sheet</h3>
 <p class="muted">Nano Banana Pro. Exact price shows first.</p>
 <p><button class="btn secondary" id="lib-sheet-price" type="button">Price sheet</button>
@@ -64970,30 +65007,106 @@ function libPending(value) {
 }
 function charMsg(text) { $('lib-char-msg').textContent = text; }
 function charJson(method, body) { return { method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) }; }
-async function charFiles(input, most) {
+async function charFilesFrom(files, most) {
   const out = [];
-  for (const f of [...input.files].slice(0, most)) {
+  for (const f of [...files].slice(0, most)) {
     const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
     out.push(String(url).split(',', 2)[1]);
   }
   return out;
 }
+// Staged photos (2026-12-22): the hub's upload areas are
+// the panel's dashed zones, not the native file input.
+// Files picked or dropped land in a staged list first,
+// render as thumbnails with a remove tap, and the save
+// handlers read the staged list. The file inputs stay
+// hidden and only open the picker.
+const libStaged = { create: [], add: [], element: [] };
+const LIB_STAGE_BOX = { create: 'lib-char-stage', add: 'lib-add-stage', element: 'lib-element-stage' };
+function libRenderStage(key) {
+  const box = $(LIB_STAGE_BOX[key]); if (!box) return;
+  box.innerHTML = '';
+  libStaged[key].forEach((f, i) => {
+    const t = document.createElement('div'); t.className = 'libthumb';
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(f); img.alt = '';
+    const b = document.createElement('button'); b.type = 'button';
+    b.textContent = '×'; b.setAttribute('aria-label', 'Remove this photo');
+    b.onclick = () => { libStaged[key].splice(i, 1); libRenderStage(key); };
+    t.append(img, b); box.appendChild(t);
+  });
+}
+function libAddFiles(key, files, most) {
+  if (most === 1) libStaged[key] = [];
+  for (const f of files) {
+    if (libStaged[key].length >= most) break;
+    if (f.type === 'image/png' || f.type === 'image/jpeg') libStaged[key].push(f);
+  }
+  libRenderStage(key);
+}
+function libDropZone(zoneId, inputId, key, most) {
+  const zone = $(zoneId), input = $(inputId);
+  if (!zone || !input) return;
+  zone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { libAddFiles(key, [...input.files], most); input.value = ''; });
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('libdragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('libdragover'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('libdragover'); libAddFiles(key, [...e.dataTransfer.files], most); });
+}
+libDropZone('lib-char-drop', 'lib-char-files', 'create', 10);
+libDropZone('lib-add-drop', 'lib-add-files', 'add', 10);
+libDropZone('lib-element-drop', 'lib-element-file', 'element', 1);
 function libSelected() { return libCharacters.find(c => c.id === libCharacterId); }
+function libMarkSelected() {
+  const box = $('character-cards'); if (!box) return;
+  for (const card of box.querySelectorAll('.libcard')) {
+    const on = card.dataset.id === libCharacterId;
+    card.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const b = card.querySelector('.libmanage');
+    if (b) b.textContent = on ? 'Managing' : 'Manage';
+  }
+}
 function renderLibCharacters(data) {
   const box = $('character-cards'); box.innerHTML = '';
   if (!data.paid_customer) box.innerHTML = '<p class="muted">Characters are a paid feature.</p>';
   if (!libCharacters.length && data.paid_customer) box.innerHTML = '<p class="muted">No characters yet. Make one below.</p>';
-  for (const c of libCharacters) {
-    const card = document.createElement('div');
-    const img = document.createElement('img');
-    img.src = '/api/characters/' + c.id + '/image/0'; img.alt = '';
-    img.style.cssText = 'width:120px;height:120px;object-fit:cover;border-radius:16px';
-    const title = document.createElement('h3'); title.textContent = c.name;
-    const note = document.createElement('p'); note.className = 'muted';
-    note.textContent = c.image_count + ' photos. ' + c.elements.length + ' elements.';
-    const btn = document.createElement('button'); btn.className = 'btn secondary';
-    btn.textContent = 'Manage'; btn.onclick = () => selectLibCharacter(c.id, data);
-    card.append(img, title, note, btn); box.appendChild(card);
+  if (libCharacters.length) {
+    const grid = document.createElement('div'); grid.className = 'libchargrid';
+    for (const c of libCharacters) {
+      const card = document.createElement('div');
+      card.className = 'charcard libcard'; card.dataset.id = c.id;
+      card.setAttribute('role', 'button'); card.tabIndex = 0;
+      card.setAttribute('aria-pressed', c.id === libCharacterId ? 'true' : 'false');
+      if (c.image_count > 0) {
+        const img = document.createElement('img');
+        img.src = '/api/characters/' + c.id + '/image/0'; img.alt = '';
+        card.appendChild(img);
+      } else {
+        const tile = document.createElement('div'); tile.className = 'chartile';
+        tile.textContent = (c.name || '?').trim().charAt(0).toUpperCase() || '?';
+        card.appendChild(tile);
+      }
+      const meta = document.createElement('span'); meta.className = 'charmeta';
+      const row = document.createElement('span'); row.className = 'charnamerow';
+      const nm = document.createElement('span'); nm.className = 'charname';
+      nm.textContent = c.name; row.appendChild(nm); meta.appendChild(row);
+      if (c.description) {
+        const d = document.createElement('span'); d.className = 'chardesc';
+        d.textContent = c.description; meta.appendChild(d);
+      }
+      const counts = document.createElement('span'); counts.className = 'chardesc';
+      counts.textContent = c.image_count + ' photos. ' + c.elements.length + ' elements.';
+      meta.appendChild(counts); card.appendChild(meta);
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.className = 'libmanage';
+      btn.textContent = c.id === libCharacterId ? 'Managing' : 'Manage';
+      btn.onclick = ev => { ev.stopPropagation(); selectLibCharacter(c.id, data); };
+      card.appendChild(btn);
+      card.onclick = () => selectLibCharacter(c.id, data);
+      card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectLibCharacter(c.id, data); } };
+      grid.appendChild(card);
+    }
+    box.appendChild(grid);
   }
   const voice = $('lib-char-voice'); voice.innerHTML = '<option value="">No linked voice</option>';
   for (const v of data.voices || []) { const o = document.createElement('option'); o.value = v.id; o.textContent = v.label; voice.appendChild(o); }
@@ -65022,12 +65135,18 @@ async function selectLibCharacter(id, data) {
   else if (c.soul2_status === 'failed') soul2Note.textContent = 'Soul 2.0 training failed for ' + c.name + '. The charge was refunded. You can train again.';
   else soul2Note.textContent = 'Trains this character for the Soul 2.0 image model, on Higgsfield. It costs $2.50 once.';
   if (c.soul2_training_ready && c.image_count >= 1 && c.soul2_status !== 'training' && !c.has_soul2) soul2Btn.style.display = '';
+  libMarkSelected();
   const box = $('lib-elements'); box.innerHTML = '';
   for (const e of c.elements) {
-    const row = document.createElement('p'); row.textContent = e.kind + ': ' + e.name + ' ';
+    const row = document.createElement('div'); row.className = 'libelrow';
+    const grow = document.createElement('span'); grow.className = 'grow';
+    const nm = document.createElement('strong'); nm.textContent = e.name;
+    const kd = document.createElement('span'); kd.className = 'muted';
+    kd.textContent = ' ' + e.kind + (e.description ? '. ' + e.description : '');
+    grow.append(nm, kd);
     const b = document.createElement('button'); b.className = 'btn secondary'; b.textContent = 'Delete';
     b.onclick = async () => { try { await api('/api/characters/' + c.id + '/elements/' + e.id, {method: 'DELETE'}); loadLibCharacters(); } catch (x) { charMsg(errText(x)); } };
-    row.appendChild(b); box.appendChild(row);
+    row.append(grow, b); box.appendChild(row);
   }
   try {
     const r = await api('/api/jobs'); const sel = $('lib-video-sheet'); sel.innerHTML = '';
@@ -65049,10 +65168,11 @@ $('lib-char-save').onclick = async () => {
   const btn = $('lib-char-save'); if (btn.disabled) return;
   btn.disabled = true;
   try {
-    libWorkAttempt(btn, $('lib-char-name').value + '|' + $('lib-char-desc').value + '|' + libFileWork($('lib-char-files')));
-    const images = await charFiles($('lib-char-files'), 10);
+    libWorkAttempt(btn, $('lib-char-name').value + '|' + $('lib-char-desc').value + '|' + libFileWork(libStaged.create));
+    const images = await charFilesFrom(libStaged.create, 10);
     const c = await api('/api/characters', charJson('POST', {name: $('lib-char-name').value, description: $('lib-char-desc').value, images, idempotency_key: btn.dataset.attempt}));
     delete btn.dataset.attempt; delete btn.dataset.work;
+    libStaged.create = []; libRenderStage('create');
     libCharacterId = c.id; charMsg(c.name + ' is saved.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
   finally { btn.disabled = false; }
@@ -65066,14 +65186,15 @@ function libWorkAttempt(btn, work) {
   if (btn.dataset.work !== work) { btn.dataset.work = work; btn.dataset.attempt = libAttemptKey(); }
   return btn.dataset.attempt;
 }
-function libFileWork(input) { return [...input.files].map(f => [f.name, f.size, f.lastModified].join(':')).join('|'); }
+function libFileWork(files) { return [...files].map(f => [f.name, f.size, f.lastModified].join(':')).join('|'); }
 $('lib-add-photos').onclick = async () => {
   const c = libSelected(); if (!c) return;
   const btn = $('lib-add-photos'); if (btn.disabled) return; btn.disabled = true;
   try {
-    const attempt = libWorkAttempt(btn, c.id + '|' + libFileWork($('lib-add-files')));
-    await api('/api/characters/' + c.id + '/images', charJson('POST', {images: await charFiles($('lib-add-files'), 10), idempotency_key: attempt}));
+    const attempt = libWorkAttempt(btn, c.id + '|' + libFileWork(libStaged.add));
+    await api('/api/characters/' + c.id + '/images', charJson('POST', {images: await charFilesFrom(libStaged.add, 10), idempotency_key: attempt}));
     delete btn.dataset.attempt; delete btn.dataset.work;
+    libStaged.add = []; libRenderStage('add');
     charMsg('Photos added.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
   finally { btn.disabled = false; }
@@ -65083,10 +65204,11 @@ $('lib-element-save').onclick = async () => {
   const btn = $('lib-element-save'); if (btn.disabled) return; btn.disabled = true;
   try {
     const body = {kind: $('lib-element-kind').value, name: $('lib-element-name').value, description: $('lib-element-desc').value};
-    body.idempotency_key = libWorkAttempt(btn, c.id + '|' + JSON.stringify(body) + '|' + libFileWork($('lib-element-file')));
-    const files = await charFiles($('lib-element-file'), 1);
+    body.idempotency_key = libWorkAttempt(btn, c.id + '|' + JSON.stringify(body) + '|' + libFileWork(libStaged.element));
+    const files = await charFilesFrom(libStaged.element, 1);
     await api('/api/characters/' + c.id + '/elements', charJson('POST', {...body, image: files[0] || null}));
     delete btn.dataset.attempt; delete btn.dataset.work;
+    libStaged.element = []; libRenderStage('element');
     charMsg('Element saved.'); loadLibCharacters();
   } catch (e) { charMsg(errText(e)); }
   finally { btn.disabled = false; }

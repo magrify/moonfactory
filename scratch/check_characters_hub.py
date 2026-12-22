@@ -37,4 +37,44 @@ assert "require_user" in char and "characters are a paid feature" in char
 assert "is_owner" not in char.split("def train_character")[0]
 assert "fal_url" not in S[S.index("def _public_character"):S.index("def _character_paid")].split("hosted_count")[0]
 assert "b64" not in S[S.index('"elements": [{'):S.index('"sheet_image_job_id"')].replace('get("b64")','')
+# The hub in the panel's design language (Jack, 2026-12-22):
+# saved characters as photo cards with name overlays, dashed
+# upload areas in place of the native file input, the panel's
+# bordered fields, lavender saves, staged photo previews.
+import re as _re
+hub_html=S[S.index('_CHARACTERS_LIBRARY_HTML = """'):S.index("_CHARACTERS_LIBRARY_JS")]
+hub_js=S[S.index("_CHARACTERS_LIBRARY_JS"):S.index("def _library_html")]
+for frag in ('class="charupload" id="lib-char-drop"',
+ 'class="charupload" id="lib-add-drop"',
+ 'class="charupload" id="lib-element-drop"',
+ 'id="lib-char-stage"','id="lib-add-stage"','id="lib-element-stage"',
+ 'class="libfield" id="lib-char-name"','class="libfield" id="lib-char-desc"',
+ 'class="libfield" id="lib-edit-desc"','class="libfield" id="lib-char-voice"',
+ 'class="charcreate" id="lib-char-save"',
+ 'class="libbtn" id="lib-char-update"','class="libbtn" id="lib-add-photos"',
+ 'class="libbtn" id="lib-element-save"',
+ '#characters input.libfile{display:none}',
+ '#characters .libchargrid','#characters .libmanage',
+ '#characters .libthumb','#characters .libbtn',
+ 'linear-gradient(105deg,#d6c6ff,#b89dff)'):
+    assert frag in hub_html, frag
+# No visible native file input in the section: every file
+# input the hub carries is the hidden picker behind a
+# dashed zone, and the old bare inputs are gone.
+file_tags=_re.findall(r'<input[^>]*type="file"[^>]*>', hub_html)
+assert len(file_tags)==3 and all('class="libfile"' in t for t in file_tags), file_tags
+for gone in ('<input id="lib-char-files" type="file"',
+ '<input id="lib-add-files" type="file"',
+ '<input id="lib-element-file" type="file"'):
+    assert gone not in hub_html, gone
+for frag in ("libDropZone('lib-char-drop', 'lib-char-files', 'create', 10)",
+ "libDropZone('lib-add-drop', 'lib-add-files', 'add', 10)",
+ "libDropZone('lib-element-drop', 'lib-element-file', 'element', 1)",
+ 'e.dataTransfer.files','libStaged','libRenderStage',
+ 'charFilesFrom(libStaged.create, 10)','charFilesFrom(libStaged.add, 10)',
+ 'charFilesFrom(libStaged.element, 1)',
+ "'charcard libcard'",'libchargrid',"'charmeta'",'libmanage',
+ 'libMarkSelected()'):
+    assert frag in hub_js, frag
+assert "img.style.cssText = 'width:120px;height:120px" not in hub_js
 print("characters hub checks pass")
