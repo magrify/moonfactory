@@ -56457,6 +56457,10 @@ if ('serviceWorker' in navigator) {
     if (p('skyreels')) return 'skyreels';
     if (p('happyhorse')) return 'happyhorse';
     if (p('happywan')) return 'happywan';
+    // Registry integration lanes (2026-12-22): FramePack is
+    // its own open project mark; Mischief 1's maker is TBC.
+    if (p('framepack')) return 'framepack';
+    if (p('mischief')) return 'tbc';
     if (p('vidra')) return 'vidra';
     if (p('magi')) return 'magi';
     if (id === 'soul2') return 'higgsfield';

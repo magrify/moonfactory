@@ -200,6 +200,9 @@ for name in ("lane_audio", "_silent_captions",
              "_inapplicable_video_detail",
              "_mcp_account_preflight", "_mcp_free_preflight",
              "_mcp_video_preflight", "_mcp_image_preflight",
+             # Dec 22, 2026: the image preflight reads the
+             # parity Characters helper _extra_characters.
+             "_extra_characters",
              "_mcp_blocked", "_mcp_video_quote", "_mcp_image_quote"):
     exec(fn(name), ns)
 

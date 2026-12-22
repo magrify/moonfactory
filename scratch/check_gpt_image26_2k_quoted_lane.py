@@ -224,6 +224,9 @@ for name in ("_refuse_unknown_fields",
              "_dynamic_quote_lock", "_dynamic_quote_key",
              "_dynamic_image_quote", "_stored_dynamic_quote",
              "_claim_dynamic_quote", "quote_image_core",
+             # Dec 22, 2026: the wrapper's base core, extracted
+             # beside it (see check_controls_final).
+             "_quote_image_core_base",
              "create_image_core", "_submit_provider_image",
              "_restore_generation_once",
              "_restore_free_shelf_image_generation",

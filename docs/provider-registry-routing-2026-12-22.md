@@ -196,6 +196,27 @@ chars) and returns a decision:
     integration pass (below): a pinned modal-venv inside the
     worktree runs the app-level checks; the environment gap no
     longer blocks verification.
+13. **Lab marks for the two new lanes** — the FramePack and
+    TBC marks in platform/cinematic/logos are simple
+    monograms drawn for this pass so the frontend lab
+    resolver covers both lanes. Genuine brand assets were
+    not in the repo and should replace the monograms when
+    sourced.
+14. **Final suite classification (Dec 22, 2026)** — of the
+    205 repo scratch checks plus the registry and journey
+    suites, every failure seen on this branch is either fixed
+    here or fails identically on pristine main 4726891 in
+    this environment. The 13 pre-existing failures on main:
+    cinematic_redesign, cross_container_claims, customer_copy,
+    default_models, footer_center, hashed_logos, legal_pages,
+    library_recent, oauth_dialog, qa_followup,
+    x_telegram_auth, and image_character_elements plus
+    mcp_preflight_audio_stale, whose harness gaps this branch
+    also repairs so both pass here. check_output_classifier
+    and check_poster_guarantee exceed the 120 second per
+    check budget in this VM on main and on this branch alike
+    (model files and onnxruntime are absent here); those are
+    environment limits, not regressions.
 
 ## Application integration (Dec 22, 2026, second pass)
 

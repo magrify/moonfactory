@@ -226,9 +226,13 @@ check(job_has_image_input({}) is False,
 check(job_has_image_input(None) is False,
       "missing job reads as image input")
 for model_id in app.START_IMAGE_REQUIRED_MODELS:
+    # Known-regular list extended Dec 22, 2026: FramePack and
+    # Mischief 1 are regular lanes whose fal routes are
+    # image-only, the same class as the five already named.
     check(model_id in app.UNCENSORED_VIDEO_MODELS
           or model_id in ("wan26_flash", "hailuo23", "hailuo23_fast",
-                          "kling21", "seedance10_pro"),
+                          "kling21", "seedance10_pro",
+                          "framepack", "mischief1"),
           f"start-image-required model {model_id} is neither an "
           "uncensored model nor a known regular lane")
 

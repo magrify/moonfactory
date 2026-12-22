@@ -95,7 +95,13 @@ for name in ("_refuse_unknown_fields",
              "_find_character", "_image_params",
              "_image_reference_cap", "_image_character",
              "_image_character_prompt", "_image_reference_count",
+             # Dec 22, 2026: _extra_characters rides beside the
+             # reference count (parity Characters), and the
+             # image quote wrapper's base beside the wrapper
+             # (registry integration).
+             "_extra_characters",
              "_image_controls", "quote_image_core",
+             "_quote_image_core_base",
              "create_image_core"):
     exec(fn(name), ns)
 

@@ -479,7 +479,10 @@ check(regen.index("def _create():") < regen.index("create_job_core(")
       and regen.index('child["free_retry"]') > regen.index("def _create():"),
       "regenerate refund left the claim")
 for fname, fields in (
-        ("quote_image_core", "_IMAGE_CREATE_FIELDS"),
+        # Dec 22, 2026: the field check lives in the image
+        # quote's base core since the registry integration
+        # wrapped quote_image_core.
+        ("_quote_image_core_base", "_IMAGE_CREATE_FIELDS"),
         ("create_image_core", "_IMAGE_CREATE_FIELDS"),
         ("quote_audio_core", "_AUDIO_CREATE_FIELDS"),
         ("create_audio_core", "_AUDIO_CREATE_FIELDS"),

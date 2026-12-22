@@ -357,7 +357,12 @@ for body in ({"prompt": "a moon"},
           f"valid image body refused: {body}")
 refuses(lambda: image_params({"prompt": "a moon", "image_size": "1K"}),
         "pick an image model", "a size with no image model")
-check("_image_params(body)" in fn("quote_image_core")
+# Pin updated Dec 22, 2026: the image quote's base core is
+# _quote_image_core_base since the registry integration
+# wrapped quote_image_core; the shared-params call lives
+# there now, and the wrapper adds no params handling of its
+# own.
+check("_image_params(body)" in fn("_quote_image_core_base")
       and "_image_params(body)" in fn("create_image_core"),
       "image quote and create left the shared params")
 

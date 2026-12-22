@@ -126,7 +126,13 @@ def finish(job, rec, user, settle=False):
     return job
 
 
+sys.path.insert(0, str(ROOT / "platform"))
+import registry_bridge  # noqa: E402
+
 ns = {
+    # Dec 22, 2026: create_api_job stamps the registry's shadow
+    # decision on the job record before dispatch.
+    "registry_bridge": registry_bridge,
     "jobs": jobs, "dramas": dramas, "users": users, "os": os,
     "json": json, "pysecrets": secrets, "threading": threading,
     "HTTPException": HTTPException, "JSONResponse": JSONResponse,
