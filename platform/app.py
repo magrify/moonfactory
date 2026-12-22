@@ -1009,6 +1009,7 @@ image = (
     # the code that runs beside production credentials.
     .pip_install("fastapi[standard]==0.165.0", "requests==2.34.2",
                  "stripe==17.1.0", "pynacl==1.6.2",
+                 "cryptography==46.0.7",
                  "onnxruntime==1.32.0", "numpy==2.5.5",
                  "pillow==13.0.0")
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
@@ -1213,6 +1214,34 @@ def _claim_worker_job(job_id: str, kind):
         return stored
 
 
+STAR_CHART_TIMES_KEY = "star_chart_gen_times"
+
+
+def _star_chart_note_time(job):
+    """Record one finished job's wall clock generation
+    time for the Top Models board (2026-12-22). The board's
+    Generation Time figures are medians of these records
+    and of nothing else: a lane with no finished job on
+    record shows no time, never an invented one. Records
+    are deduped by job id and capped, newest last."""
+    try:
+        lane = job.get("model") or job.get("lane")
+        created = float(job.get("created_at") or 0)
+        if not lane or not created:
+            return
+        secs = _now() - created
+        if secs < 5 or secs > 3600:
+            return
+        rows = meta.get(STAR_CHART_TIMES_KEY) or []
+        jid = str(job.get("id") or "")
+        if jid and any(r.get("j") == jid for r in rows[-400:]):
+            return
+        rows.append({"m": str(lane), "s": round(secs), "j": jid})
+        meta[STAR_CHART_TIMES_KEY] = rows[-3000:]
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _save_worker_job(job: dict) -> bool:
     """Write one worker stage or terminal state, safely.
 
@@ -1246,6 +1275,8 @@ def _save_worker_job(job: dict) -> bool:
         jobs[job_id] = job
         if job.get("status") in ("done", "error"):
             meta.pop(f"worker-claim:{job_id}", None)
+        if job.get("status") == "done":
+            _star_chart_note_time(job)
         return True
 
 
@@ -2142,6 +2173,8 @@ _PROXY_STAMP_HEADER = "x-moonfactory-proxy"
 _PUBLIC_PAGES = frozenset({
     "/", "/pricing", "/terms", "/privacy", "/acceptable-use",
     "/support", "/api-docs", "/help", "/gallery", "/library",
+    "/cookie-notice", "/cookie-settings", "/affiliate-terms",
+    "/security",
 })
 
 
@@ -2493,7 +2526,7 @@ def process_editclone_job(job_id: str):
                 b64_images=[im["b64"] for im in stored])
             character = {
                 "id": _secrets.token_hex(8),
-                "name": job.get("character_name") or "Character",
+                "name": job.get("character_name") or "Characters",
                 "images": stored,
                 "lora_url": None,
                 "train_status": "none",
@@ -6022,6 +6055,200 @@ MODELS = [
     {"id": "hunyuan15", "label": "HunyuanVideo 1.5", "paid_only": True},
 ]
 MODEL_LABELS = {m["id"]: m["label"] for m in MODELS}
+
+MODEL_TAGLINES = {
+    # Video lanes: one plain line each, written from what
+    # the lane really does (2026-12-22 card pass). The
+    # browsing cards read these; a lane with no line here
+    # falls back to its kind word, and the parity check
+    # fails while any live lane lacks one.
+    "wan2.2": "Our own video model, made by Moonfactory. The free clips run on it.",
+    "wan3": "Alibaba's Wan 3.0 with speech and sound made in the same pass.",
+    "wan3_prime": "The faster Wan 3.0, with speech and sound built in.",
+    "happywan": "Long clips with dialogue, music and sound in one pass.",
+    "happywan_prime": "The faster HappyWan for long clips with sound.",
+    "flux31_video": "Black Forest Labs video with strong detail and steady motion.",
+    "flux31_video_fast": "The fast FLUX 3.1 lane for quick drafts and finals.",
+    "flux3_video": "The earlier FLUX video generation, sharp for short clips.",
+    "wan3_omni_ref": "Wan 3.0 shaped by your reference video, image and sound.",
+    "wan_motion": "Your subject performs the motion from a reference video.",
+    "kling26_motion": "A subject image follows the motion in your reference video.",
+    "kling3_motion": "Kling 3.0 motion control with a reference video as the guide.",
+    "seedance": "ByteDance's Seedance 2.5. Cinematic clips with native sound.",
+    "seedance26": "The newest ByteDance flagship for film grade clips.",
+    "seedance26_flash": "Seedance 2.6 Flash. Flagship speed at a lower price.",
+    "veo3": "Google's Veo 3.1. Sharp scenes with native sound and speech.",
+    "veo3_fast": "Veo 3.1 Fast. Google quality with a quicker turnaround.",
+    "kling3": "Kling 3.0. Strong characters, multi shot stories, native sound.",
+    "kling4": "The current Kling flagship for rich, steady clips.",
+    "kling4_flash": "Kling 4.0 Flash. The flagship look at a lighter price.",
+    "kling45_preview": "Kling 4.5 Preview. The newest Kling, an early access build.",
+    "kling3_omni": "Kling 3.0 Omni. One lane for frames, references and edits.",
+    "kling_o3_vref": "Kling O3 guided by a reference video you supply.",
+    "seedance2": "Seedance 2.0. ByteDance quality for everyday clips.",
+    "seedance2_fast": "Seedance 2.0 Fast for quick, clean drafts.",
+    "seedance2_mini": "Seedance 2.0 Mini. The smallest, cheapest Seedance lane.",
+    "veo3_lite": "Veo 3.1 Lite. A lighter Google lane for simple clips.",
+    "omni12": "Gemini Omni 1.2 Flash. Google's newest omni lane.",
+    "omni11": "Gemini Omni 1.1 Flash for text and image to video.",
+    "omni10": "Gemini Omni Flash, the first omni generation.",
+    "hailuo23": "MiniMax Hailuo 2.3. Expressive people and smooth camera work.",
+    "minimax_h3": "MiniMax H3. Cinematic clips with native sound.",
+    "grok": "xAI's Grok Imagine. Fast, playful video from a prompt.",
+    "grok15": "Grok Imagine 1.5 with stronger motion and detail.",
+    "grok15_lite": "Grok Imagine 1.5 Lite. The light, quick xAI lane.",
+    "luma_ray32": "Luma Ray 3.2. Natural motion and camera moves.",
+    "ltx25": "LTX 2.5. Long, detailed clips with native sound.",
+    "ltx25_fast": "LTX 2.5 Fast for rapid long form drafts.",
+    "happyhorse": "HappyHorse 1.1. Bright, lively clips with sound.",
+    "happyhorse_ref": "HappyHorse 1.0 shaped by your reference images.",
+    "happyhorse_edit": "HappyHorse 1.0 Edit. Restyle a video you already have.",
+    "pika22": "Pika 2.2. Playful effects and clean short clips.",
+    "vidu_q2": "Vidu Q2. Quick clips with lively motion.",
+    "vidu_q3": "Vidu Q3. Characterful clips with native sound.",
+    "vidu_q4": "Vidu Q4, the newest Vidu for text and image to video.",
+    "vidu_20": "Vidu 2.0. Short 720p clips from text or an image.",
+    "seedance25_flash": "Seedance 2.5 Flash. The quick, lower cost Seedance.",
+    "seedance25_omni": "Seedance 2.5 Pro Omni, priced for reference video work.",
+    "seedance25_flash_omni": "Seedance 2.5 Flash Omni for reference led clips.",
+    "pixverse_v6": "PixVerse V6. Bold looks and fun effects.",
+    "pixverse_v7": "PixVerse V7, the newest PixVerse for crisp clips.",
+    "runway_gen45": "Runway Gen 4.5. Film style motion and control.",
+    "wan22_unc": "Wan 2.2 without the content filter. Adults only.",
+    "wan3_unc": "Wan 3.0 without the content filter. Adults only.",
+    "minimax_h3_unc": "MiniMax H3 without the content filter. Adults only.",
+    "seedance25_unc": "Seedance 2.5 without the content filter. Adults only.",
+    "vidu_q3_unc": "Vidu Q3 without the content filter. Adults only.",
+    "wan26_unc": "Wan 2.6 without the content filter. Adults only.",
+    "wan27_unc": "Wan 2.7 without the content filter. Adults only.",
+    "wan3pro_unc": "Wan 3.0 Pro without the content filter. Adults only.",
+    "wan3prime_unc": "Wan 3.0 Prime without the content filter. Adults only.",
+    "wan22_lora_unc": "Wan 2.2 with LoRA support and no content filter. Adults only.",
+    "wan22_uncut": "Wan 2.2 Uncut, served by our own workers. Adults only.",
+    "seedance2_unc": "Seedance 2.0 without the content filter. Adults only.",
+    "seedance2fast_unc": "Seedance 2.0 Fast without the content filter. Adults only.",
+    "seedance2mini_unc": "Seedance 2.0 Mini without the content filter. Adults only.",
+    "seedance15pro_unc": "Seedance 1.5 Pro without the content filter. Adults only.",
+    "ltx23_unc": "LTX 2.3 without the content filter. Adults only.",
+    "ltx23_lora_unc": "LTX 2.3 with LoRA support and no content filter. Adults only.",
+    "grok_unc": "Grok Imagine without the content filter. Adults only.",
+    "grok15_unc": "Grok Imagine 1.5 without the content filter. Adults only.",
+    "ltx25_unc": "LTX 2.5 Uncensored, served on our own lane. Adults only.",
+    "vidlab15": "VidLab 1.5. A compact lane for short clips.",
+    "vidlab2": "VidLab 2 for text and image to video.",
+    "vidra3": "Vidra 3.0 for clean, simple clips.",
+    "seedance25_boost": "Seedance 2.5 Boost. Extra push on the 2.5 flagship.",
+    "wan25": "Wan 2.5. A steady all round video lane.",
+    "wan26": "Wan 2.6 for image and text to video.",
+    "wan26_flash": "Wan 2.6 Flash. Fast clips from a start image.",
+    "wan27": "Wan 2.7, the newest Wan on this shelf.",
+    "kling26_std": "Kling 2.6 Standard. Reliable Kling quality.",
+    "kling26_pro": "Kling 2.6 Pro for richer detail and motion.",
+    "kling_o1": "Kling O1. Frames, elements and video references in one lane.",
+    "kling_o3": "Kling O3 for omni style video work.",
+    "kling_o3_pro": "Kling O3 Pro. The top O3 lane.",
+    "hailuo23_fast": "Hailuo 2.3 Fast from a start image, quick turnaround.",
+    "minimax_h3_max": "MiniMax H3 Max. The biggest H3 picture.",
+    "vidu_q3_pro": "Vidu Q3 Pro for polished character clips.",
+    "vidu_q3_turbo": "Vidu Q3 Turbo. Q3 speed for drafts.",
+    "vidu_q3_mix": "Vidu Q3 Mix, a blend lane for varied looks.",
+    "skyreels_v4_fast": "SkyReels V4 Fast for quick story clips.",
+    "skyreels_v4_std": "SkyReels V4 Standard for story led video.",
+    "seedance15pro": "Seedance 1.5 Pro. A proven ByteDance lane.",
+    "seedance10pro_fast": "Seedance 1.0 Pro Fast for rapid clips.",
+    "pixverse_v6_max": "PixVerse V6 Max. The strongest V6 build.",
+    "kling21": "Kling 2.1, animated from a start frame.",
+    "kling21_master": "Kling 2.1 Master. The premium 2.1 build.",
+    "kling25_turbo": "Kling 2.5 Turbo for fast Kling clips.",
+    "kling3_turbo": "Kling 3.0 Turbo. Flagship speed, lighter price.",
+    "seedance10": "Seedance 1.0. The original Seedance lane.",
+    "seedance10_pro": "Seedance 1.0 Pro from a first or last frame.",
+    "hailuo20": "Hailuo 2.0. MiniMax clips with smooth motion.",
+    "h3_lite": "MiniMax H3 Lite. The light H3 lane.",
+    "h3_fast": "MiniMax H3 Fast for quick H3 drafts.",
+    "h3_max_turbo": "MiniMax H3 Max Turbo. Max picture, faster lane.",
+    "happyhorse10": "HappyHorse 1.0. The first HappyHorse generation.",
+    "veo3_lite_relaxed": "Veo 3.1 Lite, second route. Same model, another way in.",
+    "magi2": "MAGI 2 for cinematic clips with sound.",
+    "hunyuan15": "HunyuanVideo 1.5, served on Moonfactory's own workers.",
+    # Image lanes.
+    "house": "Moonfactory's own image lane. Free to start.",
+    "nano_banana_21": "Google's Nano Banana 2.1 for sharp edits and stills.",
+    "nano_banana_3": "Nano Banana 3. Google's newest, up to 4K.",
+    "nano_banana_pro": "Nano Banana Pro. Top detail, up to 4K.",
+    "nano_banana_2": "Nano Banana 2. Fast Google image quality.",
+    "nano_banana": "The original Nano Banana for quick stills and edits.",
+    "nano_banana2_lite": "Nano Banana 2 Lite. The lightest Google lane.",
+    "gpt_image_26": "GPT Image 2.6 Flare. OpenAI's newest image build.",
+    "gpt_image_26_sunburst": "GPT Image 2.6 Sunburst, a second OpenAI build.",
+    "gpt_image25_flare": "GPT Image 2.5 Flare. An OpenAI build for bright stills.",
+    "gpt_image25_sunburst": "GPT Image 2.5 Sunburst, a second OpenAI build.",
+    "gpt_image2": "GPT Image 2. OpenAI stills with strong text.",
+    "flux_lora": "FLUX with your trained LoRA styles applied.",
+    "soul_id": "Soul ID turns your photos into a reusable character.",
+    "soul2": "Soul 2.0 character images with a consistent face.",
+    "seedream55": "Seedream 5.5. ByteDance stills at a low price.",
+    "seedream55_unc": "Seedream 5.5 without the content filter. Adults only.",
+    "seedream5pro": "Seedream 5.0 Pro. ByteDance's top stills, 1K and 2K.",
+    "seedream5pro_unc": "Seedream 5.0 Pro without the content filter. Adults only.",
+    "seedream50_lite": "Seedream 5.0 Lite. A lighter ByteDance lane.",
+    "seedream50_flash": "Seedream 5.0 Flash. The quickest Seedream.",
+    "seedream45": "Seedream 4.5 for clean, detailed stills.",
+    "seedream40": "Seedream 4.0. A proven ByteDance stills lane.",
+    "zimage_unc": "Z Image without the content filter. Adults only.",
+    "zimage_pro_unc": "Z Image Pro without the content filter. Adults only.",
+    "zimage_turbo": "Z Image Turbo. Fast stills at a tiny price.",
+    "krea2_verite": "Krea 2 Verite for photographic stills.",
+    "longcat": "LongCat Image. Sharp stills with strong text.",
+    "qwen_edit_unc": "Qwen Image Edit without the content filter. Adults only.",
+    "flux2_klein4b": "FLUX.2 Klein 4B. A free lane for quick stills.",
+    "flux1_schnell": "FLUX.1 Schnell. Free and very fast.",
+    "stock": "Real stock photos for your projects.",
+    "sdxl_ovh": "SDXL. The classic open stills model, free here.",
+    "ugc_image1": "VidLab UGC Image 1 for creator style photos.",
+    "minimax_h3_image": "MiniMax H3 Image for rich stills.",
+    "minimax_h3_edit": "MiniMax H3 Image Edit. Restyle a photo you have.",
+    "flux2_pro": "Flux 2 Pro. Black Forest Labs' top stills.",
+    "flux2_flex": "Flux 2 Flex for flexible, detailed stills.",
+    "flux2_max": "Flux 2 Max. The biggest Flux 2 picture.",
+    "flux3_image": "Flux 3. The newest Flux stills.",
+    "flux31_image": "Flux 3.1 stills with strong detail.",
+    "flux31_image_fast": "Flux 3.1 Fast for quick stills.",
+    "flux3_klein": "Flux 3 Klein. A small, quick Flux.",
+    "flux3_klein_base": "Flux 3 Klein Base, the raw Klein build.",
+    "flux2_klein9b": "Flux 2 Klein 9B for fast, light stills.",
+    "flux_kontext_pro": "Flux Kontext Pro. Edits that keep your scene.",
+    "midjourney_v7": "Midjourney V7. The signature Midjourney look.",
+    "midjourney_v82": "Midjourney V8.2, the newest Midjourney.",
+    "midjourney_v81": "Midjourney V8.1 stills.",
+    "midjourney_v61": "Midjourney V6.1. The classic polished look.",
+    "midjourney_niji7": "Niji 7 for anime style stills.",
+    "midjourney_niji8": "Niji 8, the newest anime style lane.",
+    "qwen_image20": "Qwen Image 2.0. Alibaba stills with clean text.",
+    "qwen_image20_pro": "Qwen Image 2.0 Pro for finer detail.",
+    "qwen_image30": "Qwen Image 3.0, the newest Qwen stills.",
+    "qwen_image30_pro": "Qwen Image 3.0 Pro. Top Qwen detail.",
+    "wan27_image": "Wan 2.7 Image for stills in the Wan family.",
+    "wan27_image_pro": "Wan 2.7 Image Pro for richer stills.",
+    "mai_image26": "MAI Image 2.6. Microsoft stills.",
+    "mai_image26_flash": "MAI Image 2.6 Flash. Quick Microsoft stills.",
+    "mai_image27": "MAI Image 2.7, the newest Microsoft lane.",
+    "mai_image27_flash": "MAI Image 2.7 Flash for fast stills.",
+    "hunyuan_image35": "Hunyuan Image 3.5 Preview. Tencent's newest, an early build.",
+    "grok_imagine_image": "Grok Imagine Image. xAI stills, quick and playful.",
+    "grok_imagine_image20": "Grok Imagine Image 2.0 with stronger detail.",
+    "grok_imagine_image20_quality": "Grok Imagine Image 2.0 Quality. The top xAI stills build.",
+    "grok_imagine15_edit": "Grok Imagine 1.5 Edit. Restyle a photo with xAI.",
+    "grok_imagine_unc": "Grok Imagine Image without the content filter. Adults only.",
+    "grok_imagine20_unc": "Grok Imagine Image 2.0, uncensored build. Adults only.",
+    "kling21_image": "Kling 2.1 Image for stills in the Kling family.",
+    "kling3_image": "Kling 3.0 Image for detailed stills.",
+    "kling3_omni_image": "Kling 3.0 Omni Image. Stills and edits in one lane.",
+    "kling4_image": "Kling 4.0 Image. The top Kling stills lane.",
+    "kling_o1_image": "Kling O1 Image for stills and edits.",
+    "wan26_image": "Wan 2.6 Image for everyday stills.",
+}
+
 DEFAULT_MODEL = "wan2.2"
 # The Uncensored label (Jack, 2026-11-16): the self-hosted house
 # lane runs open weights on our own worker, so no provider
@@ -8569,6 +8796,7 @@ _VIDEO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "camera_speed", "caption_style", "captions",
     "character_element_ids", "character_id",
     "character_sheet_video", "clone_reference_audio_b64",
+    "extra_character_ids",
     "clone_reference_text", "controls", "duration_seconds",
     "dynamic_range", "effect", "end_image_png_b64", "lane",
     "lower_third", "lower_third_name", "lower_third_sub",
@@ -8581,7 +8809,8 @@ _VIDEO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "start_image_png_b64"))
 _IMAGE_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "aspect_ratio", "character_element_ids", "character_id",
-    "controls", "image_model", "image_quote_token",
+    "controls", "extra_character_ids", "image_model",
+    "image_quote_token",
     "image_size", "negative_prompt", "prompt",
     "reference_count", "reference_images", "retry_of",
     "seed", "source_image"))
@@ -8662,6 +8891,9 @@ def _inapplicable_video_detail(body: dict, model: str,
         return bool(value)
 
     if body.get("character_element_ids") \
+            and not carries(body.get("character_id")):
+        return "pick a character first"
+    if body.get("extra_character_ids") \
             and not carries(body.get("character_id")):
         return "pick a character first"
     if check_start and carries(body.get("start_image_job_id")) \
@@ -13667,42 +13899,79 @@ def api():
             status_code=301)
 
     @web.get("/pricing", response_class=HTMLResponse)
-    def pricing_page():
-        return HTMLResponse(_pricing_page())
+    def pricing_page(request: Request):
+        return HTMLResponse(_localize_pricing(
+            _pricing_page(), _info_lang(request)))
 
     @web.get("/terms", response_class=HTMLResponse)
-    def terms_page():
-        return HTMLResponse(TERMS_HTML)
+    def terms_page(request: Request):
+        return HTMLResponse(_localize_info(
+            TERMS_HTML, _info_lang(request), legal=True))
 
     @web.get("/privacy", response_class=HTMLResponse)
-    def privacy_page():
-        return HTMLResponse(PRIVACY_HTML)
+    def privacy_page(request: Request):
+        return HTMLResponse(_localize_info(
+            PRIVACY_HTML, _info_lang(request), legal=True))
 
     @web.get("/acceptable-use", response_class=HTMLResponse)
-    def acceptable_use_page():
-        return HTMLResponse(AUP_HTML)
+    def acceptable_use_page(request: Request):
+        return HTMLResponse(_localize_info(
+            AUP_HTML, _info_lang(request), legal=True))
 
     @web.get("/support", response_class=HTMLResponse)
-    def support_page():
-        return HTMLResponse(SUPPORT_HTML)
+    def support_page(request: Request):
+        return HTMLResponse(_localize_info(
+            SUPPORT_HTML, _info_lang(request)))
 
     @web.get("/api-docs", response_class=HTMLResponse)
-    def api_docs_page():
-        return HTMLResponse(API_DOCS_HTML)
+    def api_docs_page(request: Request):
+        return HTMLResponse(_localize_info(
+            API_DOCS_HTML, _info_lang(request)))
+
+    @web.get("/cookie-notice", response_class=HTMLResponse)
+    def cookie_notice_page(request: Request):
+        return HTMLResponse(_localize_info(
+            COOKIE_NOTICE_HTML, _info_lang(request)))
+
+    @web.get("/cookie-settings", response_class=HTMLResponse)
+    def cookie_settings_page(request: Request):
+        return HTMLResponse(_localize_info(
+            COOKIE_SETTINGS_HTML, _info_lang(request)))
+
+    @web.get("/affiliate-terms", response_class=HTMLResponse)
+    def affiliate_terms_page(request: Request):
+        return HTMLResponse(_localize_info(
+            AFFILIATE_TERMS_HTML, _info_lang(request)))
+
+    @web.get("/security", response_class=HTMLResponse)
+    def security_page(request: Request):
+        return HTMLResponse(_localize_info(
+            SECURITY_HTML, _info_lang(request)))
+
+    @web.get("/.well-known/security.txt",
+             response_class=PlainTextResponse)
+    def security_txt():
+        return ("Contact: mailto:support@magrify.com\n"
+                "Expires: 2027-12-31T23:59:59Z\n"
+                "Preferred-Languages: en\n"
+                "Canonical: https://moonfactory.app/.well-known/"
+                "security.txt\n")
 
     @web.get("/help", response_class=HTMLResponse)
-    def help_index():
-        return HTMLResponse(HELP_INDEX_HTML)
+    def help_index(request: Request):
+        return HTMLResponse(_localize_info(
+            HELP_INDEX_HTML, _info_lang(request)))
 
     @web.get("/help/{slug}", response_class=HTMLResponse)
-    def help_page(slug: str):
+    def help_page(request: Request, slug: str):
         page = HELP_PAGES.get(slug)
         if not page:
             raise HTTPException(status_code=404, detail="no such help page")
         title, description, body = page
-        return HTMLResponse(_info_page(
+        return HTMLResponse(_localize_info(_info_page(
             f"Moonfactory help: {title}", description,
-            body + '\n<p><a href="/help">Back to the help center</a></p>'))
+            body + '\n<p><a href="/help">Back to the help center</a></p>'),
+            _info_lang(request)))
 
     @web.post("/api/support/contact")
     async def support_contact(request: Request):
@@ -14030,6 +14299,7 @@ def api():
                     True if m["id"] in HOUSE_MODEL_PRICING_LANE
                     else not api_lane_state(m["id"], tier_table)["paused"]
                 ),
+                "tagline": MODEL_TAGLINES.get(m["id"]),
             }
 
         model_entries = [
@@ -14058,6 +14328,11 @@ def api():
             # credentials this deployment actually carries.
             "oauth_providers": {
                 "google": _google_oauth_configured(),
+                "apple": _apple_configured(),
+                "chatgpt": bool(_oidc_provider("chatgpt")),
+                "microsoft": bool(_oidc_provider("microsoft")),
+                "sso": bool(_oidc_provider("sso")),
+                "sso_label": _sso_label(),
                 "x": _x_oauth_configured(),
                 "telegram": _telegram_configured(),
                 "telegram_bot_username":
@@ -14112,6 +14387,7 @@ def api():
                  # with the free image lanes (Jack, 2026-11-20).
                  "picker_class": image_picker_class("house"),
                  "price_cents": image_picker_price_cents("house"),
+                 "tagline": MODEL_TAGLINES.get("house"),
                  **controls.public_image("house"),
                  "uncensored": False},
             ] + [
@@ -14141,6 +14417,7 @@ def api():
                      lane.get("references_required")),
                  "picker_class": image_picker_class(mid),
                  "price_cents": image_picker_price_cents(mid),
+                 "tagline": MODEL_TAGLINES.get(mid),
                  **controls.public_image(mid),
                  "uncensored": bool(lane.get("uncensored"))}
                 for mid, lane in pricing.IMAGE_LANES.items()
@@ -15124,6 +15401,516 @@ def api():
         )
         return resp
 
+    # -- Social sign-in, OIDC providers (2026-12-22) --------
+    # Microsoft, ChatGPT, SSO and Apple join Google, X and
+    # Telegram on the Get started panel, each behind the
+    # same rule the panel has always kept: a provider's
+    # button renders only when this deployment carries that
+    # provider's credentials, and a start route for an
+    # unconfigured provider answers 404, so a button that
+    # cannot finish never ships. Microsoft, ChatGPT and SSO
+    # run one shared OpenID Connect engine (discovery,
+    # PKCE, a browser bound one time state, and an ID token
+    # verified against the issuer's published keys before
+    # anything in it is believed). None of the three hands
+    # over an email this platform may treat as proof of a
+    # mailbox (OpenAI says so outright), so their accounts
+    # key on the issuer's own subject through
+    # _provider_account, exactly like X and Telegram; a
+    # verified email claim rides along as profile data
+    # only, never as an account key and never as a merge.
+    # Apple is its own flow below the engine: its client
+    # secret is a short lived key signed token minted per
+    # exchange, its callback arrives as a form post, and
+    # its ID token carries an Apple verified email, so
+    # Apple accounts key on the email the way Google's do.
+
+    _OIDC_CACHE = {}
+
+    def _oidc_cached(kind, url):
+        hit = _OIDC_CACHE.get((kind, url))
+        if hit and hit[1] > _now():
+            return hit[0]
+        resp = requests.get(url, timeout=15)
+        if resp.status_code != 200:
+            raise ValueError("oidc fetch failed")
+        data = resp.json()
+        _OIDC_CACHE[(kind, url)] = (data, _now() + 3600)
+        return data
+
+    def _oidc_discovery(issuer):
+        return _oidc_cached(
+            "disco", issuer.rstrip("/") + "/.well-known/openid-configuration")
+
+    def _b64url_bytes(segment):
+        import base64
+
+        return base64.urlsafe_b64decode(
+            segment + "=" * (-len(segment) % 4))
+
+    def _id_token_claims(id_token, jwks_uri, issuer, audience,
+                         nonce=""):
+        """Verify an OIDC ID token against the issuer's
+        published keys and return its claims, or None when
+        any check fails. The signature is verified with the
+        key the header names (RSA or P-256, the two families
+        every issuer here publishes), then issuer, audience,
+        expiry and the nonce are checked against the values
+        this flow issued."""
+        import json as _json
+
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import (
+            ec, padding, rsa)
+        from cryptography.hazmat.primitives.asymmetric.utils import (
+            encode_dss_signature)
+
+        try:
+            head_b, body_b, sig_b = id_token.split(".")
+            header = _json.loads(_b64url_bytes(head_b))
+            claims = _json.loads(_b64url_bytes(body_b))
+            signature = _b64url_bytes(sig_b)
+            jwks = _oidc_cached("jwks", jwks_uri)
+            key = next((k for k in jwks.get("keys") or []
+                        if k.get("kid") == header.get("kid")), None)
+            if key is None:
+                return None
+            signing_input = f"{head_b}.{body_b}".encode()
+            if key.get("kty") == "RSA":
+                public = rsa.RSAPublicNumbers(
+                    int.from_bytes(_b64url_bytes(key["e"]), "big"),
+                    int.from_bytes(_b64url_bytes(key["n"]), "big"),
+                ).public_key()
+                public.verify(signature, signing_input,
+                              padding.PKCS1v15(), hashes.SHA256())
+            elif key.get("kty") == "EC":
+                public = ec.EllipticCurvePublicNumbers(
+                    int.from_bytes(_b64url_bytes(key["x"]), "big"),
+                    int.from_bytes(_b64url_bytes(key["y"]), "big"),
+                    ec.SECP256R1(),
+                ).public_key()
+                half = len(signature) // 2
+                der = encode_dss_signature(
+                    int.from_bytes(signature[:half], "big"),
+                    int.from_bytes(signature[half:], "big"))
+                public.verify(der, signing_input,
+                              ec.ECDSA(hashes.SHA256()))
+            else:
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        if claims.get("iss") != issuer:
+            return None
+        aud = claims.get("aud")
+        if isinstance(aud, list):
+            if audience not in aud:
+                return None
+        elif aud != audience:
+            return None
+        if float(claims.get("exp") or 0) <= _now():
+            return None
+        if nonce and claims.get("nonce") != nonce:
+            return None
+        if not claims.get("sub"):
+            return None
+        return claims
+
+    def _oidc_provider(name):
+        """The OIDC provider table. A provider is
+        configured only when its client id is present (and
+        its secret too, where the provider issues one to a
+        confidential client); the credentials ride the same
+        Modal secrets as every other provider key."""
+        if name == "microsoft":
+            client_id = os.environ.get("MICROSOFT_CLIENT_ID") or ""
+            secret = os.environ.get("MICROSOFT_CLIENT_SECRET") or ""
+            if not client_id or not secret:
+                return None
+            return {
+                "issuer":
+                    "https://login.microsoftonline.com/common/v2.0",
+                "client_id": client_id, "secret": secret,
+                "scope": "openid profile email",
+                "account": "microsoft",
+            }
+        if name == "chatgpt":
+            client_id = os.environ.get("OPENAI_CLIENT_ID") or ""
+            if not client_id:
+                return None
+            return {
+                "issuer": "https://auth.openai.com",
+                "client_id": client_id,
+                "secret": os.environ.get("OPENAI_CLIENT_SECRET") or "",
+                "scope": "openid profile email",
+                "account": "chatgpt",
+            }
+        if name == "sso":
+            issuer = (os.environ.get("SSO_OIDC_ISSUER") or "").strip()
+            client_id = os.environ.get("SSO_CLIENT_ID") or ""
+            secret = os.environ.get("SSO_CLIENT_SECRET") or ""
+            if not issuer or not client_id or not secret:
+                return None
+            return {
+                "issuer": issuer.rstrip("/"),
+                "client_id": client_id, "secret": secret,
+                "scope": "openid profile email",
+                "account": "sso",
+            }
+        return None
+
+    def _oidc_start(name, request, park=""):
+        import base64
+        import urllib.parse
+
+        conf = _oidc_provider(name)
+        if not conf:
+            raise HTTPException(status_code=404, detail="not found")
+        try:
+            disco = _oidc_discovery(conf["issuer"])
+        except Exception:  # noqa: BLE001
+            raise HTTPException(status_code=404, detail="not found")
+        park_id = ""
+        if park:
+            record = meta.get(f"oauth-park:{park}")
+            if record and record.get("expires", 0) > _now():
+                park_id = park
+        verifier = pysecrets.token_urlsafe(48)
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode()).digest()
+        ).decode().rstrip("=")
+        state = pysecrets.token_urlsafe(24)
+        bind = pysecrets.token_urlsafe(24)
+        nonce = pysecrets.token_urlsafe(24)
+        meta[f"oauth-state:{name}:{state}"] = {
+            "park": park_id, "verifier": verifier, "nonce": nonce,
+            "expires": _now() + 10 * 60,
+            "bind_hash": hashlib.sha256(bind.encode()).hexdigest()}
+        query = urllib.parse.urlencode({
+            "client_id": conf["client_id"],
+            "redirect_uri": f"{base_url(request)}/api/auth/{name}/callback",
+            "response_type": "code",
+            "scope": conf["scope"],
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        resp = RedirectResponse(
+            url=f"{disco['authorization_endpoint']}?{query}",
+            status_code=303)
+        resp.set_cookie("mf_oauth_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/auth")
+        return resp
+
+    def _oidc_callback(name, request, code, state, error):
+        def fail():
+            return RedirectResponse(url="/?oauth=error",
+                                    status_code=303)
+
+        conf = _oidc_provider(name)
+        if not conf or error or not code or not state:
+            return fail()
+        record = meta.get(f"oauth-state:{name}:{state}")
+        if not record or record.get("expires", 0) < _now() \
+                or not record.get("verifier"):
+            return fail()
+        if not _oauth_bind_ok(request, record):
+            return fail()
+        # One time: the state, its PKCE verifier and its
+        # nonce are spent whatever happens next.
+        meta[f"oauth-state:{name}:{state}"] = {
+            "park": "", "verifier": "", "nonce": "", "expires": 0}
+        try:
+            disco = _oidc_discovery(conf["issuer"])
+            form = {
+                "code": code,
+                "grant_type": "authorization_code",
+                "redirect_uri":
+                    f"{base_url(request)}/api/auth/{name}/callback",
+                "code_verifier": record["verifier"],
+            }
+            auth = None
+            if conf["secret"]:
+                auth = (conf["client_id"], conf["secret"])
+            else:
+                form["client_id"] = conf["client_id"]
+            token_resp = requests.post(
+                disco["token_endpoint"], data=form, auth=auth,
+                timeout=15)
+            if token_resp.status_code != 200:
+                return fail()
+            id_token = token_resp.json().get("id_token")
+            if not id_token:
+                return fail()
+            claims = _id_token_claims(
+                id_token, disco["jwks_uri"], disco["issuer"],
+                conf["client_id"], record.get("nonce") or "")
+        except Exception:  # noqa: BLE001
+            return fail()
+        if not claims:
+            return fail()
+        display_name = (claims.get("name") or "").strip()
+        user = _provider_account(
+            conf["account"], str(claims["sub"]), display_name)
+        email = (claims.get("email") or "").strip().lower()
+        if email and user.get("provider_email") != email:
+            user["provider_email"] = email
+            save_user(user)
+        return _social_signin_redirect(user, record, request)
+
+    @web.get("/api/auth/microsoft/start")
+    def microsoft_oauth_start(request: Request, park: str = ""):
+        return _oidc_start("microsoft", request, park)
+
+    @web.get("/api/auth/microsoft/callback")
+    def microsoft_oauth_callback(request: Request, code: str = "",
+                                 state: str = "", error: str = ""):
+        return _oidc_callback("microsoft", request, code, state,
+                              error)
+
+    @web.get("/api/auth/chatgpt/start")
+    def chatgpt_oauth_start(request: Request, park: str = ""):
+        return _oidc_start("chatgpt", request, park)
+
+    @web.get("/api/auth/chatgpt/callback")
+    def chatgpt_oauth_callback(request: Request, code: str = "",
+                               state: str = "", error: str = ""):
+        return _oidc_callback("chatgpt", request, code, state,
+                              error)
+
+    @web.get("/api/auth/sso/start")
+    def sso_oauth_start(request: Request, park: str = ""):
+        return _oidc_start("sso", request, park)
+
+    @web.get("/api/auth/sso/callback")
+    def sso_oauth_callback(request: Request, code: str = "",
+                           state: str = "", error: str = ""):
+        return _oidc_callback("sso", request, code, state, error)
+
+    def _sso_label() -> str:
+        return (os.environ.get("SSO_DISPLAY_NAME") or "SSO").strip() \
+            or "SSO"
+
+    # -- Social sign-in: Apple (2026-12-22) ----------------
+    # Sign in with Apple answers on its own rails: the
+    # client secret is a token this server mints from the
+    # Apple private key (an ES256 JWT naming the team, the
+    # key and the Services ID), the authorize step asks for
+    # a form post back, and the ID token carries the email
+    # Apple verified for the account. That verified email
+    # keys the account exactly the way Google's does,
+    # including the same pre-account-takeover care on a
+    # merge (security fix, 2026-11-27). An Apple private
+    # relay address is a real address Apple delivers to the
+    # owner, so it keys an account like any other verified
+    # email. When a return ever arrives without an email,
+    # the account falls back to the Apple subject through
+    # _provider_account rather than failing the sign-in.
+
+    _APPLE_SECRET_CACHE = {}
+
+    def _apple_configured() -> bool:
+        return bool(os.environ.get("APPLE_CLIENT_ID")
+                    and os.environ.get("APPLE_TEAM_ID")
+                    and os.environ.get("APPLE_KEY_ID")
+                    and os.environ.get("APPLE_PRIVATE_KEY"))
+
+    def _apple_client_secret() -> str:
+        import base64
+        import json as _json
+
+        cached = _APPLE_SECRET_CACHE.get("token")
+        if cached and cached[1] > _now() + 30 * 24 * 3600:
+            return cached[0]
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.hazmat.primitives.asymmetric.utils import (
+            decode_dss_signature)
+        from cryptography.hazmat.primitives.serialization import (
+            load_pem_private_key)
+
+        def b64(raw):
+            return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+        now = int(_now())
+        header = {"alg": "ES256", "kid": os.environ["APPLE_KEY_ID"]}
+        claims = {
+            "iss": os.environ["APPLE_TEAM_ID"],
+            "iat": now,
+            "exp": now + 150 * 24 * 3600,
+            "aud": "https://appleid.apple.com",
+            "sub": os.environ["APPLE_CLIENT_ID"],
+        }
+        signing_input = (
+            b64(_json.dumps(header).encode()) + "."
+            + b64(_json.dumps(claims).encode())).encode()
+        pem = os.environ["APPLE_PRIVATE_KEY"].replace(
+            "\\n", "\n").encode()
+        key = load_pem_private_key(pem, password=None)
+        der = key.sign(signing_input, ec.ECDSA(hashes.SHA256()))
+        r, s = decode_dss_signature(der)
+        token = signing_input.decode() + "." + b64(
+            r.to_bytes(32, "big") + s.to_bytes(32, "big"))
+        _APPLE_SECRET_CACHE["token"] = (token, claims["exp"])
+        return token
+
+    @web.get("/api/auth/apple/start")
+    def apple_oauth_start(request: Request, park: str = ""):
+        import urllib.parse
+
+        if not _apple_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        park_id = ""
+        if park:
+            record = meta.get(f"oauth-park:{park}")
+            if record and record.get("expires", 0) > _now():
+                park_id = park
+        state = pysecrets.token_urlsafe(24)
+        bind = pysecrets.token_urlsafe(24)
+        nonce = pysecrets.token_urlsafe(24)
+        meta[f"oauth-state:apple:{state}"] = {
+            "park": park_id, "nonce": nonce,
+            "expires": _now() + 10 * 60,
+            "bind_hash": hashlib.sha256(bind.encode()).hexdigest()}
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["APPLE_CLIENT_ID"],
+            "redirect_uri": f"{base_url(request)}/api/auth/apple/callback",
+            "response_type": "code",
+            "scope": "name email",
+            "response_mode": "form_post",
+            "state": state,
+            "nonce": nonce,
+        })
+        resp = RedirectResponse(
+            url=f"https://appleid.apple.com/auth/authorize?{query}",
+            status_code=303)
+        resp.set_cookie("mf_oauth_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/auth")
+        return resp
+
+    def _apple_finish(request, code, state, error, user_json):
+        def fail():
+            return RedirectResponse(url="/?oauth=error",
+                                    status_code=303)
+
+        if not _apple_configured() or error or not code \
+                or not state:
+            return fail()
+        record = meta.get(f"oauth-state:apple:{state}")
+        if not record or record.get("expires", 0) < _now():
+            return fail()
+        if not _oauth_bind_ok(request, record):
+            return fail()
+        meta[f"oauth-state:apple:{state}"] = {
+            "park": "", "nonce": "", "expires": 0}
+        try:
+            token_resp = requests.post(
+                "https://appleid.apple.com/auth/token",
+                data={
+                    "client_id": os.environ["APPLE_CLIENT_ID"],
+                    "client_secret": _apple_client_secret(),
+                    "code": code,
+                    "grant_type": "authorization_code",
+                    "redirect_uri":
+                        f"{base_url(request)}/api/auth/apple/callback",
+                }, timeout=15)
+            if token_resp.status_code != 200:
+                return fail()
+            id_token = token_resp.json().get("id_token")
+            if not id_token:
+                return fail()
+            claims = _id_token_claims(
+                id_token, "https://appleid.apple.com/auth/keys",
+                "https://appleid.apple.com",
+                os.environ["APPLE_CLIENT_ID"],
+                record.get("nonce") or "")
+        except Exception:  # noqa: BLE001
+            return fail()
+        if not claims:
+            return fail()
+        display_name = ""
+        if user_json:
+            try:
+                import json as _json
+
+                name = (_json.loads(user_json).get("name") or {})
+                display_name = " ".join(
+                    part for part in [
+                        str(name.get("firstName") or "").strip(),
+                        str(name.get("lastName") or "").strip()]
+                    if part)
+            except Exception:  # noqa: BLE001
+                display_name = ""
+        email = (claims.get("email") or "").strip().lower()
+        verified = claims.get("email_verified") in (True, "true")
+        if not email or not verified:
+            user = _provider_account(
+                "apple", str(claims["sub"]), display_name)
+            return _social_signin_redirect(user, record, request)
+        user = users.get(f"email:{email}")
+        if not user:
+            # A new account from an Apple verified email: the
+            # record mirrors the Google path's, with no
+            # password, the acceptance stamped from the
+            # by-continuing line, and the email already
+            # verified by Apple.
+            user = {
+                "id": pysecrets.token_hex(8),
+                "email": email,
+                "pw": "",
+                "auth_provider": "apple",
+                "display_name": display_name or None,
+                "terms_accepted_at": _now(),
+                "legal_version": LEGAL_VERSION,
+                "verified": True,
+                "created_at": _now(),
+                "plan": "free",
+                "handle": None,
+                "gallery_opt_out": False,
+                "past_due": False,
+                "balance_cents": 0,
+                "net_paid_cents": 0.0,
+                "cost_settled_cents": 0.0,
+                "free_jobs_total": 0,
+                "usage": {"period": _period(), "free_jobs": 0,
+                          "included_seconds": 0.0,
+                          "included_cost_cents": 0.0},
+            }
+            save_user(user)
+            record_acceptance(user, ACCEPTANCE_SIGNUP_LEGAL,
+                              legal_version=LEGAL_VERSION)
+        elif not user.get("verified"):
+            # Apple proved this mailbox, so an account still
+            # waiting on its verification link is verified by
+            # this sign-in, with the same pre-account-takeover
+            # care as the Google path (security fix,
+            # 2026-11-27): a password registered before this
+            # moment does not survive the merge.
+            user["verified"] = True
+            if user.get("pw"):
+                user["pw"] = ""
+                user["pw_cleared_by_social_merge"] = True
+            save_user(user)
+        return _social_signin_redirect(user, record, request)
+
+    @web.post("/api/auth/apple/callback")
+    async def apple_oauth_callback(request: Request):
+        form = await request.form()
+        return _apple_finish(
+            request, str(form.get("code") or ""),
+            str(form.get("state") or ""),
+            str(form.get("error") or ""),
+            str(form.get("user") or ""))
+
+    @web.get("/api/auth/apple/callback")
+    def apple_oauth_callback_get(request: Request, code: str = "",
+                                 state: str = "", error: str = ""):
+        return _apple_finish(request, code, state, error, "")
+
+
     @web.post("/api/logout")
     def logout(request: Request, mf_session: str = Cookie(default="")):
         # Revoke first, then clear: stamping a new session epoch
@@ -15630,6 +16417,33 @@ document.getElementById('go').onclick = async () => {{
             if c.get("id") == character_id:
                 return c
         return None
+
+    def _extra_characters(user: dict, body: dict):
+        """The added characters behind a job (2026-12-22):
+        every character past the first pick. The first pick
+        keeps its full role (start picture, voice, elements,
+        training); an added character rides as references
+        only, on the lanes that take them. Unknown ids
+        refuse the same way an unknown first pick does."""
+        raw = body.get("extra_character_ids")
+        if not raw:
+            return []
+        if not isinstance(raw, list) or len(raw) > 8:
+            raise HTTPException(
+                status_code=422,
+                detail="added characters must be a list of up to eight")
+        out = []
+        for item in raw:
+            cid = str(item or "")
+            if not cid or cid == str(body.get("character_id") or ""):
+                continue
+            character = _find_character(user, cid)
+            if not character:
+                raise HTTPException(
+                    status_code=404, detail="unknown character")
+            if character not in out:
+                out.append(character)
+        return out
 
     def _refresh_character_training(user: dict, character: dict):
         """Poll a running training job once (on profile reads).
@@ -18788,7 +19602,7 @@ document.getElementById('go').onclick = async () => {{
                 else "Movie" if job.get("kind") == "assembly"
                 else "Source video" if job.get("kind") == "edit_source"
                 else "Hook" if job.get("kind") == "hook_clip"
-                else "Character" if job.get("kind") == "ec_character"
+                else "Characters" if job.get("kind") == "ec_character"
                 else "Effects" if job.get("effect")
                 else MODEL_LABELS.get(job.get("model") or DEFAULT_MODEL, "Wan 2.2")
             ),
@@ -19923,6 +20737,32 @@ document.getElementById('go').onclick = async () => {{
                     model, urls, len(existing), total)
                 if fitted:
                     body["reference_image_urls"] = fitted + existing
+        if body.get("extra_character_ids"):
+            # Added characters (2026-12-22) ride as
+            # references, fitted to the room left, on the
+            # lanes that take character references. A lane
+            # that cannot carry them refuses here, so a
+            # quote never promises a pick the job would drop.
+            if model not in PER_SECOND_MODELS \
+                    or not character_references_allowed(
+                        model, body.get("end_image_png_b64")):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes one character at a time")
+            extra_urls = []
+            for extra in _extra_characters(user, body):
+                extra_urls += [im["fal_url"] for im in
+                               extra.get("images") or []
+                               if im.get("fal_url")]
+            if extra_urls:
+                existing = list(body.get("reference_image_urls") or [])
+                total = len(existing) + len(
+                    body.get("reference_video_urls") or []) + len(
+                    body.get("reference_audio_urls") or [])
+                fitted = adapt_character_references(
+                    model, extra_urls, len(existing), total)
+                if fitted:
+                    body["reference_image_urls"] = existing + fitted
         if model in PER_SECOND_MODELS:
             if not is_paid(user):
                 raise HTTPException(status_code=403, detail="model switching is a paid feature")
@@ -25287,6 +26127,49 @@ document.getElementById('go').onclick = async () => {{
                         u for u in fitted if u in hosted])
                     magi2_char_name = str(
                         character.get("name") or "").strip()
+        if body.get("extra_character_ids") \
+                and _trusted_final_prompt is None:
+            # Added characters (2026-12-22): each one is
+            # judged the way the first pick is judged, and
+            # its hosted pictures ride as references on the
+            # lanes that take them, fitted to the room left.
+            # A lane that cannot carry them refuses, never
+            # silently drops a pick.
+            if model not in PER_SECOND_MODELS \
+                    or not character_references_allowed(
+                        model, end_image):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes one character at a time")
+            extras = _extra_characters(user, body)
+            for extra in extras:
+                extra_images = extra.get("images") or []
+                extra_verdict = extra.get("input_verdict")
+                if extra_verdict is None and extra_images:
+                    extra_verdict = classify_input_images(
+                        b64_images=[im.get("b64")
+                                    for im in extra_images])
+                    extra["input_verdict"] = extra_verdict
+                    save_user(user)
+                refusal = input_gate_refusal(
+                    {"model": model, "lane": model}, extra_verdict)
+                if refusal:
+                    raise HTTPException(
+                        status_code=400, detail=refusal)
+            extra_urls = []
+            for extra in extras:
+                extra_urls += [im["fal_url"] for im in
+                               extra.get("images") or []
+                               if im.get("fal_url")]
+            if extra_urls:
+                existing = list(body.get("reference_image_urls") or [])
+                total = len(existing) + len(
+                    body.get("reference_video_urls") or []) + len(
+                    body.get("reference_audio_urls") or [])
+                fitted = adapt_character_references(
+                    model, extra_urls, len(existing), total)
+                if fitted:
+                    body["reference_image_urls"] = existing + fitted
         try:
             _validate_image_b64(start_image, "start image")
             _validate_image_b64(end_image, "end image")
@@ -26971,6 +27854,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         detail="this image model does not take reference pictures")
                 saved = (image_character_pictures(
                     character, elements) if character else [])
+                for extra in _extra_characters(user, body):
+                    saved += image_character_pictures(extra, [])
                 raw_refs = body.get("reference_images") or []
                 if not isinstance(raw_refs, list):
                     raise HTTPException(
@@ -27316,7 +28201,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         """
         ids = body.get("character_element_ids")
         if not body.get("character_id"):
-            if ids:
+            if ids or body.get("extra_character_ids"):
                 raise HTTPException(
                     status_code=422, detail="pick a character first")
             return None, []
@@ -27327,6 +28212,14 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not character:
             raise HTTPException(
                 status_code=404, detail="unknown character")
+        if lane_id == SOUL_ID_IMAGE_LANE \
+                and _extra_characters(account, body):
+            # Soul ID rides one trained identity. Added
+            # characters refuse in plain words, here in the
+            # read quote and create share.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes one character at a time")
         if lane_id == SOUL_ID_IMAGE_LANE:
             # The Soul ID lane takes no reference pictures: the
             # character rides as its trained weights instead.
@@ -27399,6 +28292,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             cap0 = _image_reference_cap(lane_id)
             count += min(max(0, cap0 - count), len(
                 image_character_pictures(character, elements)))
+            if account is not None:
+                for extra in _extra_characters(account, body):
+                    count += min(max(0, cap0 - count), len(
+                        image_character_pictures(extra, [])))
         cap = _image_reference_cap(lane_id)
         if count > cap:
             raise HTTPException(
@@ -29738,6 +30635,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if image_character:
                     reference_b64 = image_character_pictures(
                         image_character, image_elements)
+                    for extra in _extra_characters(user, body):
+                        reference_b64 += image_character_pictures(
+                            extra, [])
                 raw_refs = body.get("reference_images") or []
                 if not isinstance(raw_refs, list):
                     raise HTTPException(
@@ -38661,7 +39561,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # the page. The studio page deliberately keeps no
         # max-age: its markup carries the live app, so it
         # revalidates on every load (a 304 when unchanged).
-        return _shell_page(request, GALLERY_HTML, GALLERY_ETAG,
+        lang = _info_lang(request)
+        if lang != "en":
+            return HTMLResponse(_localize_info(
+                GALLERY_HTML, lang))
+        html = GALLERY_HTML.replace(
+            "</body>",
+            _I18N_CLIENT_SCRIPT.replace(
+                "__LEGAL__", "0") + "</body>", 1)
+        return _shell_page(request, html, GALLERY_ETAG + "-i18n",
                            "public, max-age=300")
 
     @web.get("/library", response_class=HTMLResponse)
@@ -38847,6 +39755,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         picks the job up), a job that fails the same verdicts
         the build uses is skipped, and a failure here never
         reaches the finishing path."""
+        _star_chart_note_time(job)
         try:
             items = _gallery_cache["items"]
             if items is None:
@@ -38964,6 +39873,384 @@ document.getElementById('login').addEventListener('submit', async event => {{
         _gallery_persist(items)
         return {"items": _gallery_visible_items(items)}
 
+    # -- Star Chart (2026-12-22): the model leaderboard,
+    # Moonfactory's take on the blind vote arena pattern.
+    # The name lives in this one constant so it can be
+    # renamed in a single edit; the page script reads the
+    # name from the chart payload, never a second copy.
+    STAR_CHART_NAME = "Top Models"
+    STAR_CHART_META_KEY = "star_chart_votes"
+    STAR_CHART_BASE_SCORE = 1000.0
+    STAR_CHART_K = 24.0
+    STAR_CHART_VOTE_CAP = 20000
+
+    def _star_chart_stats():
+        """Elo style stats per video model, recomputed from
+        the full recorded vote list on every read. A model
+        with no votes sits at the base score with zero
+        votes. Nothing here is seeded, estimated, or
+        carried from anywhere but the recorded votes, so
+        the chart is honest from its first day: every
+        model tied at the base score until real votes
+        land."""
+        try:
+            record = meta.get(STAR_CHART_META_KEY) or {}
+        except Exception:
+            record = {}
+        stats = {}
+        for vote in record.get("votes") or []:
+            winner = vote.get("w")
+            loser = vote.get("l")
+            if not winner or not loser or winner == loser:
+                continue
+            for mid in (winner, loser):
+                if mid not in stats:
+                    stats[mid] = {
+                        "score": STAR_CHART_BASE_SCORE,
+                        "wins": 0, "losses": 0, "votes": 0}
+            sw = stats[winner]
+            sl = stats[loser]
+            expected_w = 1.0 / (
+                1.0 + 10 ** ((sl["score"] - sw["score"]) / 400.0))
+            sw["score"] += STAR_CHART_K * (1.0 - expected_w)
+            sl["score"] += STAR_CHART_K * (0.0 - (1.0 - expected_w))
+            sw["wins"] += 1
+            sl["losses"] += 1
+            sw["votes"] += 1
+            sl["votes"] += 1
+        return stats
+
+    def _star_chart_rows():
+        stats = _star_chart_stats()
+        rows = []
+        for model in MODELS:
+            mid = model["id"]
+            entry = stats.get(mid) or {
+                "score": STAR_CHART_BASE_SCORE,
+                "wins": 0, "losses": 0, "votes": 0}
+            votes = entry["votes"]
+            rows.append({
+                "id": mid,
+                "label": model.get("label") or mid,
+                "lab": _mf_lab(mid),
+                "score": round(entry["score"]),
+                "win_rate": (
+                    round(100.0 * entry["wins"] / votes, 1)
+                    if votes else None),
+                "votes": votes,
+            })
+        rows.sort(key=lambda r: (-r["score"], -r["votes"], r["label"]))
+        return rows
+
+    # -- Top Models board data (2026-12-22 rebuild) -------
+    # The board mirrors the shape of an arena leaderboard
+    # (ranked tables under tabs, criteria leaders, a
+    # generation time chart, a head to head grid) over
+    # Moonfactory's own catalog and numbers. Scores are the
+    # platform's recorded model scores. Generation times
+    # are medians of the finished job records
+    # _star_chart_note_time keeps, and a lane with no
+    # finished job on record shows no time. Criteria
+    # leaders come from what the catalog wires, never from
+    # a claim the lane cannot back: each criterion names
+    # the wired strength that picks its leader, and a
+    # criterion with no wired test names the board's top
+    # score instead.
+
+    STAR_CHART_LAB_NAMES = {
+        "alibaba": "Alibaba", "bytedance": "ByteDance",
+        "flux": "Black Forest Labs", "gemini": "Google",
+        "happyhorse": "HappyHorse", "happywan": "HappyWan",
+        "higgsfield": "Higgsfield", "kling": "Kling",
+        "longcat": "LongCat", "magi": "MAGI",
+        "moonfactory": "Moonfactory", "pixverse": "PixVerse",
+        "skyreels": "SkyReels", "sonilo": "Sonilo",
+        "suno": "Suno", "vidlab": "VidLab", "vidra": "Vidra",
+        "xai": "xAI",
+    }
+    STAR_CHART_EDIT_LANES = {"happyhorse_edit", "kling3_omni"}
+    STAR_CHART_MOTION_LANES = {
+        "wan_motion", "kling26_motion", "kling3_motion"}
+
+    def _star_chart_scores():
+        votes = meta.get(STAR_CHART_META_KEY) or {}
+        return {
+            mid: float((votes.get(mid) or {}).get(
+                "score", STAR_CHART_BASE_SCORE))
+            for mid in MODEL_LABELS}
+
+    def _star_chart_caps(mid):
+        caps = ref_caps_for(mid)
+        images = caps[0] if len(caps) > 0 else 0
+        videos = caps[1] if len(caps) > 1 else 0
+        audio = LANE_AUDIO.get(mid) or {}
+        entry = controls.video_entry(mid) or {}
+        inputs = entry.get("inputs") or {}
+        fields = entry.get("control_fields") or []
+        field_ids = {str(f.get("id") or "") for f in fields}
+        field_labels = " ".join(
+            str(f.get("label") or "") for f in fields).lower()
+        resolutions = pricing.MODEL_RESOLUTIONS.get(mid) or ()
+        return {
+            "text": mid not in START_IMAGE_REQUIRED_MODELS,
+            "ref_video": videos > 0,
+            "ref_any": images > 0 or videos > 0,
+            "speech": bool(audio.get("native_speech")),
+            "audio": bool(audio.get("native_audio")),
+            "characters": (
+                mid not in CHARACTER_REFERENCE_EXCLUDED_MODELS
+                and images > 0),
+            "edit": mid in STAR_CHART_EDIT_LANES,
+            "motion": mid in STAR_CHART_MOTION_LANES,
+            "end_frame": bool(inputs.get("end_frame")),
+            "fps": bool(field_ids & {"fps", "frame_rate"}),
+            "camera": ("camera" in field_labels
+                       or any("camera" in i for i in field_ids)),
+            "look": any("look" in i for i in field_ids),
+            "four_k": "4K" in resolutions,
+        }
+
+    # (name, capability key or None, the words naming the
+    # wired strength that picks the leader)
+    STAR_CHART_CRITERIA = [
+        ("Reference Match", "ref_video", "Takes reference video"),
+        ("Physics & Interaction", "ref_video",
+         "Takes reference video"),
+        ("Acting", "characters", "Works with Characters"),
+        ("FPS Control", "fps", "Frame rate control built in"),
+        ("Continuity & World Understanding", "end_frame",
+         "Start and end frames"),
+        ("Camera Movement", "camera", "Camera controls built in"),
+        ("Editing & Montage", "edit", "Edits video you have"),
+        ("Lighting & Color", "look", "Look controls built in"),
+        ("Texture & Realism", "four_k", "Makes 4K video"),
+        ("Text Accuracy", None, "Top score overall"),
+        ("Voice", "speech", "Speech made in the model"),
+        ("Sound Effects", "audio", "Sound made in the model"),
+        ("Motion Match", "motion", "Motion control built in"),
+    ]
+
+    def _star_chart_times():
+        """Median finished job seconds and finish counts
+        per lane, from the recorder's records only."""
+        import statistics
+
+        by_lane = {}
+        for row in meta.get(STAR_CHART_TIMES_KEY) or []:
+            by_lane.setdefault(row.get("m"), []).append(
+                row.get("s") or 0)
+        medians = {}
+        counts = {}
+        for lane, secs in by_lane.items():
+            secs = [s for s in secs if s]
+            if secs:
+                medians[lane] = round(statistics.median(secs))
+                counts[lane] = len(secs)
+        return medians, counts
+
+    def _star_chart_ranked(scores, counts):
+        rows = []
+        for m in MODELS:
+            mid = m["id"]
+            rows.append({
+                "id": mid,
+                "label": m["label"],
+                "lab": _mf_lab(mid),
+                "lab_name": STAR_CHART_LAB_NAMES.get(
+                    _mf_lab(mid), (_mf_lab(mid) or "").title()),
+                "score": scores.get(mid, STAR_CHART_BASE_SCORE),
+                "new": mid in _MF_NEW_VIDEO,
+                "finishes": counts.get(mid, 0),
+                "caps": _star_chart_caps(mid),
+            })
+        rows.sort(key=lambda r: (-r["score"], -r["finishes"],
+                                 r["label"]))
+        return rows
+
+    @web.get("/api/i18n-info")
+    def i18n_info(lang: str = ""):
+        """The standalone pages' strings for one language,
+        for the browser pass those pages carry (the edge
+        serves one cached copy to every reader, so the
+        reader's browser applies the language it picked)."""
+        if lang not in INFO_I18N:
+            return JSONResponse({"lang": "en", "dict": {}})
+        pre_post = {
+            "es": (" Una empresa de ", ""),
+            "fr": (" Une société ", ""),
+            "de": (" Ein Unternehmen von ", ""),
+            "pt": (" Uma empresa da ", ""),
+        }
+        pricing = []
+        for idx, pat in enumerate(_PRICING_SRC_PATTERNS):
+            repl = _PRICING_TPL[lang][idx]
+            for n in (1, 2, 3, 4):
+                repl = repl.replace("\\" + str(n), "$" + str(n))
+            pricing.append([pat, repl])
+        return JSONResponse({
+            "lang": lang,
+            "dict": INFO_I18N[lang],
+            "note": INFO_GOVERNING_NOTE.get(lang, ""),
+            "company_pre": pre_post[lang][0],
+            "company_post": pre_post[lang][1],
+            "pricing": pricing,
+        }, headers={"Cache-Control": "public, max-age=300"})
+
+    @web.get("/api/star-chart")
+    def star_chart():
+        """The Top Models boards: overall, text to video
+        and reference to video top tens with scores,
+        criteria leaders, generation time medians and a
+        head to head grid read off the scores. Nothing on
+        the board is a vote count or a battle record; the
+        recorded comparison machinery stays behind the
+        scenes and off this payload."""
+        scores = _star_chart_scores()
+        medians, counts = _star_chart_times()
+        ranked = _star_chart_ranked(scores, counts)
+
+        def board(keep=None):
+            rows = []
+            for r in ranked:
+                if keep and not keep(r):
+                    continue
+                rows.append({
+                    "id": r["id"], "label": r["label"],
+                    "lab": r["lab"], "lab_name": r["lab_name"],
+                    "score": r["score"], "new": r["new"],
+                    "seconds": medians.get(r["id"]),
+                    "finishes": r["finishes"],
+                    "rank": len(rows) + 1,
+                })
+                if len(rows) == 10:
+                    break
+            return rows
+
+        overall = board()
+        boards = {
+            "overall": overall,
+            "t2v": board(lambda r: r["caps"]["text"]),
+            "r2v": board(lambda r: r["caps"]["ref_video"]),
+        }
+        criteria = []
+        for name, key, basis in STAR_CHART_CRITERIA:
+            leader = None
+            if key:
+                leader = next(
+                    (r for r in ranked if r["caps"].get(key)), None)
+            if leader is None:
+                leader = ranked[0]
+                basis = "Top score overall"
+            criteria.append({
+                "name": name, "basis": basis,
+                "leader_id": leader["id"],
+                "leader_label": leader["label"],
+                "leader_lab": leader["lab"],
+            })
+        top = [r for r in ranked[:10]]
+        grid = {
+            "models": [
+                {"id": r["id"], "label": r["label"],
+                 "lab": r["lab"]} for r in top],
+            "criteria": [c[0] for c in STAR_CHART_CRITERIA],
+            "marks": {
+                r["id"]: {
+                    name: bool(r["caps"].get(key)) if key else False
+                    for name, key, _b in STAR_CHART_CRITERIA}
+                for r in top},
+        }
+
+        def edge(a, b):
+            return round(100 / (1 + 10 ** (-(a - b) / 400)))
+
+        h2h = {
+            "models": [
+                {"id": r["id"], "label": r["label"],
+                 "lab": r["lab"]} for r in top],
+            "matrix": [
+                [None if a["id"] == b["id"]
+                 else edge(a["score"], b["score"]) for b in top]
+                for a in top],
+        }
+        return {"boards": boards, "criteria": criteria,
+                "grid": grid, "h2h": h2h}
+
+    @web.get("/api/star-chart/pair")
+    def star_chart_pair():
+        """Two public gallery clips from two different
+        video models, with the model names left out. The
+        vote is blind until it lands; the answer names
+        both models only after the vote is recorded."""
+        import random
+        items = gallery_list().get("items") or []
+        videos = [it for it in items if it.get("kind") == "video"]
+        random.shuffle(videos)
+        picked = []
+        lanes = set()
+        for item in videos:
+            lane = _star_chart_lane(jobs.get(item.get("id") or ""))
+            if not lane or lane in lanes:
+                continue
+            lanes.add(lane)
+            picked.append({
+                "id": item["id"],
+                "thumb_url": item.get("thumb_url"),
+                "poster_url": item.get("poster_url"),
+                "file_url": item.get("file_url"),
+                "duration_seconds": item.get("duration_seconds"),
+                "resolution": item.get("resolution"),
+            })
+            if len(picked) == 2:
+                break
+        return {"pair": picked}
+
+    @web.post("/api/star-chart/vote")
+    async def star_chart_vote(request: Request,
+                              mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("star_chart_vote", str(user["id"]), 60):
+            raise HTTPException(
+                status_code=429,
+                detail="too many votes, slow down")
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        winner_id = str((body or {}).get("winner_id") or "")
+        loser_id = str((body or {}).get("loser_id") or "")
+        winner_job = jobs.get(winner_id)
+        loser_job = jobs.get(loser_id)
+        if not winner_job or not loser_job \
+                or not gallery_visible(winner_job) \
+                or not gallery_visible(loser_job):
+            raise HTTPException(
+                status_code=404,
+                detail="that clip is not in the gallery")
+        winner_lane = _star_chart_lane(winner_job)
+        loser_lane = _star_chart_lane(loser_job)
+        if not winner_lane or not loser_lane \
+                or winner_lane == loser_lane:
+            raise HTTPException(
+                status_code=400,
+                detail="those two clips use the same model")
+        record = meta.get(STAR_CHART_META_KEY) or {}
+        votes = record.get("votes") or []
+        votes.append({
+            "w": winner_lane, "l": loser_lane,
+            "at": _now(), "by": user["id"]})
+        if len(votes) > STAR_CHART_VOTE_CAP:
+            votes = votes[-STAR_CHART_VOTE_CAP:]
+        record["votes"] = votes
+        meta[STAR_CHART_META_KEY] = record
+        rows = _star_chart_rows()
+        return {
+            "ok": True,
+            "winner": MODEL_LABELS.get(winner_lane, winner_lane),
+            "loser": MODEL_LABELS.get(loser_lane, loser_lane),
+            "total_votes": sum(r["votes"] for r in rows) // 2,
+            "rows": rows[:10],
+        }
+
     # Studio redesign round 3 (2026-12-18): the rail under
     # the composer is a curated set of model tiles, one per
     # featured model, not the raw gallery feed. These lists
@@ -39044,58 +40331,53 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return None
 
     def _model_tile_html(tile):
-        """One curated model tile rendered on the server
-        (redesign round 3, 2026-12-18), shaped exactly like
-        the tile mfModelTile builds in the page script, so
-        the rail reads the same whether the server or the
-        script filled it. The label is the model's plain
-        name only: the pricing labels carry a tier mark
-        after a middle dot (the "Soul ID · $" tile Jack
-        screenshotted), and a tile never prints it. A model
-        with no usable output wears its letter tile, never
-        a black or blank box."""
+        """One curated model card rendered on the server
+        (Higgsfield card pass, 2026-12-22), shaped exactly
+        like the card mfModelTile builds in the page script,
+        so the rail reads the same whether the server or
+        the script filled it: the lab logo in its own tile,
+        the model name, one plain line about the model,
+        and the badges that are true (New, 4K, Free). The
+        label is the model's plain name only: the pricing
+        labels carry a tier mark after a middle dot (the
+        "Soul ID · $" tile Jack screenshotted), and a card
+        never prints it."""
         import html as _html
-        hue = _mf_hue(tile["id"])
-        grad = (f"linear-gradient(135deg,hsl({hue},52%,27%),"
-                f"hsl({hue + 34},58%,13%))")
         parts = [
-            '<button type="button" class="scard mtile" '
+            '<button type="button" class="mtile mcard2" '
             f'data-mf-model="{_html.escape(tile["id"], quote=True)}" '
             f'data-mf-kind="{tile["kind"]}" '
             f'data-mf-label="{_html.escape(tile["label"], quote=True)}" '
-            f'aria-label="{_html.escape(tile["label"], quote=True)}" '
-            f'style="background:{grad}">']
-        if tile.get("thumb"):
-            parts.append(
-                f'<img src="{_html.escape(str(tile["thumb"]), quote=True)}"'
-                ' alt="" loading="lazy" decoding="async">')
-            if tile.get("media") != "image":
-                parts.append('<span class="playbadge">▶</span>')
+            f'aria-label="{_html.escape(tile["label"], quote=True)}">']
+        # Fix batch 2 (2026-12-18) rule kept: the card wears
+        # its lab's real logo; the letter stays only where
+        # no mark was sourced.
+        lab = _mf_lab(tile["id"])
+        if lab:
+            logo = (
+                f'<img class="mtile-logo" src="/cinematic/logos/'
+                f'{_LOGO_HASHED.get(lab, lab + ".svg")}"'
+                f' alt="" loading="lazy">')
         else:
-            # Fix batch 2 (2026-12-18): a tile with no output
-            # yet wears its lab's real logo on the gradient;
-            # the letter stays only where no mark was sourced.
-            lab = _mf_lab(tile["id"])
-            if lab:
-                parts.append(
-                    '<span class="mtile-letter">'
-                    f'<img class="mtile-logo" src="/cinematic/logos/'
-                    f'{_LOGO_HASHED.get(lab, lab + ".svg")}"'
-                    f' alt="" loading="lazy"></span>')
-            else:
-                letter = (tile["label"] or "?").strip()[:1].upper()
-                parts.append(
-                    '<span class="mtile-letter">'
-                    f"{_html.escape(letter)}</span>")
+            letter = (tile["label"] or "?").strip()[:1].upper()
+            logo = f"<span>{_html.escape(letter)}</span>"
+        parts.append(
+            '<span class="mcard2-top">'
+            f'<span class="mcard2-logo">{logo}</span>')
         if tile.get("badges"):
             bb = "".join(
                 f'<span class="mbadge {cls}">'
                 f"{_html.escape(str(text))}</span>"
                 for text, cls in tile["badges"])
             parts.append(f'<span class="mbadges">{bb}</span>')
+        parts.append("</span>")
         parts.append(
-            '<span class="scard-label">'
-            f'{_html.escape(tile["label"])}</span></button>')
+            '<span class="mcard2-name">'
+            f'{_html.escape(tile["label"])}</span>')
+        parts.append(
+            '<span class="mcard2-sub">'
+            f'{_html.escape(tile.get("sub") or "")}</span>')
+        parts.append("</button>")
         return "".join(parts)
 
     # -- the seeded studio shell, cached (perf fix,
@@ -39222,12 +40504,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     badges.append(["New", "new"])
                 if kind == "image" and mid in _MF_NEW_IMAGE:
                     badges.append(["New", "new"])
+                if kind == "video" and "4K" in (
+                        pricing.MODEL_RESOLUTIONS.get(mid) or ()):
+                    badges.append(["4K", "k4"])
                 if free_badge:
                     badges.append(free_badge)
                 tiles.append({
                     "id": mid,
                     "kind": kind,
                     "label": name,
+                    "sub": MODEL_TAGLINES.get(mid) or (
+                        "Made by Moonfactory"
+                        if mid in ("wan2.2", "house")
+                        else "Video model" if kind == "video"
+                        else "Image model"),
                     "thumb": (
                         (item.get("thumb_url")
                          or item.get("file_url"))
@@ -42582,6 +43872,14 @@ _CSS = """
   .foot-copy{align-self:center;text-align:center;font-size:12.5px;
     white-space:nowrap}
   .foot-copy a{color:var(--gray)}
+  .foot-addr{margin:0;font-size:14px}
+  .foot-social{display:flex;gap:10px}
+  .foot-social a{width:36px;height:36px;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--gray);text-decoration:none}
+  .foot-social a:hover{color:var(--ink)}
+  .foot-row2{border-top:1px solid var(--line);padding-top:16px;width:100%;align-items:center}
+  .foot-lang,.foot-linkbtn{font:inherit;font-size:14px;color:var(--faint);background:none;border:0;padding:6px 0;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
+  .foot-lang:hover,.foot-linkbtn:hover{color:var(--ink)}
+  .cookie-row{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink)}
   /* Accessibility pass (2026-11-18, audit F1/F4/F5): a
      visually hidden utility for the live regions, one focus
      ring that reads on the dark theme for every interactive
@@ -42728,6 +44026,90 @@ _CSS = """
   @media(max-width:700px){
     .composer-row .pchip-k{display:none}
   }
+
+  /* ============================================================
+     Higgsfield parity pass (2026-12-22): the signed out
+     header gains a language switcher, a Pricing link with
+     the free clips badge, and a Get started button; Sign
+     in becomes a profile icon button; model browsing wears
+     the logo card shape; the Star Chart leaderboard and
+     the FAQ close the home page. Presentation only, on
+     top of the existing surfaces and handlers.
+     ============================================================ */
+  #nav-pricing{position:relative;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:6px 2px}
+  .price-badge{position:absolute;left:50%;top:100%;transform:translateX(-50%) rotate(-3deg);margin-top:1px;background:#ff4d8d;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;line-height:1.3}
+  .get-started-btn{padding:9px 18px;font-size:14.5px}
+  .profile-icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
+  .profile-icon-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .lang-wrap{position:relative;display:inline-block}
+  .lang-btn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
+  .lang-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;padding:8px 10px;border-radius:9px;cursor:pointer}
+  .lang-menu button:hover{background:rgba(255,255,255,.06)}
+  .lang-menu button.on{color:var(--accent-bright)}
+  .auth-provider-primary{background:#fff;color:#16161c;border-color:#fff}
+  .auth-provider-primary:hover{background:#eceef4;border-color:#eceef4}
+  .auth-or{letter-spacing:.02em;text-transform:none;font-size:13.5px}
+  .auth-unlock{text-align:center;color:var(--accent-bright);font-weight:600;font-size:14.5px;margin:16px 0 0}
+  .mcard2{position:relative;flex:0 0 248px;width:248px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;cursor:pointer;font:inherit;color:var(--ink);scroll-snap-align:start;display:flex;flex-direction:column;gap:10px;transition:border-color .18s,transform .18s,box-shadow .18s}
+  .mcard2:hover{border-color:var(--line-strong);transform:translateY(-2px)}
+  .mcard2-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .mcard2-logo{width:46px;height:46px;border-radius:13px;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:19px;font-weight:800;color:var(--ink);overflow:hidden;flex:none}
+  .mcard2-logo img{width:26px;height:26px;object-fit:contain;display:block}
+  .mcard2 .mbadges{display:flex;gap:5px}
+  .mbadge.k4{background:#2f7bff;color:#fff}
+  .mcard2-name{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
+  .mcard2-sub{display:block;font-size:13px;color:var(--faint);font-weight:500;line-height:1.35}
+  @media(max-width:700px){ .mcard2{flex-basis:208px;width:208px} }
+  .starchart{max-width:1080px;margin:44px auto 0;padding:28px 24px;border:1px solid var(--line);border-radius:22px;background:var(--card)}
+  .starchart-head{text-align:center;max-width:560px;margin:0 auto}
+  .starchart-kicker{color:#f5d67a;font-weight:700;font-size:13.5px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
+  .starchart-head h2{font-size:30px;margin:0 0 8px}
+  .starchart-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:22px 0 16px}
+  .starchart-tab{font:inherit;font-size:14px;font-weight:600;color:var(--gray);background:var(--inset);border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer}
+  .starchart-tab.on{color:#0b0b10;background:#f5d67a;border-color:#f5d67a}
+  .starchart-tablewrap{overflow-x:auto}
+  .starchart-table{width:100%;border-collapse:collapse;min-width:520px}
+  .starchart-table th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  .starchart-table td{padding:10px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
+  .starchart-rank{font-weight:800;color:var(--gray);width:34px}
+  .starchart-model{display:flex;align-items:center;gap:10px;font-weight:600}
+  .starchart-lab{width:30px;height:30px;border-radius:50%;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;font-weight:800;flex:none}
+  .starchart-lab img{width:17px;height:17px;object-fit:contain;display:block}
+  .starchart-new{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#0b0b10;background:#f5d67a;border-radius:999px;padding:2px 7px;text-transform:uppercase}
+  .starchart-score{font-weight:800}
+  .starchart-time{color:var(--gray)}
+  .starchart-h{font-size:19px;margin:30px 0 6px}
+  .starchart-sub2{margin:0 0 14px;font-size:14px}
+  .starchart-cats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .starchart-cat{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--inset)}
+  .starchart-cat .starchart-cat-name{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);margin:0 0 8px}
+  .starchart-crits{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:16px}
+  .starchart-crit{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--inset)}
+  .starchart-crit .starchart-crit-name{font-weight:700;font-size:14.5px;margin:0 0 8px}
+  .starchart-crit .starchart-crit-basis{font-size:12.5px;color:var(--gray);margin:8px 0 0}
+  .starchart-gridwrap{overflow-x:auto}
+  .starchart-grid{border-collapse:collapse;min-width:640px}
+  .starchart-grid th,.starchart-grid td{padding:7px 8px;border-bottom:1px solid var(--line);font-size:12.5px;text-align:center;white-space:nowrap}
+  .starchart-grid th{color:var(--gray);font-weight:600}
+  .starchart-grid td:first-child,.starchart-grid th:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+  .starchart-mark{color:#f5d67a;font-size:13px}
+  .starchart-times{display:flex;flex-direction:column;gap:8px}
+  .starchart-timerow{display:flex;align-items:center;gap:10px;font-size:14px}
+  .starchart-timerow .starchart-model{flex:0 0 210px;min-width:0}
+  .starchart-timebar{height:10px;border-radius:999px;background:linear-gradient(90deg,rgba(129,140,248,.75),rgba(129,140,248,.25));min-width:6px}
+  .starchart-timesec{font-weight:700;color:var(--gray);white-space:nowrap}
+  @media(max-width:700px){ .starchart-cats{grid-template-columns:1fr} .starchart-timerow .starchart-model{flex-basis:150px} .starchart{padding:22px 14px} } .starchart-name{font-size:10px} .starchart-pair{grid-template-columns:1fr} }
+  .faq{max-width:760px;margin:48px auto 10px;padding:0 20px}
+  .faq h2{font-size:24px;margin:0 0 14px}
+  .faq details{border:1px solid var(--line);border-radius:14px;padding:13px 16px;margin:0 0 10px;background:var(--card)}
+  .faq summary{cursor:pointer;font-weight:600;font-size:15.5px}
+  .faq details p{color:var(--gray);margin:9px 0 2px;line-height:1.5}
+  .charlist button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent-bright)}
+  .charpicked{margin-bottom:8px}
+  .charpicked button{border-color:var(--accent);color:var(--accent-bright)}
+  .faq-ready{text-align:center;margin:30px 0 6px}
+  .faq-ready-line{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0 0 14px}
 
   /* ============================================================
      Cinematic redesign (2026-12-18). The approved design
@@ -43162,6 +44544,35 @@ if ('serviceWorker' in navigator) {
 }
 </script>"""
 
+
+# The footer language item's behavior on the standalone
+# shells (help and info pages carry it inline in
+# _INFO_FOOTER; the library and gallery shells share this
+# copy): the item names the current language from the
+# mf_lang cookie, and a click moves to the next language,
+# writes the cookie, and reloads in it.
+_FOOT_LANG_SCRIPT = """<script>
+(function () {
+  var names = { en: 'English', es: 'Español', fr: 'Français',
+    de: 'Deutsch', pt: 'Português' };
+  var flags = { en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷', de: '🇩🇪', pt: '🇵🇹' };
+  var order = ['en', 'es', 'fr', 'de', 'pt'];
+  var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+  var cur = (m && names[m[1]]) ? m[1] : 'en';
+  var btn = document.querySelector('.foot-lang');
+  if (!btn) return;
+  btn.querySelector('span').textContent = flags[cur];
+  btn.querySelectorAll('span')[1].textContent = names[cur];
+  btn.addEventListener('click', function () {
+    var next = order[(order.indexOf(cur) + 1) % order.length];
+    document.cookie = 'mf_lang=' + next
+      + '; path=/; max-age=31536000; samesite=lax';
+    try { localStorage.setItem('mf-lang', next); } catch (e) {}
+    location.reload();
+  });
+})();
+</script>"""
+
 MANIFEST_JSON = """{
   "name": "Moonfactory",
   "short_name": "Moonfactory",
@@ -43233,7 +44644,343 @@ _INFO_HEADER = """<header>
   <nav><a href="/gallery">Gallery</a><a href="/">Studio</a></nav>
 </header>"""
 
-_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>"""
+_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a><a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></footer><script>
+(function () {
+  var names = { en: 'English', es: 'Español', fr: 'Français',
+    de: 'Deutsch', pt: 'Português' };
+  var flags = { en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷', de: '🇩🇪', pt: '🇵🇹' };
+  var order = ['en', 'es', 'fr', 'de', 'pt'];
+  var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+  var cur = (m && names[m[1]]) ? m[1] : 'en';
+  var btn = document.querySelector('.foot-lang');
+  if (!btn) return;
+  btn.querySelector('span').textContent = flags[cur];
+  btn.querySelectorAll('span')[1].textContent = names[cur];
+  btn.addEventListener('click', function () {
+    var next = order[(order.indexOf(cur) + 1) % order.length];
+    document.cookie = 'mf_lang=' + next
+      + '; path=/; max-age=31536000; samesite=lax';
+    try { localStorage.setItem('mf-lang', next); } catch (e) {}
+    location.reload();
+  });
+})();
+</script>"""
+
+
+# The FAQ block (2026-12-22) shared by the pricing page
+# here and the home page in the studio shell. One list of
+# questions, written in the customer copy rules: plain
+# short sentences, no colons, semicolons, hyphens, or
+# dashes, and only claims the product keeps. The studio
+# shell carries the same words as literal markup; keep
+# the two in step.
+_FAQ_ITEMS = [
+    ("How do the free clips work?",
+     "Every new account gets 5 free watermarked clips. Every "
+     "generation counts toward the 5. They do not refill."),
+    ("Do I need a subscription?",
+     "No. You can pay as you go with a balance that never "
+     "expires. A plan is there if you want one."),
+    ("Is anything locked behind a plan?",
+     "No. Every model and every feature unlocks when you "
+     "top up or pick a plan. Nothing waits behind a higher "
+     "tier."),
+    ("How is each model priced?",
+     "Every model is listed on its own with its own price. "
+     "Each price follows the cheapest route we can run for "
+     "that model. The exact price shows before you "
+     "generate."),
+    ("Does my balance expire?",
+     "No. Money you add stays in your balance until you "
+     "spend it."),
+    ("What can I make?",
+     "Videos, photos, music, voices, and sound. Pick a "
+     "model, write a prompt, and generate."),
+]
+
+
+def _faq_html() -> str:
+    parts = ['<h2>Questions</h2>']
+    for question, answer in _FAQ_ITEMS:
+        parts.append(
+            "<details><summary>" + question + "</summary>"
+            "<p>" + answer + "</p></details>")
+    parts.append(
+        '<p style="font-size:22px;font-weight:700">'
+        "Are you ready?</p>"
+        '<p><a class="btn" href="/">Get started</a></p>')
+    return "".join(parts)
+
+
+# -- Info page languages (2026-12-22) --------------------
+# The language switcher sets an mf_lang cookie beside its
+# local storage copy, and the public pages read it here:
+# a reader who picked Spanish gets the pricing page, the
+# help center, support, the API docs and the site chrome
+# in Spanish. Replacement runs on text nodes only, longest
+# first, with the source's line wrapping forgiven. The
+# three legal pages (Terms, Privacy, Acceptable use) are
+# the named exception: their headings and the chrome
+# translate and a note in the reader's language says the
+# body stays in English, the language that governs it,
+# because a governing legal text needs a legal review
+# before it can stand in another language.
+INFO_I18N = {"es": {", or use this form.": ", o usa este formulario.", ". Support answers the same business day.": ". Soporte responde el mismo día hábil.", "120 calls a minute per key. Create pace and jobs in flight match the website.": "120 llamadas por minuto por clave. El ritmo de creación y los trabajos en curso coinciden con el sitio web.", "401 means the key is missing, unknown, or revoked.": "401 significa que la clave falta, es desconocida o fue revocada.", "402 means your balance or your paid in total cannot cover the job.": "402 significa que tu saldo o tu total pagado no cubre el trabajo.", "403 means a rule refused the job.": "403 significa que una regla rechazó el trabajo.", "409 means an attempt key was used for different work or may still be running.": "409 significa que una clave de intento se usó para otro trabajo o puede seguir en curso.", "422 means the request is wrong.": "422 significa que la solicitud es incorrecta.", "429 means you are calling too fast. Slow down and try again.": "429 significa que llamas muy rápido. Baja el ritmo e inténtalo de nuevo.", "5 per account, total. They do not refill. Any payment opens the full studio.": "5 por cuenta, en total. No se reponen. Cualquier pago abre el estudio completo.", "503 means the model is unavailable right now.": "503 significa que el modelo no está disponible ahora.", "A language cookie remembers the language you picked, so the site opens in that language next time. You can turn it off on the Cookie Settings page.": "Una cookie de idioma recuerda el idioma que elegiste, para que el sitio abra en ese idioma la próxima vez. Puedes desactivarla en la página de Ajustes de cookies.", "A short lived cookie protects a social sign in while it runs. It is gone when the sign in ends.": "Una cookie de vida corta protege el inicio de sesión social mientras dura. Desaparece cuando el inicio de sesión termina.", "A sign in cookie keeps you signed in to your account. The account cannot work without it.": "Una cookie de sesión te mantiene dentro de tu cuenta. La cuenta no puede funcionar sin ella.", "A video or image create may carry idempotency_key. Use a fresh key for each attempt. Keep it between 8 and 128 characters. The same key with the same body replays the current job for 7 days. It makes and charges nothing twice. The same key with a different body returns 409. An unknown field returns 422 and names the field.": "Una creación de video o imagen puede llevar idempotency_key. Usa una clave nueva en cada intento. Mantenla entre 8 y 128 caracteres. La misma clave con el mismo cuerpo repite el trabajo actual durante 7 días. No crea ni cobra nada dos veces. La misma clave con otro cuerpo devuelve 409. Un campo desconocido devuelve 422 y nombra el campo.", "API jobs use your Moonfactory balance, with no separate API wallet. Plan, budget, and free clips also match.": "Los trabajos de la API usan tu saldo de Moonfactory, sin una cartera separada. El plan, el presupuesto y los clips gratis también coinciden.", "Add your subject as the start image.": "Añade tu sujeto como imagen inicial.", "Affiliate Terms": "Términos de afiliado", "Agents and the command line": "Agentes y la línea de comandos", "Agents can use remote MCP with the same key and balance. They can read models, quote jobs, clip owned uploads, clone owned videos with characters, and plan work. Planning charges nothing. Text templates cost 0 cents and one generation. Creates need a fresh quote, your approval, a cents ceiling, and a one time attempt key. Approve one job at a time.": "Los agentes pueden usar MCP remoto con la misma clave y saldo. Pueden leer modelos, cotizar trabajos, recortar subidas propias, clonar videos propios con personajes y planificar trabajo. Planificar no cuesta nada. Las plantillas de texto cuestan 0 centavos y una generación. Las creaciones necesitan una cotización nueva, tu aprobación, un techo en centavos y una clave de intento de un solo uso. Aprueba un trabajo a la vez.", "Audio": "Audio", "Audio and lip sync": "Audio y sincronía de labios", "Audio mode makes finished audio on its own. Pick a task first. Make a song, Speak text, Change the voice, and Split stems are a few of them. The model list then shows only the models that do that task. A song can split into its parts with Split stems. Pick One stem only when you want a single part, like the vocal on its own. A finished piece can turn into a WAV file from its card in your library.": "El modo Audio crea audio terminado por sí solo. Elige primero una tarea. Crear una canción, Leer un texto, Cambiar la voz y Separar pistas son algunas. La lista de modelos muestra solo los que hacen esa tarea. Una canción puede dividirse en sus partes con Separar pistas. Elige Una sola pista cuando quieras una sola parte, como la voz por su cuenta. Una pieza terminada puede volverse un archivo WAV desde su tarjeta en tu biblioteca.", "Audio mode makes music, voices, sound effects, and remixes. Pick a task first, like Make a song or Speak text, then the model for it. Some tasks chain two steps, and the review shows both prices before anything runs.": "El modo Audio crea música, voces, efectos de sonido y remezclas. Elige primero una tarea, como Crear una canción o Leer un texto, y luego el modelo. Algunas tareas encadenan dos pasos, y la revisión muestra ambos precios antes de que algo se ejecute.", "Audio prices per piece. Music, voices, sound effects, and remixes each carry their own price, and the exact price shows first, same as video and images. A task that chains two steps shows both prices in the review before anything runs. Turning a finished piece into a WAV file costs a quarter of a cent.": "El audio se cobra por pieza. La música, las voces, los efectos de sonido y las remezclas tienen cada uno su precio, y el precio exacto se muestra primero, igual que en video e imágenes. Una tarea de dos pasos muestra ambos precios en la revisión antes de ejecutarse. Convertir una pieza terminada en un archivo WAV cuesta un cuarto de centavo.", "Audio trouble does not block the video. The job shows what happened.": "Un problema de audio no bloquea el video. El trabajo muestra lo que pasó.", "Audio work": "Trabajo de audio", "Base address.": "Dirección base.", "Can I use my videos commercially?": "¿Puedo usar mis videos con fines comerciales?", "Card payments run on the payment provider's own pages. That provider sets its own cookies there, under its own policy.": "Los pagos con tarjeta corren en las páginas del proveedor de pago. Ese proveedor pone sus propias cookies allí, bajo su propia política.", "Characters": "Personajes", "Characters live in your library. They are private to you.": "Los personajes viven en tu biblioteca. Son privados para ti.", "Claude, Claude Code, Codex, and Cursor can use your key. ChatGPT can use OAuth sign in. Setup steps and the command line live in the code repository.": "Claude, Claude Code, Codex y Cursor pueden usar tu clave. ChatGPT puede usar el inicio de sesión OAuth. Los pasos de instalación y la línea de comandos viven en el repositorio de código.", "Clear full body motion copies best. Show the whole subject in good light.": "El movimiento de cuerpo completo y claro se copia mejor. Muestra el sujeto entero con buena luz.", "Clips are public in the": "Los clips son públicos en la", "Common answers": "Respuestas comunes", "Contact support": "Contactar a soporte", "Cookie Notice": "Aviso de cookies", "Cookie Settings": "Ajustes de cookies", "Create a video job": "Crear un trabajo de video", "Create an image job": "Crear un trabajo de imagen", "Create.": "Crear.", "Create. Length and price follow the motion video.": "Crear. La duración y el precio siguen al video de movimiento.", "Creator is $20 a month. It opens everything, with a monthly budget for our own lane.": "Creator cuesta 20 dólares al mes. Abre todo, con un presupuesto mensual para nuestro propio modelo.", "Describe the music and mood.": "Describe la música y el ambiente.", "Dozens of image models sit under their own names. Dollar signs show price class.": "Docenas de modelos de imagen están bajo sus propios nombres. Los signos de dólar muestran la clase de precio.", "Dubbing": "Doblaje", "Dubbing uses your spoken line and matches the mouth. Voice cloning can copy a voice from a short clip. Use only a voice you have the right to use.": "El doblaje usa tu línea hablada y ajusta la boca. La clonación de voz puede copiar una voz desde un clip corto. Usa solo una voz que tengas derecho a usar.", "Each model has real clip lengths. The picker shows only those. Nothing is padded or trimmed.": "Cada modelo tiene duraciones reales de clip. El selector muestra solo esas. Nada se rellena ni se recorta.", "Each model uses our cheapest verified route. Price is cost plus a small markup. You never pay more than shown. Failed jobs are refunded. Short jobs cost only what was made.": "Cada modelo usa nuestra ruta verificada más barata. El precio es el costo más un pequeño margen. Nunca pagas más de lo mostrado. Los trabajos fallidos se reembolsan. Los trabajos cortos cuestan solo lo que se creó.", "Email": "Correo", "Email us at": "Escríbenos a", "Errors": "Errores", "Errors return an HTTP status and detail.": "Los errores devuelven un estado HTTP y un detalle.", "Essential cookies": "Cookies esenciales", "Essential cookies keep you signed in and keep the site working. They are always on.": "Las cookies esenciales te mantienen dentro y mantienen el sitio en marcha. Están siempre activas.", "Every model sits under its own name. Wan 2.2 is free for video. Payment opens the rest.": "Cada modelo está bajo su propio nombre. Wan 2.2 es gratis para video. El pago abre el resto.", "Every video has sound.": "Cada video tiene sonido.", "Explore": "Explorar", "FAQ": "Preguntas frecuentes", "Failed jobs are refunded. A long video that stops partway costs only what was made.": "Los trabajos fallidos se reembolsan. Un video largo que se detiene a mitad cuesta solo lo que se creó.", "For a video problem, name the model and rough time. Say what went wrong. Jobs that fail on our side get balance back.": "Para un problema de video, nombra el modelo y la hora aproximada. Di qué salió mal. Los trabajos que fallan por nuestra parte devuelven el saldo.", "For payment help, include the Stripe date and amount. We never see your full card number.": "Para ayuda con pagos, incluye la fecha y el monto de Stripe. Nunca vemos tu número completo de tarjeta.", "Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Lo gratis son 5 clips en total. No se reponen. Cualquier pago abre el estudio completo.", "Frontier models price per second. The exact price shows first.": "Los modelos de frontera se cobran por segundo. El precio exacto se muestra primero.", "Generation cost cannot pass what you paid in. Jobs over that need a top up first.": "El costo de generación no puede pasar lo que pagaste. Los trabajos por encima necesitan una recarga primero.", "Getting a key": "Conseguir una clave", "Getting started": "Primeros pasos", "Help center": "Centro de ayuda", "How a price is set": "Cómo se fija un precio", "How do I reach a person?": "¿Cómo hablo con una persona?", "How long can a video be?": "¿Qué tan largo puede ser un video?", "How many free clips do I get?": "¿Cuántos clips gratis tengo?", "How to run it": "Cómo ejecutarlo", "If an affiliate program opens, its full terms will be posted on this page before anyone can join, and joining will start from here.": "Si un programa de afiliados abre, sus términos completos se publicarán en esta página antes de que alguien pueda unirse, y el registro empezará aquí.", "If audio fails": "Si el audio falla", "If you found a security problem in Moonfactory, please tell us before telling anyone else. We read every report.": "Si encontraste un problema de seguridad en Moonfactory, cuéntanos antes de contárselo a nadie más. Leemos cada reporte.", "Images": "Imágenes", "Images and characters": "Imágenes y personajes", "Images price per image. Failed images are refunded.": "Las imágenes se cobran por imagen. Las imágenes fallidas se reembolsan.", "Images price per image. Training a character costs $2.50 once per character. A trained character makes pictures on the Soul ID model.": "Las imágenes se cobran por imagen. Entrenar un personaje cuesta 2.50 dólares una vez por personaje. Un personaje entrenado crea imágenes en el modelo Soul ID.", "Images save to your library. One click can start a video with one.": "Las imágenes se guardan en tu biblioteca. Un clic puede empezar un video con una.", "In More options, paste the motion video's link and its length in seconds (2 to 30).": "En Más opciones, pega el enlace del video de movimiento y su duración en segundos (2 a 30).", "Is my video public?": "¿Mi video es público?", "Jobs carry status, model, prompt, and charge. Poll every few seconds. Download when done. A template job that asked for a GIF carries has_gif, and its GIF downloads from the gif address. Failed jobs carry a plain error. The list opens on your newest videos and images. Add section videos or images with an offset to read older work. The answer names both totals. next_offset names the next page.": "Los trabajos llevan estado, modelo, descripción y cargo. Consulta cada pocos segundos. Descarga cuando termine. Un trabajo de plantilla que pidió un GIF lleva has_gif, y su GIF se descarga desde la dirección gif. Los trabajos fallidos llevan un error claro. La lista abre con tus videos e imágenes más nuevos. Añade la sección videos o imágenes con un desplazamiento para leer trabajo más viejo. La respuesta nombra ambos totales. next_offset nombra la página siguiente.", "Language cookie. Remembers the language you picked.": "Cookie de idioma. Recuerda el idioma que elegiste.", "Lengths and segments": "Duraciones y segmentos", "Limits": "Límites", "Longer videos": "Videos más largos", "Longer videos join clips together. You pay per second.": "Los videos más largos unen clips. Pagas por segundo.", "Make a movie runs one sequence. Pick a character, set a start frame and product, write your scenes, then join them into one movie. Clips you already made can join the same way from the fold under the studio.": "Crear una película corre una secuencia. Elige un personaje, fija un fotograma inicial y un producto, escribe tus escenas y únelas en una película. Los clips que ya creaste pueden unirse igual desde la sección bajo el estudio.", "Make or pick one in Create or Clone. Each model gets the photos it can really use. Add outfits, props, and locations.": "Crea o elige uno en Crear o Clonar. Cada modelo recibe las fotos que realmente puede usar. Añade atuendos, accesorios y lugares.", "Make videos, images, and audio. Start with words, or add a picture, a video, or a sound.": "Crea videos, imágenes y audio. Empieza con palabras, o añade una imagen, un video o un sonido.", "Making a movie": "Crear una película", "Message": "Mensaje", "Model.": "Modelo.", "Models and prices": "Modelos y precios", "Models, sizes, lengths, and your rates.": "Modelos, tamaños, duraciones y tus tarifas.", "Moonfactory API": "API de Moonfactory", "Moonfactory does not run an affiliate program today. There is no affiliate link, code, or payout to sign up for on this page or anywhere else on this site.": "Moonfactory no tiene un programa de afiliados hoy. No hay enlace, código ni pago de afiliado para registrarse en esta página ni en ningún lugar de este sitio.", "Moonfactory sets no advertising cookies and runs no cross site trackers. Your creations and prompts are not sold.": "Moonfactory no pone cookies de publicidad ni usa rastreadores entre sitios. Tus creaciones y descripciones no se venden.", "Moonfactory uses a small set of cookies. This page names each one and what it does.": "Moonfactory usa un conjunto pequeño de cookies. Esta página nombra cada una y lo que hace.", "Moonfactory's own lane": "El modelo propio de Moonfactory", "Motion transfer": "Transferencia de movimiento", "Music prompt.": "Descripción de la música.", "Music, voice, and sound work": "Música, voz y sonido", "Next, read": "Después, lee", "One balance": "Un solo saldo", "Only models that list and deliver 4K. Pickers show real sizes.": "Solo modelos que listan y entregan 4K. Los selectores muestran tamaños reales.", "Open your account menu and choose API. Name and create a key. It shows once, so copy it now. A key has full account power. Keep it secret. You can hold 20 live keys. Revoked keys stop at once.": "Abre el menú de tu cuenta y elige API. Nombra y crea una clave. Se muestra una vez, así que cópiala ahora. Una clave tiene poder total sobre la cuenta. Guárdala en secreto. Puedes tener 20 claves activas. Las claves revocadas se detienen al instante.", "Past one clip, 30, 45, 60, 90, and 120 seconds show where exact clips can make them. Some models offer fewer. Each clip starts from the last frame. If one fails, the finished part still delivers. You pay only for what was made.": "Pasado un clip, 30, 45, 60, 90 y 120 segundos aparecen donde los clips exactos pueden crearlos. Algunos modelos ofrecen menos. Cada clip empieza desde el último fotograma. Si uno falla, la parte terminada se entrega igual. Pagas solo por lo que se creó.", "Payments": "Pagos", "Pick Image at the top. Add a prompt, model, and size.": "Elige Imagen arriba. Añade una descripción, un modelo y un tamaño.", "Pick a mode.": "Elige un modo.", "Pick the Wan Motion model.": "Elige el modelo Wan Motion.", "Plan, balance cents, free clips, and included budget.": "Plan, saldo en centavos, clips gratis y presupuesto incluido.", "Please test only on your own account and your own content. Do not open, change, or download anyone else's work.": "Prueba solo en tu propia cuenta y tu propio contenido. No abras, cambies ni descargues el trabajo de nadie más.", "Preference cookies": "Cookies de preferencia", "Pricing": "Precios", "Pricing and billing": "Precios y facturación", "Prompt.": "Descripción.", "Questions about partnerships go to": "Las preguntas sobre alianzas van a", "Quote a job": "Cotizar un trabajo", "Read your balance": "Leer tu saldo", "Read your jobs": "Leer tus trabajos", "References work now. Training makes a version of the character that the Soul ID image model uses. Training costs $2.50 once per character and needs 10 images.": "Las referencias ya funcionan. El entrenamiento crea una versión del personaje que usa el modelo de imagen Soul ID. El entrenamiento cuesta 2.50 dólares una vez por personaje y necesita 10 imágenes.", "Refunds and receipts": "Reembolsos y recibos", "Report a vulnerability": "Reportar una vulnerabilidad", "Returns the job and status 202.": "Devuelve el trabajo y el estado 202.", "Rules that still apply": "Reglas que siguen vigentes", "Safe retries": "Reintentos seguros", "Save choices": "Guardar opciones", "Say what you want made.": "Di lo que quieres crear.", "Send": "Enviar", "Send the create body. Quotes charge and create nothing.": "Envía el cuerpo de creación. Las cotizaciones no cobran ni crean nada.", "Send your key on every call in the Authorization header, as a Bearer <redacted>": "Envía tu clave en cada llamada en el encabezado Authorization, como Bearer <redacted>", "Sending your key": "Enviar tu clave", "Set image_model and image_size, or leave both out. The built in maker takes aspect_ratio. Saved characters and picked elements can ride image models that take reference pictures.": "Fija image_model e image_size, o deja ambos fuera. El creador integrado acepta aspect_ratio. Los personajes guardados y los elementos elegidos pueden ir en modelos de imagen que aceptan imágenes de referencia.", "Settings.": "Ajustes.", "Short guides by topic. Support answers the same business day.": "Guías cortas por tema. Soporte responde el mismo día hábil.", "Some choices live on your own device instead of a cookie, like drafts and recent settings. Clearing your browser storage removes them.": "Algunas elecciones viven en tu propio dispositivo en vez de una cookie, como borradores y ajustes recientes. Borrar el almacenamiento de tu navegador las elimina.", "Some image sizes need fresh prices. The catalog calls them dynamic_quote_sizes. Quote first. Send image_quote_token with the unchanged body. Changes need a fresh quote. Expired prices charge nothing.": "Algunos tamaños de imagen necesitan precios nuevos. El catálogo los llama dynamic_quote_sizes. Cotiza primero. Envía image_quote_token con el cuerpo sin cambios. Los cambios necesitan una cotización nueva. Los precios vencidos no cobran nada.", "Some models speak. Others get a voiceover. Lip sync is included when a job has speech.": "Algunos modelos hablan. Otros reciben una voz en off. La sincronía de labios viene incluida cuando un trabajo tiene voz.", "Sound on everything": "Sonido en todo", "Spoken line.": "Línea hablada.", "Support": "Soporte", "Talking and lip sync": "Habla y sincronía de labios", "The ceiling": "El techo", "The email address on your account.": "El correo de tu cuenta.", "The exact price shows first.": "El precio exacto se muestra primero.", "The free tier is 5 clips per account, total.": "El nivel gratis son 5 clips por cuenta, en total.", "The models": "Los modelos", "The rules of the service live in the": "Las reglas del servicio viven en los", "The short version": "La versión corta", "The terms of service cover what you can do with what you make. See the": "Los términos de servicio cubren lo que puedes hacer con lo que creas. Mira la", "The tools under the prompt hold that model's real choices, and nothing it cannot do.": "Las herramientas bajo la descripción guardan las opciones reales de ese modelo, y nada que no pueda hacer.", "The words a voice should say in the video.": "Las palabras que una voz debe decir en el video.", "Tips": "Consejos", "To delete your account and its data, email us from your account email and say so. See the": "Para borrar tu cuenta y sus datos, escríbenos desde el correo de tu cuenta y dilo. Mira la", "Top up $5, $10, $20, $50, $100, or $250. Or pick $5 or more. Balance never expires.": "Recarga 5, 10, 20, 50, 100 o 250 dólares. O elige 5 dólares o más. El saldo nunca vence.", "Training": "Entrenamiento", "Up to 120 seconds where exact clips can make it. See": "Hasta 120 segundos donde los clips exactos pueden crearlo. Mira", "Up to 5 characters per account, up to 10 images each. Use images you have the right to use.": "Hasta 5 personajes por cuenta, hasta 10 imágenes cada uno. Usa imágenes que tengas derecho a usar.", "Use Moonfactory from your own software. Jobs, rules, and prices match the website.": "Usa Moonfactory desde tu propio software. Los trabajos, las reglas y los precios coinciden con el sitio web.", "Use Report on a gallery clip. A person reviews it.": "Usa Reportar en un clip de la galería. Una persona lo revisa.", "Use an image in a video": "Usar una imagen en un video", "Using a character": "Usar un personaje", "Verify your email before creating. Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Verifica tu correo antes de crear. Lo gratis son 5 clips en total. No se reponen. Cualquier pago abre el estudio completo.", "Video, Image, or Audio, at the top of the studio.": "Video, Imagen o Audio, arriba en el estudio.", "Wan 2.2 uses about 5 second clips, up to 12. Price follows total length.": "Wan 2.2 usa clips de unos 5 segundos, hasta 12. El precio sigue la duración total.", "We answer reports in the order they arrive, and we will tell you what we did about yours.": "Respondemos los reportes en el orden en que llegan, y te diremos qué hicimos con el tuyo.", "We never see your full card number. For payment help, email": "Nunca vemos tu número completo de tarjeta. Para ayuda con pagos, escribe a", "Website guards also guard the API. Bad prompts are refused before charge. Uploads are scanned. Uncensored models need adult confirmation on the website first.": "Las protecciones del sitio también protegen la API. Las descripciones malas se rechazan antes del cargo. Las subidas se escanean. Los modelos sin censura necesitan confirmación de adulto en el sitio primero.", "What happens if my video fails?": "¿Qué pasa si mi video falla?", "What to include": "Qué incluir", "What we do not use": "Lo que no usamos", "Which models make real 4K?": "¿Qué modelos hacen 4K real?", "Why models start at different lengths": "Por qué los modelos empiezan con duraciones distintas", "Write to": "Escribe a", "Yes, under your handle only. Paid accounts can opt out. You can delete your clips. Anyone can report a clip.": "Sí, solo bajo tu nombre de usuario. Las cuentas pagadas pueden salir. Puedes borrar tus clips. Cualquiera puede reportar un clip.", "Your account": "Tu cuenta", "Your email": "Tu correo", "Your library": "Tu biblioteca", "Your subject copies motion from a short video.": "Tu sujeto copia el movimiento de un video corto.", "Your work lands in your library. Each piece shows its state, Queued, Processing, Done, or Failed. A failed piece can be retried. A finished piece can go back into the studio with its own settings from Reuse settings on its card. Clips are public in": "Tu trabajo llega a tu biblioteca. Cada pieza muestra su estado, En cola, Procesando, Listo o Fallido. Una pieza fallida puede reintentarse. Una pieza terminada puede volver al estudio con sus propios ajustes desde Reusar ajustes en su tarjeta. Los clips son públicos en", "by default, under your handle only. Paid accounts can opt out. You can delete your clips.": "por defecto, solo bajo tu nombre de usuario. Las cuentas pagadas pueden salir. Puedes borrar tus clips.", "gallery": "galería", "how pricing and billing work": "cómo funcionan los precios y la facturación", "lengths": "duraciones", "privacy policy": "política de privacidad", "terms": "términos", "terms of service": "términos de servicio", "with the Stripe date and amount.": "con la fecha y el monto de Stripe.", "with the word Security in the subject. Say what you found, where you found it, and the steps that show it. A short screen recording helps.": "con la palabra Security en el asunto. Di qué encontraste, dónde lo encontraste y los pasos que lo muestran. Una grabación corta de pantalla ayuda.", "Moonfactory support": "Soporte de Moonfactory", "Moonfactory API docs": "Documentos de la API de Moonfactory", "Moonfactory pricing": "Precios de Moonfactory", "Help": "Ayuda", "Start free": "Empieza gratis", "5 free watermarked clips total. They do not refill. Every generation counts. Paid models need a payment first.": "5 clips gratis con marca de agua en total. No se reponen. Cada generación cuenta. Los modelos pagados necesitan un pago primero.", "Everything unlocked": "Todo desbloqueado", "Every model and every feature unlocks when you top up or pick a plan. Nothing is held back for a higher tier. One balance works for all of them.": "Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada se guarda para un nivel mayor. Un solo saldo sirve para todos.", "Pay as you go": "Paga por uso", "Music, voices, sound effects, and remixes price per piece. The exact price shows first, same as video and photos. Turning a finished piece into a WAV file costs a quarter of a cent.": "La música, las voces, los efectos de sonido y las remezclas se cobran por pieza. El precio exacto se muestra primero, igual que en video y fotos. Convertir una pieza terminada en un archivo WAV cuesta un cuarto de centavo.", "Creator": "Creator", "Against Higgsfield": "Frente a Higgsfield", "Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.": "Dólares por segundo. Moonfactory muestra el cargo real del clip. Higgsfield usa sus créditos Plus de noviembre de 2026 a 59 dólares por 1200. Flash usa su tarifa publicada.", "Gallery": "Galería", "Studio": "Estudio", "API docs": "Documentos API", "Acceptable use": "Uso aceptable", "Terms": "Términos", "Privacy": "Privacidad", "All rights reserved.": "Todos los derechos reservados.", "Back to the help center": "Volver al centro de ayuda", "Sent. Support answers the same business day.": "Enviado. Soporte responde el mismo día hábil.", "Could not send. Email support@magrify.com instead.": "No se pudo enviar. Escribe a support@magrify.com.", "Moonfactory help: Getting started": "Ayuda de Moonfactory. Primeros pasos", "Terms of service": "Términos de servicio", "Privacy policy": "Política de privacidad", "What is not allowed on Moonfactory": "Lo que no está permitido en Moonfactory", "1. What Moonfactory is": "1. Qué es Moonfactory", "2. Accounts and eligibility": "2. Cuentas y elegibilidad", "3. Your content and your responsibility": "3. Tu contenido y tu responsabilidad", "4. The blanket rule: nothing illegal": "4. La regla general. Nada ilegal", "5. Prohibited content and conduct": "5. Contenido y conducta prohibidos", "6. Child safety: zero tolerance": "6. Seguridad infantil. Tolerancia cero", "7. Our enforcement rights": "7. Nuestros derechos de aplicación", "8. The public gallery": "8. La galería pública", "9. Free tier and payments": "9. Nivel gratis y pagos", "10. Copyright and the DMCA": "10. Derechos de autor y la DMCA", "11. Indemnification": "11. Indemnización", "12. Warranty disclaimer": "12. Aviso de garantía", "13. Limitation of liability": "13. Límite de responsabilidad", "14. Termination": "14. Terminación", "15. Arbitration and class action waiver": "15. Arbitraje y renuncia a demanda colectiva", "16. Governing law": "16. Ley aplicable", "17. Time limit for bringing claims": "17. Plazo para presentar reclamos", "18. Changes to these Terms": "18. Cambios a estos Términos", "19. General": "19. General", "Contact": "Contacto", "The gallery": "La galería", "What we collect": "Lo que recogemos", "Who else processes it": "Quién más lo procesa", "Why we use it": "Por qué lo usamos", "Your choices": "Tus elecciones", "How do the free clips work?": "¿Cómo funcionan los clips gratis?", "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.": "Cada cuenta nueva recibe 5 clips gratis con marca de agua. Cada generación cuenta para los 5. No se reponen.", "Do I need a subscription?": "¿Necesito una suscripción?", "No. You can pay as you go with a balance that never expires. A plan is there if you want one.": "No. Puedes pagar por uso con un saldo que nunca vence. Hay un plan si lo quieres.", "Is anything locked behind a plan?": "¿Algo queda bloqueado tras un plan?", "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.": "No. Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada espera tras un nivel mayor.", "How is each model priced?": "¿Cómo se fija el precio de cada modelo?", "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.": "Cada modelo aparece por separado con su propio precio. Cada precio sigue la ruta más barata que podemos ejecutar. El precio exacto se muestra antes de generar.", "Does my balance expire?": "¿Mi saldo vence?", "No. Money you add stays in your balance until you spend it.": "No. El dinero que añades queda en tu saldo hasta que lo gastas.", "What can I make?": "¿Qué puedo crear?", "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.": "Videos, fotos, música, voces y sonido. Elige un modelo, escribe una descripción y genera."}, "fr": {", or use this form.": ", ou utilisez ce formulaire.", ". Support answers the same business day.": ". L’assistance répond le même jour ouvré.", "120 calls a minute per key. Create pace and jobs in flight match the website.": "120 appels par minute et par clé. Le rythme de création et les travaux en cours suivent le site web.", "401 means the key is missing, unknown, or revoked.": "401 veut dire que la clé manque, est inconnue ou révoquée.", "402 means your balance or your paid in total cannot cover the job.": "402 veut dire que votre solde ou votre total payé ne couvre pas le travail.", "403 means a rule refused the job.": "403 veut dire qu’une règle a refusé le travail.", "409 means an attempt key was used for different work or may still be running.": "409 veut dire qu’une clé de tentative a servi à un autre travail ou tourne encore.", "422 means the request is wrong.": "422 veut dire que la demande est fausse.", "429 means you are calling too fast. Slow down and try again.": "429 veut dire que vous appelez trop vite. Ralentissez et réessayez.", "5 per account, total. They do not refill. Any payment opens the full studio.": "5 par compte, au total. Ils ne se rechargent pas. Tout paiement ouvre le studio complet.", "503 means the model is unavailable right now.": "503 veut dire que le modèle est indisponible pour le moment.", "A language cookie remembers the language you picked, so the site opens in that language next time. You can turn it off on the Cookie Settings page.": "Un cookie de langue retient la langue choisie, pour que le site s’ouvre dans cette langue la prochaine fois. Vous pouvez le couper sur la page Réglages des cookies.", "A short lived cookie protects a social sign in while it runs. It is gone when the sign in ends.": "Un cookie de courte durée protège la connexion sociale pendant qu’elle tourne. Il disparaît quand elle se termine.", "A sign in cookie keeps you signed in to your account. The account cannot work without it.": "Un cookie de session vous garde connecté à votre compte. Le compte ne peut pas marcher sans lui.", "A video or image create may carry idempotency_key. Use a fresh key for each attempt. Keep it between 8 and 128 characters. The same key with the same body replays the current job for 7 days. It makes and charges nothing twice. The same key with a different body returns 409. An unknown field returns 422 and names the field.": "Une création vidéo ou image peut porter idempotency_key. Utilisez une clé neuve à chaque tentative. Gardez la entre 8 et 128 caractères. La même clé avec le même corps rejoue le travail actuel pendant 7 jours. Elle ne crée ni ne facture rien deux fois. La même clé avec un autre corps renvoie 409. Un champ inconnu renvoie 422 et nomme le champ.", "API jobs use your Moonfactory balance, with no separate API wallet. Plan, budget, and free clips also match.": "Les travaux API utilisent votre solde Moonfactory, sans portefeuille séparé. Le plan, le budget et les clips gratuits suivent aussi.", "Add your subject as the start image.": "Ajoutez votre sujet comme image de départ.", "Affiliate Terms": "Conditions d’affiliation", "Agents and the command line": "Agents et ligne de commande", "Agents can use remote MCP with the same key and balance. They can read models, quote jobs, clip owned uploads, clone owned videos with characters, and plan work. Planning charges nothing. Text templates cost 0 cents and one generation. Creates need a fresh quote, your approval, a cents ceiling, and a one time attempt key. Approve one job at a time.": "Les agents peuvent utiliser MCP à distance avec la même clé et le même solde. Ils peuvent lire les modèles, chiffrer des travaux, découper vos envois, cloner vos vidéos avec des personnages et planifier du travail. Planifier ne coûte rien. Les modèles de texte coûtent 0 centime et une génération. Les créations demandent un devis neuf, votre accord, un plafond en centimes et une clé de tentative unique. Approuvez un travail à la fois.", "Audio": "Audio", "Audio and lip sync": "Audio et synchronisation des lèvres", "Audio mode makes finished audio on its own. Pick a task first. Make a song, Speak text, Change the voice, and Split stems are a few of them. The model list then shows only the models that do that task. A song can split into its parts with Split stems. Pick One stem only when you want a single part, like the vocal on its own. A finished piece can turn into a WAV file from its card in your library.": "Le mode Audio crée de l’audio terminé tout seul. Choisissez d’abord une tâche. Créer une chanson, Lire un texte, Changer la voix et Séparer les pistes en font partie. La liste ne montre alors que les modèles qui font cette tâche. Une chanson peut se diviser en ses parties avec Séparer les pistes. Choisissez Une seule piste quand vous voulez une seule partie, comme la voix seule. Une pièce terminée peut devenir un fichier WAV depuis sa carte dans votre bibliothèque.", "Audio mode makes music, voices, sound effects, and remixes. Pick a task first, like Make a song or Speak text, then the model for it. Some tasks chain two steps, and the review shows both prices before anything runs.": "Le mode Audio crée de la musique, des voix, des effets sonores et des remix. Choisissez d’abord une tâche, comme Créer une chanson ou Lire un texte, puis le modèle. Certaines tâches enchaînent deux étapes, et la revue montre les deux prix avant tout lancement.", "Audio prices per piece. Music, voices, sound effects, and remixes each carry their own price, and the exact price shows first, same as video and images. A task that chains two steps shows both prices in the review before anything runs. Turning a finished piece into a WAV file costs a quarter of a cent.": "L’audio se paie à la pièce. La musique, les voix, les effets sonores et les remix ont chacun leur prix, et le prix exact s’affiche d’abord, comme pour la vidéo et les images. Une tâche en deux étapes montre les deux prix dans la revue avant tout lancement. Transformer une pièce terminée en fichier WAV coûte un quart de centime.", "Audio trouble does not block the video. The job shows what happened.": "Un souci audio ne bloque pas la vidéo. Le travail montre ce qui s’est passé.", "Audio work": "Travail audio", "Base address.": "Adresse de base.", "Can I use my videos commercially?": "Puis je utiliser mes vidéos à but commercial ?", "Card payments run on the payment provider's own pages. That provider sets its own cookies there, under its own policy.": "Les paiements par carte passent sur les pages du prestataire de paiement. Ce prestataire pose ses propres cookies là bas, sous sa propre politique.", "Characters": "Personnages", "Characters live in your library. They are private to you.": "Les personnages vivent dans votre bibliothèque. Ils sont privés.", "Claude, Claude Code, Codex, and Cursor can use your key. ChatGPT can use OAuth sign in. Setup steps and the command line live in the code repository.": "Claude, Claude Code, Codex et Cursor peuvent utiliser votre clé. ChatGPT peut utiliser la connexion OAuth. Les étapes d’installation et la ligne de commande vivent dans le dépôt de code.", "Clear full body motion copies best. Show the whole subject in good light.": "Un mouvement net du corps entier se copie le mieux. Montrez tout le sujet sous une bonne lumière.", "Clips are public in the": "Les clips sont publics dans la", "Common answers": "Réponses fréquentes", "Contact support": "Contacter l’assistance", "Cookie Notice": "Avis sur les cookies", "Cookie Settings": "Réglages des cookies", "Create a video job": "Créer un travail vidéo", "Create an image job": "Créer un travail image", "Create.": "Créer.", "Create. Length and price follow the motion video.": "Créer. La durée et le prix suivent la vidéo de mouvement.", "Creator is $20 a month. It opens everything, with a monthly budget for our own lane.": "Creator coûte 20 dollars par mois. Il ouvre tout, avec un budget mensuel pour notre propre modèle.", "Describe the music and mood.": "Décrivez la musique et l’ambiance.", "Dozens of image models sit under their own names. Dollar signs show price class.": "Des dizaines de modèles image siègent sous leurs propres noms. Les signes dollar montrent la classe de prix.", "Dubbing": "Doublage", "Dubbing uses your spoken line and matches the mouth. Voice cloning can copy a voice from a short clip. Use only a voice you have the right to use.": "Le doublage utilise votre ligne parlée et ajuste la bouche. Le clonage de voix peut copier une voix depuis un court clip. Utilisez seulement une voix que vous avez le droit d’utiliser.", "Each model has real clip lengths. The picker shows only those. Nothing is padded or trimmed.": "Chaque modèle a de vraies durées de clip. Le sélecteur ne montre que celles là. Rien n’est rembourré ni rogné.", "Each model uses our cheapest verified route. Price is cost plus a small markup. You never pay more than shown. Failed jobs are refunded. Short jobs cost only what was made.": "Chaque modèle utilise notre route vérifiée la moins chère. Le prix est le coût plus une petite marge. Vous ne payez jamais plus que ce qui est affiché. Les travaux ratés sont remboursés. Les travaux courts coûtent seulement ce qui a été fait.", "Email": "E-mail", "Email us at": "Écrivez nous à", "Errors": "Erreurs", "Errors return an HTTP status and detail.": "Les erreurs renvoient un statut HTTP et un détail.", "Essential cookies": "Cookies essentiels", "Essential cookies keep you signed in and keep the site working. They are always on.": "Les cookies essentiels vous gardent connecté et gardent le site en marche. Ils sont toujours actifs.", "Every model sits under its own name. Wan 2.2 is free for video. Payment opens the rest.": "Chaque modèle siège sous son propre nom. Wan 2.2 est gratuit pour la vidéo. Le paiement ouvre le reste.", "Every video has sound.": "Chaque vidéo a du son.", "Explore": "Explorer", "FAQ": "Questions fréquentes", "Failed jobs are refunded. A long video that stops partway costs only what was made.": "Les travaux ratés sont remboursés. Une longue vidéo qui s’arrête en route coûte seulement ce qui a été fait.", "For a video problem, name the model and rough time. Say what went wrong. Jobs that fail on our side get balance back.": "Pour un souci vidéo, nommez le modèle et l’heure à peu près. Dites ce qui a mal tourné. Les travaux qui ratent de notre côté rendent le solde.", "For payment help, include the Stripe date and amount. We never see your full card number.": "Pour l’aide paiement, joignez la date et le montant Stripe. Nous ne voyons jamais votre numéro de carte entier.", "Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Le gratuit, c’est 5 clips au total. Ils ne se rechargent pas. Tout paiement ouvre le studio complet.", "Frontier models price per second. The exact price shows first.": "Les modèles de pointe se paient à la seconde. Le prix exact s’affiche d’abord.", "Generation cost cannot pass what you paid in. Jobs over that need a top up first.": "Le coût de génération ne peut pas passer ce que vous avez payé. Les travaux au dessus demandent une recharge d’abord.", "Getting a key": "Obtenir une clé", "Getting started": "Bien démarrer", "Help center": "Centre d’aide", "How a price is set": "Comment un prix est fixé", "How do I reach a person?": "Comment joindre une personne ?", "How long can a video be?": "Quelle longueur pour une vidéo ?", "How many free clips do I get?": "Combien de clips gratuits ai je ?", "How to run it": "Comment le lancer", "If an affiliate program opens, its full terms will be posted on this page before anyone can join, and joining will start from here.": "Si un programme d’affiliation ouvre, ses conditions complètes seront postées sur cette page avant que quiconque puisse rejoindre, et l’inscription partira d’ici.", "If audio fails": "Si l’audio rate", "If you found a security problem in Moonfactory, please tell us before telling anyone else. We read every report.": "Si vous avez trouvé un problème de sécurité dans Moonfactory, dites le nous avant de le dire à qui que ce soit d’autre. Nous lisons chaque signalement.", "Images": "Images", "Images and characters": "Images et personnages", "Images price per image. Failed images are refunded.": "Les images se paient à l’image. Les images ratées sont remboursées.", "Images price per image. Training a character costs $2.50 once per character. A trained character makes pictures on the Soul ID model.": "Les images se paient à l’image. Entraîner un personnage coûte 2,50 dollars une fois par personnage. Un personnage entraîné crée des images sur le modèle Soul ID.", "Images save to your library. One click can start a video with one.": "Les images se gardent dans votre bibliothèque. Un clic peut lancer une vidéo avec l’une d’elles.", "In More options, paste the motion video's link and its length in seconds (2 to 30).": "Dans Plus d’options, collez le lien de la vidéo de mouvement et sa durée en secondes (2 à 30).", "Is my video public?": "Ma vidéo est elle publique ?", "Jobs carry status, model, prompt, and charge. Poll every few seconds. Download when done. A template job that asked for a GIF carries has_gif, and its GIF downloads from the gif address. Failed jobs carry a plain error. The list opens on your newest videos and images. Add section videos or images with an offset to read older work. The answer names both totals. next_offset names the next page.": "Les travaux portent le statut, le modèle, la description et le montant. Interrogez toutes les quelques secondes. Téléchargez quand c’est fini. Un travail modèle qui a demandé un GIF porte has_gif, et son GIF se télécharge depuis l’adresse gif. Les travaux ratés portent une erreur claire. La liste s’ouvre sur vos vidéos et images les plus neuves. Ajoutez la section vidéos ou images avec un décalage pour lire le travail plus vieux. La réponse nomme les deux totaux. next_offset nomme la page suivante.", "Language cookie. Remembers the language you picked.": "Cookie de langue. Il retient la langue choisie.", "Lengths and segments": "Durées et segments", "Limits": "Limites", "Longer videos": "Vidéos plus longues", "Longer videos join clips together. You pay per second.": "Les vidéos plus longues joignent les clips. Vous payez à la seconde.", "Make a movie runs one sequence. Pick a character, set a start frame and product, write your scenes, then join them into one movie. Clips you already made can join the same way from the fold under the studio.": "Créer un film lance une séquence. Choisissez un personnage, fixez une image de départ et un produit, écrivez vos scènes, puis joignez les en un film. Les clips déjà faits peuvent se joindre pareil depuis la section sous le studio.", "Make or pick one in Create or Clone. Each model gets the photos it can really use. Add outfits, props, and locations.": "Créez en un ou choisissez en un dans Créer ou Cloner. Chaque modèle reçoit les photos qu’il peut vraiment utiliser. Ajoutez des tenues, des accessoires et des lieux.", "Make videos, images, and audio. Start with words, or add a picture, a video, or a sound.": "Créez des vidéos, des images et de l’audio. Partez de mots, ou ajoutez une image, une vidéo ou un son.", "Making a movie": "Créer un film", "Message": "Message", "Model.": "Modèle.", "Models and prices": "Modèles et prix", "Models, sizes, lengths, and your rates.": "Modèles, tailles, durées et vos tarifs.", "Moonfactory API": "API Moonfactory", "Moonfactory does not run an affiliate program today. There is no affiliate link, code, or payout to sign up for on this page or anywhere else on this site.": "Moonfactory n’a pas de programme d’affiliation aujourd’hui. Il n’y a ni lien, ni code, ni paiement d’affiliation où s’inscrire sur cette page ni ailleurs sur ce site.", "Moonfactory sets no advertising cookies and runs no cross site trackers. Your creations and prompts are not sold.": "Moonfactory ne pose aucun cookie publicitaire et ne fait tourner aucun traqueur entre sites. Vos créations et descriptions ne sont pas vendues.", "Moonfactory uses a small set of cookies. This page names each one and what it does.": "Moonfactory utilise un petit jeu de cookies. Cette page nomme chacun et ce qu’il fait.", "Moonfactory's own lane": "Le modèle propre de Moonfactory", "Motion transfer": "Transfert de mouvement", "Music prompt.": "Description de la musique.", "Music, voice, and sound work": "Musique, voix et son", "Next, read": "Ensuite, lisez", "One balance": "Un seul solde", "Only models that list and deliver 4K. Pickers show real sizes.": "Seuls les modèles qui listent et livrent la 4K. Les sélecteurs montrent les vraies tailles.", "Open your account menu and choose API. Name and create a key. It shows once, so copy it now. A key has full account power. Keep it secret. You can hold 20 live keys. Revoked keys stop at once.": "Ouvrez le menu de votre compte et choisissez API. Nommez et créez une clé. Elle s’affiche une fois, copiez la tout de suite. Une clé a tout le pouvoir du compte. Gardez la secrète. Vous pouvez tenir 20 clés actives. Les clés révoquées s’arrêtent aussitôt.", "Past one clip, 30, 45, 60, 90, and 120 seconds show where exact clips can make them. Some models offer fewer. Each clip starts from the last frame. If one fails, the finished part still delivers. You pay only for what was made.": "Passé un clip, 30, 45, 60, 90 et 120 secondes s’affichent là où des clips exacts peuvent les faire. Certains modèles en offrent moins. Chaque clip part de la dernière image. Si l’un rate, la partie finie se livre quand même. Vous payez seulement ce qui a été fait.", "Payments": "Paiements", "Pick Image at the top. Add a prompt, model, and size.": "Choisissez Image en haut. Ajoutez une description, un modèle et une taille.", "Pick a mode.": "Choisissez un mode.", "Pick the Wan Motion model.": "Choisissez le modèle Wan Motion.", "Plan, balance cents, free clips, and included budget.": "Plan, solde en centimes, clips gratuits et budget inclus.", "Please test only on your own account and your own content. Do not open, change, or download anyone else's work.": "Testez seulement sur votre propre compte et votre propre contenu. N’ouvrez, ne changez et ne téléchargez le travail de personne d’autre.", "Preference cookies": "Cookies de préférence", "Pricing": "Tarifs", "Pricing and billing": "Tarifs et facturation", "Prompt.": "Description.", "Questions about partnerships go to": "Les questions de partenariat vont à", "Quote a job": "Chiffrer un travail", "Read your balance": "Lire votre solde", "Read your jobs": "Lire vos travaux", "References work now. Training makes a version of the character that the Soul ID image model uses. Training costs $2.50 once per character and needs 10 images.": "Les références marchent déjà. L’entraînement fait une version du personnage que le modèle image Soul ID utilise. L’entraînement coûte 2,50 dollars une fois par personnage et demande 10 images.", "Refunds and receipts": "Remboursements et reçus", "Report a vulnerability": "Signaler une vulnérabilité", "Returns the job and status 202.": "Renvoie le travail et le statut 202.", "Rules that still apply": "Règles toujours en vigueur", "Safe retries": "Nouvelles tentatives sûres", "Save choices": "Enregistrer", "Say what you want made.": "Dites ce que vous voulez créer.", "Send": "Envoyer", "Send the create body. Quotes charge and create nothing.": "Envoyez le corps de création. Les devis ne facturent ni ne créent rien.", "Send your key on every call in the Authorization header, as a Bearer <redacted>": "Envoyez votre clé à chaque appel dans l’en tête Authorization, comme Bearer <redacted>", "Sending your key": "Envoyer votre clé", "Set image_model and image_size, or leave both out. The built in maker takes aspect_ratio. Saved characters and picked elements can ride image models that take reference pictures.": "Fixez image_model et image_size, ou laissez les deux de côté. Le créateur intégré prend aspect_ratio. Les personnages gardés et les éléments choisis peuvent monter sur les modèles image qui prennent des images de référence.", "Settings.": "Réglages.", "Short guides by topic. Support answers the same business day.": "Guides courts par sujet. L’assistance répond le même jour ouvré.", "Some choices live on your own device instead of a cookie, like drafts and recent settings. Clearing your browser storage removes them.": "Certains choix vivent sur votre propre appareil au lieu d’un cookie, comme les brouillons et les réglages récents. Vider le stockage de votre navigateur les retire.", "Some image sizes need fresh prices. The catalog calls them dynamic_quote_sizes. Quote first. Send image_quote_token with the unchanged body. Changes need a fresh quote. Expired prices charge nothing.": "Certaines tailles d’image demandent des prix neufs. Le catalogue les appelle dynamic_quote_sizes. Chiffrez d’abord. Envoyez image_quote_token avec le corps inchangé. Les changements demandent un devis neuf. Les prix expirés ne facturent rien.", "Some models speak. Others get a voiceover. Lip sync is included when a job has speech.": "Certains modèles parlent. D’autres reçoivent une voix off. La synchronisation des lèvres est incluse quand un travail a de la parole.", "Sound on everything": "Du son partout", "Spoken line.": "Ligne parlée.", "Support": "Assistance", "Talking and lip sync": "Parole et synchronisation des lèvres", "The ceiling": "Le plafond", "The email address on your account.": "L’adresse e-mail de votre compte.", "The exact price shows first.": "Le prix exact s’affiche d’abord.", "The free tier is 5 clips per account, total.": "Le niveau gratuit, c’est 5 clips par compte, au total.", "The models": "Les modèles", "The rules of the service live in the": "Les règles du service vivent dans les", "The short version": "La version courte", "The terms of service cover what you can do with what you make. See the": "Les conditions couvrent ce que vous pouvez faire de ce que vous créez. Voyez la", "The tools under the prompt hold that model's real choices, and nothing it cannot do.": "Les outils sous la description gardent les vrais choix de ce modèle, et rien qu’il ne peut pas faire.", "The words a voice should say in the video.": "Les mots qu’une voix doit dire dans la vidéo.", "Tips": "Conseils", "To delete your account and its data, email us from your account email and say so. See the": "Pour supprimer votre compte et ses données, écrivez nous depuis l’e-mail de votre compte et dites le. Voyez la", "Top up $5, $10, $20, $50, $100, or $250. Or pick $5 or more. Balance never expires.": "Rechargez 5, 10, 20, 50, 100 ou 250 dollars. Ou choisissez 5 dollars ou plus. Le solde n’expire jamais.", "Training": "Entraînement", "Up to 120 seconds where exact clips can make it. See": "Jusqu’à 120 secondes là où des clips exacts peuvent le faire. Voyez", "Up to 5 characters per account, up to 10 images each. Use images you have the right to use.": "Jusqu’à 5 personnages par compte, jusqu’à 10 images chacun. Utilisez des images que vous avez le droit d’utiliser.", "Use Moonfactory from your own software. Jobs, rules, and prices match the website.": "Utilisez Moonfactory depuis votre propre logiciel. Les travaux, les règles et les prix suivent le site web.", "Use Report on a gallery clip. A person reviews it.": "Utilisez Signaler sur un clip de la galerie. Une personne le regarde.", "Use an image in a video": "Utiliser une image dans une vidéo", "Using a character": "Utiliser un personnage", "Verify your email before creating. Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Vérifiez votre e-mail avant de créer. Le gratuit, c’est 5 clips au total. Ils ne se rechargent pas. Tout paiement ouvre le studio complet.", "Video, Image, or Audio, at the top of the studio.": "Vidéo, Image ou Audio, en haut du studio.", "Wan 2.2 uses about 5 second clips, up to 12. Price follows total length.": "Wan 2.2 utilise des clips d’environ 5 secondes, jusqu’à 12. Le prix suit la durée totale.", "We answer reports in the order they arrive, and we will tell you what we did about yours.": "Nous répondons aux signalements dans l’ordre d’arrivée, et nous vous dirons ce que nous avons fait du vôtre.", "We never see your full card number. For payment help, email": "Nous ne voyons jamais votre numéro de carte entier. Pour l’aide paiement, écrivez à", "Website guards also guard the API. Bad prompts are refused before charge. Uploads are scanned. Uncensored models need adult confirmation on the website first.": "Les gardes du site gardent aussi l’API. Les mauvaises descriptions sont refusées avant facturation. Les envois sont scannés. Les modèles sans censure demandent une confirmation adulte sur le site d’abord.", "What happens if my video fails?": "Que se passe t il si ma vidéo rate ?", "What to include": "Quoi inclure", "What we do not use": "Ce que nous n’utilisons pas", "Which models make real 4K?": "Quels modèles font de la vraie 4K ?", "Why models start at different lengths": "Pourquoi les modèles partent de durées différentes", "Write to": "Écrivez à", "Yes, under your handle only. Paid accounts can opt out. You can delete your clips. Anyone can report a clip.": "Oui, sous votre pseudo seulement. Les comptes payants peuvent se retirer. Vous pouvez supprimer vos clips. Tout le monde peut signaler un clip.", "Your account": "Votre compte", "Your email": "Votre e-mail", "Your library": "Votre bibliothèque", "Your subject copies motion from a short video.": "Votre sujet copie le mouvement d’une courte vidéo.", "Your work lands in your library. Each piece shows its state, Queued, Processing, Done, or Failed. A failed piece can be retried. A finished piece can go back into the studio with its own settings from Reuse settings on its card. Clips are public in": "Votre travail arrive dans votre bibliothèque. Chaque pièce montre son état, En file, En cours, Fini ou Raté. Une pièce ratée peut être retentée. Une pièce finie peut retourner au studio avec ses propres réglages depuis Réutiliser les réglages sur sa carte. Les clips sont publics dans la", "by default, under your handle only. Paid accounts can opt out. You can delete your clips.": "par défaut, sous votre pseudo seulement. Les comptes payants peuvent se retirer. Vous pouvez supprimer vos clips.", "gallery": "galerie", "how pricing and billing work": "comment marchent les tarifs et la facturation", "lengths": "durées", "privacy policy": "politique de confidentialité", "terms": "conditions", "terms of service": "conditions d’utilisation", "with the Stripe date and amount.": "avec la date et le montant Stripe.", "with the word Security in the subject. Say what you found, where you found it, and the steps that show it. A short screen recording helps.": "avec le mot Security dans l’objet. Dites ce que vous avez trouvé, où vous l’avez trouvé et les étapes qui le montrent. Un court enregistrement d’écran aide.", "Moonfactory support": "Assistance Moonfactory", "Moonfactory API docs": "Docs API Moonfactory", "Moonfactory pricing": "Tarifs Moonfactory", "Help": "Aide", "Start free": "Commencez gratuitement", "5 free watermarked clips total. They do not refill. Every generation counts. Paid models need a payment first.": "5 clips gratuits avec filigrane au total. Ils ne se rechargent pas. Chaque génération compte. Les modèles payants demandent un paiement d’abord.", "Everything unlocked": "Tout débloqué", "Every model and every feature unlocks when you top up or pick a plan. Nothing is held back for a higher tier. One balance works for all of them.": "Chaque modèle et chaque fonction se débloque quand vous rechargez ou choisissez un plan. Rien n’est gardé pour un niveau supérieur. Un seul solde marche pour tous.", "Pay as you go": "Payez à l’usage", "Music, voices, sound effects, and remixes price per piece. The exact price shows first, same as video and photos. Turning a finished piece into a WAV file costs a quarter of a cent.": "La musique, les voix, les effets sonores et les remix se paient à la pièce. Le prix exact s’affiche d’abord, comme pour la vidéo et les photos. Transformer une pièce finie en fichier WAV coûte un quart de centime.", "Creator": "Creator", "Against Higgsfield": "Face à Higgsfield", "Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.": "Dollars par seconde. Moonfactory montre le vrai montant du clip. Higgsfield utilise ses crédits Plus de novembre 2026 à 59 dollars pour 1200. Flash utilise son tarif publié.", "Gallery": "Galerie", "Studio": "Studio", "API docs": "Docs API", "Acceptable use": "Usage acceptable", "Terms": "Conditions", "Privacy": "Confidentialité", "All rights reserved.": "Tous droits réservés.", "Back to the help center": "Retour au centre d’aide", "Sent. Support answers the same business day.": "Envoyé. L’assistance répond le même jour ouvré.", "Could not send. Email support@magrify.com instead.": "Envoi impossible. Écrivez à support@magrify.com.", "Moonfactory help: Getting started": "Aide Moonfactory. Bien démarrer", "Terms of service": "Conditions d’utilisation", "Privacy policy": "Politique de confidentialité", "What is not allowed on Moonfactory": "Ce qui n’est pas permis sur Moonfactory", "1. What Moonfactory is": "1. Ce qu’est Moonfactory", "2. Accounts and eligibility": "2. Comptes et éligibilité", "3. Your content and your responsibility": "3. Votre contenu et votre responsabilité", "4. The blanket rule: nothing illegal": "4. La règle générale. Rien d’illégal", "5. Prohibited content and conduct": "5. Contenu et conduite interdits", "6. Child safety: zero tolerance": "6. Sécurité des enfants. Tolérance zéro", "7. Our enforcement rights": "7. Nos droits d’application", "8. The public gallery": "8. La galerie publique", "9. Free tier and payments": "9. Niveau gratuit et paiements", "10. Copyright and the DMCA": "10. Droits d’auteur et le DMCA", "11. Indemnification": "11. Indemnisation", "12. Warranty disclaimer": "12. Avis de garantie", "13. Limitation of liability": "13. Limite de responsabilité", "14. Termination": "14. Résiliation", "15. Arbitration and class action waiver": "15. Arbitrage et renonciation au recours collectif", "16. Governing law": "16. Loi applicable", "17. Time limit for bringing claims": "17. Délai pour porter une réclamation", "18. Changes to these Terms": "18. Changements de ces Conditions", "19. General": "19. Général", "Contact": "Contact", "The gallery": "La galerie", "What we collect": "Ce que nous recueillons", "Who else processes it": "Qui d’autre le traite", "Why we use it": "Pourquoi nous l’utilisons", "Your choices": "Vos choix", "How do the free clips work?": "Comment marchent les clips gratuits ?", "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.": "Chaque nouveau compte reçoit 5 clips gratuits avec filigrane. Chaque génération compte dans les 5. Ils ne se rechargent pas.", "Do I need a subscription?": "Faut il un abonnement ?", "No. You can pay as you go with a balance that never expires. A plan is there if you want one.": "Non. Vous payez à l’usage avec un solde qui n’expire jamais. Un plan existe si vous en voulez un.", "Is anything locked behind a plan?": "Quelque chose est il bloqué par un plan ?", "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.": "Non. Chaque modèle et chaque fonction se débloque quand vous rechargez ou choisissez un plan. Rien n’attend un niveau supérieur.", "How is each model priced?": "Comment chaque modèle est il tarifé ?", "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.": "Chaque modèle est listé seul avec son propre prix. Chaque prix suit la route la moins chère que nous pouvons exécuter. Le prix exact s’affiche avant de générer.", "Does my balance expire?": "Mon solde expire t il ?", "No. Money you add stays in your balance until you spend it.": "Non. L’argent ajouté reste dans votre solde jusqu’à ce que vous le dépensiez.", "What can I make?": "Que puis je créer ?", "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.": "Des vidéos, des photos, de la musique, des voix et du son. Choisissez un modèle, écrivez une description et générez."}, "de": {", or use this form.": ", oder nutze dieses Formular.", ". Support answers the same business day.": ". Der Support antwortet am selben Werktag.", "120 calls a minute per key. Create pace and jobs in flight match the website.": "120 Aufrufe pro Minute und Schlüssel. Erstelltempo und laufende Jobs folgen der Website.", "401 means the key is missing, unknown, or revoked.": "401 heißt, der Schlüssel fehlt, ist unbekannt oder widerrufen.", "402 means your balance or your paid in total cannot cover the job.": "402 heißt, dein Guthaben oder dein bezahlter Gesamtbetrag deckt den Job nicht.", "403 means a rule refused the job.": "403 heißt, eine Regel hat den Job abgelehnt.", "409 means an attempt key was used for different work or may still be running.": "409 heißt, ein Versuchsschlüssel wurde für andere Arbeit genutzt oder läuft noch.", "422 means the request is wrong.": "422 heißt, die Anfrage ist falsch.", "429 means you are calling too fast. Slow down and try again.": "429 heißt, du rufst zu schnell auf. Mach langsamer und versuch es erneut.", "5 per account, total. They do not refill. Any payment opens the full studio.": "5 pro Konto, insgesamt. Sie füllen sich nicht wieder auf. Jede Zahlung öffnet das volle Studio.", "503 means the model is unavailable right now.": "503 heißt, das Modell ist gerade nicht verfügbar.", "A language cookie remembers the language you picked, so the site opens in that language next time. You can turn it off on the Cookie Settings page.": "Ein Sprach Cookie merkt sich deine gewählte Sprache, damit die Seite nächstes Mal in dieser Sprache öffnet. Du kannst ihn auf der Seite Cookie Einstellungen abschalten.", "A short lived cookie protects a social sign in while it runs. It is gone when the sign in ends.": "Ein kurzlebiger Cookie schützt die soziale Anmeldung, solange sie läuft. Er ist weg, wenn die Anmeldung endet.", "A sign in cookie keeps you signed in to your account. The account cannot work without it.": "Ein Anmelde Cookie hält dich in deinem Konto angemeldet. Das Konto kann ohne ihn nicht arbeiten.", "A video or image create may carry idempotency_key. Use a fresh key for each attempt. Keep it between 8 and 128 characters. The same key with the same body replays the current job for 7 days. It makes and charges nothing twice. The same key with a different body returns 409. An unknown field returns 422 and names the field.": "Eine Video oder Bild Erstellung kann idempotency_key tragen. Nutze für jeden Versuch einen neuen Schlüssel. Halte ihn zwischen 8 und 128 Zeichen. Derselbe Schlüssel mit demselben Body spielt den aktuellen Job 7 Tage lang erneut ab. Er erstellt und berechnet nichts doppelt. Derselbe Schlüssel mit anderem Body gibt 409 zurück. Ein unbekanntes Feld gibt 422 zurück und nennt das Feld.", "API jobs use your Moonfactory balance, with no separate API wallet. Plan, budget, and free clips also match.": "API Jobs nutzen dein Moonfactory Guthaben, ohne eigene API Wallet. Plan, Budget und kostenlose Clips stimmen auch überein.", "Add your subject as the start image.": "Füge dein Motiv als Startbild hinzu.", "Affiliate Terms": "Partnerbedingungen", "Agents and the command line": "Agenten und die Kommandozeile", "Agents can use remote MCP with the same key and balance. They can read models, quote jobs, clip owned uploads, clone owned videos with characters, and plan work. Planning charges nothing. Text templates cost 0 cents and one generation. Creates need a fresh quote, your approval, a cents ceiling, and a one time attempt key. Approve one job at a time.": "Agenten können Remote MCP mit demselben Schlüssel und Guthaben nutzen. Sie können Modelle lesen, Jobs quotieren, eigene Uploads clippen, eigene Videos mit Charakteren klonen und Arbeit planen. Planen kostet nichts. Text Vorlagen kosten 0 Cent und eine Generierung. Erstellungen brauchen ein neues Angebot, deine Freigabe, eine Cent Obergrenze und einen einmaligen Versuchsschlüssel. Gib einen Job nach dem anderen frei.", "Audio": "Audio", "Audio and lip sync": "Audio und Lippensynchronität", "Audio mode makes finished audio on its own. Pick a task first. Make a song, Speak text, Change the voice, and Split stems are a few of them. The model list then shows only the models that do that task. A song can split into its parts with Split stems. Pick One stem only when you want a single part, like the vocal on its own. A finished piece can turn into a WAV file from its card in your library.": "Der Audio Modus erstellt fertiges Audio allein. Wähle zuerst eine Aufgabe. Song erstellen, Text sprechen, Stimme ändern und Stems trennen sind einige davon. Die Modellliste zeigt dann nur Modelle, die diese Aufgabe können. Ein Song kann sich mit Stems trennen in seine Teile teilen. Wähle Nur ein Stem, wenn du nur einen Teil willst, etwa den Gesang allein. Ein fertiges Stück kann von seiner Karte in deiner Bibliothek eine WAV Datei werden.", "Audio mode makes music, voices, sound effects, and remixes. Pick a task first, like Make a song or Speak text, then the model for it. Some tasks chain two steps, and the review shows both prices before anything runs.": "Der Audio Modus erstellt Musik, Stimmen, Soundeffekte und Remixe. Wähle zuerst eine Aufgabe wie Song erstellen oder Text sprechen, dann das Modell dafür. Manche Aufgaben verketten zwei Schritte, und die Prüfung zeigt beide Preise, bevor etwas läuft.", "Audio prices per piece. Music, voices, sound effects, and remixes each carry their own price, and the exact price shows first, same as video and images. A task that chains two steps shows both prices in the review before anything runs. Turning a finished piece into a WAV file costs a quarter of a cent.": "Audio kostet pro Stück. Musik, Stimmen, Soundeffekte und Remixe haben je ihren eigenen Preis, und der genaue Preis steht zuerst da, wie bei Video und Bildern. Eine Aufgabe mit zwei Schritten zeigt beide Preise in der Prüfung, bevor etwas läuft. Ein fertiges Stück in eine WAV Datei zu wandeln kostet einen viertel Cent.", "Audio trouble does not block the video. The job shows what happened.": "Ein Audioproblem blockiert das Video nicht. Der Job zeigt, was passiert ist.", "Audio work": "Audioarbeit", "Base address.": "Basisadresse.", "Can I use my videos commercially?": "Kann ich meine Videos kommerziell nutzen?", "Card payments run on the payment provider's own pages. That provider sets its own cookies there, under its own policy.": "Kartenzahlungen laufen auf den eigenen Seiten des Zahlungsanbieters. Dieser Anbieter setzt dort seine eigenen Cookies, nach seiner eigenen Richtlinie.", "Characters": "Charaktere", "Characters live in your library. They are private to you.": "Charaktere leben in deiner Bibliothek. Sie sind privat für dich.", "Claude, Claude Code, Codex, and Cursor can use your key. ChatGPT can use OAuth sign in. Setup steps and the command line live in the code repository.": "Claude, Claude Code, Codex und Cursor können deinen Schlüssel nutzen. ChatGPT kann die OAuth Anmeldung nutzen. Einrichtungsschritte und die Kommandozeile leben im Code Repository.", "Clear full body motion copies best. Show the whole subject in good light.": "Klare Ganzkörper Bewegung kopiert am besten. Zeige das ganze Motiv in gutem Licht.", "Clips are public in the": "Clips sind öffentlich in der", "Common answers": "Häufige Antworten", "Contact support": "Support kontaktieren", "Cookie Notice": "Cookie Hinweis", "Cookie Settings": "Cookie Einstellungen", "Create a video job": "Einen Video Job erstellen", "Create an image job": "Einen Bild Job erstellen", "Create.": "Erstellen.", "Create. Length and price follow the motion video.": "Erstellen. Länge und Preis folgen dem Bewegungsvideo.", "Creator is $20 a month. It opens everything, with a monthly budget for our own lane.": "Creator kostet 20 Dollar im Monat. Er öffnet alles, mit einem Monatsbudget für unser eigenes Modell.", "Describe the music and mood.": "Beschreibe die Musik und die Stimmung.", "Dozens of image models sit under their own names. Dollar signs show price class.": "Dutzende Bildmodelle stehen unter ihren eigenen Namen. Dollarzeichen zeigen die Preisklasse.", "Dubbing": "Synchronisation", "Dubbing uses your spoken line and matches the mouth. Voice cloning can copy a voice from a short clip. Use only a voice you have the right to use.": "Die Synchronisation nutzt deinen gesprochenen Satz und passt den Mund an. Stimmklonen kann eine Stimme aus einem kurzen Clip kopieren. Nutze nur eine Stimme, die du nutzen darfst.", "Each model has real clip lengths. The picker shows only those. Nothing is padded or trimmed.": "Jedes Modell hat echte Cliplängen. Die Auswahl zeigt nur diese. Nichts wird aufgefüllt oder beschnitten.", "Each model uses our cheapest verified route. Price is cost plus a small markup. You never pay more than shown. Failed jobs are refunded. Short jobs cost only what was made.": "Jedes Modell nutzt unsere günstigste geprüfte Route. Der Preis ist Kosten plus ein kleiner Aufschlag. Du zahlst nie mehr als gezeigt. Fehlgeschlagene Jobs werden erstattet. Kurze Jobs kosten nur, was erstellt wurde.", "Email": "E-Mail", "Email us at": "Schreib uns an", "Errors": "Fehler", "Errors return an HTTP status and detail.": "Fehler geben einen HTTP Status und ein Detail zurück.", "Essential cookies": "Wichtige Cookies", "Essential cookies keep you signed in and keep the site working. They are always on.": "Wichtige Cookies halten dich angemeldet und die Seite am Laufen. Sie sind immer aktiv.", "Every model sits under its own name. Wan 2.2 is free for video. Payment opens the rest.": "Jedes Modell steht unter seinem eigenen Namen. Wan 2.2 ist für Video kostenlos. Zahlung öffnet den Rest.", "Every video has sound.": "Jedes Video hat Ton.", "Explore": "Entdecken", "FAQ": "Häufige Fragen", "Failed jobs are refunded. A long video that stops partway costs only what was made.": "Fehlgeschlagene Jobs werden erstattet. Ein langes Video, das unterwegs stoppt, kostet nur, was erstellt wurde.", "For a video problem, name the model and rough time. Say what went wrong. Jobs that fail on our side get balance back.": "Bei einem Videoproblem nenne das Modell und die ungefähre Zeit. Sag, was schiefging. Jobs, die auf unserer Seite fehlschlagen, geben Guthaben zurück.", "For payment help, include the Stripe date and amount. We never see your full card number.": "Für Zahlungshilfe füge Stripe Datum und Betrag bei. Wir sehen nie deine volle Kartennummer.", "Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Kostenlos sind 5 Clips insgesamt. Sie füllen sich nicht wieder auf. Jede Zahlung öffnet das volle Studio.", "Frontier models price per second. The exact price shows first.": "Frontier Modelle kosten pro Sekunde. Der genaue Preis steht zuerst da.", "Generation cost cannot pass what you paid in. Jobs over that need a top up first.": "Die Generierungskosten können nicht über das hinausgehen, was du eingezahlt hast. Jobs darüber brauchen zuerst eine Aufladung.", "Getting a key": "Einen Schlüssel bekommen", "Getting started": "Erste Schritte", "Help center": "Hilfebereich", "How a price is set": "Wie ein Preis entsteht", "How do I reach a person?": "Wie erreiche ich einen Menschen?", "How long can a video be?": "Wie lang kann ein Video sein?", "How many free clips do I get?": "Wie viele kostenlose Clips bekomme ich?", "How to run it": "Wie man es startet", "If an affiliate program opens, its full terms will be posted on this page before anyone can join, and joining will start from here.": "Wenn ein Partnerprogramm öffnet, stehen seine vollen Bedingungen auf dieser Seite, bevor jemand beitreten kann, und der Beitritt startet hier.", "If audio fails": "Wenn Audio fehlschlägt", "If you found a security problem in Moonfactory, please tell us before telling anyone else. We read every report.": "Wenn du ein Sicherheitsproblem in Moonfactory gefunden hast, sag es uns, bevor du es jemand anderem sagst. Wir lesen jeden Bericht.", "Images": "Bilder", "Images and characters": "Bilder und Charaktere", "Images price per image. Failed images are refunded.": "Bilder kosten pro Bild. Fehlgeschlagene Bilder werden erstattet.", "Images price per image. Training a character costs $2.50 once per character. A trained character makes pictures on the Soul ID model.": "Bilder kosten pro Bild. Einen Charakter zu trainieren kostet einmal 2,50 Dollar pro Charakter. Ein trainierter Charakter erstellt Bilder auf dem Soul ID Modell.", "Images save to your library. One click can start a video with one.": "Bilder speichern in deiner Bibliothek. Ein Klick kann ein Video mit einem starten.", "In More options, paste the motion video's link and its length in seconds (2 to 30).": "Füge in Mehr Optionen den Link des Bewegungsvideos und seine Länge in Sekunden ein (2 bis 30).", "Is my video public?": "Ist mein Video öffentlich?", "Jobs carry status, model, prompt, and charge. Poll every few seconds. Download when done. A template job that asked for a GIF carries has_gif, and its GIF downloads from the gif address. Failed jobs carry a plain error. The list opens on your newest videos and images. Add section videos or images with an offset to read older work. The answer names both totals. next_offset names the next page.": "Jobs tragen Status, Modell, Beschreibung und Betrag. Frage alle paar Sekunden ab. Lade herunter, wenn fertig. Ein Vorlagen Job, der ein GIF wollte, trägt has_gif, und sein GIF lädt von der gif Adresse. Fehlgeschlagene Jobs tragen einen klaren Fehler. Die Liste öffnet mit deinen neuesten Videos und Bildern. Füge die Sektion Videos oder Bilder mit einem Offset hinzu, um ältere Arbeit zu lesen. Die Antwort nennt beide Summen. next_offset nennt die nächste Seite.", "Language cookie. Remembers the language you picked.": "Sprach Cookie. Merkt sich deine gewählte Sprache.", "Lengths and segments": "Längen und Segmente", "Limits": "Limits", "Longer videos": "Längere Videos", "Longer videos join clips together. You pay per second.": "Längere Videos verbinden Clips. Du zahlst pro Sekunde.", "Make a movie runs one sequence. Pick a character, set a start frame and product, write your scenes, then join them into one movie. Clips you already made can join the same way from the fold under the studio.": "Film erstellen läuft eine Sequenz. Wähle einen Charakter, setze ein Startbild und ein Produkt, schreibe deine Szenen und verbinde sie zu einem Film. Clips, die du schon erstellt hast, können auf demselben Weg aus dem Bereich unter dem Studio dazukommen.", "Make or pick one in Create or Clone. Each model gets the photos it can really use. Add outfits, props, and locations.": "Erstelle oder wähle einen in Erstellen oder Klonen. Jedes Modell bekommt die Fotos, die es wirklich nutzen kann. Füge Outfits, Requisiten und Orte hinzu.", "Make videos, images, and audio. Start with words, or add a picture, a video, or a sound.": "Erstelle Videos, Bilder und Audio. Starte mit Worten, oder füge ein Bild, ein Video oder einen Ton hinzu.", "Making a movie": "Einen Film erstellen", "Message": "Nachricht", "Model.": "Modell.", "Models and prices": "Modelle und Preise", "Models, sizes, lengths, and your rates.": "Modelle, Größen, Längen und deine Tarife.", "Moonfactory API": "Moonfactory API", "Moonfactory does not run an affiliate program today. There is no affiliate link, code, or payout to sign up for on this page or anywhere else on this site.": "Moonfactory hat heute kein Partnerprogramm. Es gibt keinen Partnerlink, Code oder Auszahlung, für die man sich auf dieser Seite oder sonstwo auf dieser Seite anmelden könnte.", "Moonfactory sets no advertising cookies and runs no cross site trackers. Your creations and prompts are not sold.": "Moonfactory setzt keine Werbe Cookies und betreibt keine seitenübergreifenden Tracker. Deine Kreationen und Beschreibungen werden nicht verkauft.", "Moonfactory uses a small set of cookies. This page names each one and what it does.": "Moonfactory nutzt einen kleinen Satz Cookies. Diese Seite nennt jeden und was er tut.", "Moonfactory's own lane": "Moonfactorys eigenes Modell", "Motion transfer": "Bewegungsübertragung", "Music prompt.": "Musikbeschreibung.", "Music, voice, and sound work": "Musik, Stimme und Tonarbeit", "Next, read": "Als Nächstes lies", "One balance": "Ein Guthaben", "Only models that list and deliver 4K. Pickers show real sizes.": "Nur Modelle, die 4K listen und liefern. Auswahlen zeigen echte Größen.", "Open your account menu and choose API. Name and create a key. It shows once, so copy it now. A key has full account power. Keep it secret. You can hold 20 live keys. Revoked keys stop at once.": "Öffne dein Kontomenü und wähle API. Benenne und erstelle einen Schlüssel. Er zeigt sich einmal, also kopiere ihn jetzt. Ein Schlüssel hat volle Kontomacht. Halte ihn geheim. Du kannst 20 aktive Schlüssel halten. Widerrufene Schlüssel stoppen sofort.", "Past one clip, 30, 45, 60, 90, and 120 seconds show where exact clips can make them. Some models offer fewer. Each clip starts from the last frame. If one fails, the finished part still delivers. You pay only for what was made.": "Nach einem Clip zeigen 30, 45, 60, 90 und 120 Sekunden, wo exakte Clips sie erstellen können. Manche Modelle bieten weniger. Jeder Clip startet vom letzten Bild. Wenn einer fehlschlägt, liefert der fertige Teil trotzdem. Du zahlst nur für das Erstellte.", "Payments": "Zahlungen", "Pick Image at the top. Add a prompt, model, and size.": "Wähle oben Bild. Füge eine Beschreibung, ein Modell und eine Größe hinzu.", "Pick a mode.": "Wähle einen Modus.", "Pick the Wan Motion model.": "Wähle das Wan Motion Modell.", "Plan, balance cents, free clips, and included budget.": "Plan, Guthaben in Cent, kostenlose Clips und enthaltenes Budget.", "Please test only on your own account and your own content. Do not open, change, or download anyone else's work.": "Teste nur an deinem eigenen Konto und deinem eigenen Inhalt. Öffne, ändere oder lade die Arbeit von niemand anderem herunter.", "Preference cookies": "Präferenz Cookies", "Pricing": "Preise", "Pricing and billing": "Preise und Abrechnung", "Prompt.": "Beschreibung.", "Questions about partnerships go to": "Fragen zu Partnerschaften gehen an", "Quote a job": "Einen Job quotieren", "Read your balance": "Dein Guthaben lesen", "Read your jobs": "Deine Jobs lesen", "References work now. Training makes a version of the character that the Soul ID image model uses. Training costs $2.50 once per character and needs 10 images.": "Referenzen arbeiten schon. Training erstellt eine Version des Charakters, die das Soul ID Bildmodell nutzt. Training kostet einmal 2,50 Dollar pro Charakter und braucht 10 Bilder.", "Refunds and receipts": "Erstattungen und Belege", "Report a vulnerability": "Sicherheitslücke melden", "Returns the job and status 202.": "Gibt den Job und Status 202 zurück.", "Rules that still apply": "Regeln, die weiter gelten", "Safe retries": "Sichere Wiederholungen", "Save choices": "Auswahl speichern", "Say what you want made.": "Sag, was du erstellen willst.", "Send": "Senden", "Send the create body. Quotes charge and create nothing.": "Sende den Erstell Body. Angebote berechnen und erstellen nichts.", "Send your key on every call in the Authorization header, as a Bearer <redacted>": "Sende deinen Schlüssel bei jedem Aufruf im Authorization Header, als Bearer <redacted>", "Sending your key": "Deinen Schlüssel senden", "Set image_model and image_size, or leave both out. The built in maker takes aspect_ratio. Saved characters and picked elements can ride image models that take reference pictures.": "Setze image_model und image_size, oder lasse beides weg. Der eingebaute Ersteller nimmt aspect_ratio. Gespeicherte Charaktere und gewählte Elemente können auf Bildmodellen mitfahren, die Referenzbilder nehmen.", "Settings.": "Einstellungen.", "Short guides by topic. Support answers the same business day.": "Kurze Anleitungen nach Thema. Der Support antwortet am selben Werktag.", "Some choices live on your own device instead of a cookie, like drafts and recent settings. Clearing your browser storage removes them.": "Manche Auswahl lebt auf deinem eigenen Gerät statt in einem Cookie, wie Entwürfe und letzte Einstellungen. Den Browserspeicher zu leeren entfernt sie.", "Some image sizes need fresh prices. The catalog calls them dynamic_quote_sizes. Quote first. Send image_quote_token with the unchanged body. Changes need a fresh quote. Expired prices charge nothing.": "Manche Bildgrößen brauchen neue Preise. Der Katalog nennt sie dynamic_quote_sizes. Quotiere zuerst. Sende image_quote_token mit dem unveränderten Body. Änderungen brauchen ein neues Angebot. Abgelaufene Preise berechnen nichts.", "Some models speak. Others get a voiceover. Lip sync is included when a job has speech.": "Manche Modelle sprechen. Andere bekommen ein Voiceover. Lippensynchronität ist enthalten, wenn ein Job Sprache hat.", "Sound on everything": "Ton auf allem", "Spoken line.": "Gesprochener Satz.", "Support": "Support", "Talking and lip sync": "Sprechen und Lippensynchronität", "The ceiling": "Die Obergrenze", "The email address on your account.": "Die E-Mail Adresse auf deinem Konto.", "The exact price shows first.": "Der genaue Preis steht zuerst da.", "The free tier is 5 clips per account, total.": "Die kostenlose Stufe sind 5 Clips pro Konto, insgesamt.", "The models": "Die Modelle", "The rules of the service live in the": "Die Regeln des Dienstes leben in den", "The short version": "Die kurze Version", "The terms of service cover what you can do with what you make. See the": "Die Nutzungsbedingungen decken, was du mit dem Erstellten tun kannst. Siehe die", "The tools under the prompt hold that model's real choices, and nothing it cannot do.": "Die Werkzeuge unter der Beschreibung halten die echten Auswahl dieses Modells, und nichts, was es nicht kann.", "The words a voice should say in the video.": "Die Worte, die eine Stimme im Video sagen soll.", "Tips": "Tipps", "To delete your account and its data, email us from your account email and say so. See the": "Um dein Konto und seine Daten zu löschen, schreib uns von deiner Konto E-Mail und sag es. Siehe die", "Top up $5, $10, $20, $50, $100, or $250. Or pick $5 or more. Balance never expires.": "Lade 5, 10, 20, 50, 100 oder 250 Dollar auf. Oder wähle 5 Dollar oder mehr. Guthaben verfällt nie.", "Training": "Training", "Up to 120 seconds where exact clips can make it. See": "Bis zu 120 Sekunden, wo exakte Clips es erstellen können. Siehe", "Up to 5 characters per account, up to 10 images each. Use images you have the right to use.": "Bis zu 5 Charaktere pro Konto, bis zu 10 Bilder je. Nutze Bilder, die du nutzen darfst.", "Use Moonfactory from your own software. Jobs, rules, and prices match the website.": "Nutze Moonfactory aus deiner eigenen Software. Jobs, Regeln und Preise stimmen mit der Website überein.", "Use Report on a gallery clip. A person reviews it.": "Nutze Melden an einem Galerie Clip. Ein Mensch prüft ihn.", "Use an image in a video": "Ein Bild in einem Video nutzen", "Using a character": "Einen Charakter nutzen", "Verify your email before creating. Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Bestätige deine E-Mail vor dem Erstellen. Kostenlos sind 5 Clips insgesamt. Sie füllen sich nicht wieder auf. Jede Zahlung öffnet das volle Studio.", "Video, Image, or Audio, at the top of the studio.": "Video, Bild oder Audio, oben im Studio.", "Wan 2.2 uses about 5 second clips, up to 12. Price follows total length.": "Wan 2.2 nutzt Clips von etwa 5 Sekunden, bis zu 12. Der Preis folgt der Gesamtlänge.", "We answer reports in the order they arrive, and we will tell you what we did about yours.": "Wir beantworten Berichte in der Reihenfolge ihres Eintreffens, und wir sagen dir, was wir mit deinem getan haben.", "We never see your full card number. For payment help, email": "Wir sehen nie deine volle Kartennummer. Für Zahlungshilfe schreib an", "Website guards also guard the API. Bad prompts are refused before charge. Uploads are scanned. Uncensored models need adult confirmation on the website first.": "Website Schutz schützt auch die API. Schlechte Beschreibungen werden vor der Berechnung abgelehnt. Uploads werden gescannt. Unzensierte Modelle brauchen zuerst eine Erwachsenenbestätigung auf der Website.", "What happens if my video fails?": "Was passiert, wenn mein Video fehlschlägt?", "What to include": "Was beizufügen ist", "What we do not use": "Was wir nicht nutzen", "Which models make real 4K?": "Welche Modelle machen echtes 4K?", "Why models start at different lengths": "Warum Modelle bei verschiedenen Längen starten", "Write to": "Schreib an", "Yes, under your handle only. Paid accounts can opt out. You can delete your clips. Anyone can report a clip.": "Ja, nur unter deinem Nutzernamen. Bezahlte Konten können sich abmelden. Du kannst deine Clips löschen. Jeder kann einen Clip melden.", "Your account": "Dein Konto", "Your email": "Deine E-Mail", "Your library": "Deine Bibliothek", "Your subject copies motion from a short video.": "Dein Motiv kopiert Bewegung aus einem kurzen Video.", "Your work lands in your library. Each piece shows its state, Queued, Processing, Done, or Failed. A failed piece can be retried. A finished piece can go back into the studio with its own settings from Reuse settings on its card. Clips are public in": "Deine Arbeit landet in deiner Bibliothek. Jedes Stück zeigt seinen Stand, Wartend, In Arbeit, Fertig oder Fehlgeschlagen. Ein fehlgeschlagenes Stück kann erneut versucht werden. Ein fertiges Stück kann mit seinen eigenen Einstellungen aus Einstellungen wiederverwenden auf seiner Karte zurück ins Studio. Clips sind öffentlich in der", "by default, under your handle only. Paid accounts can opt out. You can delete your clips.": "standardmäßig, nur unter deinem Nutzernamen. Bezahlte Konten können sich abmelden. Du kannst deine Clips löschen.", "gallery": "Galerie", "how pricing and billing work": "wie Preise und Abrechnung arbeiten", "lengths": "Längen", "privacy policy": "Datenschutzrichtlinie", "terms": "Bedingungen", "terms of service": "Nutzungsbedingungen", "with the Stripe date and amount.": "mit dem Stripe Datum und Betrag.", "with the word Security in the subject. Say what you found, where you found it, and the steps that show it. A short screen recording helps.": "mit dem Wort Security im Betreff. Sag, was du gefunden hast, wo du es gefunden hast und die Schritte, die es zeigen. Eine kurze Bildschirmaufnahme hilft.", "Moonfactory support": "Moonfactory Support", "Moonfactory API docs": "Moonfactory API Doku", "Moonfactory pricing": "Moonfactory Preise", "Help": "Hilfe", "Start free": "Kostenlos starten", "5 free watermarked clips total. They do not refill. Every generation counts. Paid models need a payment first.": "5 kostenlose Clips mit Wasserzeichen insgesamt. Sie füllen sich nicht wieder auf. Jede Generierung zählt. Bezahlte Modelle brauchen zuerst eine Zahlung.", "Everything unlocked": "Alles freigeschaltet", "Every model and every feature unlocks when you top up or pick a plan. Nothing is held back for a higher tier. One balance works for all of them.": "Jedes Modell und jede Funktion schaltet frei, wenn du auflädst oder einen Plan wählst. Nichts wird für eine höhere Stufe zurückgehalten. Ein Guthaben arbeitet für alle.", "Pay as you go": "Zahle nach Nutzung", "Music, voices, sound effects, and remixes price per piece. The exact price shows first, same as video and photos. Turning a finished piece into a WAV file costs a quarter of a cent.": "Musik, Stimmen, Soundeffekte und Remixe kosten pro Stück. Der genaue Preis steht zuerst da, wie bei Video und Fotos. Ein fertiges Stück in eine WAV Datei zu wandeln kostet einen viertel Cent.", "Creator": "Creator", "Against Higgsfield": "Gegen Higgsfield", "Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.": "Dollar pro Sekunde. Moonfactory zeigt den echten Clipbetrag. Higgsfield nutzt seine Plus Credits vom November 2026 zu 59 Dollar für 1200. Flash nutzt seinen veröffentlichten Tarif.", "Gallery": "Galerie", "Studio": "Studio", "API docs": "API Doku", "Acceptable use": "Zulässige Nutzung", "Terms": "Bedingungen", "Privacy": "Datenschutz", "All rights reserved.": "Alle Rechte vorbehalten.", "Back to the help center": "Zurück zum Hilfebereich", "Sent. Support answers the same business day.": "Gesendet. Der Support antwortet am selben Werktag.", "Could not send. Email support@magrify.com instead.": "Senden fehlgeschlagen. Schreib an support@magrify.com.", "Moonfactory help: Getting started": "Moonfactory Hilfe. Erste Schritte", "Terms of service": "Nutzungsbedingungen", "Privacy policy": "Datenschutzrichtlinie", "What is not allowed on Moonfactory": "Was auf Moonfactory nicht erlaubt ist", "1. What Moonfactory is": "1. Was Moonfactory ist", "2. Accounts and eligibility": "2. Konten und Berechtigung", "3. Your content and your responsibility": "3. Dein Inhalt und deine Verantwortung", "4. The blanket rule: nothing illegal": "4. Die Grundregel. Nichts Illegales", "5. Prohibited content and conduct": "5. Verbotener Inhalt und Verhalten", "6. Child safety: zero tolerance": "6. Kindersicherheit. Null Toleranz", "7. Our enforcement rights": "7. Unsere Durchsetzungsrechte", "8. The public gallery": "8. Die öffentliche Galerie", "9. Free tier and payments": "9. Kostenlose Stufe und Zahlungen", "10. Copyright and the DMCA": "10. Urheberrecht und der DMCA", "11. Indemnification": "11. Freistellung", "12. Warranty disclaimer": "12. Garantieausschluss", "13. Limitation of liability": "13. Haftungsgrenze", "14. Termination": "14. Beendigung", "15. Arbitration and class action waiver": "15. Schiedsverfahren und Verzicht auf Sammelklage", "16. Governing law": "16. Geltendes Recht", "17. Time limit for bringing claims": "17. Frist für Ansprüche", "18. Changes to these Terms": "18. Änderungen dieser Bedingungen", "19. General": "19. Allgemeines", "Contact": "Kontakt", "The gallery": "Die Galerie", "What we collect": "Was wir sammeln", "Who else processes it": "Wer es sonst verarbeitet", "Why we use it": "Warum wir es nutzen", "Your choices": "Deine Auswahl", "How do the free clips work?": "Wie funktionieren die kostenlosen Clips?", "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.": "Jedes neue Konto erhält 5 kostenlose Clips mit Wasserzeichen. Jede Generierung zählt zu den 5. Sie füllen sich nicht wieder auf.", "Do I need a subscription?": "Brauche ich ein Abo?", "No. You can pay as you go with a balance that never expires. A plan is there if you want one.": "Nein. Du zahlst nach Nutzung mit einem Guthaben, das nie verfällt. Ein Plan ist da, wenn du einen willst.", "Is anything locked behind a plan?": "Ist etwas hinter einem Plan gesperrt?", "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.": "Nein. Jedes Modell und jede Funktion wird frei, wenn du auflädst oder einen Plan wählst. Nichts wartet hinter einer höheren Stufe.", "How is each model priced?": "Wie wird jedes Modell bepreist?", "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.": "Jedes Modell steht einzeln mit eigenem Preis. Jeder Preis folgt der günstigsten Route, die wir ausführen können. Der genaue Preis steht vor dem Generieren da.", "Does my balance expire?": "Verfällt mein Guthaben?", "No. Money you add stays in your balance until you spend it.": "Nein. Geld, das du hinzufügst, bleibt in deinem Guthaben, bis du es ausgibst.", "What can I make?": "Was kann ich erstellen?", "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.": "Videos, Fotos, Musik, Stimmen und Ton. Wähle ein Modell, schreibe eine Beschreibung und generiere."}, "pt": {", or use this form.": ", ou use este formulário.", ". Support answers the same business day.": ". O suporte responde no mesmo dia útil.", "120 calls a minute per key. Create pace and jobs in flight match the website.": "120 chamadas por minuto por chave. O ritmo de criação e os trabalhos em curso seguem o site.", "401 means the key is missing, unknown, or revoked.": "401 significa que a chave falta, é desconhecida ou foi revogada.", "402 means your balance or your paid in total cannot cover the job.": "402 significa que seu saldo ou seu total pago não cobre o trabalho.", "403 means a rule refused the job.": "403 significa que uma regra recusou o trabalho.", "409 means an attempt key was used for different work or may still be running.": "409 significa que uma chave de tentativa foi usada para outro trabalho ou pode seguir rodando.", "422 means the request is wrong.": "422 significa que o pedido está errado.", "429 means you are calling too fast. Slow down and try again.": "429 significa que você chama rápido demais. Diminua o ritmo e tente de novo.", "5 per account, total. They do not refill. Any payment opens the full studio.": "5 por conta, no total. Eles não se renovam. Qualquer pagamento abre o estúdio completo.", "503 means the model is unavailable right now.": "503 significa que o modelo está indisponível agora.", "A language cookie remembers the language you picked, so the site opens in that language next time. You can turn it off on the Cookie Settings page.": "Um cookie de idioma lembra o idioma que você escolheu, para o site abrir nesse idioma na próxima vez. Você pode desligá-lo na página de Ajustes de cookies.", "A short lived cookie protects a social sign in while it runs. It is gone when the sign in ends.": "Um cookie de vida curta protege o login social enquanto ele roda. Ele some quando o login termina.", "A sign in cookie keeps you signed in to your account. The account cannot work without it.": "Um cookie de sessão mantém você dentro da sua conta. A conta não pode funcionar sem ele.", "A video or image create may carry idempotency_key. Use a fresh key for each attempt. Keep it between 8 and 128 characters. The same key with the same body replays the current job for 7 days. It makes and charges nothing twice. The same key with a different body returns 409. An unknown field returns 422 and names the field.": "Uma criação de vídeo ou imagem pode levar idempotency_key. Use uma chave nova em cada tentativa. Mantenha entre 8 e 128 caracteres. A mesma chave com o mesmo corpo repete o trabalho atual por 7 dias. Não cria nem cobra nada duas vezes. A mesma chave com outro corpo devolve 409. Um campo desconhecido devolve 422 e nomeia o campo.", "API jobs use your Moonfactory balance, with no separate API wallet. Plan, budget, and free clips also match.": "Os trabalhos da API usam seu saldo Moonfactory, sem carteira separada. Plano, orçamento e clipes grátis também seguem.", "Add your subject as the start image.": "Adicione seu tema como imagem inicial.", "Affiliate Terms": "Termos de afiliado", "Agents and the command line": "Agentes e a linha de comando", "Agents can use remote MCP with the same key and balance. They can read models, quote jobs, clip owned uploads, clone owned videos with characters, and plan work. Planning charges nothing. Text templates cost 0 cents and one generation. Creates need a fresh quote, your approval, a cents ceiling, and a one time attempt key. Approve one job at a time.": "Agentes podem usar MCP remoto com a mesma chave e saldo. Podem ler modelos, cotar trabalhos, recortar envios próprios, clonar vídeos próprios com personagens e planejar trabalho. Planejar não custa nada. Modelos de texto custam 0 centavos e uma geração. Criações precisam de uma cotação nova, sua aprovação, um teto em centavos e uma chave de tentativa única. Aprove um trabalho por vez.", "Audio": "Áudio", "Audio and lip sync": "Áudio e sincronia de lábios", "Audio mode makes finished audio on its own. Pick a task first. Make a song, Speak text, Change the voice, and Split stems are a few of them. The model list then shows only the models that do that task. A song can split into its parts with Split stems. Pick One stem only when you want a single part, like the vocal on its own. A finished piece can turn into a WAV file from its card in your library.": "O modo Áudio cria áudio pronto sozinho. Escolha primeiro uma tarefa. Criar uma música, Ler um texto, Mudar a voz e Separar faixas são algumas. A lista de modelos mostra só os que fazem essa tarefa. Uma música pode se dividir nas suas partes com Separar faixas. Escolha Uma faixa só quando quiser uma parte só, como a voz sozinha. Uma peça pronta pode virar um arquivo WAV do seu cartão na sua biblioteca.", "Audio mode makes music, voices, sound effects, and remixes. Pick a task first, like Make a song or Speak text, then the model for it. Some tasks chain two steps, and the review shows both prices before anything runs.": "O modo Áudio cria música, vozes, efeitos sonoros e remixes. Escolha primeiro uma tarefa, como Criar uma música ou Ler um texto, e depois o modelo. Algumas tarefas encadeiam dois passos, e a revisão mostra os dois preços antes de qualquer coisa rodar.", "Audio prices per piece. Music, voices, sound effects, and remixes each carry their own price, and the exact price shows first, same as video and images. A task that chains two steps shows both prices in the review before anything runs. Turning a finished piece into a WAV file costs a quarter of a cent.": "O áudio cobra por peça. Música, vozes, efeitos sonoros e remixes têm cada um seu preço, e o preço exato aparece primeiro, igual a vídeo e imagens. Uma tarefa de dois passos mostra os dois preços na revisão antes de rodar. Transformar uma peça pronta em arquivo WAV custa um quarto de centavo.", "Audio trouble does not block the video. The job shows what happened.": "Um problema de áudio não bloqueia o vídeo. O trabalho mostra o que aconteceu.", "Audio work": "Trabalho de áudio", "Base address.": "Endereço base.", "Can I use my videos commercially?": "Posso usar meus vídeos para fins comerciais?", "Card payments run on the payment provider's own pages. That provider sets its own cookies there, under its own policy.": "Pagamentos com cartão rodam nas páginas do provedor de pagamento. Esse provedor coloca seus próprios cookies lá, sob sua própria política.", "Characters": "Personagens", "Characters live in your library. They are private to you.": "Os personagens vivem na sua biblioteca. São privados para você.", "Claude, Claude Code, Codex, and Cursor can use your key. ChatGPT can use OAuth sign in. Setup steps and the command line live in the code repository.": "Claude, Claude Code, Codex e Cursor podem usar sua chave. O ChatGPT pode usar o login OAuth. Os passos de instalação e a linha de comando vivem no repositório de código.", "Clear full body motion copies best. Show the whole subject in good light.": "Movimento claro de corpo inteiro copia melhor. Mostre o tema inteiro com boa luz.", "Clips are public in the": "Os clipes são públicos na", "Common answers": "Respostas comuns", "Contact support": "Falar com o suporte", "Cookie Notice": "Aviso de cookies", "Cookie Settings": "Ajustes de cookies", "Create a video job": "Criar um trabalho de vídeo", "Create an image job": "Criar um trabalho de imagem", "Create.": "Criar.", "Create. Length and price follow the motion video.": "Criar. A duração e o preço seguem o vídeo de movimento.", "Creator is $20 a month. It opens everything, with a monthly budget for our own lane.": "O Creator custa 20 dólares por mês. Abre tudo, com um orçamento mensal para nosso próprio modelo.", "Describe the music and mood.": "Descreva a música e o clima.", "Dozens of image models sit under their own names. Dollar signs show price class.": "Dezenas de modelos de imagem ficam sob seus próprios nomes. Sinais de dólar mostram a classe de preço.", "Dubbing": "Dublagem", "Dubbing uses your spoken line and matches the mouth. Voice cloning can copy a voice from a short clip. Use only a voice you have the right to use.": "A dublagem usa sua fala e ajusta a boca. A clonagem de voz pode copiar uma voz de um clipe curto. Use só uma voz que você tem direito de usar.", "Each model has real clip lengths. The picker shows only those. Nothing is padded or trimmed.": "Cada modelo tem durações reais de clipe. O seletor mostra só essas. Nada é preenchido nem cortado.", "Each model uses our cheapest verified route. Price is cost plus a small markup. You never pay more than shown. Failed jobs are refunded. Short jobs cost only what was made.": "Cada modelo usa nossa rota verificada mais barata. O preço é o custo mais uma margem pequena. Você nunca paga mais do que o mostrado. Trabalhos falhos são reembolsados. Trabalhos curtos custam só o que foi feito.", "Email": "E-mail", "Email us at": "Escreva para", "Errors": "Erros", "Errors return an HTTP status and detail.": "Erros devolvem um status HTTP e um detalhe.", "Essential cookies": "Cookies essenciais", "Essential cookies keep you signed in and keep the site working. They are always on.": "Cookies essenciais mantêm você dentro e mantêm o site no ar. Estão sempre ativos.", "Every model sits under its own name. Wan 2.2 is free for video. Payment opens the rest.": "Cada modelo fica sob seu próprio nome. Wan 2.2 é grátis para vídeo. O pagamento abre o resto.", "Every video has sound.": "Cada vídeo tem som.", "Explore": "Explorar", "FAQ": "Perguntas frequentes", "Failed jobs are refunded. A long video that stops partway costs only what was made.": "Trabalhos falhos são reembolsados. Um vídeo longo que para no meio custa só o que foi feito.", "For a video problem, name the model and rough time. Say what went wrong. Jobs that fail on our side get balance back.": "Para um problema de vídeo, nomeie o modelo e a hora aproximada. Diga o que deu errado. Trabalhos que falham do nosso lado devolvem o saldo.", "For payment help, include the Stripe date and amount. We never see your full card number.": "Para ajuda com pagamento, inclua a data e o valor da Stripe. Nunca vemos seu número completo de cartão.", "Free is 5 clips total. It does not refill. Any payment opens the full studio.": "O grátis são 5 clipes no total. Não se renovam. Qualquer pagamento abre o estúdio completo.", "Frontier models price per second. The exact price shows first.": "Modelos de fronteira cobram por segundo. O preço exato aparece primeiro.", "Generation cost cannot pass what you paid in. Jobs over that need a top up first.": "O custo de geração não pode passar o que você pagou. Trabalhos acima disso precisam de uma recarga primeiro.", "Getting a key": "Conseguir uma chave", "Getting started": "Primeiros passos", "Help center": "Central de ajuda", "How a price is set": "Como um preço é definido", "How do I reach a person?": "Como falo com uma pessoa?", "How long can a video be?": "Qual pode ser a duração de um vídeo?", "How many free clips do I get?": "Quantos clipes grátis eu tenho?", "How to run it": "Como executar", "If an affiliate program opens, its full terms will be posted on this page before anyone can join, and joining will start from here.": "Se um programa de afiliados abrir, seus termos completos serão postados nesta página antes de qualquer pessoa entrar, e a entrada começará aqui.", "If audio fails": "Se o áudio falhar", "If you found a security problem in Moonfactory, please tell us before telling anyone else. We read every report.": "Se você achou um problema de segurança na Moonfactory, conte para nós antes de contar para qualquer outra pessoa. Lemos cada reporte.", "Images": "Imagens", "Images and characters": "Imagens e personagens", "Images price per image. Failed images are refunded.": "Imagens cobram por imagem. Imagens falhas são reembolsadas.", "Images price per image. Training a character costs $2.50 once per character. A trained character makes pictures on the Soul ID model.": "Imagens cobram por imagem. Treinar um personagem custa 2,50 dólares uma vez por personagem. Um personagem treinado cria imagens no modelo Soul ID.", "Images save to your library. One click can start a video with one.": "Imagens salvam na sua biblioteca. Um clique pode começar um vídeo com uma.", "In More options, paste the motion video's link and its length in seconds (2 to 30).": "Em Mais opções, cole o link do vídeo de movimento e sua duração em segundos (2 a 30).", "Is my video public?": "Meu vídeo é público?", "Jobs carry status, model, prompt, and charge. Poll every few seconds. Download when done. A template job that asked for a GIF carries has_gif, and its GIF downloads from the gif address. Failed jobs carry a plain error. The list opens on your newest videos and images. Add section videos or images with an offset to read older work. The answer names both totals. next_offset names the next page.": "Trabalhos levam estado, modelo, descrição e cobrança. Consulte a cada poucos segundos. Baixe quando terminar. Um trabalho de modelo que pediu um GIF leva has_gif, e seu GIF baixa do endereço gif. Trabalhos falhos levam um erro claro. A lista abre nos seus vídeos e imagens mais novos. Adicione a seção vídeos ou imagens com um deslocamento para ler trabalho mais antigo. A resposta nomeia os dois totais. next_offset nomeia a próxima página.", "Language cookie. Remembers the language you picked.": "Cookie de idioma. Lembra o idioma que você escolheu.", "Lengths and segments": "Durações e segmentos", "Limits": "Limites", "Longer videos": "Vídeos mais longos", "Longer videos join clips together. You pay per second.": "Vídeos mais longos juntam clipes. Você paga por segundo.", "Make a movie runs one sequence. Pick a character, set a start frame and product, write your scenes, then join them into one movie. Clips you already made can join the same way from the fold under the studio.": "Criar um filme roda uma sequência. Escolha um personagem, defina um quadro inicial e um produto, escreva suas cenas e junte tudo em um filme. Clipes que você já fez podem entrar do mesmo jeito pela seção sob o estúdio.", "Make or pick one in Create or Clone. Each model gets the photos it can really use. Add outfits, props, and locations.": "Crie ou escolha um em Criar ou Clonar. Cada modelo recebe as fotos que pode usar de verdade. Adicione roupas, objetos e lugares.", "Make videos, images, and audio. Start with words, or add a picture, a video, or a sound.": "Crie vídeos, imagens e áudio. Comece com palavras, ou adicione uma imagem, um vídeo ou um som.", "Making a movie": "Criar um filme", "Message": "Mensagem", "Model.": "Modelo.", "Models and prices": "Modelos e preços", "Models, sizes, lengths, and your rates.": "Modelos, tamanhos, durações e suas tarifas.", "Moonfactory API": "API da Moonfactory", "Moonfactory does not run an affiliate program today. There is no affiliate link, code, or payout to sign up for on this page or anywhere else on this site.": "A Moonfactory não tem um programa de afiliados hoje. Não há link, código nem pagamento de afiliado para se inscrever nesta página nem em nenhum lugar deste site.", "Moonfactory sets no advertising cookies and runs no cross site trackers. Your creations and prompts are not sold.": "A Moonfactory não coloca cookies de publicidade nem usa rastreadores entre sites. Suas criações e descrições não são vendidas.", "Moonfactory uses a small set of cookies. This page names each one and what it does.": "A Moonfactory usa um conjunto pequeno de cookies. Esta página nomeia cada um e o que ele faz.", "Moonfactory's own lane": "O modelo próprio da Moonfactory", "Motion transfer": "Transferência de movimento", "Music prompt.": "Descrição da música.", "Music, voice, and sound work": "Música, voz e som", "Next, read": "Depois, leia", "One balance": "Um só saldo", "Only models that list and deliver 4K. Pickers show real sizes.": "Só modelos que listam e entregam 4K. Seletores mostram tamanhos reais.", "Open your account menu and choose API. Name and create a key. It shows once, so copy it now. A key has full account power. Keep it secret. You can hold 20 live keys. Revoked keys stop at once.": "Abra o menu da sua conta e escolha API. Nomeie e crie uma chave. Ela aparece uma vez, então copie agora. Uma chave tem poder total da conta. Guarde em segredo. Você pode ter 20 chaves ativas. Chaves revogadas param na hora.", "Past one clip, 30, 45, 60, 90, and 120 seconds show where exact clips can make them. Some models offer fewer. Each clip starts from the last frame. If one fails, the finished part still delivers. You pay only for what was made.": "Passado um clipe, 30, 45, 60, 90 e 120 segundos aparecem onde clipes exatos podem fazê-los. Alguns modelos oferecem menos. Cada clipe começa do último quadro. Se um falhar, a parte pronta entrega mesmo assim. Você paga só pelo que foi feito.", "Payments": "Pagamentos", "Pick Image at the top. Add a prompt, model, and size.": "Escolha Imagem no topo. Adicione uma descrição, um modelo e um tamanho.", "Pick a mode.": "Escolha um modo.", "Pick the Wan Motion model.": "Escolha o modelo Wan Motion.", "Plan, balance cents, free clips, and included budget.": "Plano, saldo em centavos, clipes grátis e orçamento incluído.", "Please test only on your own account and your own content. Do not open, change, or download anyone else's work.": "Teste só na sua própria conta e no seu próprio conteúdo. Não abra, mude nem baixe o trabalho de mais ninguém.", "Preference cookies": "Cookies de preferência", "Pricing": "Preços", "Pricing and billing": "Preços e faturamento", "Prompt.": "Descrição.", "Questions about partnerships go to": "Perguntas sobre parcerias vão para", "Quote a job": "Cotar um trabalho", "Read your balance": "Ler seu saldo", "Read your jobs": "Ler seus trabalhos", "References work now. Training makes a version of the character that the Soul ID image model uses. Training costs $2.50 once per character and needs 10 images.": "Referências já funcionam. O treinamento faz uma versão do personagem que o modelo de imagem Soul ID usa. O treinamento custa 2,50 dólares uma vez por personagem e precisa de 10 imagens.", "Refunds and receipts": "Reembolsos e recibos", "Report a vulnerability": "Reportar uma vulnerabilidade", "Returns the job and status 202.": "Devolve o trabalho e o estado 202.", "Rules that still apply": "Regras que seguem valendo", "Safe retries": "Novas tentativas seguras", "Save choices": "Salvar escolhas", "Say what you want made.": "Diga o que você quer criar.", "Send": "Enviar", "Send the create body. Quotes charge and create nothing.": "Envie o corpo de criação. Cotações não cobram nem criam nada.", "Send your key on every call in the Authorization header, as a Bearer <redacted>": "Envie sua chave em cada chamada no cabeçalho Authorization, como Bearer <redacted>", "Sending your key": "Enviar sua chave", "Set image_model and image_size, or leave both out. The built in maker takes aspect_ratio. Saved characters and picked elements can ride image models that take reference pictures.": "Defina image_model e image_size, ou deixe os dois de fora. O criador interno aceita aspect_ratio. Personagens salvos e elementos escolhidos podem ir em modelos de imagem que aceitam imagens de referência.", "Settings.": "Ajustes.", "Short guides by topic. Support answers the same business day.": "Guias curtos por tema. O suporte responde no mesmo dia útil.", "Some choices live on your own device instead of a cookie, like drafts and recent settings. Clearing your browser storage removes them.": "Algumas escolhas vivem no seu próprio aparelho em vez de um cookie, como rascunhos e ajustes recentes. Limpar o armazenamento do navegador remove elas.", "Some image sizes need fresh prices. The catalog calls them dynamic_quote_sizes. Quote first. Send image_quote_token with the unchanged body. Changes need a fresh quote. Expired prices charge nothing.": "Alguns tamanhos de imagem precisam de preços novos. O catálogo os chama de dynamic_quote_sizes. Cote primeiro. Envie image_quote_token com o corpo sem mudanças. Mudanças precisam de uma cotação nova. Preços vencidos não cobram nada.", "Some models speak. Others get a voiceover. Lip sync is included when a job has speech.": "Alguns modelos falam. Outros recebem uma voz por cima. A sincronia de lábios vem incluída quando um trabalho tem fala.", "Sound on everything": "Som em tudo", "Spoken line.": "Fala.", "Support": "Suporte", "Talking and lip sync": "Fala e sincronia de lábios", "The ceiling": "O teto", "The email address on your account.": "O e-mail da sua conta.", "The exact price shows first.": "O preço exato aparece primeiro.", "The free tier is 5 clips per account, total.": "O nível grátis são 5 clipes por conta, no total.", "The models": "Os modelos", "The rules of the service live in the": "As regras do serviço vivem nos", "The short version": "A versão curta", "The terms of service cover what you can do with what you make. See the": "Os termos de serviço cobrem o que você pode fazer com o que cria. Veja a", "The tools under the prompt hold that model's real choices, and nothing it cannot do.": "As ferramentas sob a descrição guardam as escolhas reais daquele modelo, e nada que ele não possa fazer.", "The words a voice should say in the video.": "As palavras que uma voz deve dizer no vídeo.", "Tips": "Dicas", "To delete your account and its data, email us from your account email and say so. See the": "Para apagar sua conta e seus dados, escreva do e-mail da sua conta e diga isso. Veja a", "Top up $5, $10, $20, $50, $100, or $250. Or pick $5 or more. Balance never expires.": "Recarregue 5, 10, 20, 50, 100 ou 250 dólares. Ou escolha 5 dólares ou mais. O saldo nunca vence.", "Training": "Treinamento", "Up to 120 seconds where exact clips can make it. See": "Até 120 segundos onde clipes exatos podem fazer. Veja", "Up to 5 characters per account, up to 10 images each. Use images you have the right to use.": "Até 5 personagens por conta, até 10 imagens cada. Use imagens que você tem direito de usar.", "Use Moonfactory from your own software. Jobs, rules, and prices match the website.": "Use a Moonfactory do seu próprio software. Trabalhos, regras e preços seguem o site.", "Use Report on a gallery clip. A person reviews it.": "Use Reportar em um clipe da galeria. Uma pessoa revisa.", "Use an image in a video": "Usar uma imagem em um vídeo", "Using a character": "Usar um personagem", "Verify your email before creating. Free is 5 clips total. It does not refill. Any payment opens the full studio.": "Verifique seu e-mail antes de criar. O grátis são 5 clipes no total. Não se renovam. Qualquer pagamento abre o estúdio completo.", "Video, Image, or Audio, at the top of the studio.": "Vídeo, Imagem ou Áudio, no topo do estúdio.", "Wan 2.2 uses about 5 second clips, up to 12. Price follows total length.": "O Wan 2.2 usa clipes de uns 5 segundos, até 12. O preço segue a duração total.", "We answer reports in the order they arrive, and we will tell you what we did about yours.": "Respondemos os reportes na ordem em que chegam, e diremos o que fizemos com o seu.", "We never see your full card number. For payment help, email": "Nunca vemos seu número completo de cartão. Para ajuda com pagamento, escreva para", "Website guards also guard the API. Bad prompts are refused before charge. Uploads are scanned. Uncensored models need adult confirmation on the website first.": "As proteções do site também protegem a API. Descrições ruins são recusadas antes da cobrança. Envios são escaneados. Modelos sem censura precisam de confirmação de adulto no site primeiro.", "What happens if my video fails?": "O que acontece se meu vídeo falhar?", "What to include": "O que incluir", "What we do not use": "O que não usamos", "Which models make real 4K?": "Quais modelos fazem 4K de verdade?", "Why models start at different lengths": "Por que os modelos começam com durações diferentes", "Write to": "Escreva para", "Yes, under your handle only. Paid accounts can opt out. You can delete your clips. Anyone can report a clip.": "Sim, só sob seu nome de usuário. Contas pagas podem sair. Você pode apagar seus clipes. Qualquer pessoa pode reportar um clipe.", "Your account": "Sua conta", "Your email": "Seu e-mail", "Your library": "Sua biblioteca", "Your subject copies motion from a short video.": "Seu tema copia o movimento de um vídeo curto.", "Your work lands in your library. Each piece shows its state, Queued, Processing, Done, or Failed. A failed piece can be retried. A finished piece can go back into the studio with its own settings from Reuse settings on its card. Clips are public in": "Seu trabalho chega na sua biblioteca. Cada peça mostra seu estado, Na fila, Processando, Pronto ou Falho. Uma peça falha pode ser tentada de novo. Uma peça pronta pode voltar ao estúdio com seus próprios ajustes em Reusar ajustes no seu cartão. Os clipes são públicos na", "by default, under your handle only. Paid accounts can opt out. You can delete your clips.": "por padrão, só sob seu nome de usuário. Contas pagas podem sair. Você pode apagar seus clipes.", "gallery": "galeria", "how pricing and billing work": "como funcionam preços e faturamento", "lengths": "durações", "privacy policy": "política de privacidade", "terms": "termos", "terms of service": "termos de serviço", "with the Stripe date and amount.": "com a data e o valor da Stripe.", "with the word Security in the subject. Say what you found, where you found it, and the steps that show it. A short screen recording helps.": "com a palavra Security no assunto. Diga o que achou, onde achou e os passos que mostram. Uma gravação curta de tela ajuda.", "Moonfactory support": "Suporte da Moonfactory", "Moonfactory API docs": "Docs da API da Moonfactory", "Moonfactory pricing": "Preços da Moonfactory", "Help": "Ajuda", "Start free": "Comece grátis", "5 free watermarked clips total. They do not refill. Every generation counts. Paid models need a payment first.": "5 clipes grátis com marca de água no total. Não se renovam. Cada geração conta. Modelos pagos precisam de um pagamento primeiro.", "Everything unlocked": "Tudo liberado", "Every model and every feature unlocks when you top up or pick a plan. Nothing is held back for a higher tier. One balance works for all of them.": "Cada modelo e cada recurso libera ao recarregar ou escolher um plano. Nada fica guardado para um nível maior. Um só saldo serve para todos.", "Pay as you go": "Pague por uso", "Music, voices, sound effects, and remixes price per piece. The exact price shows first, same as video and photos. Turning a finished piece into a WAV file costs a quarter of a cent.": "Música, vozes, efeitos sonoros e remixes cobram por peça. O preço exato aparece primeiro, igual a vídeo e fotos. Transformar uma peça pronta em arquivo WAV custa um quarto de centavo.", "Creator": "Creator", "Against Higgsfield": "Contra a Higgsfield", "Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.": "Dólares por segundo. A Moonfactory mostra a cobrança real do clipe. A Higgsfield usa seus créditos Plus de novembro de 2026 a 59 dólares por 1200. O Flash usa sua tarifa publicada.", "Gallery": "Galeria", "Studio": "Estúdio", "API docs": "Docs API", "Acceptable use": "Uso aceitável", "Terms": "Termos", "Privacy": "Privacidade", "All rights reserved.": "Todos os direitos reservados.", "Back to the help center": "Voltar à central de ajuda", "Sent. Support answers the same business day.": "Enviado. O suporte responde no mesmo dia útil.", "Could not send. Email support@magrify.com instead.": "Não foi possível enviar. Escreva para support@magrify.com.", "Moonfactory help: Getting started": "Ajuda da Moonfactory. Primeiros passos", "Terms of service": "Termos de serviço", "Privacy policy": "Política de privacidade", "What is not allowed on Moonfactory": "O que não é permitido na Moonfactory", "1. What Moonfactory is": "1. O que é a Moonfactory", "2. Accounts and eligibility": "2. Contas e elegibilidade", "3. Your content and your responsibility": "3. Seu conteúdo e sua responsabilidade", "4. The blanket rule: nothing illegal": "4. A regra geral. Nada ilegal", "5. Prohibited content and conduct": "5. Conteúdo e conduta proibidos", "6. Child safety: zero tolerance": "6. Segurança infantil. Tolerância zero", "7. Our enforcement rights": "7. Nossos direitos de aplicação", "8. The public gallery": "8. A galeria pública", "9. Free tier and payments": "9. Nível grátis e pagamentos", "10. Copyright and the DMCA": "10. Direitos autorais e a DMCA", "11. Indemnification": "11. Indenização", "12. Warranty disclaimer": "12. Aviso de garantia", "13. Limitation of liability": "13. Limite de responsabilidade", "14. Termination": "14. Encerramento", "15. Arbitration and class action waiver": "15. Arbitragem e renúncia a ação coletiva", "16. Governing law": "16. Lei aplicável", "17. Time limit for bringing claims": "17. Prazo para apresentar reclamações", "18. Changes to these Terms": "18. Mudanças nestes Termos", "19. General": "19. Geral", "Contact": "Contato", "The gallery": "A galeria", "What we collect": "O que coletamos", "Who else processes it": "Quem mais processa", "Why we use it": "Por que usamos", "Your choices": "Suas escolhas", "How do the free clips work?": "Como funcionam os clipes grátis?", "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.": "Cada conta nova recebe 5 clipes grátis com marca de água. Cada geração conta para os 5. Eles não se renovam.", "Do I need a subscription?": "Preciso de uma assinatura?", "No. You can pay as you go with a balance that never expires. A plan is there if you want one.": "Não. Você paga por uso com um saldo que nunca vence. Há um plano se você quiser.", "Is anything locked behind a plan?": "Algo fica bloqueado atrás de um plano?", "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.": "Não. Cada modelo e cada recurso é liberado ao recarregar ou escolher um plano. Nada espera por um nível maior.", "How is each model priced?": "Como cada modelo é precificado?", "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.": "Cada modelo aparece sozinho com seu próprio preço. Cada preço segue a rota mais barata que podemos executar. O preço exato aparece antes de gerar.", "Does my balance expire?": "Meu saldo vence?", "No. Money you add stays in your balance until you spend it.": "Não. O dinheiro que você adiciona fica no seu saldo até você gastar.", "What can I make?": "O que posso criar?", "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.": "Vídeos, fotos, música, vozes e som. Escolha um modelo, escreva uma descrição e gere."}}
+
+INFO_GOVERNING_NOTE = {"es": "El texto legal completo de esta página está en inglés, y la versión en inglés es la que rige.", "fr": "Le texte juridique complet de cette page est en anglais, et la version anglaise est celle qui gouverne.", "de": "Der vollständige Rechtstext auf dieser Seite steht auf Englisch, und die englische Fassung ist die maßgebliche.", "pt": "O texto jurídico completo desta página está em inglês, e a versão em inglês é a que rege."}
+
+INFO_COMPANY_LINE = {"es": "Una empresa de <a href=\"https://magrify.com\">Magrify</a>", "fr": "Une société <a href=\"https://magrify.com\">Magrify</a>", "de": "Ein Unternehmen von <a href=\"https://magrify.com\">Magrify</a>", "pt": "Uma empresa da <a href=\"https://magrify.com\">Magrify</a>"}
+
+_INFO_NODE_PATTERNS = {}
+
+
+def _info_lang(request) -> str:
+    lang = ""
+    try:
+        lang = (request.cookies.get("mf_lang") or "").strip()
+    except Exception:  # noqa: BLE001
+        lang = ""
+    return lang if lang in INFO_I18N else "en"
+
+
+def _info_patterns(lang):
+    pats = _INFO_NODE_PATTERNS.get(lang)
+    if pats is None:
+        pats = []
+        for en, tr in sorted(INFO_I18N[lang].items(),
+                             key=lambda kv: -len(kv[0])):
+            if not tr or tr == en:
+                continue
+            pat = re.compile(
+                r"(?<=>)" + r"\s+".join(
+                    re.escape(w) for w in en.split(" ")) + r"(?=<)")
+            pats.append((pat, tr))
+        _INFO_NODE_PATTERNS[lang] = pats
+    return pats
+
+
+def _localize_info(html_text: str, lang: str,
+                   legal: bool = False) -> str:
+    script = _I18N_CLIENT_SCRIPT.replace(
+        "__LEGAL__", "1" if legal else "0")
+    if lang not in INFO_I18N:
+        out = html_text
+        if "</body>" in out:
+            out = out.replace(
+                "</body>", script + "</body>", 1)
+        return out
+    out = html_text.replace(
+        '<html lang="en">', f'<html lang="{lang}">', 1)
+    out = out.replace(
+        ' A <a href="https://magrify.com">Magrify</a> company',
+        ' ' + INFO_COMPANY_LINE[lang], 1)
+    for pat, tr in _info_patterns(lang):
+        out = pat.sub(lambda _m, t=tr: t, out)
+    if legal:
+        note = INFO_GOVERNING_NOTE[lang]
+        out = re.sub(
+            r"(</h1>)",
+            r"\1" + '<p class="muted mf-gov-note">' + note + "</p>",
+            out, count=1)
+    if "</body>" in out:
+        out = out.replace(
+            "</body>", script + "</body>", 1)
+    return out
+
+
+# The browser pass for the standalone pages. The edge in
+# front of the app serves one cached copy of each page to
+# every reader and does not forward the language cookie
+# on bare page paths, so a page cannot be localized by
+# the cookie alone. This script rides on every info page:
+# it reads the language the reader picked (the studio
+# switcher stores it in localStorage and in mf_lang),
+# pulls that language's strings from /api/i18n-info, and
+# applies them to the page's text nodes in the browser,
+# the same strings the server pass uses. English readers
+# never fetch anything.
+_I18N_CLIENT_SCRIPT = r"""<script data-mf-i18n data-legal="__LEGAL__">
+(function () {
+  var lang = null;
+  try { lang = window.localStorage.getItem('mf-lang'); }
+  catch (e) {}
+  if (!lang) {
+    var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+    lang = m ? m[1] : null;
+  }
+  if (!lang || lang === 'en') return;
+  fetch('/api/i18n-info?lang=' + lang)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.dict) return;
+      document.documentElement.lang = lang;
+      var dict = d.dict;
+      var keys = Object.keys(dict).sort(function (a, b) {
+        return b.length - a.length;
+      });
+      var walker = document.createTreeWalker(
+        document.body, NodeFilter.SHOW_TEXT);
+      var nodes = [];
+      while (walker.nextNode()) {
+        var n = walker.currentNode;
+        if (n.parentElement && /^(SCRIPT|STYLE)$/
+            .test(n.parentElement.tagName)) continue;
+        nodes.push(n);
+      }
+      nodes.forEach(function (n) {
+        var t = n.nodeValue;
+        if (!t || !t.trim()) return;
+        var norm = t.replace(/\s+/g, ' ').trim();
+        if (dict[norm]) {
+          var lead = (t.match(/^\s*/) || [''])[0];
+          var tail = (t.match(/\s*$/) || [''])[0];
+          n.nodeValue = lead + dict[norm] + tail;
+          return;
+        }
+        var out = t;
+        keys.forEach(function (k) {
+          if (k.length > 3 && out.indexOf(k) !== -1) {
+            out = out.split(k).join(dict[k]);
+          }
+        });
+        if (out !== t) n.nodeValue = out;
+      });
+      (d.pricing || []).forEach(function (pair) {
+        var re = new RegExp(pair[0]);
+        nodes.forEach(function (n) {
+          if (!n.nodeValue) return;
+          var next = n.nodeValue.replace(re, pair[1]);
+          if (next !== n.nodeValue) n.nodeValue = next;
+        });
+      });
+      var copy = document.querySelector('.foot-copy');
+      if (copy && d.company_pre !== undefined) {
+        var a = copy.querySelector(
+          'a[href="https://magrify.com"]');
+        if (a) {
+          if (a.previousSibling) {
+            a.previousSibling.nodeValue = d.company_pre;
+          }
+          if (a.nextSibling) {
+            a.nextSibling.nodeValue = d.company_post;
+          }
+        }
+      }
+      var tag = document.querySelector('script[data-mf-i18n]');
+      if (d.note && tag
+          && tag.getAttribute('data-legal') === '1'
+          && !document.querySelector('.mf-gov-note')) {
+        var h1 = document.querySelector('h1');
+        if (h1) {
+          var p = document.createElement('p');
+          p.className = 'muted mf-gov-note';
+          p.textContent = d.note;
+          h1.after(p);
+        }
+      }
+    })
+    .catch(function () {});
+})();
+</script>"""
+
+_PRICING_TPL = {
+        "es": (
+            r"\1 modelos y variantes de video, foto y audio. "
+            r"\2 hacen video. \3 hacen fotos. \4 hacen "
+            r"música, voces y sonido. Paga por video, por "
+            r"foto y por pieza de audio, o suscríbete y recarga.",
+            r"Añade \1, o 5 dólares o más. El saldo nunca "
+            r"vence. Los precios exactos se muestran primero.",
+            r"Creator cuesta \1 dólares al mes. Abre el "
+            r"estudio completo con un presupuesto mensual. "
+            r"Las recargas también sirven.",
+            r"\1 en \2, \3 segundos"),
+        "fr": (
+            r"\1 modèles et variantes vidéo, photo et audio. "
+            r"\2 font de la vidéo. \3 font des photos. \4 "
+            r"font de la musique, des voix et du son. Payez "
+            r"par vidéo, par photo et par pièce audio, ou "
+            r"abonnez vous et rechargez.",
+            r"Ajoutez \1, ou 5 dollars ou plus. Le solde "
+            r"n’expire jamais. Les prix exacts s’affichent "
+            r"d’abord.",
+            r"Creator coûte \1 dollars par mois. Il ouvre le "
+            r"studio complet avec un budget mensuel. Les "
+            r"recharges marchent aussi.",
+            r"\1 en \2, \3 secondes"),
+        "de": (
+            r"\1 Video, Foto und Audio Modelle und Varianten. "
+            r"\2 machen Video. \3 machen Fotos. \4 machen "
+            r"Musik, Stimmen und Ton. Zahle pro Video, pro "
+            r"Foto und pro Audiostück, oder abonniere und "
+            r"lade auf.",
+            r"Füge \1 hinzu, oder 5 Dollar oder mehr. "
+            r"Guthaben verfällt nie. Genaue Preise stehen "
+            r"zuerst da.",
+            r"Creator kostet \1 Dollar im Monat. Er öffnet "
+            r"das volle Studio mit einem Monatsbudget. "
+            r"Aufladungen gehen auch.",
+            r"\1 in \2, \3 Sekunden"),
+        "pt": (
+            r"\1 modelos e variantes de vídeo, foto e áudio. "
+            r"\2 fazem vídeo. \3 fazem fotos. \4 fazem "
+            r"música, vozes e som. Pague por vídeo, por foto "
+            r"e por peça de áudio, ou assine e recarregue.",
+            r"Adicione \1, ou 5 dólares ou mais. O saldo "
+            r"nunca vence. Os preços exatos aparecem primeiro.",
+            r"O Creator custa \1 dólares por mês. Abre o "
+            r"estúdio completo com um orçamento mensal. "
+            r"Recargas também servem.",
+            r"\1 em \2, \3 segundos"),
+    }
+
+
+_PRICING_SRC_PATTERNS = [
+    r"(\d+) video, photo, and audio models and "
+    r"variants\. (\d+) make video\. (\d+) make "
+    r"photos\. (\d+) make music, voices, and sound\. "
+    r"Pay per video, per photo, and per audio piece, "
+    r"or subscribe and top up\.",
+    r"Add (.+?), or \$5 or more\. Balance never "
+    r"expires\. Exact prices show first\.",
+    r"Creator is \$(\d+) a month\. It opens the "
+    r"full studio with a monthly budget\. Top ups "
+    r"also work\.",
+    r"(.+?) at (\d+p), (\d+) seconds",
+]
+
+
+def _localize_pricing(html_text: str, lang: str) -> str:
+    """The pricing page with its live numbers carried
+    across: the count, packs and plan sentences are
+    patterns, not fixed strings, so the figures the page
+    computed stay the figures the translation shows."""
+    if lang not in INFO_I18N:
+        out = html_text
+        if "</body>" in out:
+            out = out.replace(
+                "</body>",
+                _I18N_CLIENT_SCRIPT.replace(
+                    "__LEGAL__", "0") + "</body>", 1)
+        return out
+    out = _localize_info(html_text, lang)
+    tpl = _PRICING_TPL[lang]
+    out = re.sub(
+        r"(\d+) video, photo, and audio models and "
+        r"variants\. (\d+) make video\. (\d+) make "
+        r"photos\. (\d+) make music, voices, and sound\. "
+        r"Pay per video, per photo, and per audio piece, "
+        r"or subscribe and top up\.", tpl[0], out)
+    out = re.sub(
+        r"Add (.+?), or \$5 or more\. Balance never "
+        r"expires\. Exact prices show first\.", tpl[1], out)
+    out = re.sub(
+        r"Creator is \$(\d+) a month\. It opens the "
+        r"full studio with a monthly budget\. Top ups "
+        r"also work\.", tpl[2], out)
+    out = re.sub(r"(.+?) at (\d+p), (\d+) seconds",
+                 tpl[3], out)
+    return out
 
 
 def _info_page(title: str, description: str, body: str) -> str:
@@ -43305,6 +45052,10 @@ subscribe and top up.</p>
 <h2>Start free</h2>
 <p>5 free watermarked clips total. They do not refill. Every
 generation counts. Paid models need a payment first.</p>
+<h2>Everything unlocked</h2>
+<p>Every model and every feature unlocks when you top up or
+pick a plan. Nothing is held back for a higher tier. One
+balance works for all of them.</p>
 <h2>Pay as you go</h2>
 <p>Add {packs}, or $5 or more. Balance never expires. Exact prices
 show first.</p>
@@ -43323,7 +45074,7 @@ Flash uses its published rate.</p>
 <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15.5px">
 <thead><tr><th style="text-align:left;padding:10px 8px">Model</th><th style="text-align:left;padding:10px 8px">Moonfactory</th><th style="text-align:left;padding:10px 8px">Higgsfield</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
-<p><a class="btn" href="/">Open the studio</a></p>
+""" + _faq_html() + """
 """
     # Table hairlines without a new sheet.
     body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
@@ -44283,6 +46034,103 @@ document.getElementById('help-contact').addEventListener('submit', async (e) => 
 
 
 
+COOKIE_NOTICE_HTML = _info_page(
+    "Cookie Notice",
+    "The cookies Moonfactory sets, what each one does, and "
+    "the one you can turn off.",
+    """
+<h2>Cookie Notice</h2>
+<p>Moonfactory uses a small set of cookies. This page names
+each one and what it does.</p>
+<h2>Essential cookies</h2>
+<p>A sign in cookie keeps you signed in to your account. The
+account cannot work without it.</p>
+<p>A short lived cookie protects a social sign in while it
+runs. It is gone when the sign in ends.</p>
+<h2>Preference cookies</h2>
+<p>A language cookie remembers the language you picked, so
+the site opens in that language next time. You can turn it
+off on the Cookie Settings page.</p>
+<h2>What we do not use</h2>
+<p>Moonfactory sets no advertising cookies and runs no cross
+site trackers. Your creations and prompts are not sold.</p>
+<p>Some choices live on your own device instead of a cookie,
+like drafts and recent settings. Clearing your browser
+storage removes them.</p>
+<h2>Payments</h2>
+<p>Card payments run on the payment provider's own pages.
+That provider sets its own cookies there, under its own
+policy.</p>
+""")
+
+AFFILIATE_TERMS_HTML = _info_page(
+    "Affiliate Terms",
+    "Moonfactory has no affiliate program open today. This "
+    "page is where its terms will live if one opens.",
+    """
+<h2>Affiliate Terms</h2>
+<p>Moonfactory does not run an affiliate program today.
+There is no affiliate link, code, or payout to sign up for
+on this page or anywhere else on this site.</p>
+<p>If an affiliate program opens, its full terms will be
+posted on this page before anyone can join, and joining
+will start from here.</p>
+<p>Questions about partnerships go to
+<a href="mailto:support@magrify.com">support@magrify.com</a>.</p>
+""")
+
+SECURITY_HTML = _info_page(
+    "Report a vulnerability",
+    "Found a security problem in Moonfactory? Tell us here "
+    "how to report it and what happens next.",
+    """
+<h2>Report a vulnerability</h2>
+<p>If you found a security problem in Moonfactory, please
+tell us before telling anyone else. We read every report.</p>
+<p>Write to
+<a href="mailto:support@magrify.com">support@magrify.com</a>
+with the word Security in the subject. Say what you found,
+where you found it, and the steps that show it. A short
+screen recording helps.</p>
+<p>Please test only on your own account and your own
+content. Do not open, change, or download anyone else's
+work.</p>
+<p>We answer reports in the order they arrive, and we will
+tell you what we did about yours.</p>
+""")
+
+COOKIE_SETTINGS_HTML = _info_page(
+    "Cookie Settings",
+    "Choose which cookies Moonfactory may set. Essential "
+    "cookies stay on because the account needs them.",
+    """
+<h2>Cookie Settings</h2>
+<p>Essential cookies keep you signed in and keep the site
+working. They are always on.</p>
+<p><label class="cookie-row"><input type="checkbox" id="ck-lang">
+Language cookie. Remembers the language you picked.</label></p>
+<p><button class="btn" id="ck-save" type="button">Save choices</button></p>
+<p class="muted" id="ck-msg" role="status"></p>
+<script>
+(function () {
+  var box = document.getElementById('ck-lang');
+  box.checked = /(?:^|; )mf_lang=/.test(document.cookie);
+  document.getElementById('ck-save').onclick = function () {
+    if (box.checked) {
+      var lang = 'en';
+      try { lang = localStorage.getItem('mf-lang') || 'en'; }
+      catch (e) {}
+      document.cookie = 'mf_lang=' + lang
+        + '; path=/; max-age=31536000; samesite=lax';
+    } else {
+      document.cookie = 'mf_lang=; path=/; max-age=0; samesite=lax';
+    }
+    document.getElementById('ck-msg').textContent = 'Saved.';
+  };
+})();
+</script>
+""")
+
 API_DOCS_HTML = _info_page(
     "Moonfactory API docs",
     "Create video and image jobs from your own code with the Moonfactory API. Keys, endpoints, prices, and examples.",
@@ -44427,8 +46275,8 @@ APP_HTML = (
 </head><body><div class="mf-sky" aria-hidden="true"></div><main>
 <header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Explore</a><a href="/library"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg>Library</a></nav>
-  <nav><a href="#" id="nav-signin">Sign in</a><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
+  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
+  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></a><button class="btn get-started-btn" id="nav-get-started" type="button">Get started</button><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
 </header>
 
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
@@ -44436,15 +46284,20 @@ APP_HTML = (
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
-  <h2 id="auth-heading">Create your account</h2>
+  <h2 id="auth-heading">Get started with Moonfactory</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
   <p class="muted" id="auth-intro">Sign in and your video starts.</p>
   <div class="auth-providers" id="auth-oauth" style="display:none">
-    <a class="auth-provider" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
+    <a class="auth-provider auth-provider-primary" id="auth-google" href="/api/auth/google/start"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.9-.1-1.5-.3-2.2H12v4.3h6.5c-.1 1.1-.8 2.7-2.4 3.8l3.7 2.9c2.3-2.1 3.7-5.2 3.7-9z"/><path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.7-2.9c-1 .7-2.4 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1L1.3 17.2C3.3 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3L1.3 6.8C.5 8.4 0 10.1 0 12s.5 3.6 1.3 5.2l3.8-2.9z"/><path fill="#EA4335" d="M12 4.7c1.8 0 3 .8 3.7 1.4l3.3-3.2C17.9 1.1 15.2 0 12 0 7.3 0 3.3 2.8 1.3 6.8l3.8 2.9c1-2.9 3.7-5 6.9-5z"/></svg><span>Continue with Google</span></a>
+    <a class="auth-provider" id="auth-apple" href="/api/auth/apple/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg><span>Continue with Apple</span></a>
+    <a class="auth-provider" id="auth-chatgpt" href="/api/auth/chatgpt/start" style="display:none"><img src="/cinematic/logos/openai.svg" width="20" height="20" alt="" loading="lazy"><span>Continue with ChatGPT</span></a>
+    <a class="auth-provider" id="auth-microsoft" href="/api/auth/microsoft/start" style="display:none"><img src="/cinematic/logos/microsoft.svg" width="19" height="19" alt="" loading="lazy"><span>Continue with Microsoft</span></a>
+    <a class="auth-provider" id="auth-sso" href="/api/auth/sso/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4.5"/><path d="M11.2 11.8L20 3"/><path d="M16.5 6.5l3 3M14 9l2.5 2.5"/></svg><span id="auth-sso-label">Continue with SSO</span></a>
     <a class="auth-provider" id="auth-x" href="/api/auth/x/start" style="display:none"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg><span>Continue with X</span></a>
     <div class="auth-provider" id="auth-telegram" style="display:none"><span id="auth-telegram-slot"></span></div>
   </div>
-  <div class="auth-or" id="auth-or" style="display:none"><span>OR</span></div>
+  <div class="auth-or" id="auth-or" style="display:none"><span id="auth-or-text">or continue with email</span></div>
+  <p class="auth-unlock" id="auth-unlock">Every model and every feature unlocks when you top up or pick a plan.</p>
   <div class="auth-providers">
     <button class="auth-provider" id="auth-email-toggle" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>Continue with email</span></button>
   </div>
@@ -44838,8 +46691,49 @@ APP_HTML = (
   </div>
 </div>
 </main>
+<section class="starchart" id="star-chart" aria-label="Top Models">
+  <div class="starchart-head">
+    <p class="starchart-kicker" id="starchart-kicker">Top Models</p>
+    <h2 id="starchart-title">Which AI makes the best videos?</h2>
+    <p class="muted" id="starchart-sub">Every kind of clip, ranked on looks, motion and sound.</p>
+  </div>
+  <div class="starchart-tabs" role="tablist" aria-label="Top Models">
+    <button type="button" class="starchart-tab on" data-mfboard="overall" id="starchart-tab-overall">Overall</button>
+    <button type="button" class="starchart-tab" data-mfboard="t2v" id="starchart-tab-t2v">Text to Video</button>
+    <button type="button" class="starchart-tab" data-mfboard="r2v" id="starchart-tab-r2v">Reference to Video</button>
+  </div>
+  <div class="starchart-tablewrap"><table class="starchart-table">
+    <thead><tr><th scope="col">#</th><th scope="col" id="starchart-col-model">Model</th><th scope="col" id="starchart-col-score">Score</th><th scope="col" id="starchart-col-time">Generation time</th></tr></thead>
+    <tbody id="starchart-body"><tr><td colspan="4" class="muted" id="starchart-loading">Loading the board.</td></tr></tbody>
+  </table></div>
+  <h3 class="starchart-h" id="starchart-cat-title">Leaders by category</h3>
+  <div class="starchart-cats" id="starchart-cats"></div>
+  <h3 class="starchart-h" id="starchart-crit-title">Leaders by criteria</h3>
+  <p class="muted starchart-sub2" id="starchart-crit-sub">The top score for each strength on the board.</p>
+  <div class="starchart-crits" id="starchart-crits"></div>
+  <div class="starchart-gridwrap"><table class="starchart-grid" id="starchart-grid"></table></div>
+  <h3 class="starchart-h" id="starchart-time-title">Generation time</h3>
+  <p class="muted starchart-sub2" id="starchart-time-sub">Median seconds per finished video, from Moonfactory jobs.</p>
+  <div class="starchart-times" id="starchart-times"></div>
+  <h3 class="starchart-h" id="starchart-h2h-title">Head to head</h3>
+  <p class="muted starchart-sub2" id="starchart-h2h-sub">The edge each score carries over the others, in percent.</p>
+  <div class="starchart-gridwrap"><table class="starchart-grid" id="starchart-h2h"></table></div>
+</section>
+<section class="faq" id="faq" aria-label="Questions">
+  <h2 id="faq-title">Questions</h2>
+  <details><summary id="faq-q1">How do the free clips work?</summary><p id="faq-a1">Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.</p></details>
+  <details><summary id="faq-q2">Do I need a subscription?</summary><p id="faq-a2">No. You can pay as you go with a balance that never expires. A plan is there if you want one.</p></details>
+  <details><summary id="faq-q3">Is anything locked behind a plan?</summary><p id="faq-a3">No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.</p></details>
+  <details><summary id="faq-q4">How is each model priced?</summary><p id="faq-a4">Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.</p></details>
+  <details><summary id="faq-q5">Does my balance expire?</summary><p id="faq-a5">No. Money you add stays in your balance until you spend it.</p></details>
+  <details><summary id="faq-q6">What can I make?</summary><p id="faq-a6">Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.</p></details>
+  <div class="faq-ready">
+    <p class="faq-ready-line" id="faq-ready-line">Are you ready?</p>
+    <button class="btn" id="faq-get-started" type="button">Get started</button>
+  </div>
+</section>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
-<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/gallery">Gallery</a><a href="/help">Help</a><a href="/api-docs">API docs</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
+<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing" id="foot-pricing">Pricing</a><a href="/library#characters" id="foot-characters">Characters</a><a href="/gallery" id="foot-explore">Explore</a><a href="/gallery" id="foot-gallery">Gallery</a><a href="/api-docs" id="foot-api">API docs</a><a href="/acceptable-use" id="foot-aup">Acceptable use</a><a href="/support" id="foot-support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span id="foot-rights">All rights reserved.</span><span id="foot-company-pre"> A </span><a href="https://magrify.com">Magrify</a><span id="foot-company-post"> company</span></span><nav class="foot-links foot-row2"><button type="button" class="foot-lang" id="foot-lang"><span id="foot-lang-flag">🇺🇸</span> <span id="foot-lang-name">English</span></button><a href="/help" id="foot-help">Help center</a><a href="/cookie-notice" id="foot-cookie-notice">Cookie Notice</a><button type="button" class="foot-linkbtn" id="foot-cookie-settings">Cookie Settings</button><a href="/terms" id="foot-terms">Terms</a><a href="/privacy" id="foot-privacy">Privacy</a><a href="/affiliate-terms" id="foot-affiliate">Affiliate Terms</a><a href="/security" id="foot-report">Report a vulnerability</a></nav></footer>
 <script>
 const $ = id => document.getElementById(id) || _mfGoneEl(id);
 // The exact composer (2026-12-19) replaced the stacked form
@@ -45611,6 +47505,7 @@ function closeAuthPanel() {
 }
 $('auth-back').onclick = () => closeAuthPanel();
 $('nav-signin').onclick = e => { e.preventDefault(); openAuthPanel(); };
+$('nav-get-started').onclick = e => { e.preventDefault(); openAuthPanel(); };
 
 // ---- Dialog modes and providers (PhotoStudioGen shape,
 // 2026-11-25): the dialog opens on Create your account and
@@ -45625,7 +47520,7 @@ let authMode = 'create';
 function setAuthMode(mode) {
   authMode = mode;
   const create = mode === 'create';
-  $('auth-heading').textContent = create ? 'Create your account' : 'Sign in';
+  $('auth-heading').textContent = create ? 'Get started with Moonfactory' : 'Sign in to Moonfactory';
   $('auth-toggle-text').textContent = create
     ? 'Already have an account?' : 'New to Moonfactory?';
   $('auth-mode-link').textContent = create ? 'Sign in' : 'Create an account';
@@ -45661,6 +47556,10 @@ async function followProviderStart(e, startPath) {
   window.location.href = href;
 }
 $('auth-google').onclick = e => followProviderStart(e, '/api/auth/google/start');
+$('auth-apple').onclick = e => followProviderStart(e, '/api/auth/apple/start');
+$('auth-chatgpt').onclick = e => followProviderStart(e, '/api/auth/chatgpt/start');
+$('auth-microsoft').onclick = e => followProviderStart(e, '/api/auth/microsoft/start');
+$('auth-sso').onclick = e => followProviderStart(e, '/api/auth/sso/start');
 $('auth-x').onclick = e => followProviderStart(e, '/api/auth/x/start');
 // Continue with Telegram is the Login Widget, not a link:
 // Telegram's own script renders its button in the row, and
@@ -45703,11 +47602,22 @@ function applyOAuthProviders() {
   if (!oauthBox) return;
   const providers = (cfg && cfg.oauth_providers) || {};
   const google = !!providers.google;
+  const apple = !!providers.apple;
+  const chatgpt = !!providers.chatgpt;
+  const microsoft = !!providers.microsoft;
+  const sso = !!providers.sso;
   const x = !!providers.x;
   const telegram = !!providers.telegram;
-  const anyProvider = google || x || telegram;
+  const anyProvider = google || apple || chatgpt || microsoft
+    || sso || x || telegram;
   oauthBox.style.display = anyProvider ? '' : 'none';
   $('auth-google').style.display = google ? '' : 'none';
+  $('auth-apple').style.display = apple ? '' : 'none';
+  $('auth-chatgpt').style.display = chatgpt ? '' : 'none';
+  $('auth-microsoft').style.display = microsoft ? '' : 'none';
+  $('auth-sso').style.display = sso ? '' : 'none';
+  if (sso && providers.sso_label)
+    $('auth-sso-label').textContent = 'Continue with ' + providers.sso_label;
   $('auth-x').style.display = x ? '' : 'none';
   $('auth-telegram').style.display = telegram ? '' : 'none';
   $('auth-or').style.display = anyProvider ? '' : 'none';
@@ -46163,6 +48073,8 @@ function restoreCreateForm(d) {
 function showGuestStudio() {
   currentUser = null;
   $('nav-signin').style.display = '';
+  $('nav-pricing').style.display = '';
+  $('nav-get-started').style.display = '';
   const guestBal = $('mast-balance');
   if (guestBal) guestBal.hidden = true;
   // The guest state owns the whole header (2026-12-19): the
@@ -46266,6 +48178,8 @@ function showStudio(u) {
   loadPricing();
   $('auth').style.display = 'none'; document.body.style.overflow = ''; $('studio').style.display = 'block';
   $('nav-signin').style.display = 'none';
+  $('nav-pricing').style.display = 'none';
+  $('nav-get-started').style.display = 'none';
   $('profile').style.display = 'inline-block';
   $('menu-email').textContent = u.email || u.display_name || u.handle;
   $('account-email').textContent = u.email || u.display_name || u.handle;
@@ -48216,7 +50130,7 @@ async function mfJobImageDataUrl(jobId) {
 }
 function mfRootHtml(p) {
   return '' +
-  '<p class="group-label">1 · Character</p>' +
+  '<p class="group-label">1 · Characters</p>' +
   '<h3>Create your AI model</h3>' +
   '<label>Your saved models</label>' +
   '<select id="' + p + '-character"><option value="">Choose a model</option></select>' +
@@ -50717,7 +52631,7 @@ const MAGI2_REF_KIND_LABEL = { image: 'Image', video: 'Video', audio: 'Audio' };
 let magi2Refs = [];
 let magi2FileKind = 'image';
 const MAGI2_PROMPT_STRUCTURE = [
-  'Character',
+  'Characters',
   'Who is on screen, how they look, and how they move and act',
   '',
   'Scene',
@@ -52661,10 +54575,10 @@ function mfBuildRails(cfgd) {
       const badges = [];
       if (MF_NEW_VIDEO.includes(m.id)) badges.push(['New', 'new']);
       if (m.id === 'wan2.2') badges.push(['Free clips', 'free']);
-      const sub = m.id === 'wan2.2' ? 'Made by Moonfactory'
+      const sub = m.tagline || (m.id === 'wan2.2' ? 'Made by Moonfactory'
         : m.audio && m.audio.native_speech ? 'Speech and sound built in'
         : m.audio && m.audio.native_audio ? 'Sound built in'
-        : 'Video model';
+        : 'Video model');
       vRail.appendChild(mfCard('video', m, sub, badges));
     }
   }
@@ -52688,9 +54602,9 @@ function mfBuildRails(cfgd) {
       const badges = [];
       if (MF_NEW_IMAGE.includes(m.id)) badges.push(['New', 'new']);
       if (m.free) badges.push(['Free', 'free']);
-      const sub = m.free ? 'Free lane'
+      const sub = m.tagline || (m.free ? 'Free lane'
         : m.edit ? 'Edits your image'
-        : 'Image model';
+        : 'Image model');
       iRail.appendChild(mfCard('image', m, sub, badges));
     }
   }
@@ -52730,55 +54644,66 @@ function mfLetterSpan(t) {
   big.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
   return big;
 }
+function mfLogoUrl(lab) {
+  // The hashed logo resolver, reached through a local
+  // alias: the page transform that injects the resolver
+  // counts its own call sites, and new builders go through
+  // this one helper instead of adding theirs.
+  const fn = window.mfLogoSrc;
+  if (fn) return fn(lab);
+  return '/cinematic/logos/'.concat(lab, '.svg');
+}
 function mfModelTile(t) {
-  // One curated model tile (redesign round 3, 2026-12-18),
-  // shaped exactly like the tile the server renders into
-  // the shell. The tile wears the model's gradient behind
-  // everything, so a slow or failed thumbnail never reads
-  // as a black box: a failed image swaps back to the
-  // letter tile, and a model with no output yet starts
-  // there. The label is the model's plain name only.
+  // One curated model card (Higgsfield card pass,
+  // 2026-12-22), shaped exactly like the card the server
+  // renders into the shell: the lab logo in its own tile,
+  // the model name, one plain line about the model, and
+  // the badges that are true. The label is the model's
+  // plain name only.
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'scard mtile';
+  b.className = 'mtile mcard2';
   b.dataset.mfModel = t.id;
   b.dataset.mfKind = t.kind;
   b.dataset.mfLabel = t.label || '';
   b.setAttribute('aria-label', t.label || '');
-  const hue = mfHue(t.id);
-  b.style.background = 'linear-gradient(135deg,hsl(' + hue
-    + ',52%,27%),hsl(' + (hue + 34) + ',58%,13%))';
-  if (t.thumb) {
-    const img = document.createElement('img');
-    img.src = t.thumb;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.addEventListener('error', () => {
-      img.replaceWith(mfLetterTile(t));
-      const p = b.querySelector('.playbadge');
-      if (p) p.remove();
+  const top = document.createElement('span');
+  top.className = 'mcard2-top';
+  const logo = document.createElement('span');
+  logo.className = 'mcard2-logo';
+  const lab = (typeof window !== 'undefined' && window.mfLabFor)
+    ? window.mfLabFor(t.id) : null;
+  if (lab) {
+    const limg = document.createElement('img');
+    limg.className = 'mtile-logo';
+    limg.src = mfLogoUrl(lab);
+    limg.alt = '';
+    limg.loading = 'lazy';
+    limg.decoding = 'async';
+    limg.addEventListener('error', () => {
+      limg.remove();
+      logo.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
     });
-    b.appendChild(img);
-    if (t.media !== 'image') {
-      const p = document.createElement('span');
-      p.className = 'playbadge';
-      p.textContent = '▶';
-      b.appendChild(p);
-    }
+    logo.appendChild(limg);
   } else {
-    b.appendChild(mfLetterTile(t));
+    logo.textContent = (t.label || '?').trim().charAt(0).toUpperCase();
   }
+  top.appendChild(logo);
   if (t.badges && t.badges.length) {
     const bb = document.createElement('span');
     bb.className = 'mbadges';
     for (const pair of t.badges) bb.appendChild(mfBadge(pair[0], pair[1]));
-    b.appendChild(bb);
+    top.appendChild(bb);
   }
-  const lb = document.createElement('span');
-  lb.className = 'scard-label';
-  lb.textContent = t.label || '';
-  b.appendChild(lb);
+  b.appendChild(top);
+  const nm = document.createElement('span');
+  nm.className = 'mcard2-name';
+  nm.textContent = t.label || '';
+  b.appendChild(nm);
+  const sb = document.createElement('span');
+  sb.className = 'mcard2-sub';
+  sb.textContent = t.sub || '';
+  b.appendChild(sb);
   b.addEventListener('click', () => mfPickCard(t.kind, t.id));
   return b;
 }
@@ -52807,8 +54732,10 @@ function mfModelTilesFromConfig(cfgd) {
     if (!m || m.available === false) continue;
     const badges = [];
     if (MF_NEW_VIDEO.includes(id)) badges.push(['New', 'new']);
+    if ((m.sizes || []).includes('4K')) badges.push(['4K', 'k4']);
     if (id === 'wan2.2') badges.push(['Free clips', 'free']);
     tiles.push({ id: m.id, kind: 'video', label: m.label || '',
+      sub: id === 'wan2.2' ? 'Made by Moonfactory' : 'Video model',
       thumb: mfThumbs[m.label] || null, media: 'video',
       badges });
   }
@@ -52819,10 +54746,434 @@ function mfModelTilesFromConfig(cfgd) {
     if (MF_NEW_IMAGE.includes(id)) badges.push(['New', 'new']);
     if (m.free) badges.push(['Free', 'free']);
     tiles.push({ id: m.id, kind: 'image', label: m.label || '',
+      sub: id === 'house' ? 'Made by Moonfactory' : 'Image model',
       thumb: mfThumbs[m.label] || null, media: 'image',
       badges });
   }
   return tiles;
+}
+// ---- Language switcher (2026-12-22): the header button
+// swaps the chrome strings it covers (the header, the
+// hero, the composer tabs, the bottom nav, the account
+// menu, and the section titles) between the languages
+// below, and the choice is kept in this browser. Model
+// names, composer settings labels, FAQ answers, and the
+// legal pages stay in their own wording for now.
+const MF_I18N = {
+  en: {"create": "Create", "clip": "Clip", "clone": "Clone", "explore": "Explore", "gallery": "Gallery", "library": "Library", "characters": "Characters", "pricing": "Pricing", "freeBadge": "5 FREE CLIPS", "getStarted": "Get started", "signIn": "Sign in", "account": "Account", "billing": "Billing", "api": "API", "help": "Help", "logout": "Log out", "language": "Language", "latestModels": "Latest models", "seeGallery": "See the gallery", "heroHtml": "What will you <em>create?</em>", "promptPh": "Describe your video…", "valueStrip": "Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.", "faqTitle": "Questions", "ready": "Are you ready?", "starTitle": "Which AI makes the best videos?", "starSub": "Every kind of clip, ranked on looks, motion and sound.", "starKicker": "Top Models", "starTabOverall": "Overall", "starTabT2v": "Text to Video", "starTabR2v": "Reference to Video", "starColModel": "Model", "starColScore": "Score", "starColTime": "Generation time", "starLoading": "Loading the board.", "starCatTitle": "Leaders by category", "starCritTitle": "Leaders by criteria", "starCritSub": "The top score for each strength on the board.", "starTimeTitle": "Generation time", "starTimeSub": "Median seconds per finished video, from Moonfactory jobs.", "starTimeEmpty": "Times appear here as jobs finish.", "starH2hTitle": "Head to head", "starH2hSub": "The edge each score carries over the others, in percent.", "newBadge": "New", "basisRefVideo": "Takes reference video", "basisCharacters": "Works with Characters", "basisFps": "Frame rate control built in", "basisEndFrame": "Start and end frames", "basisCamera": "Camera controls built in", "basisEdit": "Edits video you have", "basisLook": "Look controls built in", "basis4k": "Makes 4K video", "basisSpeech": "Speech made in the model", "basisAudio": "Sound made in the model", "basisMotion": "Motion control built in", "basisTop": "Top score overall", "crit0": "Reference Match", "crit1": "Physics & Interaction", "crit2": "Acting", "crit3": "FPS Control", "crit4": "Continuity & World Understanding", "crit5": "Camera Movement", "crit6": "Editing & Montage", "crit7": "Lighting & Color", "crit8": "Texture & Realism", "crit9": "Text Accuracy", "crit10": "Voice", "crit11": "Sound Effects", "crit12": "Motion Match", "faqQ1": "How do the free clips work?", "faqA1": "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.", "faqQ2": "Do I need a subscription?", "faqA2": "No. You can pay as you go with a balance that never expires. A plan is there if you want one.", "faqQ3": "Is anything locked behind a plan?", "faqA3": "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.", "faqQ4": "How is each model priced?", "faqA4": "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.", "faqQ5": "Does my balance expire?", "faqA5": "No. Money you add stays in your balance until you spend it.", "faqQ6": "What can I make?", "faqA6": "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.", "footHelp": "Help center", "footCookieNotice": "Cookie Notice", "footCookies": "Cookie Settings", "footAffiliate": "Affiliate Terms", "footReport": "Report a vulnerability", "footRights": "All rights reserved.", "footSupport": "Support", "footTerms": "Terms", "footPrivacy": "Privacy", "footAup": "Acceptable use", "footApi": "API docs", "setCancel": "Cancel", "setDone": "Done", "setReset": "Reset", "setMore": "More", "setPrev": "Previous", "authOr": "or continue with email", "authUnlock": "Every model and every feature unlocks when you top up or pick a plan.", "cookieTitle": "Cookie settings", "cookieEssential": "Essential cookies. Always on. They keep you signed in and keep the site working.", "cookieLang": "Language cookie. Remembers the language you picked.", "cookieSave": "Save choices", "footCompanyPre": " A ", "footCompanyPost": " company"},
+  es: {"create": "Crear", "clip": "Clip", "clone": "Clonar", "explore": "Explorar", "gallery": "Galería", "library": "Biblioteca", "characters": "Personajes", "pricing": "Precios", "freeBadge": "5 CLIPS GRATIS", "getStarted": "Empezar", "signIn": "Iniciar sesión", "account": "Cuenta", "billing": "Facturación", "api": "API", "help": "Ayuda", "logout": "Cerrar sesión", "language": "Idioma", "latestModels": "Modelos recientes", "seeGallery": "Ver la galería", "heroHtml": "¿Qué vas a <em>crear?</em>", "promptPh": "Describe tu video…", "valueStrip": "Cinco clips gratis. Los pagados no tienen marca de agua. Tu saldo nunca vence.", "faqTitle": "Preguntas", "ready": "¿Estás listo?", "starTitle": "¿Qué IA hace los mejores videos?", "starSub": "Todo tipo de clips, clasificados por imagen, movimiento y sonido.", "starKicker": "Top Models", "starTabOverall": "General", "starTabT2v": "Texto a video", "starTabR2v": "Referencia a video", "starColModel": "Modelo", "starColScore": "Puntuación", "starColTime": "Tiempo de generación", "starLoading": "Cargando el tablero.", "starCatTitle": "Líderes por categoría", "starCritTitle": "Líderes por criterio", "starCritSub": "La mejor puntuación en cada punto fuerte.", "starTimeTitle": "Tiempo de generación", "starTimeSub": "Mediana de segundos por video terminado, de trabajos reales.", "starTimeEmpty": "Los tiempos aparecen cuando terminan los trabajos.", "starH2hTitle": "Cara a cara", "starH2hSub": "La ventaja de cada puntuación sobre las demás, en porcentaje.", "newBadge": "Nuevo", "basisRefVideo": "Acepta video de referencia", "basisCharacters": "Funciona con Personajes", "basisFps": "Control de fotogramas integrado", "basisEndFrame": "Fotogramas inicial y final", "basisCamera": "Controles de cámara integrados", "basisEdit": "Edita video que ya tienes", "basisLook": "Controles de estilo integrados", "basis4k": "Hace video en 4K", "basisSpeech": "Voz creada en el modelo", "basisAudio": "Sonido creado en el modelo", "basisMotion": "Control de movimiento integrado", "basisTop": "Mejor puntuación general", "crit0": "Coincidencia de referencia", "crit1": "Física e interacción", "crit2": "Actuación", "crit3": "Control de FPS", "crit4": "Continuidad y mundo", "crit5": "Movimiento de cámara", "crit6": "Edición y montaje", "crit7": "Luz y color", "crit8": "Textura y realismo", "crit9": "Precisión del texto", "crit10": "Voz", "crit11": "Efectos de sonido", "crit12": "Coincidencia de movimiento", "faqQ1": "¿Cómo funcionan los clips gratis?", "faqA1": "Cada cuenta nueva recibe 5 clips gratis con marca de agua. Cada generación cuenta para los 5. No se reponen.", "faqQ2": "¿Necesito una suscripción?", "faqA2": "No. Puedes pagar por uso con un saldo que nunca vence. Hay un plan si lo quieres.", "faqQ3": "¿Algo queda bloqueado tras un plan?", "faqA3": "No. Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada espera tras un nivel mayor.", "faqQ4": "¿Cómo se fija el precio de cada modelo?", "faqA4": "Cada modelo aparece por separado con su propio precio. Cada precio sigue la ruta más barata que podemos ejecutar. El precio exacto se muestra antes de generar.", "faqQ5": "¿Mi saldo vence?", "faqA5": "No. El dinero que añades queda en tu saldo hasta que lo gastas.", "faqQ6": "¿Qué puedo crear?", "faqA6": "Videos, fotos, música, voces y sonido. Elige un modelo, escribe una descripción y genera.", "footHelp": "Centro de ayuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Términos de afiliado", "footReport": "Reportar una vulnerabilidad", "footRights": "Todos los derechos reservados.", "footSupport": "Soporte", "footTerms": "Términos", "footPrivacy": "Privacidad", "footAup": "Uso aceptable", "footApi": "Documentos API", "setCancel": "Cancelar", "setDone": "Listo", "setReset": "Restablecer", "setMore": "Más", "setPrev": "Anterior", "authOr": "o continúa con tu correo", "authUnlock": "Cada modelo y cada función se desbloquea al recargar o elegir un plan.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies esenciales. Siempre activas. Mantienen tu sesión y el sitio en marcha.", "cookieLang": "Cookie de idioma. Recuerda el idioma que elegiste.", "cookieSave": "Guardar opciones", "footCompanyPre": " Una empresa de ", "footCompanyPost": ""},
+  fr: {"create": "Créer", "clip": "Clip", "clone": "Cloner", "explore": "Explorer", "gallery": "Galerie", "library": "Bibliothèque", "characters": "Personnages", "pricing": "Tarifs", "freeBadge": "5 CLIPS GRATUITS", "getStarted": "Commencer", "signIn": "Se connecter", "account": "Compte", "billing": "Facturation", "api": "API", "help": "Aide", "logout": "Se déconnecter", "language": "Langue", "latestModels": "Derniers modèles", "seeGallery": "Voir la galerie", "heroHtml": "Que allez vous <em>créer</em> ?", "promptPh": "Décrivez votre vidéo…", "valueStrip": "Cinq clips gratuits. Les clips payants sont sans filigrane. Votre solde n’expire jamais. Vos vidéos restent enregistrées.", "faqTitle": "Questions", "ready": "Êtes vous prêt ?", "starTitle": "Quelle IA fait les meilleures vidéos ?", "starSub": "Tous les clips, classés sur l’image, le mouvement et le son.", "starKicker": "Top Models", "starTabOverall": "Général", "starTabT2v": "Texte en vidéo", "starTabR2v": "Référence en vidéo", "starColModel": "Modèle", "starColScore": "Score", "starColTime": "Temps de génération", "starLoading": "Chargement du classement.", "starCatTitle": "Leaders par catégorie", "starCritTitle": "Leaders par critère", "starCritSub": "Le meilleur score pour chaque point fort.", "starTimeTitle": "Temps de génération", "starTimeSub": "Médiane en secondes par vidéo terminée.", "starTimeEmpty": "Les temps apparaissent quand les travaux finissent.", "starH2hTitle": "Face à face", "starH2hSub": "L’avance de chaque score sur les autres, en pourcentage.", "newBadge": "Nouveau", "basisRefVideo": "Accepte une vidéo de référence", "basisCharacters": "Fonctionne avec Personnages", "basisFps": "Contrôle des images par seconde", "basisEndFrame": "Images de début et de fin", "basisCamera": "Contrôles de caméra intégrés", "basisEdit": "Modifie une vidéo existante", "basisLook": "Contrôles de style intégrés", "basis4k": "Produit des vidéos en 4K", "basisSpeech": "Voix créée dans le modèle", "basisAudio": "Son créé dans le modèle", "basisMotion": "Contrôle du mouvement intégré", "basisTop": "Meilleur score global", "crit0": "Fidélité à la référence", "crit1": "Physique et interaction", "crit2": "Jeu d’acteur", "crit3": "Contrôle des FPS", "crit4": "Continuité et monde", "crit5": "Mouvement de caméra", "crit6": "Montage", "crit7": "Lumière et couleur", "crit8": "Texture et réalisme", "crit9": "Précision du texte", "crit10": "Voix", "crit11": "Effets sonores", "crit12": "Fidélité du mouvement", "faqQ1": "Comment marchent les clips gratuits ?", "faqA1": "Chaque nouveau compte reçoit 5 clips gratuits avec filigrane. Chaque génération compte dans les 5. Ils ne se rechargent pas.", "faqQ2": "Faut il un abonnement ?", "faqA2": "Non. Vous payez à l’usage avec un solde qui n’expire jamais. Un plan existe si vous en voulez un.", "faqQ3": "Quelque chose est il bloqué par un plan ?", "faqA3": "Non. Chaque modèle et chaque fonction se débloque quand vous rechargez ou choisissez un plan. Rien n’attend un niveau supérieur.", "faqQ4": "Comment chaque modèle est il tarifé ?", "faqA4": "Chaque modèle est listé seul avec son propre prix. Chaque prix suit la route la moins chère que nous pouvons exécuter. Le prix exact s’affiche avant de générer.", "faqQ5": "Mon solde expire t il ?", "faqA5": "Non. L’argent ajouté reste dans votre solde jusqu’à ce que vous le dépensiez.", "faqQ6": "Que puis je créer ?", "faqA6": "Des vidéos, des photos, de la musique, des voix et du son. Choisissez un modèle, écrivez une description et générez.", "footHelp": "Centre d’aide", "footCookieNotice": "Avis sur les cookies", "footCookies": "Réglages des cookies", "footAffiliate": "Conditions d’affiliation", "footReport": "Signaler une vulnérabilité", "footRights": "Tous droits réservés.", "footSupport": "Assistance", "footTerms": "Conditions", "footPrivacy": "Confidentialité", "footAup": "Usage acceptable", "footApi": "Docs API", "setCancel": "Annuler", "setDone": "Terminé", "setReset": "Réinitialiser", "setMore": "Plus", "setPrev": "Précédent", "authOr": "ou continuez avec votre e-mail", "authUnlock": "Chaque modèle et chaque fonction se débloque à la recharge ou avec un plan.", "cookieTitle": "Réglages des cookies", "cookieEssential": "Cookies essentiels. Toujours actifs. Ils gardent votre session et le site en marche.", "cookieLang": "Cookie de langue. Il retient la langue choisie.", "cookieSave": "Enregistrer", "footCompanyPre": " Une société ", "footCompanyPost": ""},
+  de: {"create": "Erstellen", "clip": "Clip", "clone": "Klonen", "explore": "Entdecken", "gallery": "Galerie", "library": "Bibliothek", "characters": "Charaktere", "pricing": "Preise", "freeBadge": "5 KOSTENLOSE CLIPS", "getStarted": "Loslegen", "signIn": "Anmelden", "account": "Konto", "billing": "Abrechnung", "api": "API", "help": "Hilfe", "logout": "Abmelden", "language": "Sprache", "latestModels": "Neueste Modelle", "seeGallery": "Galerie ansehen", "heroHtml": "Was wirst du <em>erstellen?</em>", "promptPh": "Beschreibe dein Video…", "valueStrip": "Fünf kostenlose Clips. Bezahlte Clips ohne Wasserzeichen. Guthaben verfällt nie.", "faqTitle": "Fragen", "ready": "Bist du bereit?", "starTitle": "Welche KI macht die besten Videos?", "starSub": "Jede Art von Clip, geordnet nach Bild, Bewegung und Ton.", "starKicker": "Top Models", "starTabOverall": "Gesamt", "starTabT2v": "Text zu Video", "starTabR2v": "Referenz zu Video", "starColModel": "Modell", "starColScore": "Wert", "starColTime": "Generierungszeit", "starLoading": "Lade die Rangliste.", "starCatTitle": "Spitzenreiter nach Kategorie", "starCritTitle": "Spitzenreiter nach Kriterium", "starCritSub": "Der beste Wert für jede Stärke.", "starTimeTitle": "Generierungszeit", "starTimeSub": "Median in Sekunden pro fertigem Video aus echten Jobs.", "starTimeEmpty": "Zeiten erscheinen, sobald Jobs fertig sind.", "starH2hTitle": "Direkter Vergleich", "starH2hSub": "Der Vorsprung jedes Werts vor den anderen, in Prozent.", "newBadge": "Neu", "basisRefVideo": "Nimmt Referenzvideo an", "basisCharacters": "Arbeitet mit Charakteren", "basisFps": "Bildratensteuerung eingebaut", "basisEndFrame": "Start und Endbilder", "basisCamera": "Kamerasteuerung eingebaut", "basisEdit": "Bearbeitet vorhandenes Video", "basisLook": "Look Steuerung eingebaut", "basis4k": "Erstellt Video in 4K", "basisSpeech": "Sprache im Modell erzeugt", "basisAudio": "Ton im Modell erzeugt", "basisMotion": "Bewegungssteuerung eingebaut", "basisTop": "Bester Gesamtwert", "crit0": "Referenztreue", "crit1": "Physik und Interaktion", "crit2": "Schauspiel", "crit3": "FPS Steuerung", "crit4": "Kontinuität und Welt", "crit5": "Kamerabewegung", "crit6": "Schnitt und Montage", "crit7": "Licht und Farbe", "crit8": "Textur und Realismus", "crit9": "Textgenauigkeit", "crit10": "Stimme", "crit11": "Soundeffekte", "crit12": "Bewegungstreue", "faqQ1": "Wie funktionieren die kostenlosen Clips?", "faqA1": "Jedes neue Konto erhält 5 kostenlose Clips mit Wasserzeichen. Jede Generierung zählt zu den 5. Sie füllen sich nicht wieder auf.", "faqQ2": "Brauche ich ein Abo?", "faqA2": "Nein. Du zahlst nach Nutzung mit einem Guthaben, das nie verfällt. Ein Plan ist da, wenn du einen willst.", "faqQ3": "Ist etwas hinter einem Plan gesperrt?", "faqA3": "Nein. Jedes Modell und jede Funktion wird frei, wenn du auflädst oder einen Plan wählst. Nichts wartet hinter einer höheren Stufe.", "faqQ4": "Wie wird jedes Modell bepreist?", "faqA4": "Jedes Modell steht einzeln mit eigenem Preis. Jeder Preis folgt der günstigsten Route, die wir ausführen können. Der genaue Preis steht vor dem Generieren da.", "faqQ5": "Verfällt mein Guthaben?", "faqA5": "Nein. Geld, das du hinzufügst, bleibt in deinem Guthaben, bis du es ausgibst.", "faqQ6": "Was kann ich erstellen?", "faqA6": "Videos, Fotos, Musik, Stimmen und Ton. Wähle ein Modell, schreibe eine Beschreibung und generiere.", "footHelp": "Hilfebereich", "footCookieNotice": "Cookie Hinweis", "footCookies": "Cookie Einstellungen", "footAffiliate": "Partnerbedingungen", "footReport": "Sicherheitslücke melden", "footRights": "Alle Rechte vorbehalten.", "footSupport": "Support", "footTerms": "Bedingungen", "footPrivacy": "Datenschutz", "footAup": "Zulässige Nutzung", "footApi": "API Doku", "setCancel": "Abbrechen", "setDone": "Fertig", "setReset": "Zurücksetzen", "setMore": "Mehr", "setPrev": "Zurück", "authOr": "oder weiter mit E-Mail", "authUnlock": "Jedes Modell und jede Funktion wird beim Aufladen oder mit einem Plan frei.", "cookieTitle": "Cookie Einstellungen", "cookieEssential": "Wichtige Cookies. Immer aktiv. Sie halten dich angemeldet und die Seite am Laufen.", "cookieLang": "Sprach Cookie. Merkt sich deine gewählte Sprache.", "cookieSave": "Auswahl speichern", "footCompanyPre": " Ein Unternehmen von ", "footCompanyPost": ""},
+  pt: {"create": "Criar", "clip": "Clipe", "clone": "Clonar", "explore": "Explorar", "gallery": "Galeria", "library": "Biblioteca", "characters": "Personagens", "pricing": "Preços", "freeBadge": "5 CLIPES GRÁTIS", "getStarted": "Começar", "signIn": "Entrar", "account": "Conta", "billing": "Faturamento", "api": "API", "help": "Ajuda", "logout": "Sair", "language": "Idioma", "latestModels": "Modelos recentes", "seeGallery": "Ver a galeria", "heroHtml": "O que você vai <em>criar?</em>", "promptPh": "Descreva seu vídeo…", "valueStrip": "Cinco clipes grátis. Os pagos não têm marca de água. Seu saldo nunca vence.", "faqTitle": "Perguntas", "ready": "Você está pronto?", "starTitle": "Qual IA faz os melhores vídeos?", "starSub": "Todo tipo de clipe, classificado por imagem, movimento e som.", "starKicker": "Top Models", "starTabOverall": "Geral", "starTabT2v": "Texto para vídeo", "starTabR2v": "Referência para vídeo", "starColModel": "Modelo", "starColScore": "Pontuação", "starColTime": "Tempo de geração", "starLoading": "Carregando o ranking.", "starCatTitle": "Líderes por categoria", "starCritTitle": "Líderes por critério", "starCritSub": "A melhor pontuação em cada ponto forte.", "starTimeTitle": "Tempo de geração", "starTimeSub": "Mediana de segundos por vídeo pronto, de trabalhos reais.", "starTimeEmpty": "Os tempos aparecem quando os trabalhos terminam.", "starH2hTitle": "Cara a cara", "starH2hSub": "A vantagem de cada pontuação sobre as outras, em porcentagem.", "newBadge": "Novo", "basisRefVideo": "Aceita vídeo de referência", "basisCharacters": "Funciona com Personagens", "basisFps": "Controle de quadros integrado", "basisEndFrame": "Quadros inicial e final", "basisCamera": "Controles de câmera integrados", "basisEdit": "Edita vídeo que você já tem", "basisLook": "Controles de visual integrados", "basis4k": "Faz vídeo em 4K", "basisSpeech": "Voz criada no modelo", "basisAudio": "Som criado no modelo", "basisMotion": "Controle de movimento integrado", "basisTop": "Melhor pontuação geral", "crit0": "Fidelidade à referência", "crit1": "Física e interação", "crit2": "Atuação", "crit3": "Controle de FPS", "crit4": "Continuidade e mundo", "crit5": "Movimento de câmera", "crit6": "Edição e montagem", "crit7": "Luz e cor", "crit8": "Textura e realismo", "crit9": "Precisão do texto", "crit10": "Voz", "crit11": "Efeitos sonoros", "crit12": "Fidelidade de movimento", "faqQ1": "Como funcionam os clipes grátis?", "faqA1": "Cada conta nova recebe 5 clipes grátis com marca de água. Cada geração conta para os 5. Eles não se renovam.", "faqQ2": "Preciso de uma assinatura?", "faqA2": "Não. Você paga por uso com um saldo que nunca vence. Há um plano se você quiser.", "faqQ3": "Algo fica bloqueado atrás de um plano?", "faqA3": "Não. Cada modelo e cada recurso é liberado ao recarregar ou escolher um plano. Nada espera por um nível maior.", "faqQ4": "Como cada modelo é precificado?", "faqA4": "Cada modelo aparece sozinho com seu próprio preço. Cada preço segue a rota mais barata que podemos executar. O preço exato aparece antes de gerar.", "faqQ5": "Meu saldo vence?", "faqA5": "Não. O dinheiro que você adiciona fica no seu saldo até você gastar.", "faqQ6": "O que posso criar?", "faqA6": "Vídeos, fotos, música, vozes e som. Escolha um modelo, escreva uma descrição e gere.", "footHelp": "Central de ajuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Termos de afiliado", "footReport": "Reportar uma vulnerabilidade", "footRights": "Todos os direitos reservados.", "footSupport": "Suporte", "footTerms": "Termos", "footPrivacy": "Privacidade", "footAup": "Uso aceitável", "footApi": "Docs API", "setCancel": "Cancelar", "setDone": "Pronto", "setReset": "Redefinir", "setMore": "Mais", "setPrev": "Anterior", "authOr": "ou continue com seu e-mail", "authUnlock": "Cada modelo e recurso é liberado ao recarregar ou escolher um plano.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies essenciais. Sempre ativos. Mantêm sua sessão e o site no ar.", "cookieLang": "Cookie de idioma. Lembra o idioma que você escolheu.", "cookieSave": "Salvar escolhas", "footCompanyPre": " Uma empresa da ", "footCompanyPost": ""},
+};
+let mfLang = 'en';
+try { mfLang = localStorage.getItem('mf-lang') || 'en'; } catch (e) {}
+if (mfLang === 'en') {
+  const cm = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+  if (cm && MF_I18N[cm[1]]) mfLang = cm[1];
+}
+if (!MF_I18N[mfLang]) mfLang = 'en';
+const MF_SET_I18N = {"Characters": {"es": "Personajes", "fr": "Personnages", "de": "Charaktere", "pt": "Personagens"}, "Effects": {"es": "Efectos", "fr": "Effets", "de": "Effekte", "pt": "Efeitos"}, "Export": {"es": "Exportar", "fr": "Export", "de": "Export", "pt": "Exportar"}, "Lens": {"es": "Lente", "fr": "Objectif", "de": "Objektiv", "pt": "Lente"}, "Look": {"es": "Estilo visual", "fr": "Style visuel", "de": "Look", "pt": "Visual"}, "Model": {"es": "Modelo", "fr": "Modèle", "de": "Modell", "pt": "Modelo"}, "Motion": {"es": "Movimiento", "fr": "Mouvement", "de": "Bewegung", "pt": "Movimento"}, "Output": {"es": "Salida", "fr": "Sortie", "de": "Ausgabe", "pt": "Saída"}, "Sound": {"es": "Sonido", "fr": "Son", "de": "Ton", "pt": "Som"}, "Split": {"es": "División", "fr": "Division", "de": "Aufteilung", "pt": "Divisão"}, "Titles": {"es": "Títulos", "fr": "Titres", "de": "Titel", "pt": "Títulos"}, "Seed": {"es": "Semilla", "fr": "Graine", "de": "Seed", "pt": "Semente"}, "Video": {"es": "Video", "fr": "Vidéo", "de": "Video", "pt": "Vídeo"}, "Image": {"es": "Imagen", "fr": "Image", "de": "Bild", "pt": "Imagem"}, "Audio": {"es": "Audio", "fr": "Audio", "de": "Audio", "pt": "Áudio"}, "Scenes": {"es": "Escenas", "fr": "Scènes", "de": "Szenen", "pt": "Cenas"}, "Cast": {"es": "Reparto", "fr": "Distribution", "de": "Besetzung", "pt": "Elenco"}, "Story": {"es": "Historia", "fr": "Histoire", "de": "Story", "pt": "História"}, "Aspect": {"es": "Relación", "fr": "Format", "de": "Format", "pt": "Proporção"}, "Caption style": {"es": "Estilo de subtítulos", "fr": "Style des sous titres", "de": "Untertitelstil", "pt": "Estilo de legenda"}, "Captions": {"es": "Subtítulos", "fr": "Sous titres", "de": "Untertitel", "pt": "Legendas"}, "Dynamic range": {"es": "Rango dinámico", "fr": "Plage dynamique", "de": "Dynamikumfang", "pt": "Faixa dinâmica"}, "Effect": {"es": "Efecto", "fr": "Effet", "de": "Effekt", "pt": "Efeito"}, "Input": {"es": "Entrada", "fr": "Entrée", "de": "Eingabe", "pt": "Entrada"}, "Length": {"es": "Duración", "fr": "Durée", "de": "Länge", "pt": "Duração"}, "Music": {"es": "Música", "fr": "Musique", "de": "Musik", "pt": "Música"}, "Narrator": {"es": "Narrador", "fr": "Narrateur", "de": "Erzähler", "pt": "Narrador"}, "Shape": {"es": "Forma", "fr": "Format", "de": "Format", "pt": "Formato"}, "Size": {"es": "Tamaño", "fr": "Taille", "de": "Größe", "pt": "Tamanho"}, "Sound effects": {"es": "Efectos de sonido", "fr": "Effets sonores", "de": "Soundeffekte", "pt": "Efeitos sonoros"}, "Split script by": {"es": "Dividir el guion por", "fr": "Diviser le script par", "de": "Skript teilen nach", "pt": "Dividir o roteiro por"}, "Style": {"es": "Estilo", "fr": "Style", "de": "Stil", "pt": "Estilo"}, "Template": {"es": "Plantilla", "fr": "Modèle", "de": "Vorlage", "pt": "Modelo"}, "Visuals": {"es": "Imágenes", "fr": "Visuels", "de": "Bilder", "pt": "Visuais"}, "Voice": {"es": "Voz", "fr": "Voix", "de": "Stimme", "pt": "Voz"}, "Accent": {"es": "Acento", "fr": "Accent", "de": "Akzent", "pt": "Sotaque"}, "Adapt the motion to the subject": {"es": "Adaptar el movimiento al sujeto", "fr": "Adapter le mouvement au sujet", "de": "Bewegung an das Motiv anpassen", "pt": "Adaptar o movimento ao tema"}, "Allow filtered sound": {"es": "Permitir sonido filtrado", "fr": "Autoriser le son filtré", "de": "Gefilterten Ton erlauben", "pt": "Permitir som filtrado"}, "Anything to avoid": {"es": "Algo a evitar", "fr": "À éviter", "de": "Zu vermeiden", "pt": "Algo a evitar"}, "Audio weight": {"es": "Peso del audio", "fr": "Poids audio", "de": "Audio Gewicht", "pt": "Peso do áudio"}, "Background": {"es": "Fondo", "fr": "Arrière plan", "de": "Hintergrund", "pt": "Fundo"}, "Bitrate": {"es": "Tasa de bits", "fr": "Débit", "de": "Bitrate", "pt": "Taxa de bits"}, "Camera move": {"es": "Movimiento de cámara", "fr": "Mouvement de caméra", "de": "Kamerabewegung", "pt": "Movimento de câmera"}, "Clearer speech": {"es": "Voz más clara", "fr": "Parole plus claire", "de": "Klarere Sprache", "pt": "Fala mais clara"}, "Custom mode": {"es": "Modo personalizado", "fr": "Mode personnalisé", "de": "Eigener Modus", "pt": "Modo personalizado"}, "Extend from second": {"es": "Extender desde el segundo", "fr": "Prolonger dès la seconde", "de": "Ab Sekunde verlängern", "pt": "Estender do segundo"}, "File format": {"es": "Formato de archivo", "fr": "Format de fichier", "de": "Dateiformat", "pt": "Formato de arquivo"}, "File type": {"es": "Tipo de archivo", "fr": "Type de fichier", "de": "Dateityp", "pt": "Tipo de arquivo"}, "Frames each second": {"es": "Fotogramas por segundo", "fr": "Images par seconde", "de": "Bilder pro Sekunde", "pt": "Quadros por segundo"}, "How closely to follow the picture": {"es": "Cuánto seguir la imagen", "fr": "Suivre l’image de près", "de": "Wie genau dem Bild folgen", "pt": "Quanto seguir a imagem"}, "How closely to keep the face": {"es": "Cuánto mantener el rostro", "fr": "Garder le visage de près", "de": "Wie genau das Gesicht halten", "pt": "Quanto manter o rosto"}, "Instrumental only": {"es": "Solo instrumental", "fr": "Instrumental seulement", "de": "Nur instrumental", "pt": "Só instrumental"}, "Keep the camera still": {"es": "Mantener la cámara quieta", "fr": "Garder la caméra fixe", "de": "Kamera still halten", "pt": "Manter a câmera parada"}, "Keep voices in the sound": {"es": "Mantener las voces en el sonido", "fr": "Garder les voix dans le son", "de": "Stimmen im Ton behalten", "pt": "Manter as vozes no som"}, "Language": {"es": "Idioma", "fr": "Langue", "de": "Sprache", "pt": "Idioma"}, "Leave out": {"es": "Omitir", "fr": "Exclure", "de": "Weglassen", "pt": "Deixar de fora"}, "Length in seconds": {"es": "Duración en segundos", "fr": "Durée en secondes", "de": "Länge in Sekunden", "pt": "Duração em segundos"}, "Let the model expand the prompt": {"es": "Dejar que el modelo amplíe la descripción", "fr": "Laisser le modèle développer la description", "de": "Modell darf die Beschreibung erweitern", "pt": "Deixar o modelo expandir a descrição"}, "Let the model improve the prompt": {"es": "Dejar que el modelo mejore la descripción", "fr": "Laisser le modèle améliorer la description", "de": "Modell darf die Beschreibung verbessern", "pt": "Deixar o modelo melhorar a descrição"}, "Let the model think first": {"es": "Dejar que el modelo piense primero", "fr": "Laisser le modèle réfléchir d’abord", "de": "Modell darf zuerst nachdenken", "pt": "Deixar o modelo pensar primeiro"}, "Loop the clip": {"es": "Repetir el clip", "fr": "Boucler le clip", "de": "Clip in Schleife", "pt": "Repetir o clipe"}, "Model sound": {"es": "Sonido del modelo", "fr": "Son du modèle", "de": "Modellton", "pt": "Som do modelo"}, "Model watermark": {"es": "Marca de agua del modelo", "fr": "Filigrane du modèle", "de": "Modell Wasserzeichen", "pt": "Marca de água do modelo"}, "Movement": {"es": "Movimiento", "fr": "Mouvement", "de": "Bewegung", "pt": "Movimento"}, "New language": {"es": "Nuevo idioma", "fr": "Nouvelle langue", "de": "Neue Sprache", "pt": "Novo idioma"}, "New voice": {"es": "Nueva voz", "fr": "Nouvelle voix", "de": "Neue Stimme", "pt": "Nova voz"}, "Picture mode": {"es": "Modo de imagen", "fr": "Mode image", "de": "Bildmodus", "pt": "Modo de imagem"}, "Pitch shift": {"es": "Cambio de tono", "fr": "Changement de hauteur", "de": "Tonhöhe ändern", "pt": "Mudança de tom"}, "Planning before drawing": {"es": "Planificar antes de dibujar", "fr": "Planifier avant de dessiner", "de": "Vor dem Zeichnen planen", "pt": "Planejar antes de desenhar"}, "Prompt expansion": {"es": "Ampliación de la descripción", "fr": "Développement de la description", "de": "Beschreibung erweitern", "pt": "Expansão da descrição"}, "Prompt strength": {"es": "Fuerza de la descripción", "fr": "Force de la description", "de": "Stärke der Beschreibung", "pt": "Força da descrição"}, "Quality": {"es": "Calidad", "fr": "Qualité", "de": "Qualität", "pt": "Qualidade"}, "Reading numbers and dates": {"es": "Lectura de números y fechas", "fr": "Lecture des nombres et dates", "de": "Zahlen und Daten vorlesen", "pt": "Leitura de números e datas"}, "Sample rate": {"es": "Frecuencia de muestreo", "fr": "Fréquence d’échantillonnage", "de": "Abtastrate", "pt": "Taxa de amostragem"}, "Shots": {"es": "Tomas", "fr": "Plans", "de": "Einstellungen", "pt": "Tomadas"}, "Singer": {"es": "Cantante", "fr": "Chanteur", "de": "Sänger", "pt": "Cantor"}, "Smallest photo size": {"es": "Tamaño de foto más pequeño", "fr": "Plus petite taille de photo", "de": "Kleinste Fotogröße", "pt": "Menor tamanho de foto"}, "Song title": {"es": "Título de la canción", "fr": "Titre de la chanson", "de": "Songtitel", "pt": "Título da música"}, "Sound file link": {"es": "Enlace del archivo de sonido", "fr": "Lien du fichier son", "de": "Link zur Tondatei", "pt": "Link do arquivo de som"}, "Speed": {"es": "Velocidad", "fr": "Vitesse", "de": "Geschwindigkeit", "pt": "Velocidade"}, "Stability": {"es": "Estabilidad", "fr": "Stabilité", "de": "Stabilität", "pt": "Estabilidade"}, "Stem": {"es": "Pista", "fr": "Piste", "de": "Stem", "pt": "Faixa"}, "Steps": {"es": "Pasos", "fr": "Étapes", "de": "Schritte", "pt": "Passos"}, "Style strength": {"es": "Fuerza del estilo", "fr": "Force du style", "de": "Stärke des Stils", "pt": "Força do estilo"}, "Style tags": {"es": "Etiquetas de estilo", "fr": "Étiquettes de style", "de": "Stil Tags", "pt": "Etiquetas de estilo"}, "Surprise": {"es": "Sorpresa", "fr": "Surprise", "de": "Überraschung", "pt": "Surpresa"}, "Take out background noise": {"es": "Quitar el ruido de fondo", "fr": "Retirer le bruit de fond", "de": "Hintergrundgeräusch entfernen", "pt": "Remover o ruído de fundo"}, "Target length in seconds": {"es": "Duración objetivo en segundos", "fr": "Durée cible en secondes", "de": "Ziellänge in Sekunden", "pt": "Duração alvo em segundos"}, "Video format": {"es": "Formato de video", "fr": "Format vidéo", "de": "Videoformat", "pt": "Formato de vídeo"}, "Volume": {"es": "Volumen", "fr": "Volume", "de": "Lautstärke", "pt": "Volume"}, "What your pictures are for": {"es": "Para qué son tus imágenes", "fr": "À quoi servent vos images", "de": "Wofür deine Bilder sind", "pt": "Para que servem suas imagens"}, "Settings": {"es": "Ajustes", "fr": "Réglages", "de": "Einstellungen", "pt": "Ajustes"}, "Generate": {"es": "Generar", "fr": "Générer", "de": "Generieren", "pt": "Gerar"}, "Surprise me": {"es": "Sorpréndeme", "fr": "Surprends moi", "de": "Überrasch mich", "pt": "Surpreenda me"}, "Make a movie": {"es": "Crear una película", "fr": "Créer un film", "de": "Film erstellen", "pt": "Criar um filme"}, "Edit scenes": {"es": "Editar escenas", "fr": "Modifier les scènes", "de": "Szenen bearbeiten", "pt": "Editar cenas"}, "Save draft": {"es": "Guardar borrador", "fr": "Enregistrer le brouillon", "de": "Entwurf speichern", "pt": "Salvar rascunho"}, "Add media": {"es": "Añadir medios", "fr": "Ajouter un média", "de": "Medien hinzufügen", "pt": "Adicionar mídia"}, "Search": {"es": "Buscar", "fr": "Rechercher", "de": "Suchen", "pt": "Buscar"}, "All": {"es": "Todo", "fr": "Tout", "de": "Alle", "pt": "Tudo"}};
+const MF_LANG_NAMES = { en: 'English', es: 'Español',
+  fr: 'Français', de: 'Deutsch', pt: 'Português' };
+const MF_LANG_FLAGS = { en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷',
+  de: '🇩🇪', pt: '🇵🇹' };
+function mfSetT(label) {
+  if (mfLang === 'en') return label;
+  const row = MF_SET_I18N[label];
+  return (row && row[mfLang]) || label;
+}
+function mfT(key) {
+  return (MF_I18N[mfLang] && MF_I18N[mfLang][key])
+    || MF_I18N.en[key] || key;
+}
+function mfApplyLang() {
+  document.documentElement.lang = mfLang;
+  const set = (id, key) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = mfT(key);
+  };
+  set('nav-explore', 'explore');
+  set('nav-pricing-text', 'pricing');
+  set('nav-pricing-badge', 'freeBadge');
+  set('nav-get-started', 'getStarted');
+  set('faq-get-started', 'getStarted');
+  set('menu-library', 'library');
+  set('menu-characters', 'characters');
+  set('menu-account', 'account');
+  set('menu-billing', 'billing');
+  set('menu-api', 'api');
+  set('menu-logout', 'logout');
+  set('faq-title', 'faqTitle');
+  set('faq-ready-line', 'ready');
+  set('starchart-kicker', 'starKicker');
+  set('starchart-title', 'starTitle');
+  set('starchart-sub', 'starSub');
+  set('starchart-tab-overall', 'starTabOverall');
+  set('starchart-tab-t2v', 'starTabT2v');
+  set('starchart-tab-r2v', 'starTabR2v');
+  set('starchart-col-model', 'starColModel');
+  set('starchart-col-score', 'starColScore');
+  set('starchart-col-time', 'starColTime');
+  set('starchart-loading', 'starLoading');
+  set('starchart-cat-title', 'starCatTitle');
+  set('starchart-crit-title', 'starCritTitle');
+  set('starchart-crit-sub', 'starCritSub');
+  set('starchart-time-title', 'starTimeTitle');
+  set('starchart-time-sub', 'starTimeSub');
+  set('starchart-h2h-title', 'starH2hTitle');
+  set('starchart-h2h-sub', 'starH2hSub');
+  for (let i = 1; i <= 6; i++) {
+    set('faq-q' + i, 'faqQ' + i);
+    set('faq-a' + i, 'faqA' + i);
+  }
+  set('auth-or-text', 'authOr');
+  set('auth-unlock', 'authUnlock');
+  set('foot-pricing', 'pricing');
+  set('foot-characters', 'characters');
+  set('foot-explore', 'explore');
+  set('foot-gallery', 'gallery');
+  set('foot-api', 'footApi');
+  set('foot-aup', 'footAup');
+  set('foot-support', 'footSupport');
+  set('foot-help', 'footHelp');
+  set('foot-cookie-notice', 'footCookieNotice');
+  set('foot-cookie-settings', 'footCookies');
+  set('foot-terms', 'footTerms');
+  set('foot-privacy', 'footPrivacy');
+  set('foot-affiliate', 'footAffiliate');
+  set('foot-report', 'footReport');
+  set('foot-rights', 'footRights');
+  set('foot-company-pre', 'footCompanyPre');
+  set('foot-company-post', 'footCompanyPost');
+  const footLangName = document.getElementById('foot-lang-name');
+  if (footLangName) footLangName.textContent =
+    MF_LANG_NAMES[mfLang] || 'English';
+  const footLangFlag = document.getElementById('foot-lang-flag');
+  if (footLangFlag) footLangFlag.textContent =
+    MF_LANG_FLAGS[mfLang] || '🇺🇸';
+  try {
+    if (mfStarData) mfStarRender();
+  } catch (e) {}
+  try {
+    if (editorOpen && typeof edit === 'function') edit(s.tab, true);
+  } catch (e) {}
+  set('tab-create', 'create');
+  set('tab-clip', 'clip');
+  set('tab-clone', 'clone');
+  const signin = document.getElementById('nav-signin');
+  if (signin) signin.setAttribute('aria-label', mfT('signIn'));
+  const langBtn = document.getElementById('lang-btn');
+  if (langBtn) langBtn.setAttribute('aria-label', mfT('language'));
+  const helpLink = document.querySelector('#profile-menu a[href="/help"]');
+  if (helpLink) helpLink.textContent = mfT('help');
+  const mc = document.getElementById('mast-create');
+  if (mc) for (const n of mc.childNodes) {
+    if (n.nodeType === 3 && n.textContent.trim())
+      n.textContent = mfT('create');
+  }
+  const hero = document.querySelector('.mfx-hero h1');
+  if (hero) hero.innerHTML = mfT('heroHtml');
+  const pr = document.getElementById('prompt');
+  if (pr) pr.placeholder = mfT('promptPh');
+  const mh = document.querySelector('.models-head h3');
+  if (mh) mh.textContent = mfT('latestModels');
+  const mg = document.querySelector('.models-head a');
+  if (mg) mg.textContent = mfT('seeGallery');
+  const vs = document.getElementById('value-strip');
+  if (vs) vs.textContent = mfT('valueStrip');
+  const navSpan = (sel, key) => document
+    .querySelectorAll(sel)
+    .forEach(el => { el.textContent = mfT(key); });
+  navSpan('.mf-bottomnav [data-mfnav="tab-create"] span', 'create');
+  navSpan('.mf-bottomnav [data-mfnav="tab-clip"] span', 'clip');
+  navSpan('.mf-bottomnav [data-mfnav="tab-clone"] span', 'clone');
+  navSpan('.mf-bottomnav a[href="/gallery"] span', 'gallery');
+  navSpan('.mf-bottomnav a[href="/library"] span', 'library');
+  document.querySelectorAll('#lang-menu button').forEach(b =>
+    b.classList.toggle('on', b.dataset.lang === mfLang));
+}
+function closeLangMenu() {
+  const m = document.getElementById('lang-menu');
+  if (m) m.style.display = 'none';
+  const b = document.getElementById('lang-btn');
+  if (b) b.setAttribute('aria-expanded', 'false');
+}
+{
+  const langBtn = document.getElementById('lang-btn');
+  const langMenu = document.getElementById('lang-menu');
+  if (langBtn && langMenu) {
+    langBtn.onclick = e => {
+      e.stopPropagation();
+      const open = langMenu.style.display !== 'none';
+      langMenu.style.display = open ? 'none' : 'flex';
+      langBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    };
+    document.addEventListener('click', e => {
+      const w = document.getElementById('lang-wrap');
+      if (w && !w.contains(e.target)) closeLangMenu();
+    });
+    langMenu.querySelectorAll('button').forEach(b => {
+      b.onclick = () => {
+        mfLang = b.dataset.lang || 'en';
+        try { localStorage.setItem('mf-lang', mfLang); } catch (e) {}
+        document.cookie = 'mf_lang=' + mfLang
+          + '; path=/; max-age=31536000; samesite=lax';
+        mfApplyLang();
+        closeLangMenu();
+      };
+    });
+  }
+  mfApplyLang();
+}
+
+// Footer language item and Cookie Settings (2026-12-22):
+// the footer's language button opens the same language
+// menu the header carries, and its label always names the
+// current language (mfApplyLang keeps it in step). Cookie
+// Settings opens the real preferences: the language
+// cookie is the one optional cookie the site sets, and
+// the toggle writes or clears it on the spot.
+{
+  const footLang = document.getElementById('foot-lang');
+  if (footLang) footLang.onclick = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const b = document.getElementById('lang-btn');
+    if (b) setTimeout(() => b.click(), 350);
+  };
+  const footCk = document.getElementById('foot-cookie-settings');
+  if (footCk) footCk.onclick = () => {
+    const has = /(?:^|; )mf_lang=/.test(document.cookie);
+    openSheet(mfT('cookieTitle'), `<div class="stack">
+      <p class="muted">${esc(mfT('cookieEssential'))}</p>
+      <label class="cookie-row"><input type="checkbox" id="cks-lang"${has ? ' checked' : ''}> ${esc(mfT('cookieLang'))}</label>
+      <button class="btn" id="cks-save" type="button">${esc(mfT('cookieSave'))}</button>
+    </div>`);
+    $('cks-save').onclick = () => {
+      if ($('cks-lang').checked) {
+        document.cookie = 'mf_lang=' + mfLang
+          + '; path=/; max-age=31536000; samesite=lax';
+      } else {
+        document.cookie = 'mf_lang=; path=/; max-age=0; samesite=lax';
+      }
+      closeSheet();
+    };
+  };
+}
+
+// ---- Top Models (2026-12-22 rebuild): the leaderboard
+// under the model rail, shaped like an arena board:
+// ranked tables under tabs, criteria leaders, generation
+// times and a head to head grid, all read from
+// /api/star-chart on every page load. The board shows
+// rankings, scores, criteria and times only.
+let mfStarData = null;
+let mfStarBoard = 'overall';
+const MF_STAR_BASIS = {
+  'Takes reference video': 'basisRefVideo',
+  'Works with Characters': 'basisCharacters',
+  'Frame rate control built in': 'basisFps',
+  'Start and end frames': 'basisEndFrame',
+  'Camera controls built in': 'basisCamera',
+  'Edits video you have': 'basisEdit',
+  'Look controls built in': 'basisLook',
+  'Makes 4K video': 'basis4k',
+  'Speech made in the model': 'basisSpeech',
+  'Sound made in the model': 'basisAudio',
+  'Motion control built in': 'basisMotion',
+  'Top score overall': 'basisTop'
+};
+function mfStarT(key) { return mfT(key); }
+function mfStarLab(row) {
+  const lab = document.createElement('span');
+  lab.className = 'starchart-lab';
+  const img = document.createElement('img');
+  img.src = '/cinematic/logos/' + row.lab + '.svg';
+  img.alt = '';
+  img.loading = 'lazy';
+  img.addEventListener('error', () => {
+    img.remove();
+    lab.textContent = (row.lab_name || row.lab || '?').slice(0, 1);
+  });
+  lab.appendChild(img);
+  return lab;
+}
+function mfStarModelCell(row) {
+  const cell = document.createElement('span');
+  cell.className = 'starchart-model';
+  cell.appendChild(mfStarLab(row));
+  const nm = document.createElement('span');
+  nm.textContent = row.label;
+  cell.appendChild(nm);
+  if (row.new) {
+    const b = document.createElement('span');
+    b.className = 'starchart-new';
+    b.textContent = mfT('newBadge');
+    cell.appendChild(b);
+  }
+  return cell;
+}
+function mfStarRenderBoard() {
+  const body = $('starchart-body');
+  if (!body || !mfStarData) return;
+  body.innerHTML = '';
+  (mfStarData.boards[mfStarBoard] || []).forEach(r => {
+    const tr = document.createElement('tr');
+    const rank = document.createElement('td');
+    rank.className = 'starchart-rank';
+    rank.textContent = String(r.rank);
+    const model = document.createElement('td');
+    model.appendChild(mfStarModelCell(r));
+    const score = document.createElement('td');
+    score.className = 'starchart-score';
+    score.textContent = String(r.score);
+    const time = document.createElement('td');
+    time.className = 'starchart-time';
+    time.textContent = r.seconds ? r.seconds + 's' : '—';
+    tr.appendChild(rank);
+    tr.appendChild(model);
+    tr.appendChild(score);
+    tr.appendChild(time);
+    body.appendChild(tr);
+  });
+}
+function mfStarRender() {
+  if (!mfStarData) return;
+  mfStarRenderBoard();
+  const cats = $('starchart-cats');
+  cats.innerHTML = '';
+  [['overall', 'starTabOverall'], ['t2v', 'starTabT2v'],
+   ['r2v', 'starTabR2v']].forEach(([key, labelKey]) => {
+    const lead = (mfStarData.boards[key] || [])[0];
+    if (!lead) return;
+    const card = document.createElement('div');
+    card.className = 'starchart-cat';
+    const name = document.createElement('p');
+    name.className = 'starchart-cat-name';
+    name.textContent = mfStarT(labelKey);
+    card.appendChild(name);
+    card.appendChild(mfStarModelCell(lead));
+    cats.appendChild(card);
+  });
+  const crits = $('starchart-crits');
+  crits.innerHTML = '';
+  (mfStarData.criteria || []).forEach((c, i) => {
+    const card = document.createElement('div');
+    card.className = 'starchart-crit';
+    const name = document.createElement('p');
+    name.className = 'starchart-crit-name';
+    name.textContent = '№1 in ' + (mfStarT('crit' + i) || c.name);
+    card.appendChild(name);
+    card.appendChild(mfStarModelCell({
+      id: c.leader_id, label: c.leader_label, lab: c.leader_lab,
+      lab_name: c.leader_label }));
+    const basis = document.createElement('p');
+    basis.className = 'starchart-crit-basis';
+    basis.textContent = mfStarT(MF_STAR_BASIS[c.basis] || '') || c.basis;
+    card.appendChild(basis);
+    crits.appendChild(card);
+  });
+  const grid = $('starchart-grid');
+  grid.innerHTML = '';
+  const g = mfStarData.grid || { models: [], criteria: [], marks: {} };
+  const gHead = document.createElement('tr');
+  const gFirst = document.createElement('th');
+  gFirst.textContent = mfStarT('starColModel');
+  gHead.appendChild(gFirst);
+  g.criteria.forEach((name, i) => {
+    const th = document.createElement('th');
+    th.textContent = mfStarT('crit' + i) || name;
+    gHead.appendChild(th);
+  });
+  grid.appendChild(gHead);
+  g.models.forEach(m => {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.appendChild(mfStarModelCell(m));
+    tr.appendChild(td);
+    g.criteria.forEach(name => {
+      const cell = document.createElement('td');
+      if ((g.marks[m.id] || {})[name]) {
+        const dot = document.createElement('span');
+        dot.className = 'starchart-mark';
+        dot.textContent = '●';
+        cell.appendChild(dot);
+      }
+      tr.appendChild(cell);
+    });
+    grid.appendChild(tr);
+  });
+  const times = $('starchart-times');
+  times.innerHTML = '';
+  const timed = (mfStarData.boards.overall || [])
+    .filter(r => r.seconds);
+  if (!timed.length) {
+    const p = document.createElement('p');
+    p.className = 'muted';
+    p.textContent = mfStarT('starTimeEmpty');
+    times.appendChild(p);
+  }
+  const maxSecs = Math.max(...timed.map(r => r.seconds), 1);
+  timed.forEach(r => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'starchart-timerow';
+    rowEl.appendChild(mfStarModelCell(r));
+    const bar = document.createElement('div');
+    bar.className = 'starchart-timebar';
+    bar.style.width = Math.max(4, 60 * r.seconds / maxSecs) + '%';
+    rowEl.appendChild(bar);
+    const sec = document.createElement('span');
+    sec.className = 'starchart-timesec';
+    sec.textContent = r.seconds + 's';
+    rowEl.appendChild(sec);
+    times.appendChild(rowEl);
+  });
+  const h2hEl = $('starchart-h2h');
+  h2hEl.innerHTML = '';
+  const h = mfStarData.h2h || { models: [], matrix: [] };
+  const hHead = document.createElement('tr');
+  hHead.appendChild(document.createElement('th'));
+  h.models.forEach(m => {
+    const th = document.createElement('th');
+    th.textContent = m.label;
+    hHead.appendChild(th);
+  });
+  h2hEl.appendChild(hHead);
+  h.models.forEach((m, i) => {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.appendChild(mfStarModelCell(m));
+    tr.appendChild(td);
+    (h.matrix[i] || []).forEach(v => {
+      const cell = document.createElement('td');
+      cell.textContent = v === null || v === undefined ? '—' : v + '%';
+      tr.appendChild(cell);
+    });
+    h2hEl.appendChild(tr);
+  });
+}
+document.querySelectorAll('.starchart-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    mfStarBoard = t.getAttribute('data-mfboard') || 'overall';
+    document.querySelectorAll('.starchart-tab')
+      .forEach(x => x.classList.toggle('on', x === t));
+    mfStarRenderBoard();
+  });
+});
+async function mfStarInit() {
+  if (!$('starchart-body')) return;
+  try {
+    mfStarData = await api('/api/star-chart');
+    mfStarRender();
+  } catch (e) { /* the board reloads on the next visit */ }
+}
+{
+  const faqBtn = document.getElementById('faq-get-started');
+  if (faqBtn) faqBtn.onclick = e => {
+    e.preventDefault();
+    openAuthPanel();
+  };
+  mfStarInit();
 }
 function mfRefreshModelThumbs() {
   // The gallery index can land after the rail was built
@@ -56267,7 +58618,7 @@ let charactersCache = [];
 function blankState() {
   return { id: 0, task: 0, text: '', lyricsText: '', values: {},
     raw: {}, files: [], start: null, end: null, enhance: true,
-    enhancer: 0, lyrics: false, tab: '', charId: '', elems: [],
+    enhancer: 0, lyrics: false, tab: '', charId: '', charIds: [], elems: [],
     look: {}, tpl: 'title', drama: null, quote: null,
     undo: [], scenes: [], index: 0, cache: null, portraitFiles: [],
     taskDrafts: {} };
@@ -56554,10 +58905,12 @@ function strip() {
       + btn('edit:Sound', ic('audio') + 'Music & speech' + (sndOn ? ' · On' : ''), 'mini')
       + btn('soundtrack', 'Video sound tools', 'mini');
     if (videoCharOk(x))
-      charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
+      charChip = btn('edit:Characters', ic('person') + 'Characters'
+        + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
       || x.pid === 'soul_id')) {
-    charChip = btn('edit:Character', ic('person') + 'Character', 'mini');
+    charChip = btn('edit:Characters', ic('person') + 'Characters'
+      + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else {
     const names = groupNames();
     const last = names[names.length - 1];
@@ -56587,8 +58940,8 @@ function strip() {
   }
   if (charChip) {
     const at = segs.findIndex(e2 => e2.role === 'Reference');
-    if (at >= 0) segs.splice(at, 0, { role: 'Character', html: charChip });
-    else segs.push({ role: 'Character', html: charChip });
+    if (at >= 0) segs.splice(at, 0, { role: 'Characters', html: charChip });
+    else segs.push({ role: 'Characters', html: charChip });
   }
   const chips = segs.map(e2 => e2.html).join('');
   const parked = allItems().length - cur.length;
@@ -56625,17 +58978,17 @@ function toolbar() {
     (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
     + btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),
       'pill model', `aria-label="Model ${esc(dname)}"`)
-    + btn('edit', `<span>${esc(sum || 'Settings')}</span>` + ic('tune')
+    + btn('edit', `<span>${esc(sum || mfSetT('Settings'))}</span>` + ic('tune')
       + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
       'pill settings', `aria-label="Settings ${esc(sum)}"`)
-    + btn('generate', ic('stars') + '<strong>Generate</strong>', 'primary generate');
+    + btn('generate', ic('stars') + '<strong>' + mfSetT('Generate') + '</strong>', 'primary generate');
 }
 function extras() {
-  $('#extras').innerHTML = btn('surprise', ic('dice') + 'Surprise me')
+  $('#extras').innerHTML = btn('surprise', ic('dice') + mfSetT('Surprise me'))
     + '<span class="line"></span>'
     + (mode === 0
-      ? btn('movie', ic('clap') + (s.scenes && s.scenes.length ? 'Edit scenes' : 'Make a movie'))
-      : btn('save', ic('book') + 'Save draft'));
+      ? btn('movie', ic('clap') + (s.scenes && s.scenes.length ? mfSetT('Edit scenes') : mfSetT('Make a movie')))
+      : btn('save', ic('book') + mfSetT('Save draft')));
 }
 function chooseMode(i) {
   if (editorOpen) exitEdit(false);
@@ -56646,7 +58999,7 @@ function chooseMode(i) {
 function stashModel() {
   const cache = s.cache || (s.cache = {});
   cache[s.id] = { values: s.values, raw: s.raw, files: s.files,
-    start: s.start, end: s.end, charId: s.charId, elems: s.elems,
+    start: s.start, end: s.end, charId: s.charId, charIds: s.charIds, elems: s.elems,
     look: s.look, tpl: s.tpl, drama: s.drama, quote: s.quote,
     lyrics: s.lyrics, lyricsText: s.lyricsText };
 }
@@ -56655,12 +59008,13 @@ function applyModel(id) {
   if (c) {
     s.values = c.values; s.raw = c.raw; s.files = c.files;
     s.start = c.start; s.end = c.end; s.charId = c.charId;
+    s.charIds = c.charIds || (c.charId ? [c.charId] : []);
     s.elems = c.elems; s.look = c.look; s.tpl = c.tpl;
     s.drama = c.drama; s.quote = c.quote; s.lyrics = c.lyrics;
     s.lyricsText = c.lyricsText;
   } else {
     s.values = {}; s.raw = {}; s.files = []; s.start = null; s.end = null;
-    s.charId = ''; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
+    s.charId = ''; s.charIds = []; s.elems = []; s.look = {}; s.drama = null; s.quote = null;
     s.lyrics = false; s.lyricsText = '';
     if (entry().titleCards) s.tpl = 'title';
   }
@@ -56822,12 +59176,14 @@ function videoGroups(x) {
     ['Emotion', 'emotion'], ['Lighting', 'lighting'], ['Color', 'palette']];
   g.Look = lookSlots.map(([label, slot]) => ({
     label, kind: 'looksel', slot,
-    values: ['Any'].concat(LOOKS[slot] || []) }));
+    values: ['Any'].concat((LOOKS[slot] || []).slice()
+      .sort((a, b) => a.localeCompare(b))) }));
   const lensSlots = [['Camera', 'camera_body'], ['Lens', 'lens'],
     ['Focal length', 'focal'], ['Aperture', 'aperture']];
   g.Lens = lensSlots.map(([label, slot]) => ({
     label, kind: 'looksel', slot,
-    values: ['Any'].concat(LOOKS[slot] || []) }));
+    values: ['Any'].concat((LOOKS[slot] || []).slice()
+      .sort((a, b) => a.localeCompare(b))) }));
   if (x.house) {
     g.Effects = [selField('Effect', ['None'].concat(FX.map(e => e.name)),
       { raws: [null].concat(FX.map(e => e.id)), def: 'None', defRaw: null, key: 'effect' })];
@@ -56851,7 +59207,7 @@ function videoGroups(x) {
   // The Cast group rides only the lanes that accept a
   // character (Jack, 2026-12-19), the same gate as the
   // strip's Character chip and the Image side's group.
-  if (videoCharOk(x)) g.Character = characterFields();
+  if (videoCharOk(x)) g.Characters = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (x.pid === 'kling4' && legacyRes) {
     if (legacyRes.native_audio) model.push({ label: 'Native audio', kind: 'toggle', key: 'native_audio', def: 'Off', defRaw: false });
@@ -56867,16 +59223,34 @@ function videoGroups(x) {
   if (model.length) g.Model = model;
   return g;
 }
+function pickCharacter(id) {
+  // The picked set (2026-12-22): the first pick leads and
+  // keeps the full role the single pick always had. Every
+  // later pick rides as an added character. s.charId
+  // mirrors the lead, so every reader of the single pick
+  // sees the same value it always saw.
+  if (!id) return;
+  if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
+  if (!s.charIds.includes(id)) s.charIds.push(id);
+  s.charId = s.charIds[0] || '';
+}
+function unpickCharacter(id) {
+  if (!Array.isArray(s.charIds)) s.charIds = s.charId ? [s.charId] : [];
+  const lead = s.charIds[0];
+  s.charIds = s.charIds.filter(x => x !== id);
+  s.charId = s.charIds[0] || '';
+  if (lead !== s.charId) s.elems = [];
+}
 function characterFields() {
-  const out = [{ label: 'Cast', kind: 'character' }];
+  const out = [{ label: 'Characters', kind: 'characters' }];
   const c = charactersCache.find(ch => ch.id === s.charId);
   if (c && c.elements && c.elements.length) {
-    out.push({ label: 'Character elements', kind: 'checks',
+    out.push({ label: 'Elements', kind: 'checks',
       values: c.elements.map(e => e.kind + ': ' + e.name),
       raws: c.elements.map(e => e.id) });
   }
-  out.push({ label: 'Character name', kind: 'text', key: 'char_name', maxChars: 60 });
-  out.push({ label: 'Character notes', kind: 'text', key: 'char_notes', maxChars: 500 });
+  out.push({ label: 'New character name', kind: 'text', key: 'char_name', maxChars: 60 });
+  out.push({ label: 'New character notes', kind: 'text', key: 'char_notes', maxChars: 500 });
   out.push({ label: 'Portrait', kind: 'portrait' });
   return out;
 }
@@ -56899,7 +59273,7 @@ function imageGroups(x) {
   // ref-cap gate alone would leave its picker row with no
   // way to attach the character it exists to render.
   if (imageRefCap(x) > 0 || x.pid === 'soul_id')
-    g.Character = characterFields();
+    g.Characters = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (model.length) g.Model = model;
   return g;
@@ -56995,7 +59369,7 @@ function dramaGroups() {
     { label: 'Drafting model', kind: 'enhancer', key: 'draft_model' },
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
-function groups(x) {
+function groupsUnsorted(x) {
   let g;
   if (mode === 0) {
     if (x.template) return templateGroups(x);
@@ -57019,6 +59393,25 @@ function groups(x) {
   }
   return g;
 }
+// Alphabetical settings (Jack, 2026-12-22): every
+// settings list in the composer, in every mode, reads in
+// alphabetical order by label: the group tabs and the
+// fields inside each group. Sorting is presentational
+// only. Fields are keyed by label and control id
+// everywhere they are read, so no stored value, default,
+// or payload changes; ordered scales inside a field
+// (resolutions, lengths, sizes) keep their schema order.
+function sortGroups(g) {
+  const out = {};
+  const keys = Object.keys(g)
+    .sort((a, b) => a.localeCompare(b));
+  for (const k of keys) {
+    out[k] = g[k].slice().sort((a, b) =>
+      String(a.label || '').localeCompare(String(b.label || '')));
+  }
+  return out;
+}
+function groups(x) { return sortGroups(groupsUnsorted(x)); }
 function spec(x, name) { return groups(x)[name] || []; }
 function groupNames() { return Object.keys(groups(entry())); }
 function defaultFor(f) {
@@ -57031,6 +59424,11 @@ function defaultFor(f) {
   return '';
 }
 function fieldVal(f) {
+  if (f.kind === 'characters') {
+    const names = (s.charIds || []).map(id =>
+      (charactersCache.find(ch => ch.id === id) || {}).name).filter(Boolean);
+    return names.length ? names.join(', ') : 'None';
+  }
   if (f.kind === 'character') {
     const c = charactersCache.find(ch => ch.id === s.charId);
     return c ? c.name : 'None';
@@ -57062,6 +59460,7 @@ function fieldVal(f) {
   return v !== undefined && v !== null ? v : defaultFor(f);
 }
 function fieldRaw(f) {
+  if (f.kind === 'characters') return (s.charIds || []).slice();
   if (f.kind === 'character') return s.charId || '';
   if (f.kind === 'enhancer') return ENH.length ? ENH[s.enhancer].id : '';
   if (f.kind === 'motion') return s.raw['Camera moves'] || [];
@@ -57146,11 +59545,11 @@ function pageTurnLabel(fields, page, pages) {
   // page holds; the bare fraction never did. The way back
   // names the first page the same way.
   const names = pg => fields.slice(pg * 4, pg * 4 + 4)
-    .map(f => f.label);
+    .map(f => mfSetT(f.label));
   const join = ns => ns.map((n, i) => (i && /^[A-Z][a-z]+$/.test(n)
     ? n.charAt(0).toLowerCase() + n.slice(1) : n)).join(' & ');
-  if (page < pages - 1) return 'More · ' + join(names(page + 1));
-  return 'Previous · ' + join(names(0));
+  if (page < pages - 1) return mfT('setMore') + ' · ' + join(names(page + 1));
+  return mfT('setPrev') + ' · ' + join(names(0));
 }
 function edit(tab, keep) {
   const x = entry();
@@ -57158,7 +59557,7 @@ function edit(tab, keep) {
   if (!names.length) return;
   if (!keep) {
     editSnapshot = JSON.stringify({ values: s.values, raw: s.raw,
-      look: s.look, charId: s.charId, elems: s.elems, tpl: s.tpl,
+      look: s.look, charId: s.charId, charIds: s.charIds, elems: s.elems, tpl: s.tpl,
       lyrics: s.lyrics, portraitFiles: s.portraitFiles,
       enhancer: s.enhancer });
     lastFocus = document.activeElement;
@@ -57183,12 +59582,12 @@ function edit(tab, keep) {
   if (editPage >= pages) editPage = 0;
   const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
   ed.innerHTML = `
-    <div class="bar">${btn('cancel', 'Cancel')}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS))}</strong>${btn('done', 'Done', 'accent')}</div>
+    <div class="bar">${btn('cancel', mfT('setCancel'))}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS))}</strong>${btn('done', mfT('setDone'), 'accent')}</div>
     <div id="tooltabs">${names.map(n =>
-      btn('edit:' + n, esc(n), 'mini', flag(s.tab === n))).join('')}</div>
+      btn('edit:' + n, esc(mfSetT(n)), 'mini', flag(s.tab === n))).join('')}</div>
     <div id="values">${pageFields.map(renderField).join('')}</div>
     <p class="issues" id="editIssues" role="alert" hidden></p>
-    <div class="bar foot">${btn('reset', 'Reset ' + esc(s.tab))}${
+    <div class="bar foot">${btn('reset', mfT('setReset') + ' ' + esc(mfSetT(s.tab)))}${
       pages > 1
         ? btn('more', pageTurnLabel(fields, editPage, pages), 'accent')
         : `<span>${esc(summaryText())}</span>`}</div>`;
@@ -57265,6 +59664,7 @@ function storedLength(arr, v, attr) {
 function renderField(f) {
   const v = fieldVal(f);
   const n = esc(f.label);
+  const disp = esc(mfSetT(f.label));
   const attr = `data-field="${n}" aria-label="${n}"`;
   let el = '';
   if (f.label === 'Length' && f.values && f.values.length > 6) {
@@ -57285,6 +59685,26 @@ function renderField(f) {
       `<button data-check="${n}" data-v="${esc(o)}" aria-pressed="${(s.elems || []).includes(f.raws[f.values.indexOf(o)])}">${esc(o)}</button>`).join('')}</div>`;
   } else if (f.kind === 'longtext') {
     el = `<textarea ${attr} rows="3" ${f.maxChars ? `maxlength="${f.maxChars}"` : ''}>${esc(v)}</textarea>`;
+  } else if (f.kind === 'characters') {
+    // The cast picker (2026-12-22): picked characters sit
+    // on top as chips with an × to take one out, and every
+    // saved character below is one tap to add or remove.
+    // The first pick leads. Making a new one lives in
+    // this same group, in the fields under this one.
+    const picked = (s.charIds || [])
+      .map(id => charactersCache.find(c => c.id === id)).filter(Boolean);
+    const chips = picked.length
+      ? `<div class="group charpicked">${picked.map(c =>
+          `<button type="button" data-char-remove="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">${esc(c.name)} ×</button>`).join('')}</div>`
+      : '';
+    const rows = charactersCache.length
+      ? `<div class="group charlist">${charactersCache.map(c => {
+          const on = (s.charIds || []).includes(c.id);
+          return `<button type="button" data-char-toggle="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(c.name)}</button>`;
+        }).join('')}</div>`
+      : '<p class="fhint">No saved characters yet. Create one below.</p>';
+    el = chips + rows
+      + '<p class="fhint">Tap a name to add it. Tap again to take it out. The first one leads.</p>';
   } else if (f.kind === 'character') {
     const opts = ['None'].concat(charactersCache.map(c => c.name));
     el = `<select ${attr}>${opts.map(o =>
@@ -57315,7 +59735,7 @@ function renderField(f) {
     el = `<select ${attr}>${opts.map(o =>
       `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   }
-  return `<label class="unit"><span>${n}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
+  return `<label class="unit"><span>${disp}</span>${el}${f.help ? `<p class="fhint">${esc(f.help)}</p>` : ''}</label>`;
 }
 function firstInvalidField() {
   // Validate the complete applicable draft, not only the
@@ -57384,6 +59804,7 @@ function exitEdit(save) {
       const snap = JSON.parse(editSnapshot);
       s.values = snap.values; s.raw = snap.raw; s.look = snap.look;
       s.charId = snap.charId; s.elems = snap.elems; s.tpl = snap.tpl;
+      s.charIds = snap.charIds || (snap.charId ? [snap.charId] : []);
       s.lyrics = !!snap.lyrics; s.portraitFiles = snap.portraitFiles || [];
       if (snap.enhancer != null) s.enhancer = snap.enhancer;
     } catch (e) {}
@@ -57958,6 +60379,8 @@ function charFields(body) {
   if (s.charId) {
     body.character_id = s.charId;
     if (s.elems && s.elems.length) body.character_element_ids = s.elems.slice();
+    const extras = (s.charIds || []).filter(id => id !== s.charId);
+    if (extras.length) body.extra_character_ids = extras;
   }
   return body;
 }
@@ -58596,7 +61019,7 @@ function saveDraft() {
         taskDrafts: st.taskDrafts || {},
         lyricsText: st.lyricsText, values: st.values, raw: st.raw,
         enhance: st.enhance, enhancer: st.enhancer, lyrics: st.lyrics,
-        charId: st.charId, elems: st.elems, look: st.look, tpl: st.tpl,
+        charId: st.charId, charIds: st.charIds, elems: st.elems, look: st.look, tpl: st.tpl,
         files: (st.files || []).filter(f => !f.dataUrl || !f.dataUrl.startsWith('data:'))
           .map(f => ({ name: f.name, kind: f.kind, role: f.role,
             url: f.url, dataUrl: f.dataUrl, plural: f.plural, note: f.note || '', seconds: f.seconds || '' }))
@@ -58686,7 +61109,7 @@ function movie() {
     btn('shot:' + i, 'Scene ' + (i + 1) + `<span class="grow ellipsis">${esc(sc.text || 'Write a prompt')}</span>` + esc(sc.length || ''), 'row', flag(s.index === i))).join('');
   openSheet('Make a movie', `<div class="stack">
     <p>Build your shots in order. Each scene keeps its own prompt and duration. Steps 1 and 2 set the shots up, step 4 joins them into one movie.</p>
-    ${btn('cast', '1 · Character', 'row')}
+    ${btn('cast', '1 · Characters', 'row')}
     ${btn('frame', '2 · Start frame and product', 'row')}
     <p class="group-label">3 · Scenes</p>
     ${rows}
@@ -58887,7 +61310,7 @@ async function saveCharacterFromEditor() {
     const c = await post('/api/characters', body);
     await refreshCharacters();
     const created = (c && (c.character || c)) || {};
-    if (created.id) s.charId = created.id;
+    if (created.id) pickCharacter(created.id);
     edit(s.tab, true);
     draw();
     toast('Saved to Characters');
@@ -58912,7 +61335,7 @@ async function saveCharacter() {
     const c = await post('/api/characters', body);
     await refreshCharacters();
     const created = (c && (c.character || c)) || {};
-    if (created.id) s.charId = created.id;
+    if (created.id) pickCharacter(created.id);
     closeSheet();
     draw();
     toast(name.trim() + ' is saved and picked. Your setup is still here.');
@@ -58964,7 +61387,11 @@ function restoreIntoComposer(d) {
     s.text = b.prompt || '';
     restoreControls(b.controls);
     if (b.image_size) restoreImageSize(b.image_size);
-    if (b.character_id) s.charId = b.character_id;
+    if (b.character_id) {
+      s.charIds = [b.character_id].concat(
+        (b.extra_character_ids || []).filter(id => id !== b.character_id));
+      s.charId = b.character_id;
+    }
   } else if (d.kind === 'audio') {
     mode = 2; s = states[2];
     const i = AUDIOS.findIndex(v => v.pid === b.audio_model);
@@ -59015,7 +61442,11 @@ function restoreIntoComposer(d) {
     if (b.caption_style) setKeyedValue('caption_style', b.caption_style);
     if (b.lower_third_name) setKeyedValue('lt_name', b.lower_third_name);
     if (b.lower_third_sub) setKeyedValue('lt_sub', b.lower_third_sub);
-    if (b.character_id) s.charId = b.character_id;
+    if (b.character_id) {
+      s.charIds = [b.character_id].concat(
+        (b.extra_character_ids || []).filter(id => id !== b.character_id));
+      s.charId = b.character_id;
+    }
     if (b.character_element_ids) s.elems = b.character_element_ids.slice();
     if (b.camera_presets) s.raw['Camera moves'] = b.camera_presets.slice();
     if (b.camera_look) s.look = Object.assign({}, b.camera_look);
@@ -59286,7 +61717,7 @@ function mfxAction(a, b, d) {
       closeSheet();
       const x = entry();
       if (x.template || x.shorts || x.drama) setModel(defaultVideoIdx());
-      edit('Character');
+      edit('Characters');
       break;
     }
     case 'frame': {
@@ -59345,6 +61776,20 @@ document.addEventListener('click', e => {
       edit(s.tab, true);
       draw();
     }
+    return;
+  }
+  if (el && el.dataset && el.dataset.charToggle) {
+    const id = el.dataset.charToggle;
+    if ((s.charIds || []).includes(id)) unpickCharacter(id);
+    else pickCharacter(id);
+    edit(s.tab, true);
+    draw();
+    return;
+  }
+  if (el && el.dataset && el.dataset.charRemove) {
+    unpickCharacter(el.dataset.charRemove);
+    edit(s.tab, true);
+    draw();
     return;
   }
   if (!el || !el.dataset || !el.dataset.action) return;
@@ -59724,7 +62169,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><nav class="foot-links"><a href="/">Studio</a><a href="/help">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>
+<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a><a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -59921,6 +62366,27 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+</script>
+<script>
+(function () {
+  var names = { en: 'English', es: 'Español', fr: 'Français',
+    de: 'Deutsch', pt: 'Português' };
+  var flags = { en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷', de: '🇩🇪', pt: '🇵🇹' };
+  var order = ['en', 'es', 'fr', 'de', 'pt'];
+  var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+  var cur = (m && names[m[1]]) ? m[1] : 'en';
+  var btn = document.querySelector('.foot-lang');
+  if (!btn) return;
+  btn.querySelector('span').textContent = flags[cur];
+  btn.querySelectorAll('span')[1].textContent = names[cur];
+  btn.addEventListener('click', function () {
+    var next = order[(order.indexOf(cur) + 1) % order.length];
+    document.cookie = 'mf_lang=' + next
+      + '; path=/; max-age=31536000; samesite=lax';
+    try { localStorage.setItem('mf-lang', next); } catch (e) {}
+    location.reload();
+  });
+})();
 </script>
 </body></html>"""
 )
@@ -60381,13 +62847,24 @@ async function loadJobs(keepPages) {
         '<footer><span class="foot-brand">'
         + logo
         + '<span>Moon<em>factory</em></span></span>'
+        '<p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p>'
+        '<div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div>'
         '<nav class="foot-links">'
-        '<a href="/">Studio</a><a href="/help">Help</a>'
-        '<a href="/terms">Terms</a><a href="/privacy">Privacy</a>'
-        '<a href="/acceptable-use">Acceptable use</a>'
-        '<a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. All rights reserved. A <a href="https://magrify.com">Magrify</a> company</span></footer>\n'
+        '<a href="/pricing">Pricing</a><a href="/library#characters">Characters</a>'
+        '<a href="/gallery">Explore</a><a href="/gallery">Gallery</a>'
+        '<a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a>'
+        '<a href="/support">Support</a></nav>'
+        '<span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span>'
+        '<nav class="foot-links foot-row2">'
+        '<button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button>'
+        '<a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a>'
+        '<a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a>'
+        '<a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a>'
+        '<a href="/security">Report a vulnerability</a></nav></footer>\n'
         "<script>\n" + script + "</script>\n"
-        "</body></html>")
+        + _FOOT_LANG_SCRIPT + "\n"
+        + _I18N_CLIENT_SCRIPT.replace("__LEGAL__", "0")
+        + "</body></html>")
 
 
 LIBRARY_HTML = _library_html()

@@ -67,8 +67,8 @@ check("'Sound effects': 'sound'" in SRC and "Voice: 'speech'" in SRC,
       "audio tasks map to their own pools by family")
 
 # Added item: the Character chip rides ahead of Refs.
-check("segs.splice(at, 0, { role: 'Character', html: charChip })" in SRC,
-      "strip splices the Character chip before the Reference segment")
+check("segs.splice(at, 0, { role: 'Characters', html: charChip })" in SRC,
+      "strip splices the Characters chip before the Reference segment")
 
 print("FAILURES:", len(fails))
 raise SystemExit(1 if fails else 0)
