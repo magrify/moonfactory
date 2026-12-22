@@ -1654,6 +1654,51 @@ _RECORD_KEYS = {
 _BANNED_COPY = (":", ";", "-", "\u2013", "\u2014")
 
 
+# The 3D shelf (2026-12-22): seven fal lanes, each billed
+# at its schema defaults, so no lane carries a settings
+# pick in this pass. The entries declare the prompt cap
+# and, on the image lanes, the one picture the job starts
+# from. The server enforces the picture itself; the entry
+# only tells the composer the lane takes one.
+THREED_CONTROLS = {
+    "tripo_h35_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "tripo_h35_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "hunyuan3d_v3_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "hunyuan3d_v3_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "rodin25_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "rodin25_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "rodin25_fast": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+}
+
+
 class ControlError(ValueError):
     """A settings refusal whose words may reach a customer."""
 
@@ -1665,6 +1710,8 @@ def _registry(kind, registry):
         return VIDEO_CONTROLS
     if kind == "audio":
         return AUDIO_CONTROLS
+    if kind == "threed":
+        return THREED_CONTROLS
     return IMAGE_CONTROLS
 
 
@@ -1969,6 +2016,15 @@ def public_audio(lane, registry=None):
     return _public("audio", lane, registry)
 
 
+def threed_entry(lane, registry=None):
+    """The private entry for one 3D lane, or None."""
+    return _registry("threed", registry).get(lane)
+
+
+def public_threed(lane, registry=None):
+    return _public("threed", lane, registry)
+
+
 def _refuse():
     raise ControlError("This model does not take that setting.")
 
@@ -2119,6 +2175,10 @@ def validate_image(lane, body, facts=None, registry=None):
 
 def validate_audio(lane, body, facts=None, registry=None):
     return _validate("audio", lane, body, facts, registry)
+
+
+def validate_threed(lane, body, facts=None, registry=None):
+    return _validate("threed", lane, body, facts, registry)
 
 
 def gate_text_values(kind, lane, values, registry=None):

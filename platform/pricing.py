@@ -5616,3 +5616,84 @@ def voice_clone_price_cents(owner: bool = False) -> int:
     if owner:
         return 0
     return int(round(VOICE_CLONE_RAW_CENTS * FRONTIER_MIN_MARKUP))
+
+
+# 3D model generation (2026-12-22, the Sume parity pass):
+# text to 3D and image to 3D on fal, the one wired provider
+# whose live catalog publishes a price for every endpoint
+# below. Each lane is flat priced per generation at the
+# schema's default settings, read from fal's live OpenAPI
+# schemas and its live catalog prices that day: Tripo H3.5
+# bills $0.40 at its defaults (texture on, standard texture
+# and geometry quality), Hunyuan3D v3 bills $0.375 at its
+# default Normal generate type with PBR off, Rodin 2.5
+# bills $0.40 on its text and image routes and $0.10 on its
+# fast image route. Every lane delivers one GLB file. The
+# lanes open quotable and unproven: a create is refused
+# before any charge until a proof run lands, the standing
+# UNPROVEN pattern.
+THREED_LANES = {
+    "tripo_h35_text": {
+        "label": "Tripo H3.5 Text to 3D", "provider": "fal",
+        "endpoint": "tripo3d/h3.5/text-to-3d",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 40.0,
+    },
+    "tripo_h35_image": {
+        "label": "Tripo H3.5 Image to 3D", "provider": "fal",
+        "endpoint": "tripo3d/h3.5/image-to-3d",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 40.0,
+        "prompt_optional": True,
+    },
+    "hunyuan3d_v3_text": {
+        "label": "Hunyuan3D v3 Text to 3D", "provider": "fal",
+        "endpoint": "fal-ai/hunyuan3d-v3/text-to-3d",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 37.5,
+    },
+    "hunyuan3d_v3_image": {
+        "label": "Hunyuan3D v3 Image to 3D", "provider": "fal",
+        "endpoint": "fal-ai/hunyuan3d-v3/image-to-3d",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 37.5,
+        "prompt_optional": True,
+    },
+    "rodin25_text": {
+        "label": "Rodin 2.5 Text to 3D", "provider": "fal",
+        "endpoint": "fal-ai/hyper3d/rodin/v2.5/text-to-3d",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 40.0,
+    },
+    "rodin25_image": {
+        "label": "Rodin 2.5 Image to 3D", "provider": "fal",
+        "endpoint": "fal-ai/hyper3d/rodin/v2.5",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 40.0,
+        "prompt_optional": True,
+    },
+    "rodin25_fast": {
+        "label": "Rodin 2.5 Fast Image to 3D", "provider": "fal",
+        "endpoint": "fal-ai/hyper3d/rodin/v2.5/fast",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 10.0,
+        "prompt_optional": True,
+    },
+}
+
+
+def threed_lane_price(lane_id: str, owner: bool = False):
+    """(raw provider cost, customer debit) in cents for one
+    3D generation: every 3D lane is flat priced per job, so
+    the quote and the create read the same figure."""
+    raw = float(THREED_LANES[lane_id]["raw_cents"])
+    if owner:
+        return raw, raw
+    return raw, raw * FRONTIER_MIN_MARKUP
+
+
+def threed_lane_charge_cents(lane_id: str, owner: bool = False) -> float:
+    """The exact cents one 3D job debits, on the exact
+    ledger like every other shelf."""
+    _raw, debit = threed_lane_price(lane_id, owner=owner)
+    return exact_cents(debit)

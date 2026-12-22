@@ -7416,6 +7416,20 @@ UNPROVEN_LANES = frozenset({
 })
 UNPROVEN_LANES_OPEN = False
 
+# The 3D shelf (2026-12-22, the Sume parity pass): seven
+# fal text to 3D and image to 3D lanes, wired quotable
+# with submissions disabled, the same posture as the
+# unproven video and image lanes above. create_threed_core
+# refuses them before any charge while this set stands,
+# and emptying it is the one line authorization that opens
+# them. The gate is its own set because the 3D create path
+# is its own core, not create_api_job.
+UNPROVEN_3D_LANES = frozenset({
+    "tripo_h35_text", "tripo_h35_image",
+    "hunyuan3d_v3_text", "hunyuan3d_v3_image",
+    "rodin25_text", "rodin25_image", "rodin25_fast",
+})
+
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
     "flux3_video", "wan3_omni_ref", "ltx23", "framepack", "mischief1",
@@ -9269,6 +9283,9 @@ _AUDIO_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "reference_audio_seconds", "reference_audio_urls",
     "reference_file_urls", "reference_image_urls",
     "reference_midi_urls", "reference_video_urls"))
+_THREED_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
+    "controls", "prompt", "reference_image_urls",
+    "threed_model"))
 _CLIP_CREATE_FIELDS = _COMMON_CREATE_FIELDS | frozenset((
     "caption_style", "clip_count", "layout", "length",
     "quoted_source_minutes", "quoted_source_seconds",
@@ -15138,6 +15155,35 @@ def api():
                 for mid, lane in pricing.AUDIO_LANES.items()
                 if not lane.get("utility")
             ],
+            # The 3D shelf (2026-12-22): seven named 3D
+            # models, flat priced per generation on the
+            # exact ledger. The composer's 3D mode reads
+            # this. modes, categories and outputs are the
+            # lane's own facts, served from the lane record
+            # itself: these lanes are new, so the studio
+            # registry holds no entry for them yet.
+            "threed_models": [
+                {"id": mid,
+                 "label": lane["label"],
+                 "kind": lane["kind"],
+                 "unit": lane["unit"],
+                 "paid_only": True,
+                 "free": False,
+                 "price_cents": pricing.threed_lane_charge_cents(mid),
+                 "rate_cents": lane["raw_cents"]
+                 * pricing.FRONTIER_MIN_MARKUP,
+                 "prompt_optional": bool(lane.get("prompt_optional")),
+                 "prompt_label": (
+                     "Describe the 3D model"
+                     if lane["kind"] == "text"
+                     else "Picture to build in 3D"),
+                 **controls.public_threed(mid),
+                 "modes": (["text"] if lane["kind"] == "text"
+                           else ["image"]),
+                 "categories": ["3d"],
+                 "outputs": ["model"]}
+                for mid, lane in pricing.THREED_LANES.items()
+            ],
             "effects": {
                 "paid_only": True,
                 "requires_start_image": True,
@@ -20416,6 +20462,8 @@ document.getElementById('go').onclick = async () => {{
             _poll_stem_midi(job)
         if job.get("kind") == "audio" and job.get("audio_model"):
             return mirror_provider_audio(job)
+        if job.get("kind") == "3d" and job.get("threed_model"):
+            return mirror_provider_3d(job)
         if job.get("kind") == "image" and job.get("image_model"):
             return mirror_provider_image(job)
         if job.get("kind") == "image":
@@ -20549,7 +20597,10 @@ document.getElementById('go').onclick = async () => {{
             "id": job["id"],
             "lane": job.get("lane") or "",
             "model": (
-                (pricing.AUDIO_LANES.get(job.get("audio_model") or "")
+                (pricing.THREED_LANES.get(job.get("threed_model") or "")
+                 or {}).get("label", "3D model")
+                if job.get("kind") == "3d"
+                else (pricing.AUDIO_LANES.get(job.get("audio_model") or "")
                  or {}).get("label", "Audio")
                 if job.get("kind") == "audio"
                 else "First frame" if job.get("kind") == "image"
@@ -20571,6 +20622,10 @@ document.getElementById('go').onclick = async () => {{
             # own follow ups, the WAV conversion among them,
             # without guessing from the label.
             "audio_model": job.get("audio_model") or "",
+            # The 3D lane id rides along the same way
+            # (2026-12-22), so the studio and the library can
+            # name the lane a finished model came from.
+            "threed_model": job.get("threed_model") or "",
             # The image lane and size ride along too (QA
             # audit L15, 2026-12-19): a library card's Reuse
             # settings needs the lane the job ran on, the
@@ -28659,6 +28714,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "models": catalog["models"],
             "image_models": catalog["image_models"],
             "audio_models": catalog["audio_models"],
+            "threed_models": catalog["threed_models"],
             "house_lanes": catalog["house_lanes"],
             "start_image": catalog["start_image"],
             "effects": catalog["effects"],
@@ -30485,6 +30541,390 @@ document.getElementById('login').addEventListener('submit', async event => {{
         save_user(user)
         return {"job_id": job_id, "status": "running",
                 "charged_cents": charge}
+
+    # -- 3D models (2026-12-22) --------------------------------
+    # The Sume parity pass: seven fal text to 3D and image to
+    # 3D lanes on their own core, shaped like the audio core
+    # (flat per generation, the exact charge at create, a
+    # full refund on any failure, the owner at raw cost).
+    # Every lane stands in UNPROVEN_3D_LANES, so quotes price
+    # them and creates refuse before any charge until a proof
+    # run opens them. The lanes are not registry lanes yet,
+    # so no shadow decision rides on their quotes.
+
+    def _threed_params(body: dict, for_create: bool):
+        """The validated shape of one 3D request: the lane,
+        its words, its settings and its one picture. Text
+        lanes build from words alone. Image lanes build from
+        exactly one picture, and only the Rodin pair takes
+        words beside it, because that is what the fal
+        schemas accept (fal's live OpenAPI, read 2026-12-22).
+        A quote may leave the picture out, since the price
+        never reads it; a create may not."""
+        _refuse_unknown_fields(body, _THREED_CREATE_FIELDS)
+        lane_id = str(body.get("threed_model") or "tripo_h35_text")
+        if lane_id not in pricing.THREED_LANES:
+            raise HTTPException(status_code=400,
+                                detail="unknown 3d model")
+        lane = pricing.THREED_LANES[lane_id]
+        entry = controls.threed_entry(lane_id) or {}
+        prompt = str(body.get("prompt") or "").strip()
+        cap = int(entry.get("prompt_max") or 1024)
+        if len(prompt) > cap:
+            raise HTTPException(
+                status_code=422,
+                detail=f"your words are too long, keep them to {cap} characters")
+        refs = body.get("reference_image_urls") or []
+        if not isinstance(refs, list) or not all(
+                isinstance(r, str) for r in refs):
+            raise HTTPException(
+                status_code=422,
+                detail="reference_image_urls must be a list of links")
+        refs = [r for r in refs if r]
+        for r in refs:
+            if not (r.startswith("https://")
+                    or r.startswith("data:image/")):
+                raise HTTPException(
+                    status_code=422,
+                    detail="a reference picture must be a link or an attached image")
+        if lane.get("kind") == "image":
+            if len(refs) > 1:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model builds from one picture")
+            if for_create and not refs:
+                raise HTTPException(
+                    status_code=422,
+                    detail="add the picture to build from first")
+            if prompt and lane_id in (
+                    "tripo_h35_image", "hunyuan3d_v3_image"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model builds from your picture and takes no words")
+        else:
+            if refs:
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model builds from words and takes no picture")
+            if for_create and not prompt:
+                raise HTTPException(
+                    status_code=422,
+                    detail="write what you want built first")
+        try:
+            picked = controls.validate_threed(
+                lane_id, body.get("controls"), {})
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        return {"lane": lane_id, "prompt": prompt,
+                "controls": picked,
+                "reference_image_urls": refs}
+
+    def _threed_bill(user: dict, lane_id: str):
+        """The money facts for one 3D job, computed once so
+        the quote and the create cannot disagree. Every 3D
+        lane is flat priced per generation, so the figure is
+        whole before anything runs."""
+        raw, _debit = pricing.threed_lane_price(
+            lane_id, owner=is_owner(user))
+        charge = pricing.threed_lane_charge_cents(
+            lane_id, owner=is_owner(user))
+        return {"raw_cents": raw, "charge_cents": charge}
+
+    def quote_threed_core(user: dict, body: dict) -> dict:
+        params = _threed_params(body, for_create=False)
+        bill = _threed_bill(user, params["lane"])
+        lane = pricing.THREED_LANES[params["lane"]]
+        return {
+            "price_cents": bill["charge_cents"],
+            "hold": False,
+            "unit": lane["unit"],
+            "controls": params["controls"],
+            "controls_version": controls.CONTROLS_VERSION,
+            "paid_only": True,
+            "ceiling_ok": (
+                True if is_owner(user)
+                else ceiling_allows(user, bill["raw_cents"])),
+            "balance_ok": pricing.balance_total_cents(user)
+            >= bill["charge_cents"],
+        }
+
+    def create_threed_core(user: dict, body: dict, ip: str):
+        """The one 3D creation path: the input shape, the
+        unproven refusal, the paid gate, the ceiling, the
+        exact charge and the submit all run here, exactly as
+        they do for a shelf audio job."""
+        params = _threed_params(body, for_create=True)
+        lane_id = params["lane"]
+        if lane_id in UNPROVEN_3D_LANES:
+            raise HTTPException(
+                status_code=503,
+                detail="This model is not open for jobs yet.")
+        prompt = params["prompt"]
+        if prompt:
+            enforce_prompt_gate(user, lane_id, ip, prompt)
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=402,
+                detail="3D models need a payment first")
+        bill = _threed_bill(user, lane_id)
+        raw = bill["raw_cents"]
+        charge = bill["charge_cents"]
+        reload_state = {}
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            attempt_auto_reload(user, reload_state)
+        if not is_owner(user) and not ceiling_allows(user, raw):
+            raise HTTPException(
+                status_code=402,
+                detail=reload_fail_detail(reload_state, "this model would pass what you have paid in. Top up first"))
+        if not is_owner(user):
+            if pricing.balance_total_cents(user) < charge:
+                attempt_auto_reload(
+                    user, reload_state,
+                    needed_cents=pricing.customer_debit_cents(charge))
+            if pricing.balance_total_cents(user) < charge:
+                raise HTTPException(
+                    status_code=402,
+                    detail=reload_fail_detail(reload_state, "your balance is too low for this model. Top up first"))
+        job_id = uuid.uuid4().hex[:16]
+        job = {
+            "id": job_id, "user_id": user["id"], "kind": "3d",
+            "lane": "threed",
+            "threed_model": lane_id,
+            "provider": "fal",
+            "model": lane_id,
+            "prompt": prompt, "status": "running",
+            "created_at": _now(), "last_poll": 0,
+            "created_ip": ip,
+            "threed_raw_cents": raw, "threed_charge_cents": charge,
+            "free_tier": False,
+            "controls": dict(params["controls"]),
+            "controls_version": controls.CONTROLS_VERSION,
+            "error": None,
+            **({"reference_image_urls":
+                list(params["reference_image_urls"])}
+               if params["reference_image_urls"] else {}),
+        }
+        pricing.debit_balance_exact(user, charge)
+        save_user(user)
+        jobs[job_id] = job
+        _index_job(job)
+        try:
+            _submit_provider_3d(job)
+        except Exception:
+            _fail_provider_3d(
+                job, "the 3d model is unavailable right now, nothing was charged")
+            raise HTTPException(status_code=503,
+                                detail=MODEL_UNAVAILABLE)
+        # A paid 3D job counts one generation once it is
+        # actually submitted, like a paid shelf audio job.
+        count_generation(user)
+        job["generation_counted"] = True
+        if job.get("reference_image_urls"):
+            # The submit has the picture already; the stored
+            # job keeps only which link rode along, never the
+            # uploaded bytes themselves.
+            job["reference_image_urls"] = [
+                "data:attached" if value.startswith("data:")
+                else value
+                for value in job["reference_image_urls"]]
+        jobs[job_id] = job
+        save_user(user)
+        return {"job_id": job_id, "status": "running",
+                "charged_cents": charge}
+
+    @web.post("/api/3d/quote")
+    async def quote_threed(request: Request,
+                           mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        body = await request.json()
+        return quote_threed_core(user, body)
+
+    @web.post("/api/3d")
+    async def create_threed(request: Request,
+                            mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if _rate_limited("threedcreate", user["id"], 10):
+            raise HTTPException(status_code=429,
+                                detail="too many jobs, slow down")
+        if not user["verified"]:
+            raise HTTPException(
+                status_code=403,
+                detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(
+                status_code=403,
+                detail="your subscription payment is past due")
+        body = await request.json()
+        if not bot_check_ok(body, client_ip(request), user):
+            raise HTTPException(status_code=403,
+                                detail="bot check failed")
+        return _idempotent_create(
+            user, "threed", body,
+            lambda: create_threed_core(
+                user, body, client_ip(request)))
+
+    def _submit_provider_3d(job: dict):
+        """Submit one 3D job to fal. Payload shapes are the
+        endpoints' own documented forms, read from fal's
+        live OpenAPI schemas (2026-12-22), and
+        PAYLOAD-UNVERIFIED until a real job proves them:
+        Tripo image reads image_url, Hunyuan image reads
+        input_image_url, the Rodin pair reads image_urls
+        with words allowed beside the picture, and every
+        text lane reads prompt."""
+        lane = pricing.THREED_LANES[job["threed_model"]]
+        endpoint = lane["endpoint"]
+        prompt = (job.get("prompt") or "").strip()
+        refs = [r for r in (job.get("reference_image_urls") or [])
+                if isinstance(r, str) and r]
+        if lane.get("kind") == "image":
+            if job["threed_model"] == "tripo_h35_image":
+                payload = {"image_url": refs[0]}
+            elif job["threed_model"] == "hunyuan3d_v3_image":
+                payload = {"input_image_url": refs[0]}
+            else:
+                payload = {"image_urls": [refs[0]]}
+                if prompt:
+                    payload["prompt"] = prompt
+        else:
+            payload = {"prompt": prompt}
+        controls.apply_controls(
+            payload, "threed", job["threed_model"],
+            job.get("controls") or {}, "fal")
+        resp = requests.post(
+            f"https://queue.fal.run/{endpoint}",
+            headers=_fal_headers(),
+            json=payload,
+            timeout=30)
+        if resp.status_code != 200:
+            raise RuntimeError(f"3d submit http {resp.status_code}")
+        sub = resp.json() or {}
+        if not sub.get("status_url") or not sub.get("response_url"):
+            raise RuntimeError("3d submit returned no queue urls")
+        job["fal_status_url"] = sub["status_url"]
+        job["fal_response_url"] = sub["response_url"]
+        jobs[job["id"]] = job
+
+    def _threed_delivery_url(payload) -> str:
+        """The GLB address in one finished fal 3D answer.
+        Tripo and Rodin hand back model_mesh, Hunyuan hands
+        back model_glb, and every family also carries the
+        same file under model_urls."""
+        if not isinstance(payload, dict):
+            return ""
+        for key in ("model_mesh", "model_glb"):
+            node = payload.get(key)
+            if isinstance(node, dict) and node.get("url"):
+                return str(node["url"])
+        urls = payload.get("model_urls")
+        if isinstance(urls, dict) and urls.get("glb"):
+            return str(urls["glb"])
+        return ""
+
+    def _settle_provider_3d(job: dict, glb_url: str):
+        """Download a finished 3D job onto the Volume and
+        settle it. The price was flat and moved at submit,
+        so settling only lands the one GLB file the job
+        serves and books the raw cost once."""
+        job["provider_result_url"] = glb_url
+        resp = requests.get(glb_url, timeout=180)
+        if resp.status_code != 200:
+            raise RuntimeError("finished 3d download failed")
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if (stored.get("status") in ("done", "error")
+                    or stored.get("threed_refunded")):
+                job.update(stored)
+                return
+            for field in ("threed_cost_booked",
+                          "generation_counted",
+                          "generation_restored"):
+                if field in stored:
+                    job[field] = stored[field]
+            FILES_DIR.mkdir(parents=True, exist_ok=True)
+            out_path = FILES_DIR / f"{job['id']}.glb"
+            out_path.write_bytes(resp.content)
+            data_volume.commit()
+            job["bytes"] = len(resp.content)
+            owner = users.get(f"id:{job['user_id']}")
+            if owner and not job.get("threed_cost_booked"):
+                owner["cost_settled_cents"] = (
+                    float(owner.get("cost_settled_cents") or 0.0)
+                    + float(job.get("threed_raw_cents") or 0.0))
+                job["threed_cost_booked"] = True
+                save_user(owner)
+            job["status"] = "done"
+            job["error"] = None
+            jobs[job["id"]] = job
+            _gallery_feed_finished(job)
+
+    def _fail_provider_3d(job: dict, message: str):
+        """A failed 3D job refunds its submit charge in
+        full: the customer pays only for a delivered model.
+        Its counted generation comes back once, the paid
+        shelf audio rule."""
+        with _user_lock(str(job.get("user_id") or "")):
+            stored = jobs.get(job.get("id")) or {}
+            if stored.get("status") == "done":
+                job.update(stored)
+                return
+            for field in ("threed_refunded", "generation_counted",
+                          "generation_restored", "free_tier"):
+                if field in stored:
+                    job[field] = stored[field]
+            if not job.get("threed_refunded"):
+                owner = users.get(f"id:{job['user_id']}")
+                charge = float(job.get("threed_charge_cents") or 0)
+                if owner and charge:
+                    pricing.credit_balance_exact(owner, charge)
+                    save_user(owner)
+                job["threed_refunded"] = True
+            job["status"] = "error"
+            job["error"] = message
+            jobs[job["id"]] = job
+            if job.get("generation_counted") \
+                    and job.get("free_tier") is not True:
+                _restore_generation_once(
+                    job,
+                    lambda record: bool(
+                        record.get("kind") == "3d"
+                        and record.get("generation_counted")
+                        and record.get("free_tier") is not True),
+                    platform_slot=False)
+
+    def mirror_provider_3d(job: dict) -> dict:
+        """Poll a 3D job on the standard cadence. Any
+        provider failure refunds the charge in full."""
+        if job["status"] not in ("queued", "running"):
+            return job
+        if _now() - job.get("last_poll", 0) <= 8:
+            return job
+        job["last_poll"] = _now()
+        jobs[job["id"]] = job
+        st = requests.get(
+            job["fal_status_url"], headers=_fal_headers(),
+            timeout=15)
+        if st.status_code == 200:
+            status = (st.json() or {}).get("status")
+            if status == "COMPLETED":
+                got = requests.get(
+                    job["fal_response_url"],
+                    headers=_fal_headers(), timeout=30)
+                body = got.json() or {}
+                payload = body.get("data") or body
+                url = _threed_delivery_url(payload)
+                if url:
+                    _settle_provider_3d(job, url)
+                else:
+                    _fail_provider_3d(
+                        job, "the model came back empty, nothing was charged")
+            elif status in ("FAILED", "ERROR"):
+                _fail_provider_3d(
+                    job, "the model could not be built, nothing was charged")
+            else:
+                job["status"] = "running"
+                jobs[job["id"]] = job
+        return job
 
     def _kie_host_ref(value: str) -> str:
         """One reference file as a URL Kie can fetch. An https
@@ -34190,6 +34630,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return _serve_file(
                 ensure_image_file(job), "image/png",
                 filename=f"moonfactory-{job_id}.png",
+                cache_control=_media_cache(job))
+        if job.get("kind") == "3d":
+            glb_path = FILES_DIR / f"{job_id}.glb"
+            if not glb_path.exists():
+                try:
+                    data_volume.reload()
+                except Exception:
+                    pass
+            if not glb_path.exists():
+                raise HTTPException(
+                    status_code=404, detail="the 3d file is missing")
+            return _serve_file(
+                glb_path, "model/gltf-binary",
+                filename=f"moonfactory-{job_id}.glb",
                 cache_control=_media_cache(job))
         if job.get("kind") == "audio":
             ext = job.get("audio_ext") or "mp3"
@@ -49553,6 +50007,7 @@ async function fireCreate(d) {
   // at Starting and follows the flow from there, and it is
   // restored when the request settles, error included.
   if (d.kind === 'audio') { await fireAudio(d); return; }
+  if (d.kind === 'threed') { await fireThreed(d); return; }
   if (d.kind === 'image') { await fireImage(d); return; }
   if (d.kind === 'drama' && !(d.body && d.body.drama_id)) {
     // A parked drama is a story, not a creation: an episode
@@ -55987,6 +56442,32 @@ async function fireAudio(d) {
   }
   msg('job-msg', 'Still working. Your audio will appear in your library below when it lands.', 'ok');
 }
+async function fireThreed(d) {
+  const btn = $('create');
+  btnBusy(btn, 'Starting...');
+  let r;
+  try {
+    msg('job-msg', 'Working on the bot check...');
+    btnLabel(btn, 'Working on the bot check...');
+    const bot = await botFields('botcheck2');
+    const body = { ...d.body, ...bot };
+    r = await api('/api/3d', { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body) });
+  } catch (e) { msg('job-msg', errText(e), 'err'); return; }
+  finally { btnDone(btn); }
+  msg('job-msg', 'Building your 3D model...', 'ok');
+  for (let i = 0; i < 150; i++) {
+    await new Promise(res => setTimeout(res, 4000));
+    const j = await api('/api/jobs/' + r.job_id);
+    if (j.status === 'done') {
+      msg('job-msg', 'Your 3D model is ready. It is saved in your library below, ready to download.', 'ok');
+      loadJobs();
+      return;
+    }
+    if (j.status === 'error') { msg('job-msg', j.error || 'The model could not be built.', 'err'); return; }
+  }
+  msg('job-msg', 'Still working. Your model will appear in your library below when it lands.', 'ok');
+}
 // Audio references (2026-12-19): the files a lane's own
 // declared inputs accept, held per model beside the lane
 // references the video flow keeps. The plus reads the same
@@ -60147,7 +60628,8 @@ const paths = {
   start: '<path d="M5 5v14" stroke-width="3"/><path d="m20 6-10 6 10 6z"/>',
   end: '<path d="m4 6 10 6-10 6z"/><path d="M19 5v14" stroke-width="3"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
-  motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>'
+  motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>',
+  cube: '<path d="M12 2.7 20.5 7v10L12 21.3 3.5 17V7z"/><path d="M3.5 7 12 11.3 20.5 7M12 11.3v10"/>'
 };
 function icon(key) {
   return '<svg class="ic i-' + key + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[key] || '') + '</svg>';
@@ -60160,7 +60642,7 @@ icons.gear = icons.tune;
 const ic = n => icons[n] || '';
 const btn = (a, t, cl = '', attrs = '') => `<button class="${cl}" data-action="${a}" ${attrs}>${t}</button>`;
 const flag = t => `aria-pressed="${!!t}"`;
-const MODES = ['Video', 'Image', 'Audio'];
+const MODES = ['Video', 'Image', 'Audio', '3D'];
 const HOUSE_ASPECTS = ['9:16', '16:9', '1:1'];
 
 // ------------------------------------------------------------------
@@ -60169,6 +60651,7 @@ const HOUSE_ASPECTS = ['9:16', '16:9', '1:1'];
 // and declarations the payload builders need.
 // ------------------------------------------------------------------
 let VIDEOS = [], IMAGES = [], AUDIOS = [], TASKS = [], ENH = [];
+let MODELS3D = [];
 let FX = [], MOVES = [], LOOKS = {}, SHORTCFG = null;
 let DATA_READY = false;
 const TPL_ORDER = ['story', 'bars3d', 'citypin3d', 'chart', 'diagram',
@@ -60420,6 +60903,23 @@ function buildData() {
     (a, b) => (a.price || 0) < (b.price || 0)
       || ((a.price || 0) === (b.price || 0)
         && (a.rate || 0) < (b.rate || 0)));
+  // The 3D shelf (2026-12-22): seven lanes, each listed
+  // under its own name at its own flat price, never folded
+  // into a cheaper twin, because a text lane and an image
+  // lane of the same family build different things. The
+  // Tripo and Hunyuan image lanes take no words at all;
+  // the flag keeps the composer honest about that instead
+  // of sending words the endpoint would refuse.
+  MODELS3D = (c.threed_models || []).map(m => ({
+    pid: m.id, name: m.label, kind: 'threed', akind: m.kind,
+    controls: m.control_fields || [], inputs: m.inputs || {},
+    promptLabel: m.prompt_label || 'Describe the 3D model',
+    promptMax: m.prompt_max_chars || 1024,
+    promptOptional: !!m.prompt_optional,
+    noPrompt: m.id === 'tripo_h35_image'
+      || m.id === 'hunyuan3d_v3_image',
+    unit: m.unit || 'generation', price: m.price_cents || 0,
+    rate: m.rate_cents || 0, outputs: m.outputs || [] }));
   const wfById = {};
   for (const w of (c.studio && c.studio.workflows) || []) wfById[w.id] = w;
   const chainById = {};
@@ -60597,6 +61097,9 @@ function initial(n) {
   } else if (n === 1) {
     const i = findLane(IMAGES, 'nano_banana_pro');
     b.id = i >= 0 ? i : 0;
+  } else if (n === 3) {
+    const i = findLane(MODELS3D, 'tripo_h35_text');
+    b.id = i >= 0 ? i : 0;
   } else {
     const i = findLane(AUDIOS, 'elevenlabs_v3');
     b.id = i >= 0 ? i : 4;
@@ -60606,7 +61109,8 @@ function initial(n) {
   return b;
 }
 function entry() {
-  return (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS)[s.id];
+  return (mode === 0 ? VIDEOS : mode === 1 ? IMAGES
+    : mode === 3 ? MODELS3D : AUDIOS)[s.id];
 }
 const TASK_PLACEHOLDERS = ['Describe a song…', 'Describe the scene and its sound…',
   'Describe the song to cover…', 'Write the words to speak…',
@@ -60629,6 +61133,7 @@ function promptsFor() {
     return 'Describe your video…';
   }
   if (mode === 1) return 'Describe the image you imagine…';
+  if (mode === 3) return (x.promptLabel || 'Describe the 3D model') + '…';
   if (s.lyrics && x.takesLyrics) return 'Write your lyrics…';
   return TASK_PLACEHOLDERS[s.task] || 'Describe the sound…';
 }
@@ -60636,6 +61141,7 @@ function writingLabel() {
   const x = entry();
   if (mode === 0) return 'Prompt';
   if (mode === 1) return 'Prompt';
+  if (mode === 3) return 'Prompt';
   if (s.lyrics && x.takesLyrics) return 'Lyrics';
   return x.promptLabel || 'Describe the sound';
 }
@@ -60646,6 +61152,12 @@ function promptCap() {
 }
 function labLogo(pid) {
   try {
+    if (typeof window.mfLogoSrc === 'function'
+        && MODELS3D.some(m => m.pid === pid)) {
+      // Every 3D lane runs on fal, so every 3D row wears
+      // the fal mark, whatever lab made the model itself.
+      return window.mfLogoSrc('fal');
+    }
     if (typeof window.mfLabFor === 'function'
         && typeof window.mfLogoSrc === 'function') {
       const lab = window.mfLabFor(pid);
@@ -60713,7 +61225,7 @@ function cleanEnhName(label) {
 function draw(focusPrompt) {
   const x = entry();
   $('#modes').innerHTML = MODES.map((n, j) =>
-    btn('mode:' + j, ic(['clap', 'image', 'audio'][j]) + n, '', flag(mode === j))).join('');
+    btn('mode:' + j, ic(['clap', 'image', 'audio', 'cube'][j]) + n, '', flag(mode === j))).join('');
   const p = $('#prompt');
   if (document.activeElement !== p || focusPrompt) {
     const want = (mode === 2 && s.lyrics && entry().takesLyrics)
@@ -60784,6 +61296,14 @@ function roles() {
     if (x.edit) out.push({ name: 'Start', kind: 'image', max: 1 });
     const cap = imageRefCap(x);
     if (cap > 0) out.push({ name: 'Reference', kind: 'image', max: cap });
+    return out;
+  }
+  if (mode === 3) {
+    // 3D: an image lane builds from one picture in the
+    // Reference slot, the same slot the other modes use;
+    // a text lane takes no files at all.
+    if (x.akind === 'image')
+      out.push({ name: 'Reference', kind: 'image', max: 1 });
     return out;
   }
   for (const slot of x.slots || []) {
@@ -60940,9 +61460,11 @@ function toolbar() {
   const x = entry(), rs = roles(), sum = summaryText();
   const logo = labLogo(x.pid);
   const mark = logo ? `<img src="${esc(logo)}" alt="">`
-    : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+    : ic(mode === 0 ? 'clap' : mode === 1 ? 'image'
+      : mode === 3 ? 'cube' : 'audio');
   const dname = displayName(x,
-    mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
+    mode === 0 ? VIDEOS : mode === 1 ? IMAGES
+      : mode === 3 ? MODELS3D : AUDIOS);
   $('#toolbar').innerHTML =
     (rs.length ? btn('source', ic('plus'), 'pill add', 'aria-label="Add media"') : '')
     + btn('model', mark + `<span>${esc(dname)}</span>` + ic('down'),
@@ -61373,6 +61895,17 @@ function dramaGroups() {
     { label: 'Drafting model', kind: 'enhancer', key: 'draft_model' },
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
+function threedGroups(x) {
+  // The 3D lanes carry no settings picks this pass, so
+  // the sheet holds only what a lane declares, which
+  // today is nothing. The group is built the same way
+  // the other modes build theirs, so the day a lane
+  // gains a real pick it renders with no new wiring.
+  const g = {};
+  const fs = visibleControls(x).map(controlToField);
+  if (fs.length) g.Model = fs;
+  return g;
+}
 function groupsUnsorted(x) {
   let g;
   if (mode === 0) {
@@ -61381,6 +61914,7 @@ function groupsUnsorted(x) {
     if (x.drama) return dramaGroups();
     g = videoGroups(x);
   } else if (mode === 1) g = imageGroups(x);
+  else if (mode === 3) g = threedGroups(x);
   else g = audioGroups(x);
   // QA audit L5 (2026-12-19): the leftover-controls group
   // is named Model, but on lanes whose only leftover
@@ -61598,7 +62132,7 @@ function edit(tab, keep) {
   if (editPage >= pages) editPage = 0;
   const pageFields = fields.slice(editPage * 4, editPage * 4 + 4);
   ed.innerHTML = `
-    <div class="bar">${btn('cancel', mfT('setCancel'))}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS))}</strong>${btn('done', mfT('setDone'), 'accent')}</div>
+    <div class="bar">${btn('cancel', mfT('setCancel'))}<strong>${esc(displayName(x, mode === 0 ? VIDEOS : mode === 1 ? IMAGES : mode === 3 ? MODELS3D : AUDIOS))}</strong>${btn('done', mfT('setDone'), 'accent')}</div>
     <div id="tooltabs">${names.map(n =>
       btn('edit:' + n, esc(mfSetT(n)), 'mini', flag(s.tab === n))).join('')}</div>
     <div id="values">${pageFields.map(renderField).join('')}</div>
@@ -62128,12 +62662,14 @@ function displayName(x, cats) {
   return x.name;
 }
 function modelList() {
-  const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS);
+  const cats = (mode === 0 ? VIDEOS : mode === 1 ? IMAGES
+    : mode === 3 ? MODELS3D : AUDIOS);
   const list = cats.map((x, i) => {
     let group, sub, groups;
     const logo = labLogo(x.pid)
       ? `<img class="logo" src="${esc(labLogo(x.pid))}" alt="">`
-      : ic(mode === 0 ? 'clap' : mode === 1 ? 'image' : 'audio');
+      : ic(mode === 0 ? 'clap' : mode === 1 ? 'image'
+        : mode === 3 ? 'cube' : 'audio');
     if (mode === 0) {
       group = x.template ? 'Templates'
         : ((x.inputs && ((x.inputs.references || []).length || x.inputs.end_frame)) ? 'With references' : 'Text only');
@@ -62147,6 +62683,11 @@ function modelList() {
       group = cap ? 'With references' : 'Text only';
       sub = [group, x.sizes && x.sizes.length ? x.sizes[x.sizes.length - 1] : '',
         cap ? cap + ' images' : ''].filter(Boolean).join(' · ');
+    } else if (mode === 3) {
+      group = x.akind === 'image' ? 'Image to 3D' : 'Text to 3D';
+      sub = [group, 'GLB file',
+        x.akind === 'image' ? 'One picture' : 'Words only']
+        .filter(Boolean).join(' · ');
     } else {
       const t = TASKS[goalOf(i)];
       group = t ? taskCat(TASKS.indexOf(t)) : '';
@@ -62165,6 +62706,8 @@ function modelList() {
         : x.drama ? -1 : collapseTier(x.tier);
     } else if (mode === 1) {
       tier = x.free ? 0 : collapseTier(x.tier);
+    } else if (mode === 3) {
+      tier = audioTierOf(x);
     } else {
       tier = audioTierOf(x);
     }
@@ -62179,6 +62722,7 @@ function modelList() {
     }
   }
   const filters = mode === 2 ? TASK_CATS
+    : mode === 3 ? ['Text to 3D', 'Image to 3D']
     : ['With references', 'Text only', ...(mode === 0 ? ['Templates', 'Sound'] : [])];
   pickList(MODES[mode] + ' models', list, i => {
     const t = list[i].workflow;
@@ -62771,6 +63315,20 @@ function audioBodyFor(pid, quote) {
   return body;
 }
 function audioBody(quote) { return audioBodyFor(entry().pid, quote); }
+function threedBody(quote) {
+  const x = entry();
+  const refs = currentItems().filter(e => e.role === 'Reference')
+    .map(e => e.item);
+  const body = { threed_model: x.pid,
+    prompt: x.noPrompt ? '' : s.text.trim(),
+    controls: controlsPayload('threed') };
+  if (refs.length) {
+    body.reference_image_urls = refs.map(f => quote
+      && f.dataUrl && f.dataUrl.startsWith('data:')
+      ? 'data:attached' : urlOf(f));
+  }
+  return body;
+}
 function buildDispatch() {
   const x = entry();
   if (mode === 0) {
@@ -62780,6 +63338,8 @@ function buildDispatch() {
     return videoBody();
   }
   if (mode === 1) return imageBody();
+  if (mode === 3) return { kind: 'threed', msgId: 'job-msg',
+    body: threedBody(false) };
   const t = TASKS[s.task];
   if (t && t.chain) return { kind: 'chain', chain: t.chain, task: t };
   return { kind: 'audio', msgId: 'job-msg', body: audioBody(false) };
@@ -62864,6 +63424,10 @@ async function quoteFor(d) {
       }
       return { lines: [['Price', money(q.price_cents)]] };
     }
+    if (mode === 3) {
+      const q = await post('/api/3d/quote', threedBody(true));
+      return { lines: [['Price', money(q.price_cents)]] };
+    }
     if (d.kind === 'chain') {
       const steps = d.task.steps.map((st, i) =>
         i === 0 ? audioBodyFor(st.lane, true)
@@ -62907,6 +63471,19 @@ function validateIssues() {
     }
     if (!x.promptOptional && !s.text.trim() && !s.files.length) {
       issues.push('Write your prompt first.');
+    }
+    return issues;
+  }
+  if (mode === 3) {
+    if (x.akind === 'image'
+        && !currentItems().some(e => e.role === 'Reference')) {
+      issues.push('Add the picture to build from first.');
+    }
+    if (x.noPrompt && s.text.trim()) {
+      issues.push('This model builds from the picture alone. Clear the words or pick a Rodin model to add words.');
+    }
+    if (!x.promptOptional && !s.text.trim()) {
+      issues.push('Write what you want built first.');
     }
     return issues;
   }
@@ -63164,7 +63741,7 @@ function saveDraft() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => {
     try {
-      const lists = [VIDEOS, IMAGES, AUDIOS];
+      const lists = [VIDEOS, IMAGES, AUDIOS, MODELS3D];
       const clean = states.map((st, i) => ({
         id: st.id,
         pid: (lists[i] && lists[i][st.id]) ? lists[i][st.id].pid : null,
@@ -63234,7 +63811,8 @@ function restoreDraft() {
     if (!d || !Array.isArray(d.states)) return;
     d.states.forEach((saved, i) => {
       if (!saved || !states[i]) return;
-      const list = i === 0 ? VIDEOS : i === 1 ? IMAGES : AUDIOS;
+      const list = i === 0 ? VIDEOS : i === 1 ? IMAGES
+        : i === 3 ? MODELS3D : AUDIOS;
       const byPid = saved.pid != null ? list.findIndex(x => x.pid === saved.pid) : -1;
       Object.assign(states[i], saved);
       if (byPid >= 0) states[i].id = byPid;
@@ -63263,7 +63841,7 @@ async function enhanceOpen() {
   const kind = mode === 0
     ? (entry().pid === 'magi2' ? 'magi2'
       : entry().shorts ? 'script' : 'video')
-    : mode === 1 ? 'image' : 'audio';
+    : mode === 1 || mode === 3 ? 'image' : 'audio';
   // A failure is a note under the box, never text inside
   // it: the box only ever holds a real suggestion or the
   // user's own words, and Use suggestion stays off until
@@ -64440,7 +65018,7 @@ function init() {
   }
   buildData();
   lastCfg = cfg;
-  states = [initial(0), initial(1), initial(2)];
+  states = [initial(0), initial(1), initial(2), initial(3)];
   s = states[0];
   const def = ENH.findIndex(e2 => /nemotron 3 ultra/i.test(e2.name));
   for (const st of states) st.enhancer = def >= 0 ? def : 0;
@@ -64468,13 +65046,13 @@ function init() {
   // nothing.
   try {
     const q = new URLSearchParams(location.search);
-    const wantMode = { video: 0, image: 1, audio: 2 }[q.get('mode')];
+    const wantMode = { video: 0, image: 1, audio: 2, '3d': 3 }[q.get('mode')];
     if (wantMode !== undefined && states[wantMode]) {
       mode = wantMode; s = states[mode];
     }
     const wantPid = q.get('model');
     if (wantPid) {
-      const lists = [VIDEOS, IMAGES, AUDIOS];
+      const lists = [VIDEOS, IMAGES, AUDIOS, MODELS3D];
       for (let i = 0; i < lists.length; i++) {
         const at = lists[i].findIndex(x => x.pid === wantPid);
         if (at >= 0) {
@@ -64501,7 +65079,8 @@ function init() {
       const taskPid = TASKS[s.task] ? TASKS[s.task].pid : null;
       buildData();
       lastCfg = cfg;
-      const list = mode === 0 ? VIDEOS : mode === 1 ? IMAGES : AUDIOS;
+      const list = mode === 0 ? VIDEOS : mode === 1 ? IMAGES
+        : mode === 3 ? MODELS3D : AUDIOS;
       const i = list.findIndex(v => v.pid === pid);
       if (i >= 0) s.id = i;
       if (mode === 2 && taskPid) {

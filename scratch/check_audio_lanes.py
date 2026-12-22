@@ -392,7 +392,10 @@ for needle in ('@web.post("/api/audio/quote")',
                # control fields render through the shared
                # field renderer, and its references ride the
                # composer attachment tray.
-               "const MODES = ['Video', 'Image', 'Audio'];",
+               # Superseded 2026-12-22 by the 3D mode: the
+               # composer gained a fourth mode, so the pin
+               # now carries all four names.
+               "const MODES = ['Video', 'Image', 'Audio', '3D'];",
                "function renderField(f) {",
                "function roles() {",
                "function renderAudioRefs()",

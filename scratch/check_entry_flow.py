@@ -502,7 +502,7 @@ check("s.start = c.start; s.end = c.end; s.charId = c.charId;" in SRC,
 # shared box.
 check("{ prompt: s.text, image_model: x.pid, image_size: sizeStr }" in SRC,
       "the image form carries its own prompt box with the model and size")
-check("states = [initial(0), initial(1), initial(2)];" in SRC,
+check("states = [initial(0), initial(1), initial(2), initial(3)];" in SRC,
       "each mode keeps its own composer state")
 check("if (b.character_element_ids) s.elems = b.character_element_ids.slice();" in SRC
       and "Object.assign(states[i], saved);" in SRC,
