@@ -44636,17 +44636,19 @@ _CSS = """
      The provider row and the divider render only when the
      deployment carries that provider's credentials, so a
      button that cannot answer never ships.
-     Presentation (Jack, 2026-12-04): the panel is a full
-     screen overlay, not a card inline over the studio. When
-     it opens it covers the whole viewport on the page's own
-     background and the studio is not visible behind or below
-     it; the form column keeps the card's 460px measure,
-     centered. Closing or completing sign in returns to the
-     studio exactly as it was. */
-  #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:var(--bg);overflow-y:auto;padding:40px 20px 56px}
-  #auth>*{max-width:460px;margin-left:auto;margin-right:auto}
+     Presentation (Jack, 2026-12-22, superseding the
+     2026-12-04 full screen overlay): the panel is a
+     centered card in the Higgsfield pattern — a dimmed
+     backdrop over the page, and the whole dialog inside
+     one contained card (.auth-card, 480px at most) that
+     sits centered on the page instead of sprawling across
+     it. The mark tile stays directly over the heading,
+     both centered in the card. Closing or completing
+     sign in returns to the studio exactly as it was. */
+  #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:rgba(5,5,10,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);overflow-y:auto;padding:28px 16px;display:flex}
+  .auth-card{margin:auto;width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 30px 24px;box-shadow:0 34px 90px rgba(0,0,0,.62)}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
-  .auth-back-row{max-width:460px;margin:0 auto 4px;display:flex}
+  .auth-back-row{margin:0 0 4px;display:flex}
   .auth-back-btn{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:6px 8px 6px 2px;border-radius:9px}
   .auth-back-btn:hover{background:rgba(255,255,255,.06)}
   .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
@@ -45118,9 +45120,16 @@ _CSS = """
   .starchart-timerow .starchart-model{flex:0 0 210px;min-width:0}
   .starchart-timebar{height:10px;border-radius:999px;background:linear-gradient(90deg,rgba(129,140,248,.75),rgba(129,140,248,.25));min-width:6px}
   .starchart-timesec{font-weight:700;color:var(--gray);white-space:nowrap}
-  @media(max-width:700px){ .starchart-cats{grid-template-columns:1fr} .starchart-timerow .starchart-model{flex-basis:150px} .starchart{padding:22px 14px} } .starchart-name{font-size:10px} .starchart-pair{grid-template-columns:1fr} }
+  @media(max-width:700px){ .starchart-cats{grid-template-columns:1fr} .starchart-timerow .starchart-model{flex-basis:150px} .starchart{padding:22px 14px} } .starchart-name{font-size:10px} .starchart-pair{grid-template-columns:1fr}
+  /* FAQ (Jack, 2026-12-22): a centered, contained column
+     in the Higgsfield pattern — the heading centered over
+     accordion rows that keep the site's 760px measure
+     instead of stretching edge to edge. (The media rule
+     above used to carry a stray closing brace that made
+     the browser drop the .faq rule itself, which is why
+     the section rendered full width.) */
   .faq{max-width:760px;margin:48px auto 10px;padding:0 20px}
-  .faq h2{font-size:24px;margin:0 0 14px}
+  .faq h2{font-size:30px;text-align:center;margin:0 0 16px}
   .faq details{border:1px solid var(--line);border-radius:14px;padding:13px 16px;margin:0 0 10px;background:var(--card)}
   .faq summary{cursor:pointer;font-weight:600;font-size:15.5px}
   .faq details p{color:var(--gray);margin:9px 0 2px;line-height:1.5}
@@ -45670,6 +45679,13 @@ _INFO_CSS = """
   .legal p,.legal li{color:var(--gray);font-size:15.5px;line-height:1.65}
   .legal ul{margin:6px 0 6px 18px;padding:0}
   .legal li{margin:4px 0}
+  .faq-block{margin:46px 0 10px}
+  .faq-block h2{text-align:center;font-size:26px;margin:0 0 16px;color:var(--ink)}
+  .faq-block details{border:1px solid var(--line);border-radius:14px;padding:13px 16px;margin:0 0 10px;background:var(--card)}
+  .faq-block summary{cursor:pointer;font-weight:600;font-size:15.5px;color:var(--ink)}
+  .faq-block details p{margin:9px 0 2px}
+  .faq-block .faq-ready{text-align:center;margin:28px 0 6px}
+  .faq-block .faq-ready-line{font-size:22px;font-weight:700;color:var(--ink);margin:0 0 12px}
 </style>
 """
 
@@ -45885,15 +45901,21 @@ _FAQ_ITEMS = [
 
 
 def _faq_html() -> str:
-    parts = ['<h2>Questions</h2>']
+    # The shared FAQ block (Jack, 2026-12-22): the same
+    # centered, contained column as the studio's section —
+    # a centered heading over card rows inside the page's
+    # 760px measure, ending on Are you ready? centered.
+    # Its styles live in _INFO_CSS (.faq-block).
+    parts = ['<div class="faq-block"><h2>Questions</h2>']
     for question, answer in _FAQ_ITEMS:
         parts.append(
             "<details><summary>" + question + "</summary>"
             "<p>" + answer + "</p></details>")
     parts.append(
-        '<p style="font-size:22px;font-weight:700">'
-        "Are you ready?</p>"
-        '<p><a class="btn" href="/">Get started</a></p>')
+        '<div class="faq-ready">'
+        '<p class="faq-ready-line">Are you ready?</p>'
+        '<p><a class="btn" href="/">Get started</a></p>'
+        "</div></div>")
     return "".join(parts)
 
 
@@ -47465,6 +47487,7 @@ APP_HTML = (
 <div id="live-alert" class="sr-only" role="alert" aria-live="assertive"></div>
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
+ <div class="auth-card">
   <p class="auth-back-row"><button class="auth-back-btn" id="auth-back-top" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></p>
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Get started with Moonfactory</h2>
@@ -47500,6 +47523,7 @@ APP_HTML = (
   <p class="auth-help"><a href="mailto:support@magrify.com">Need help?</a></p>
   <p class="muted auth-fineprint">By continuing, you agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/acceptable-use" target="_blank" rel="noopener">Acceptable Use Policy</a>.</p>
   <p class="muted">New accounts must verify their email before creating.</p>
+ </div>
 </div>
 
 <div id="adult-gate" class="card" style="display:none;max-width:640px;margin-left:auto;margin-right:auto">
@@ -48675,9 +48699,10 @@ function openAuthPanel() {
   $('auth-intro').textContent = pendingCreate
     ? 'Sign in and your video starts.'
     : 'Sign in to keep going.';
-  // The panel is a full screen overlay (see the #auth CSS):
-  // it covers the viewport, scrolls itself from the top, and
-  // the studio behind it stays put and locked until it closes.
+  // The panel is a centered card over a dimmed backdrop
+  // (see the #auth CSS): it covers the viewport, scrolls
+  // itself when the card runs tall, and the studio behind
+  // it stays put and locked until it closes.
   $('auth').style.display = '';
   $('auth').scrollTop = 0;
   document.body.style.overflow = 'hidden';

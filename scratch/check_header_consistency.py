@@ -48,6 +48,17 @@ Rules pinned here:
   the lane they land on (see the draft pins below), so
   a returning visitor's composer matches the fresh
   default unless their own saved choices say otherwise.
+- The sign in panel is a centered card over a dimmed
+  backdrop (the Higgsfield pattern, Jack, 2026-12-22):
+  the whole dialog inside one .auth-card of 480px at
+  most, never a full page sprawl on the page background.
+- The FAQ sections are centered, contained columns:
+  the studio section keeps its 760px measure with a
+  centered heading (a stray brace in the starchart
+  media rule once made the browser drop the .faq rule
+  itself and the section rendered full width; the
+  brace balance is pinned), and the shared _faq_html
+  block wears the same treatment on the info pages.
 
 No Modal calls, no network: pages are the built module
 constants, and the two scripts run in node against fake
@@ -492,6 +503,57 @@ got = subprocess.run(["node", path], capture_output=True, text=True,
 out = got.stdout + got.stderr
 check("BACK PASS" in out,
       "Back button journey failed:\n" + out.strip()[-2000:])
+
+# ---------------------------------------------------------------
+# The sign in card and the contained FAQ (Jack, 2026-12-22):
+# the Higgsfield pattern. The sign in panel is a centered
+# card over a dimmed backdrop — never a full page sprawl —
+# and the FAQ sections sit in a centered, contained column
+# with centered headings instead of stretching edge to edge.
+# ---------------------------------------------------------------
+auth_css = css_rule("#auth")
+check("background:rgba(5,5,10,.74)" in auth_css
+      and "display:flex" in auth_css,
+      "the sign in panel is not a dimmed backdrop carrying a card")
+check("background:var(--bg)" not in auth_css,
+      "the sign in panel still paints the page background full screen")
+card_css = css_rule(".auth-card")
+check("max-width:480px" in card_css
+      and "background:var(--card)" in card_css
+      and "border-radius:24px" in card_css,
+      "the sign in card lost its contained card styling")
+check("#auth>*{max-width:460px" not in SRC,
+      "the old per child 460px column rule is back on the sign in panel")
+auth_block = app.APP_HTML.split('<div id="auth"', 1)[1].split(
+    '<div id="adult-gate"', 1)[0]
+check(auth_block.count('class="auth-card"') == 1
+      and auth_block.find('class="auth-card"')
+      < auth_block.find('id="auth-back-top"')
+      and auth_block.find('class="auth-card"')
+      < auth_block.find('id="auth-heading"'),
+      "the sign in contents do not sit inside the one card")
+check('class="auth-card"' in app.AUTH_HTML,
+      "the standalone sign in page lost the card")
+media_line = next(
+    (ln for ln in SRC.splitlines()
+     if ".starchart-pair{grid-template-columns:1fr}" in ln), "")
+check(bool(media_line)
+      and media_line.count("{") == media_line.count("}"),
+      "the starchart media line carries a stray brace again "
+      "(the browser drops the .faq rule that follows it)")
+faq_css = css_rule(".faq")
+check("max-width:760px" in faq_css
+      and "margin:48px auto 10px" in faq_css,
+      "the studio FAQ lost its contained centered column")
+check("text-align:center" in css_rule(".faq h2"),
+      "the studio FAQ heading is not centered")
+faq_html = app._faq_html()
+check(faq_html.startswith('<div class="faq-block">')
+      and 'class="faq-ready-line">Are you ready?</p>' in faq_html,
+      "the shared FAQ block lost its contained wrapper or its ending")
+check(".faq-block h2{text-align:center" in app._INFO_CSS
+      and ".faq-block details{" in app._INFO_CSS,
+      "the info pages lost the contained FAQ styling")
 
 if failures:
     print("FAILURES:", len(failures))
