@@ -20,6 +20,9 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+import pricing  # noqa: E402
+
 SRC = (ROOT / "platform" / "app.py").read_text()
 TREE = ast.parse(SRC)
 failures = []
@@ -80,6 +83,8 @@ ns = {
     "SPEECH_VOICES": ("af_heart", "am_adam"),
     "MAX_CHARACTERS": 5, "MAX_CHARACTER_IMAGES": 10,
     "CHARACTER_TRAINING_READY": False,
+    "SOUL2_TRAINING_READY": True,
+    "pricing": pricing,
     "require_user": lambda request, session="": current[0],
     "is_paid": lambda user: True,
     "enforce_prompt_gate": lambda *a, **k: None,

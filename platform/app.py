@@ -4272,6 +4272,66 @@ def _find_lora_url(node):
     return None
 
 
+def _soul2_headers():
+    """Auth for Higgsfield's custom-references endpoints
+    (2026-12-22). Higgsfield's own pages document two
+    shapes for this one API: the Soul 2 reference's create
+    example sends Authorization "Key KEY_ID:KEY_SECRET"
+    (the scheme the generation client above already uses),
+    while the Soul ID endpoint schema declares hf-api-key
+    and hf-secret headers instead. Verified against the
+    live account before this wiring shipped: a read-only
+    GET /v1/custom-references/list answered 200 under
+    each shape alone, so the endpoints accept both. Every
+    custom-references call sends both shapes, so create,
+    poll, list, and delete all ride the verified pair
+    rather than a guess about which reader a given
+    endpoint uses."""
+    key = os.environ.get("HIGGSFIELD_API_KEY", "")
+    key_id, _, secret = key.partition(":")
+    headers = {"Authorization": f"Key {key}",
+               "Content-Type": "application/json"}
+    if key_id:
+        headers["hf-api-key"] = key_id
+    if secret:
+        headers["hf-secret"] = secret
+    return headers
+
+
+def _poll_soul2_training(character):
+    """One poll of a running Soul 2.0 training. Returns
+    (state, fail_reason): state is "completed", "failed",
+    or "running"; fail_reason is Higgsfield's own words
+    when it gave any. A poll that cannot be read answers
+    "running", so a transient provider error never fails
+    or refunds a live training, the same rule the Soul ID
+    poller above follows. Higgsfield's documented states
+    are not_ready, queued, in_progress, completed, and
+    failed; anything short of the last two is still
+    training."""
+    import requests
+
+    ref = character.get("soul2_reference_id")
+    if not ref:
+        return "running", None
+    try:
+        resp = requests.get(
+            f"{HIGGSFIELD_BASE}/v1/custom-references/{ref}",
+            headers=_soul2_headers(), timeout=20)
+        if resp.status_code != 200:
+            return "running", None
+        data = resp.json() or {}
+        status = str(data.get("status") or "").lower()
+        if status == "completed":
+            return "completed", None
+        if status == "failed":
+            return "failed", str(
+                data.get("fail_reason") or "")[:200] or None
+        return "running", None
+    except Exception:
+        return "running", None
+
+
 def _poll_character_training(character):
     """One poll of a running character training, on the
     provider the record names. Returns (state, lora_url):
@@ -4398,6 +4458,52 @@ def reconcile_training_characters():
                     user["cost_settled_cents"] = int(
                         user.get("cost_settled_cents", 0)) \
                         + int(pricing.CHARACTER_TRAIN_RAW_CENTS)
+                    changed = True
+                    settled.append(character.get("id"))
+            # Soul 2.0 trainings (2026-12-22): the same
+            # settlement on the character's Higgsfield side.
+            # A record whose create answer never landed an
+            # id fails and refunds once it is ten minutes
+            # old; a record past the poll limit settles on
+            # one final poll; refunds and booking mirror
+            # _refresh_soul2_training exactly.
+            for character in user.get("characters") or []:
+                if character.get("soul2_status") != "training":
+                    continue
+                started = character.get("soul2_train_started_at") or 0
+                age = _now() - float(started or 0)
+                verdict = None
+                if not character.get("soul2_reference_id"):
+                    if age > 600:
+                        verdict = "failed"
+                elif age > TRAINING_POLL_LIMIT_SECONDS:
+                    verdict = "failed"
+                    state, _reason = _poll_soul2_training(
+                        character)
+                    if state == "completed":
+                        verdict = "completed"
+                else:
+                    state, _reason = _poll_soul2_training(
+                        character)
+                    if state in ("failed", "completed"):
+                        verdict = state
+                if verdict == "failed":
+                    charge = int(
+                        character.get("soul2_train_charge_cents")
+                        or 0)
+                    if charge:
+                        user["balance_cents"] = int(
+                            user.get("balance_cents", 0)) + charge
+                    character["soul2_status"] = "failed"
+                    character["soul2_train_charge_cents"] = 0
+                    changed = True
+                    settled.append(character.get("id"))
+                elif verdict == "completed":
+                    character["soul2_status"] = "ready"
+                    character["soul2_train_charge_cents"] = 0
+                    user["cost_settled_cents"] = int(
+                        user.get("cost_settled_cents", 0)) \
+                        + int(pricing.SOUL2_TRAIN_RAW_CENTS)
                     changed = True
                     settled.append(character.get("id"))
             if changed:
@@ -12473,6 +12579,15 @@ CHARACTER_ELEMENT_KINDS = ("outfit", "prop", "location")
 # markup.
 CHARACTER_TRAINING_READY = True
 SOUL_ID_IMAGE_LANE = "soul_id"
+# Soul 2.0 character training (2026-12-22, Jack's call):
+# the soul2 lane's characters train on Higgsfield itself
+# (POST /v1/custom-references), separately from the Soul
+# ID LoRA above, and each character record carries both
+# trainings side by side. The gate mirrors the Soul ID
+# trainer's: it exists so the lane can close in one place
+# if Higgsfield ever breaks, never as a product switch.
+SOUL2_TRAINING_READY = True
+SOUL2_IMAGE_LANE = "soul2"
 
 
 def character_trigger_word(character: dict) -> str:
@@ -16946,6 +17061,18 @@ document.getElementById('go').onclick = async () => {{
             "train_status": character.get("train_status") or "none",
             "has_lora": bool(character.get("lora_url")),
             "training_ready": CHARACTER_TRAINING_READY,
+            # Soul 2.0 (2026-12-22): the character's
+            # Higgsfield training rides its own fields, so
+            # the composer and the Characters hub can show
+            # and offer it beside the Soul ID training. The
+            # reference id itself never leaves, like the
+            # weights above.
+            "soul2_status": character.get("soul2_status") or "none",
+            "has_soul2": bool(character.get("soul2_reference_id"))
+                and character.get("soul2_status") == "ready",
+            "soul2_training_ready": SOUL2_TRAINING_READY,
+            "soul2_train_charge_cents":
+                pricing.SOUL2_TRAIN_CHARGE_CENTS,
             "created_at": character.get("created_at"),
         }
 
@@ -17049,6 +17176,46 @@ document.getElementById('go').onclick = async () => {{
                 character.get("train_charge_cents") or 0)
             save_user(user)
 
+    def _refresh_soul2_training(user: dict, character: dict):
+        """Poll a running Soul 2.0 training once (on profile
+        reads), the Soul ID refresh's sibling on the
+        character's Higgsfield side. Completion marks the
+        character ready for Soul 2.0 and books the raw
+        training cost against the account ceiling; failure
+        refunds the charge in full. A training still running
+        past the poll bound is orphaned and settles the
+        same way as a failure, like the Soul ID side."""
+        if character.get("soul2_status") != "training":
+            return
+        started = character.get("soul2_train_started_at")
+        if not started:
+            character["soul2_train_started_at"] = _now()
+            save_user(user)
+            started = character["soul2_train_started_at"]
+        if _now() - float(started) > TRAINING_POLL_LIMIT_SECONDS:
+            character["soul2_status"] = "failed"
+            user["balance_cents"] = int(
+                user.get("balance_cents", 0)) + int(
+                character.get("soul2_train_charge_cents") or 0)
+            character["soul2_train_charge_cents"] = 0
+            save_user(user)
+            return
+        state, _reason = _poll_soul2_training(character)
+        if state == "completed":
+            character["soul2_status"] = "ready"
+            character["soul2_train_charge_cents"] = 0
+            user["cost_settled_cents"] = (
+                float(user.get("cost_settled_cents") or 0.0)
+                + pricing.SOUL2_TRAIN_RAW_CENTS)
+            save_user(user)
+        elif state == "failed":
+            character["soul2_status"] = "failed"
+            user["balance_cents"] = int(
+                user.get("balance_cents", 0)) + int(
+                character.get("soul2_train_charge_cents") or 0)
+            character["soul2_train_charge_cents"] = 0
+            save_user(user)
+
     def _characters_core(user: dict) -> dict:
         """The account's saved characters in the public shape.
 
@@ -17127,7 +17294,9 @@ document.getElementById('go').onclick = async () => {{
             "description": profile["description"],
             "voice": profile["voice"],
             "elements": [], "images": stored, "lora_url": None,
-            "train_status": "none", "created_at": _now(),
+            "train_status": "none",
+            "soul2_reference_id": None, "soul2_status": "none",
+            "created_at": _now(),
             "input_verdict": classify_input_images(
                 b64_images=[im["b64"] for im in stored]),
             **({"save_attempt": attempt} if attempt else {}),
@@ -17376,6 +17545,7 @@ document.getElementById('go').onclick = async () => {{
             user = users.get(f"id:{user['id']}") or user
             for c in user.get("characters") or []:
                 _refresh_character_training(user, c)
+                _refresh_soul2_training(user, c)
             return _characters_core(user)
 
     @web.post("/api/characters")
@@ -17668,6 +17838,7 @@ document.getElementById('go').onclick = async () => {{
     def delete_character(character_id: str, request: Request,
                          mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
+        soul2_ref = None
         with _user_lock(user["id"]):
             user = users.get(f"id:{user['id']}") or user
             characters = user.get("characters") or []
@@ -17676,9 +17847,26 @@ document.getElementById('go').onclick = async () => {{
             if len(kept) == len(characters):
                 raise HTTPException(
                     status_code=404, detail="unknown character")
+            for c in characters:
+                if c.get("id") == character_id:
+                    soul2_ref = c.get("soul2_reference_id")
             user["characters"] = kept
             save_user(user)
-            return {"status": "deleted"}
+        if soul2_ref:
+            # The character's Soul 2.0 training lives in
+            # Moonfactory's Higgsfield account (2026-12-22):
+            # deleting the character deletes the reference
+            # there too, best effort. A failed call never
+            # blocks the local delete; the reference is
+            # orphaned upstream and harms nothing.
+            try:
+                requests.delete(
+                    f"{HIGGSFIELD_BASE}/v1/custom-references/"
+                    f"{soul2_ref}",
+                    headers=_soul2_headers(), timeout=15)
+            except Exception:
+                pass
+        return {"status": "deleted"}
 
     @web.post("/api/characters/{character_id}/train")
     def train_character(character_id: str, request: Request,
@@ -17833,6 +18021,190 @@ document.getElementById('go').onclick = async () => {{
         character["train_provider"] = "wavespeed"
         if not character["train_status_url"]:
             character["train_recovery"] = True
+        save_user(user)
+        return _public_character(character)
+
+    @web.post("/api/characters/{character_id}/train-soul2")
+    def train_character_soul2(character_id: str, request: Request,
+                              mf_session: str = Cookie(default="")):
+        """Train one character for Soul 2.0 on Higgsfield
+        (2026-12-22, Jack's call). The Soul ID train above
+        teaches a LoRA on WaveSpeed; this one teaches
+        Higgsfield's own Soul ID through
+        POST /v1/custom-references with model_version "v2",
+        and the returned reference id is what the soul2
+        lane's generations carry. Jack set the price at
+        exactly $2.50 per character, which is Higgsfield's
+        raw price too, so the owner and a customer are
+        charged the same. Every gate mirrors the Soul ID
+        train: paid, verified, past due, the prompt gate,
+        a pace limit, the hard cost ceiling, and the
+        balance. A submit Higgsfield does not accept
+        refunds in full before any of it is recorded as
+        training."""
+        user = require_user(request, mf_session)
+        if not is_paid(user):
+            raise HTTPException(
+                status_code=403, detail="characters are a paid feature")
+        if not SOUL2_TRAINING_READY:
+            raise HTTPException(
+                status_code=503,
+                detail="Soul 2.0 training is not open yet")
+        if not user["verified"]:
+            raise HTTPException(
+                status_code=403, detail="verify your email before creating")
+        if user.get("past_due"):
+            raise HTTPException(
+                status_code=403,
+                detail="your subscription payment is past due")
+        enforce_prompt_gate(user, "train", client_ip(request))
+        if _rate_limited("train", user["id"], 6):
+            raise HTTPException(
+                status_code=429, detail="too many jobs, slow down")
+        character = _find_character(user, character_id)
+        if not character:
+            raise HTTPException(status_code=404, detail="unknown character")
+        if character.get("soul2_status") == "training":
+            raise HTTPException(
+                status_code=409,
+                detail="this character is already training for Soul 2.0")
+        if character.get("soul2_status") == "ready" \
+                and character.get("soul2_reference_id"):
+            raise HTTPException(
+                status_code=409,
+                detail="this character is already trained for Soul 2.0")
+        images = character.get("images") or []
+        if not images:
+            raise HTTPException(
+                status_code=422,
+                detail="add at least one photo to this character before training it for Soul 2.0")
+        if not os.environ.get("HIGGSFIELD_API_KEY"):
+            raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
+        charge = int(pricing.SOUL2_TRAIN_CHARGE_CENTS)
+        # The hard cost ceiling, like the Soul ID train:
+        # the training's raw cost books against the ceiling
+        # at completion, so it is checked before the
+        # deduction and the submit.
+        if not ceiling_allows(user, pricing.SOUL2_TRAIN_RAW_CENTS):
+            raise HTTPException(
+                status_code=402,
+                detail="this job would exceed the total generation your payments cover")
+        reload_state = {}
+        # The owner never balance blocks (Jack, 2026-11-17),
+        # the same rule the Soul ID train follows.
+        if not is_owner(user):
+            if int(user.get("balance_cents", 0)) < charge:
+                attempt_auto_reload(user, reload_state,
+                                    needed_cents=charge)
+            if int(user.get("balance_cents", 0)) < charge:
+                raise HTTPException(
+                    status_code=402,
+                    detail=reload_fail_detail(reload_state, f"training this character for Soul 2.0 costs {charge} cents of prepaid balance"))
+        # Higgsfield trains from public image URLs. A
+        # character's photos are hosted at save time; one
+        # that never landed a hosted address is uploaded
+        # now, before any charge, and the address is kept
+        # on the record.
+        hosted_changed = False
+        for im in images:
+            if im.get("fal_url"):
+                continue
+            data = base64.b64decode(im["b64"])
+            mime = "image/png" if data.startswith(b"\x89PNG") \
+                else "image/jpeg"
+            ext = "png" if mime == "image/png" else "jpg"
+            url = _fal_upload_bytes(
+                data, mime,
+                f"character-{pysecrets.token_hex(4)}.{ext}")
+            if url:
+                im["fal_url"] = url
+                hosted_changed = True
+        if hosted_changed:
+            save_user(user)
+        urls = [im["fal_url"] for im in images if im.get("fal_url")]
+        if not urls:
+            raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
+        prior_status = character.get("soul2_status") or "none"
+        # Claim the character before the submit, under the
+        # account lock, the same shape as the Soul ID
+        # train: the deduction and the move to training
+        # land in one write, so two overlapping submits
+        # cannot both pass the status check and double
+        # charge.
+        with _user_lock(user["id"]):
+            fresh = users.get(f"id:{user['id']}") or user
+            fresh_character = _find_character(fresh, character_id)
+            if fresh_character is None:
+                raise HTTPException(
+                    status_code=404, detail="unknown character")
+            if fresh_character.get("soul2_status") == "training":
+                raise HTTPException(
+                    status_code=409,
+                    detail="this character is already training for Soul 2.0")
+            fresh["balance_cents"] = \
+                int(fresh.get("balance_cents", 0)) - charge
+            fresh_character["soul2_train_charge_cents"] = charge
+            fresh_character["soul2_status"] = "training"
+            fresh_character["soul2_train_started_at"] = _now()
+            fresh_character["soul2_reference_id"] = None
+            save_user(fresh)
+            user = fresh
+            character = fresh_character
+        ref_id = None
+        busy = False
+        try:
+            resp = requests.post(
+                f"{HIGGSFIELD_BASE}/v1/custom-references",
+                headers=_soul2_headers(),
+                json={
+                    "name": str(character.get("name")
+                                or "Character")[:100],
+                    "model_version":
+                        pricing.SOUL2_TRAIN_MODEL_VERSION,
+                    "input_images": [
+                        {"type": "image_url", "image_url": u}
+                        for u in urls],
+                },
+                timeout=60,
+            )
+            if resp.status_code == 429:
+                busy = True
+                raise RuntimeError("soul2 train busy")
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"soul2 train submit {resp.status_code}")
+            ref_id = (resp.json() or {}).get("id")
+            if not ref_id:
+                raise RuntimeError(
+                    "soul2 train returned no reference id")
+        except Exception:
+            # Nothing was accepted: refund in full and put
+            # the character back where it was, the Soul ID
+            # train's rule. A 429 is Higgsfield's own cap on
+            # trainings already running; it answers with a
+            # plainer message, and the same full refund.
+            user = users.get(f"id:{user['id']}") or user
+            user["balance_cents"] = int(
+                user.get("balance_cents", 0)) + charge
+            character = _find_character(
+                user, character_id) or character
+            character["soul2_status"] = prior_status
+            character["soul2_train_charge_cents"] = 0
+            save_user(user)
+            if busy:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Soul 2.0 training is busy right now. Nothing was charged. Try again in a little while.")
+            raise HTTPException(status_code=503, detail=MODEL_UNAVAILABLE)
+        # Higgsfield has accepted the training: from here
+        # the refund path is the poller's (a failed verdict
+        # refunds in full), never a silent one. The record
+        # keeps the reference id with no status URL; the
+        # poller reads the reference itself, and the
+        # reconciler owns a record whose id never landed.
+        user = users.get(f"id:{user['id']}") or user
+        character = _find_character(user, character_id) or character
+        character["soul2_reference_id"] = ref_id
         save_user(user)
         return _public_character(character)
 
@@ -19197,6 +19569,31 @@ document.getElementById('go').onclick = async () => {{
             controls.apply_controls(
                 payload, "image", job["image_model"],
                 job.get("controls") or {}, "higgsfield")
+            if job.get("character_soul2_reference_id"):
+                # Soul 2.0 with a trained character
+                # (2026-12-22): the character rides as its
+                # Higgsfield custom reference, stamped at
+                # creation, in the documented pair
+                # (custom_reference_id, and
+                # custom_reference_strength inside (0, 1],
+                # Higgsfield's runtime refuses a strength of
+                # 0 beside a reference). The strength is the
+                # customer's setting, defaulting to 1.
+                payload["custom_reference_id"] = \
+                    job["character_soul2_reference_id"]
+                try:
+                    strength = float(
+                        (job.get("controls") or {}).get(
+                            "custom_reference_strength"))
+                except (TypeError, ValueError):
+                    strength = 1.0
+                payload["custom_reference_strength"] = \
+                    min(1.0, max(0.05, strength))
+            else:
+                # The strength means nothing without a
+                # trained character behind it; never send it
+                # alone.
+                payload.pop("custom_reference_strength", None)
             data = _submit_post(
                 job, f"{HIGGSFIELD_BASE}/{endpoint}",
                 _api_headers("higgsfield"), payload)
@@ -29205,6 +29602,30 @@ document.getElementById('login').addEventListener('submit', async event => {{
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc))
             return character, elements
+        if lane_id == SOUL2_IMAGE_LANE:
+            # Soul 2.0 (2026-12-22): the lane takes no
+            # reference pictures either. A character rides
+            # as its trained Soul ID, the Higgsfield custom
+            # reference stored on the record, never as
+            # photos. Only a finished Soul 2.0 training can
+            # ride, and an untrained pick refuses here in
+            # plain words, before any quote or charge, never
+            # silently dropping the character, the same rule
+            # the Soul ID lane above keeps.
+            if _extra_characters(account, body):
+                raise HTTPException(
+                    status_code=422,
+                    detail="this model takes one character at a time")
+            if character.get("soul2_status") != "ready" \
+                    or not character.get("soul2_reference_id"):
+                raise HTTPException(
+                    status_code=422,
+                    detail="train this character for Soul 2.0 first. This model uses the trained version of a character, not a photo")
+            try:
+                elements = picked_character_elements(character, ids)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc))
+            return character, elements
         if not _image_reference_cap(lane_id):
             raise HTTPException(
                 status_code=422,
@@ -31818,6 +32239,16 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     "character_trigger_word":
                         character_trigger_word(image_character)}
                    if lane_id == SOUL_ID_IMAGE_LANE
+                   and image_character else {}),
+                # A Soul 2.0 job carries the trained Higgsfield
+                # reference it runs with (2026-12-22), stamped
+                # the same way, so the submit reads it off the
+                # record and a retry never resolves the
+                # character again.
+                **({"character_id": image_character["id"],
+                    "character_soul2_reference_id":
+                        image_character.get("soul2_reference_id")}
+                   if lane_id == SOUL2_IMAGE_LANE
                    and image_character else {}),
             }
             stamp_input_verdict(job, input_verdict)
@@ -55027,12 +55458,14 @@ function buildImageSizes() {
   $('image-ref-wrap').style.display =
     (lane && (lane.references_required || refCap)) ? '' : 'none';
   $('image-character-wrap').style.display =
-    (refCap || (lane && lane.id === 'soul_id')) ? '' : 'none';
+    (refCap || (lane && (lane.id === 'soul_id' || lane.id === 'soul2'))) ? '' : 'none';
   $('image-ref-file').multiple = !!refCap;
   imageRefDataUrls = imageRefDataUrls.slice(0, refCap || 1);
   imageRefDataUrl = imageRefDataUrls[0] || null;
   $('image-ref-note').textContent = (lane && lane.id === 'soul_id')
     ? 'Pick a trained character below, or leave it empty for a plain picture.'
+    : (lane && lane.id === 'soul2')
+    ? 'Pick a character trained for Soul 2.0 below, or leave it empty for a plain picture.'
     : refCap
     ? 'Add up to ' + refCap + ' pictures if you want the model to work from them.'
     : 'This model works from your reference picture, following the prompt.';
@@ -60239,7 +60672,11 @@ function strip() {
       charChip = btn('edit:Characters', ic('person') + 'Characters'
         + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else if (mode === 1 && (imageRefCap(x) > 0
-      || x.pid === 'soul_id')) {
+      || x.pid === 'soul_id' || x.pid === 'soul2')) {
+    // Soul 2.0 rides the chip too (2026-12-22): its lane
+    // takes no pictures, but a character trained for it is
+    // picked here, and training is offered here, so the
+    // lane is never left with only the prompt-only note.
     charChip = btn('edit:Characters', ic('person') + 'Characters'
       + ((s.charIds || []).length ? ' · ' + s.charIds.length : ''), 'mini');
   } else {
@@ -60611,8 +61048,10 @@ function imageGroups(x) {
   // ID works anywhere characters are allowed, video or
   // image): its lane takes no reference pictures, so the
   // ref-cap gate alone would leave its picker row with no
-  // way to attach the character it exists to render.
-  if (imageRefCap(x) > 0 || x.pid === 'soul_id')
+  // way to attach the character it exists to render. Soul
+  // 2.0 joins it (2026-12-22) on the same reasoning: the
+  // character rides as its trained Higgsfield reference.
+  if (imageRefCap(x) > 0 || x.pid === 'soul_id' || x.pid === 'soul2')
     g.Characters = characterFields();
   const model = visibleControls(x).map(controlToField);
   if (model.length) g.Model = model;
@@ -61043,7 +61482,38 @@ function renderField(f) {
           return `<button type="button" data-char-toggle="${esc(c.id)}" aria-pressed="${on}">${on ? '✓ ' : '+ '}${esc(c.name)}</button>`;
         }).join('')}</div>`
       : '<p class="fhint">No saved characters yet. Create one below.</p>';
-    el = chips + rows
+    // Soul 2.0 (2026-12-22): on its own lane the picker
+    // also carries each character's Soul 2.0 training
+    // state, and offers the training itself. Soul 2.0
+    // uses the trained version of a character, never a
+    // photo, so an untrained character shows the train
+    // action with its price instead of a picture slot.
+    let soul2Block = '';
+    if (entry() && entry().pid === 'soul2') {
+      const price = ((charactersCache.find(c => c.soul2_train_charge_cents)
+        || {}).soul2_train_charge_cents || 250) / 100;
+      const lines = charactersCache.map(c => {
+        const st = c.soul2_status || 'none';
+        if (st === 'ready')
+          return '<p class="fhint">' + esc(c.name)
+            + ' is trained for Soul 2.0 and ready.</p>';
+        if (st === 'training')
+          return '<p class="fhint">' + esc(c.name)
+            + ' is training for Soul 2.0. It will be ready here when it finishes.</p>';
+        return '<div class="group soul2train"><span>' + esc(c.name)
+          + '</span><button type="button" data-soul2-train="' + esc(c.id)
+          + '">' + (st === 'failed' ? 'Train again for Soul 2.0' : 'Train for Soul 2.0')
+          + ' · $' + price.toFixed(2) + '</button></div>'
+          + (st === 'failed'
+            ? '<p class="fhint">The last Soul 2.0 training for ' + esc(c.name)
+              + ' failed. You were not charged.</p>' : '');
+      }).join('');
+      soul2Block = '<div class="group">Soul 2.0</div>' + (lines
+        || '<p class="fhint">Soul 2.0 uses a trained character, not a photo. '
+          + 'Create a character below, then train it here for $'
+          + price.toFixed(2) + '.</p>');
+    }
+    el = chips + rows + soul2Block
       + '<p class="fhint">Tap a name to add it. Tap again to take it out. The first one leads.</p>';
   } else if (f.kind === 'character') {
     const opts = ['None'].concat(charactersCache.map(c => c.name));
@@ -62755,6 +63225,34 @@ async function refreshCharacters() {
     } catch (e) {}
   }
 }
+// Soul 2.0 training (2026-12-22): the confirm names the
+// price before anything is charged, the same $2.50 the
+// server charges per character. Confirming posts the
+// train; the server owns the charge, the refund on a
+// refused submit, and the training itself.
+function soul2TrainConfirm(id) {
+  const c = charactersCache.find(ch => ch.id === id);
+  if (!c) return;
+  if (!currentUser) { openAuthPanel(); return; }
+  const price = (c.soul2_train_charge_cents || 250) / 100;
+  openSheet('Train for Soul 2.0', `<div class="stack">
+    <p>${esc(c.name)} will be trained for Soul 2.0 from its ${c.image_count} saved photo${c.image_count === 1 ? '' : 's'}. Training costs $${price.toFixed(2)}, charged to your balance when it starts. If training fails, you are not charged.</p>
+    <div class="actions"><button data-action="close">Cancel</button>
+    <button class="main" data-soul2-confirm="${esc(c.id)}">Train · $${price.toFixed(2)}</button></div></div>`);
+}
+async function soul2TrainStart(id) {
+  const c = charactersCache.find(ch => ch.id === id);
+  try {
+    await post('/api/characters/' + id + '/train-soul2', {});
+    await refreshCharacters();
+    closeSheet();
+    draw();
+    toast('Training started for ' + ((c && c.name) || 'your character')
+      + '. It will be ready in Characters when it finishes.');
+  } catch (e) {
+    toast(typeof errText === 'function' ? errText(e) : 'Soul 2.0 training could not start.');
+  }
+}
 
 // ------------------------------------------------------------------
 // Claimed creations: a creation parked at sign up or through
@@ -63338,6 +63836,14 @@ document.addEventListener('click', e => {
     unpickCharacter(el.dataset.charRemove);
     edit(s.tab, true);
     draw();
+    return;
+  }
+  if (el && el.dataset && el.dataset.soul2Train) {
+    soul2TrainConfirm(el.dataset.soul2Train);
+    return;
+  }
+  if (el && el.dataset && el.dataset.soul2Confirm) {
+    soul2TrainStart(el.dataset.soul2Confirm);
     return;
   }
   if (!el || !el.dataset || !el.dataset.action) return;
@@ -63984,6 +64490,8 @@ _CHARACTERS_LIBRARY_HTML = """
 <h3>Training</h3>
 <p class="muted" id="lib-train-note">Trains this character for the Soul ID image model. It costs $2.50 once and needs 10 photos.</p>
 <p><button class="btn secondary" id="lib-char-train" type="button" style="display:none">Train this character ($2.50)</button></p>
+<p id="lib-soul2-note"></p>
+<p><button class="btn secondary" id="lib-char-train-soul2" type="button" style="display:none">Train for Soul 2.0 ($2.50)</button></p>
 <p><button class="btn secondary" id="lib-char-delete" type="button">Delete character</button></p>
 </div>
 <p id="lib-char-msg"></p>
@@ -64042,6 +64550,17 @@ async function selectLibCharacter(id, data) {
   else if (c.train_status === 'failed') trainNote.textContent = 'Training failed for ' + c.name + '. The charge was refunded. You can train again.';
   else trainNote.textContent = 'Trains this character for the Soul ID image model. It costs $2.50 once and needs 10 photos.';
   if (c.training_ready && c.image_count >= 10 && c.train_status !== 'training' && !c.has_lora) trainBtn.style.display = '';
+  // Soul 2.0 (2026-12-22): the character's Higgsfield
+  // training, beside the Soul ID one. It needs only one
+  // photo (Higgsfield trains from 1 to 100), costs the
+  // same $2.50 once, and its state reads in plain words.
+  const soul2Btn = $('lib-char-train-soul2'), soul2Note = $('lib-soul2-note');
+  soul2Btn.style.display = 'none';
+  if (c.soul2_status === 'training') soul2Note.textContent = c.name + ' is training for Soul 2.0. The trained version shows here when it is ready.';
+  else if (c.soul2_status === 'ready' || c.has_soul2) soul2Note.textContent = c.name + ' is trained for Soul 2.0 and ready. Pick Soul 2.0 when you make an image to use it.';
+  else if (c.soul2_status === 'failed') soul2Note.textContent = 'Soul 2.0 training failed for ' + c.name + '. The charge was refunded. You can train again.';
+  else soul2Note.textContent = 'Trains this character for the Soul 2.0 image model, on Higgsfield. It costs $2.50 once.';
+  if (c.soul2_training_ready && c.image_count >= 1 && c.soul2_status !== 'training' && !c.has_soul2) soul2Btn.style.display = '';
   const box = $('lib-elements'); box.innerHTML = '';
   for (const e of c.elements) {
     const row = document.createElement('p'); row.textContent = e.kind + ': ' + e.name + ' ';
@@ -64157,6 +64676,11 @@ $('lib-video-link').onclick = async () => {
 $('lib-char-train').onclick = async () => {
   const c = libSelected(); if (!c) return;
   try { await api('/api/characters/' + c.id + '/train', {method: 'POST'}); charMsg('Training started for ' + c.name + '. It runs in the background.'); loadLibCharacters(); }
+  catch (e) { charMsg(errText(e)); }
+};
+$('lib-char-train-soul2').onclick = async () => {
+  const c = libSelected(); if (!c) return;
+  try { await api('/api/characters/' + c.id + '/train-soul2', {method: 'POST'}); charMsg('Soul 2.0 training started for ' + c.name + '. It runs in the background.'); loadLibCharacters(); }
   catch (e) { charMsg(errText(e)); }
 };
 $('lib-char-delete').onclick = async () => {

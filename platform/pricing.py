@@ -2167,6 +2167,21 @@ CHARACTER_TRAIN_RAW_CENTS = 200.0
 CHARACTER_TRAIN_STEPS = 2000
 
 
+# Soul 2.0 character training (2026-12-22, Jack's call):
+# Higgsfield trains a Soul ID for Soul 2 through
+# POST /v1/custom-references with model_version "v2", at
+# $2.50 per reference on Higgsfield's own API list (read
+# 2026-11-28, recorded on the soul2 lane below). Jack set
+# the customer charge at exactly that $2.50 per character
+# trained, which is also the raw cost, so the owner and a
+# customer are charged the same and no markup rides it. A
+# failed training charges nothing: the charge refunds in
+# full, like the Soul ID trainer above.
+SOUL2_TRAIN_RAW_CENTS = 250.0
+SOUL2_TRAIN_CHARGE_CENTS = 250
+SOUL2_TRAIN_MODEL_VERSION = "v2"
+
+
 def lip_sync_costs(output_seconds: float, owner: bool = False):
     """(raw_cents, balance_debit_cents) for the built-in lip sync
     stage on a job of the given output length."""
@@ -3617,11 +3632,14 @@ IMAGE_LANES = {
         # At these rates the customer charge rounds to 1 cent at
         # both tiers through the shared round-up path; that is
         # the recorded reality of whole-cent pricing, not a
-        # pricing choice. Soul ID character training (upstream:
-        # POST /v1/custom-references, $2.50 per reference on the
-        # API list) is NOT wired in this pass; it is the recorded
-        # follow-up assessment. PAYLOAD-UNVERIFIED until a funded
-        # key proves the submit, like the lanes before it.
+        # pricing choice. Soul ID character training for this
+        # lane (upstream: POST /v1/custom-references, $2.50 per
+        # reference on the API list) is wired (2026-12-22,
+        # Jack's call): a character trains for Soul 2 at
+        # exactly that $2.50, charged to the customer per
+        # character (see SOUL2_TRAIN_* in this file).
+        # PAYLOAD-UNVERIFIED until a funded key proves the
+        # submit, like the lanes before it.
         "label": "Soul 2.0 · $", "provider": "higgsfield",
         "endpoint": "higgsfield-ai/soul/v2/standard",
         "raw_cents": {"720p": 0.32, "1080p": 0.57},

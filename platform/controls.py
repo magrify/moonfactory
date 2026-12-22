@@ -769,6 +769,25 @@ IMAGE_CONTROLS = {
          "optional": True, "min": 1, "max": 1000000, "legacy": "seed",
          "billing": {"kind": "included"},
          "submit": {"builder": "higgsfield", "field": "seed"}},
+        # Character strength (2026-12-22): Higgsfield's
+        # documented custom_reference_strength, 0 to 1 with
+        # a default of 1. It only rides a job whose picked
+        # character carries a finished Soul 2.0 training;
+        # the submit stamps it beside the reference id and
+        # never sends it alone. The floor is 0.05 because
+        # Higgsfield's runtime refuses a strength of 0
+        # beside a reference (its Soul V2 notes, read
+        # 2026-12-22).
+        {"id": "custom_reference_strength", "type": "number",
+         "label": "Character strength",
+         "help": "How strongly the trained character shapes "
+                 "the picture. Works when a character trained "
+                 "for Soul 2.0 is picked.",
+         "optional": True, "min": 0.05, "max": 1, "step": 0.05,
+         "default": 1.0,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "higgsfield",
+                    "field": "custom_reference_strength"}},
         _enhance("higgsfield")), "inputs": {}},
     "nano_banana": {"controls": (), "inputs": {}},
     "nano_banana2_lite": {"controls": (), "inputs": {}},

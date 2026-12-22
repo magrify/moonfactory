@@ -29,12 +29,21 @@ the composer source on 2026-12-22:
    lane with no slot and no character: "Prompt only.
    This model takes no added pictures."
 
+Soul 2.0's own ending changed the same day (2026-12-22,
+Jack's call): its characters now train on Higgsfield
+for $2.50, so the lane carries the Characters chip and
+the training offer instead of the note. The journey's
+Soul 2.0 leg now pins that: no Add media button (the
+lane still takes no pictures), the Characters chip
+present, and the prompt-only note gone. The training
+wiring itself is pinned by check_soul2_training.py.
+
 The Chromium journey drives the real mfx surface (the
 served split shell and bundles built from this app.py,
 only the user scoped APIs stubbed) through all three:
 Nano Banana Pro takes a Studio library picture as a
 reference, Qwen Edit takes a device file as its source,
-and Soul 2.0 shows the plain note with no attach
+and Soul 2.0 shows the Characters chip with no attach
 control. Screenshots land in
 ~/workspace/moonfactory-image-refs-proof/.
 
@@ -403,7 +412,10 @@ if (/Add the image you want edited first/.test(reviewText))
   fail('review still asks for the edit source after it was attached');
 await page.locator('#sheet [data-action="close"]').click();
 await page.waitForTimeout(400);
-// ---- Soul 2.0: no slot, and the strip says so plainly ----
+// ---- Soul 2.0: no picture slot, but the Characters
+// chip rides it now (2026-12-22): a character trained
+// for Soul 2.0 is picked there, and training is offered
+// there, so the prompt-only note no longer applies.
 await page.locator('.mfx-hero [data-action="model"]').click();
 await page.waitForTimeout(600);
 await page.fill('#query', 'Soul 2.0');
@@ -413,9 +425,11 @@ await page.waitForTimeout(900);
 if (await page.locator('.mfx-hero #toolbar [data-action="source"]').count() !== 0)
   fail('Soul 2.0 shows an Add media button it cannot use');
 const stripText = await page.locator('.mfx-hero #strip').innerText();
-if (!/Prompt only\. This model takes no added pictures\./.test(stripText))
-  fail('Soul 2.0 strip does not state its no-input truth: ' + stripText);
-await hero.screenshot({ path: SHOTS + '/img-4-soul2-prompt-only.png' });
+if (/Prompt only\. This model takes no added pictures\./.test(stripText))
+  fail('Soul 2.0 strip still carries the prompt-only note: ' + stripText);
+if (!/Characters/.test(stripText))
+  fail('Soul 2.0 strip does not carry the Characters chip: ' + stripText);
+await hero.screenshot({ path: SHOTS + '/img-4-soul2-characters.png' });
 if (errs.length) fail('page errors: ' + errs.join(' ; '));
 console.log('JOURNEY IMG PASS');
 await browser.close();
