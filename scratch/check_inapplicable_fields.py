@@ -849,8 +849,15 @@ native_audio = [model["id"] for model in app.MODELS
 # native-audio lanes in MODELS order (native audio with
 # no speech claim); the other three expansion lanes make
 # no such claim or claim speech instead.
+# Pin updated Dec 22, 2026 (catalog expansion wave 3):
+# HeyGen Video, PixVerse C1 and Kandinsky 6 Pro joined
+# the native-audio lanes in MODELS order (native audio
+# with no speech claim); the wave's other six lanes are
+# silent or claim speech instead.
 check(native_audio == ["ltx23", "ltx23_fast",
                        "flux3_max",
+                       "heygen_video", "pixverse_c1",
+                       "kandinsky6_pro",
                        "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",

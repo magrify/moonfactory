@@ -762,6 +762,70 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # schema).
     "hailuo02": {"720p": 4.5},
     "hailuo02_pro": {"1080p": 8.0},
+    # Catalog expansion wave 3 via fal (2026-12-22; fal's
+    # captured endpoint schemas, pricing overrides and
+    # billing records from the audit harvest, read
+    # 2026-12-22). Every rate is fal's list price per
+    # second at read time.
+    # HeyGen Video (heygen/heygen-video, built on MiniMax
+    # H3 and post-trained by HeyGen): text and image modes
+    # price 480p $0.020, 768p $0.035, 1080p $0.075, 2K
+    # $0.075; the 768p tier sells as the platform's 720p
+    # tier like every other 768p lane on the shelf.
+    # Reference mode carries its own higher rates, in the
+    # variant table below.
+    "heygen_video": {"480p": 2.0, "720p": 3.5, "1080p": 7.5,
+                     "2K": 7.5},
+    # Veo 3 via fal (fal-ai/veo3): one rate per second at
+    # both resolutions, $0.20 with the audio switch off and
+    # $0.40 with it on; this row carries the with-audio
+    # rate and the silent table below carries the off rate.
+    "veo3_fal": {"720p": 40.0, "1080p": 40.0},
+    # Veo 3 Fast via fal (fal-ai/veo3/fast): $0.10 a second
+    # with the audio switch off, $0.15 with it on, same
+    # split as the base lane.
+    "veo3_fast_fal": {"720p": 15.0, "1080p": 15.0},
+    # PixVerse C1 via fal (fal-ai/pixverse/c1): the row
+    # carries the with-audio rates (360p $0.040, 540p
+    # $0.050, 720p $0.065, 1080p $0.120); the 540p tier
+    # sells as the platform's 480p tier, the same mapping
+    # the Vidu Q4 Preview lane uses for its 540p render.
+    # The silent table below carries the without-audio
+    # rates, identical across text, image and reference
+    # modes per fal's own pricing lines.
+    "pixverse_c1": {"360p": 4.0, "480p": 5.0, "720p": 6.5,
+                    "1080p": 12.0},
+    # MiniMax Hailuo 02 Fast via fal
+    # (fal-ai/minimax/hailuo-02-fast/image-to-video):
+    # $0.017 a second at 512p only; the 512p render sells
+    # as the platform's 480p tier, the same mapping the
+    # Hailuo 02 lane uses for its 768p render.
+    "hailuo02_fast": {"480p": 1.7},
+    # FramePack F1 via fal (fal-ai/framepack/f1): fal's
+    # captured billing record carries one price, $0.0333 a
+    # second, with no resolution split, so both tiers
+    # carry it. The base FramePack lane's documented 720p
+    # premium does not appear in F1's captured record and
+    # is not invented here.
+    "framepack_f1": {"480p": 3.33, "720p": 3.33},
+    # Vidu Q1 via fal (fal-ai/vidu/q1): flat $0.40 per
+    # generation at the lane's one shape (5 seconds,
+    # 1080p); see FLAT_CLIP_COST_CENTS below. This row
+    # carries only the worst-case per-second ceiling, the
+    # flat cost at the lane's only sold length.
+    "vidu_q1": {"1080p": 8.0},
+    # Kandinsky 6 Pro via fal (fal-ai/kandinsky6-pro):
+    # flat per generation at the lane's one shape (5
+    # seconds, 480p, default steps, no upscale), $1.35
+    # text and $1.40 image; see FLAT_CLIP_COST_CENTS
+    # below, which carries the higher image figure as
+    # the lane's one governing cost. This row carries
+    # only the worst-case per-second ceiling.
+    "kandinsky6_pro": {"480p": 28.0},
+    # LTX Video 13B Distilled via fal
+    # (fal-ai/ltxv-13b-098-distilled): $0.02 a second at
+    # both of its resolutions, 480p and 720p.
+    "ltxv13b_distilled": {"480p": 2.0, "720p": 2.0},
     # Wan 3.0 Omni Reference via fal (fal's own model file
     # for alibaba/wan-3.0/reference-to-video, read
     # 2026-12-18): per second by tier; reference video
@@ -1605,6 +1669,20 @@ MODEL_RESOLUTIONS = {
     "flux3_max": ("720p", "1080p", "2K", "4K"),
     "hailuo02": ("720p",),
     "hailuo02_pro": ("1080p",),
+    # Catalog expansion wave 3 lanes (2026-12-22): the
+    # tiers each model really makes on its fal route.
+    # HeyGen's 768p tier sells as 720p; Hailuo 02 Fast's
+    # 512p render sells as 480p; PixVerse C1's 540p tier
+    # sells as 480p.
+    "heygen_video": ("480p", "720p", "1080p", "2K"),
+    "veo3_fal": ("720p", "1080p"),
+    "veo3_fast_fal": ("720p", "1080p"),
+    "pixverse_c1": ("360p", "480p", "720p", "1080p"),
+    "hailuo02_fast": ("480p",),
+    "framepack_f1": ("480p", "720p"),
+    "vidu_q1": ("1080p",),
+    "kandinsky6_pro": ("480p",),
+    "ltxv13b_distilled": ("480p", "720p"),
     "wan3_omni_ref": ("480p", "720p", "1080p"),
     "kling_o3_vref": ("720p",),
     "happyhorse_ref": ("720p", "1080p"),
@@ -1780,6 +1858,24 @@ FLAT_CLIP_COST_CENTS = {
     # native-length video (3 to 10 s); chained lengths price
     # per segment, as for the Omni 1.1 lane above.
     "omni10": {"720p": 20.0},
+    # Vidu Q1 via fal (2026-12-22, catalog expansion wave
+    # 3): flat $0.40 for every generation at every mode
+    # (fal's own pricing line for the family, read
+    # 2026-12-22: "For 5s video your request will cost
+    # $0.40"). One price buys one 5 second 1080p video.
+    "vidu_q1": {"1080p": 40.0},
+    # Kandinsky 6 Pro via fal (2026-12-22, catalog
+    # expansion wave 3): flat per generation at the
+    # default shape (5 seconds, 480p, 50 steps, no
+    # upscale), $1.35 from the text endpoint and $1.40
+    # from the image endpoint per fal's own pricing
+    # lines. The table is keyed by resolution, not by
+    # mode, so it carries the higher image figure as the
+    # lane's one governing cost, the same worst-case
+    # pattern the Vidu Q2 hybrid uses; the per-step and
+    # upscale fields that would raise the price are not
+    # exposed as controls, so no job can cost more.
+    "kandinsky6_pro": {"480p": 140.0},
 }
 
 # Per-second companions to a flat per-clip cost, in cents
@@ -1821,6 +1917,12 @@ FLAT_CLIP_STEPS = {
     # many separately billed videos.
     "vidu_q2": (1, 2, 3, 4, 5, 6, 7, 8, 9, 10),
     "omni10": (3, 4, 5, 6, 7, 8, 9, 10),
+    # Vidu Q1 and Kandinsky 6 Pro (2026-12-22, catalog
+    # expansion wave 3): one generation is exactly 5
+    # seconds on both fal endpoints, so 5 is the only
+    # native length either lane sells.
+    "vidu_q1": (5,),
+    "kandinsky6_pro": (5,),
 }
 
 
@@ -2739,7 +2841,28 @@ _PIXVERSE_SILENT_CENTS_PER_SECOND = {
     "pixverse_v6": {"360p": 2.0, "480p": 3.0, "720p": 4.0,
                     "1080p": 8.0},
     "pixverse_v6_max": {"360p": 3.0, "480p": 4.0, "720p": 5.0,
-                        "1080p": 10.0}}
+                        "1080p": 10.0},
+    # PixVerse C1 via fal (2026-12-22, catalog expansion
+    # wave 3): the without-audio rates (360p $0.030, 540p
+    # $0.040 sold as 480p, 720p $0.050, 1080p $0.095),
+    # identical across text, image and reference modes.
+    "pixverse_c1": {"360p": 3.0, "480p": 4.0, "720p": 5.0,
+                    "1080p": 9.5}}
+# Veo 3 and Veo 3 Fast via fal (2026-12-22, catalog
+# expansion wave 3): the audio-off rates per second; the
+# lane rows in PROVIDER_RATES carry the audio-on rates
+# ($0.40 and $0.15), the off rates are $0.20 and $0.10 at
+# both resolutions.
+_VEO3_FAL_SILENT_CENTS_PER_SECOND = {
+    "veo3_fal": {"720p": 20.0, "1080p": 20.0},
+    "veo3_fast_fal": {"720p": 10.0, "1080p": 10.0}}
+# HeyGen Video via fal (2026-12-22, catalog expansion
+# wave 3): reference mode prices its own per-second
+# rates (480p $0.025, 768p $0.050 sold as 720p, 1080p
+# $0.080, 2K $0.095) with no separate input billing;
+# text and image modes price from the lane row.
+_HEYGEN_VIDEO_REFERENCE_CENTS_PER_SECOND = {
+    "480p": 2.5, "720p": 5.0, "1080p": 8.0, "2K": 9.5}
 _KLING3_OMNI_CENTS_PER_SECOND = {
     # ToAPIs kling-v3-omni (cheapest-anywhere pass,
     # 2026-12-18): (silent, with audio) per second by mode
@@ -2905,6 +3028,29 @@ def _video_billing_snapshot(model, resolution, mode, controls,
         customer_input = False
         sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
                       * FRONTIER_MIN_MARKUP)
+    elif model in _VEO3_FAL_SILENT_CENTS_PER_SECOND \
+            and controls.get("audio") is False:
+        # Veo 3 and Veo 3 Fast via fal (2026-12-22,
+        # catalog expansion wave 3): the audio switch
+        # halves the per-second rate on fal's route; the
+        # lane row carries the with-audio rate.
+        raw_first = raw_rest = (
+            _VEO3_FAL_SILENT_CENTS_PER_SECOND[model][resolution])
+        raw_input = 0.0
+        customer_input = False
+        sell = _ceil3((raw_rest + SHELF_POST_COST_CENTS_PER_SECOND)
+                      * FRONTIER_MIN_MARKUP)
+    elif model == "heygen_video" and mode == "reference":
+        # HeyGen Video via fal (2026-12-22, catalog
+        # expansion wave 3): reference mode bills its own
+        # per-second rates with no input charge; the
+        # reference media ride inside the rate, so a job
+        # with reference videos prices exactly like one
+        # with reference images.
+        raw_first = raw_rest = (
+            _HEYGEN_VIDEO_REFERENCE_CENTS_PER_SECOND[resolution])
+        raw_input = 0.0
+        customer_input = False
     elif model == "seedance15pro_unc" \
             and controls.get("audio") is False:
         raw_first = raw_rest = (
