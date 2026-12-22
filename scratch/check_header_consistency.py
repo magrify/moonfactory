@@ -1,0 +1,334 @@
+"""Local checks for the shared masthead and the header
+fixes (Jack, 2026-12-22).
+
+Rules pinned here:
+- Every page carries the SAME header, from the one
+  _HEADER_HTML: language switcher, Pricing with its badge,
+  Get started, and the profile icon signed out; the
+  balance and the account menu signed in. No page keeps a
+  private header copy.
+- The signed out profile icon is purple (var(--accent)),
+  Get started is a rectangle (border-radius 12px, not a
+  pill), the outline border sits on Pricing, and the
+  language button carries no border.
+- Pages outside the studio shell load the one
+  _HEADER_JS, which mirrors the shell's two states from
+  /api/me and sends its sign in buttons to the studio
+  panel at /?signin=1. The studio never loads it.
+- The sign in panel carries an always visible Back
+  button (auth-back-top): in place it closes the panel;
+  after a /?signin=1 arrival it returns to the referring
+  page, falling back to the homepage.
+- The composer Generate button wears a cloud: a full
+  pill body with two same gradient bumps over its top
+  edge; its label and states are its own.
+
+No Modal calls, no network: pages are the built module
+constants, and the two scripts run in node against fake
+DOM seams (the pattern check_library_recent uses).
+
+Run:  modal-venv python scratch/check_header_consistency.py
+"""
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+
+import app  # noqa: E402
+
+SRC = (ROOT / "platform" / "app.py").read_text()
+failures = []
+
+
+def check(cond, msg):
+    if not cond:
+        failures.append(msg)
+    return cond
+
+
+# ---------------------------------------------------------------
+# One header on every page.
+# ---------------------------------------------------------------
+PAGES = {
+    "studio": app.APP_HTML,
+    "terms": app.TERMS_HTML,
+    "privacy": app.PRIVACY_HTML,
+    "acceptable use": app.AUP_HTML,
+    "support": app.SUPPORT_HTML,
+    "help": app.HELP_INDEX_HTML,
+    "cookie notice": app.COOKIE_NOTICE_HTML,
+    "affiliate terms": app.AFFILIATE_TERMS_HTML,
+    "security": app.SECURITY_HTML,
+    "cookie settings": app.COOKIE_SETTINGS_HTML,
+    "api docs": app.API_DOCS_HTML,
+    "gallery": app.GALLERY_HTML,
+    "library": app.LIBRARY_HTML,
+    "pricing": app._pricing_page(),
+}
+IDS = ['id="lang-btn"', 'id="nav-pricing"', 'id="nav-get-started"',
+       'id="nav-signin"', 'id="mast-balance"', 'id="profile"',
+       'id="mast-create"']
+for name, html in PAGES.items():
+    check(html.count("<header>") == 1,
+          f"{name} does not carry exactly one header")
+    check(app._HEADER_HTML in html,
+          f"{name} does not carry the shared masthead verbatim")
+    for marker in IDS:
+        check(marker in html, f"{name} is missing {marker}")
+    if name != "studio":
+        check("shared header's wiring outside the studio shell" in html,
+              f"{name} does not load the shared header script")
+check("shared header's wiring outside the studio shell"
+      not in app.APP_HTML,
+      "the studio loads the shared header script on top of its own")
+check(app._INFO_HEADER is app._HEADER_HTML,
+      "the info pages keep a private header copy")
+
+# ---------------------------------------------------------------
+# The four style fixes, in the shared sheet every page uses.
+# ---------------------------------------------------------------
+def css_rule(selector):
+    at = SRC.find(selector + "{")
+    if at < 0:
+        return ""
+    return SRC[at:SRC.find("}", at)]
+
+
+check("background:var(--accent)" in css_rule(".profile-icon-btn"),
+      "the signed out profile icon is not purple")
+check("border-radius:12px" in css_rule(".get-started-btn"),
+      "Get started is not a rectangle")
+check("border:0" in css_rule(".lang-btn"),
+      "the language button still carries a border")
+check("border:1px solid var(--line-strong)" in css_rule("#nav-pricing"),
+      "Pricing does not carry the outline border")
+
+# ---------------------------------------------------------------
+# The Generate cloud.
+# ---------------------------------------------------------------
+check("#create.mf-generate,#create.btn.gen{border-radius:999px"
+      in SRC, "the Generate body is not a pill")
+check("#create.mf-generate::before,#create.btn.gen::before" in SRC
+      and "background:inherit" in SRC,
+      "the Generate cloud bumps are missing")
+
+# ---------------------------------------------------------------
+# The panel Back button: markup and wiring pins.
+# ---------------------------------------------------------------
+check('id="auth-back-top"' in app.APP_HTML,
+      "the sign in panel has no top Back button")
+check("function authBack()" in SRC
+      and "if ($('auth-back-top')) $('auth-back-top').onclick = authBack;"
+      in SRC, "the top Back button is not wired")
+check("get('signin') === '1'" in SRC and "authReturnNav = true;" in SRC,
+      "the /?signin=1 arrival does not open the panel in return mode")
+
+# ---------------------------------------------------------------
+# Node journey 1: the shared header script, both states.
+# ---------------------------------------------------------------
+PRELUDE = r"""
+function El(id) {
+  this.id = id; this.style = {}; this.dataset = {};
+  this.listeners = {}; this.children = []; this.textContent = '';
+  this.hidden = false; this._qs = [];
+}
+El.prototype.addEventListener = function (k, f) { this.listeners[k] = f; };
+El.prototype.setAttribute = function () {};
+El.prototype.appendChild = function (c) { this.children.push(c); };
+El.prototype.querySelectorAll = function () { return this._qs; };
+El.prototype.contains = function () { return false; };
+El.prototype.click = function () {
+  if (this.listeners.click)
+    this.listeners.click({ preventDefault() {}, stopPropagation() {} });
+};
+const ELS = {};
+['lang-btn', 'lang-menu', 'lang-wrap', 'mast-create', 'nav-signin',
+ 'nav-get-started', 'nav-pricing', 'avatar', 'profile-menu', 'profile',
+ 'mast-balance', 'mast-balance-v', 'menu-account', 'menu-billing',
+ 'menu-api', 'menu-logout', 'menu-email'].forEach(id => {
+  ELS[id] = new El(id);
+});
+ELS['profile'].style.display = 'none';
+ELS['profile-menu'].style.display = 'none';
+ELS['lang-menu'].style.display = 'none';
+ELS['lang-menu']._qs = ['en', 'es'].map(lang => {
+  const b = new El('lang-' + lang);
+  b.dataset.lang = lang;
+  return b;
+});
+const document = {
+  getElementById: id => ELS[id] || null,
+  addEventListener() {},
+  createElement: () => new El('new'),
+  cookie: '',
+};
+const localStorage = { setItem() {} };
+const location = { href: '', reload() { this.reloaded = true; } };
+"""
+
+RUN_OUT = r"""
+const fails = [];
+const ok = (c, m) => { if (!c) fails.push(m); };
+(async () => {
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  ok(ELS['nav-signin'].style.display !== 'none',
+     'signed out set is not standing');
+  ELS['nav-get-started'].click();
+  ok(location.href === '/?signin=1',
+     'Get started did not head to the studio panel: ' + location.href);
+  location.href = '';
+  ELS['nav-signin'].click();
+  ok(location.href === '/?signin=1',
+     'the profile icon did not head to the studio panel');
+  ELS['lang-btn'].click();
+  ok(ELS['lang-menu'].style.display === 'flex',
+     'the language menu did not open');
+  ELS['lang-menu']._qs[1].click();
+  ok(document.cookie.includes('mf_lang=es'),
+     'the language pick did not set the cookie');
+  if (fails.length) {
+    console.log('OUT FAIL\n' + fails.join('\n'));
+    process.exit(1);
+  }
+  console.log('OUT PASS');
+})().catch(e => { console.log('OUT ERROR ' + e.stack); process.exit(1); });
+"""
+
+RUN_IN = r"""
+const fails = [];
+const ok = (c, m) => { if (!c) fails.push(m); };
+(async () => {
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  await new Promise(r => setImmediate(r));
+  ok(ELS['nav-signin'].style.display === 'none',
+     'signed in still shows the profile icon button');
+  ok(ELS['nav-get-started'].style.display === 'none',
+     'signed in still shows Get started');
+  ok(ELS['nav-pricing'].style.display === 'none',
+     'signed in still shows Pricing');
+  ok(ELS['profile'].style.display === 'inline-block',
+     'signed in does not show the account menu');
+  ok(ELS['mast-balance'].hidden === false,
+     'signed in does not show the balance');
+  ok(ELS['mast-balance-v'].textContent === '$12.34',
+     'the balance value is wrong: '
+     + ELS['mast-balance-v'].textContent);
+  ok(ELS['menu-email'].textContent === 'owner@example.com',
+     'the account menu does not name the user');
+  ok(ELS['avatar'].textContent === 'O',
+     'the avatar does not carry the user initial');
+  ELS['avatar'].click();
+  ok(ELS['profile-menu'].style.display === 'flex',
+     'the account menu did not open');
+  if (fails.length) {
+    console.log('IN FAIL\n' + fails.join('\n'));
+    process.exit(1);
+  }
+  console.log('IN PASS');
+})().catch(e => { console.log('IN ERROR ' + e.stack); process.exit(1); });
+"""
+
+script = app._HEADER_JS
+check(script.startswith("<script>") and script.endswith("</script>"),
+      "the shared header script is not a script block")
+inner = script[len("<script>"):-len("</script>")]
+
+fetch_out = "const fetch = () => Promise.resolve({ ok: false });\n"
+fetch_in = ("const fetch = () => Promise.resolve({ ok: true, "
+            "json: () => Promise.resolve({ email: 'owner@example.com', "
+            "balance_cents: 1234 }) });\n")
+
+for tag, fetch_stub, run in (("OUT", fetch_out, RUN_OUT),
+                             ("IN", fetch_in, RUN_IN)):
+    with tempfile.NamedTemporaryFile(
+            "w", suffix=".mjs", delete=False) as fh:
+        fh.write(PRELUDE + fetch_stub + inner + run)
+        path = fh.name
+    got = subprocess.run(["node", path], capture_output=True,
+                         text=True, timeout=120)
+    out = got.stdout + got.stderr
+    check(tag + " PASS" in out,
+          f"header script {tag} journey failed:\n"
+          + out.strip()[-2000:])
+
+# ---------------------------------------------------------------
+# Node journey 2: the panel Back button's three returns.
+# ---------------------------------------------------------------
+def extract_fn(name):
+    marker = "function " + name + "("
+    at = SRC.find(marker)
+    if at < 0:
+        return ""
+    if SRC[max(0, at - 6):at] == "async ":
+        at -= 6
+    start = SRC.find("{", at)
+    depth = 0
+    for i in range(start, len(SRC)):
+        c = SRC[i]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return SRC[at:i + 1]
+    return ""
+
+
+back_src = extract_fn("authReturnToOrigin") + "\n" + extract_fn("authBack")
+check("authReturnToOrigin" in back_src and "authBack" in back_src,
+      "could not extract the Back button functions")
+
+BACK_RUN = r"""
+let closed = 0, backed = 0;
+function closeAuthPanel() { closed++; }
+const document = { referrer: '' };
+const location = { origin: 'https://moonfactory.app',
+  pathname: '/', href: '' };
+const history = { back() { backed++; } };
+let authReturnNav = false;
+__BACK_SRC__
+const fails = [];
+const ok = (c, m) => { if (!c) fails.push(m); };
+authBack();
+ok(closed === 1 && backed === 0 && location.href === '',
+   'in place Back did not simply close the panel');
+authReturnNav = true;
+document.referrer = 'https://moonfactory.app/terms';
+authBack();
+ok(backed === 1, 'return Back did not go back to the referring page');
+document.referrer = '';
+authBack();
+ok(location.href === '/',
+   'return Back without a referrer did not fall back home');
+location.href = '';
+document.referrer = 'https://moonfactory.app/';
+authBack();
+ok(backed === 1 && location.href === '/',
+   'return Back from the home page itself should land home');
+if (fails.length) {
+  console.log('BACK FAIL\n' + fails.join('\n'));
+  process.exit(1);
+}
+console.log('BACK PASS');
+"""
+with tempfile.NamedTemporaryFile(
+        "w", suffix=".mjs", delete=False) as fh:
+    fh.write(BACK_RUN.replace("__BACK_SRC__", back_src))
+    path = fh.name
+got = subprocess.run(["node", path], capture_output=True, text=True,
+                     timeout=120)
+out = got.stdout + got.stderr
+check("BACK PASS" in out,
+      "Back button journey failed:\n" + out.strip()[-2000:])
+
+if failures:
+    print("FAILURES:", len(failures))
+    for f in failures:
+        print(" -", f)
+    sys.exit(1)
+print("ALL CHECKS PASSED")

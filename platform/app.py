@@ -44170,6 +44170,9 @@ _CSS = """
   #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:var(--bg);overflow-y:auto;padding:40px 20px 56px}
   #auth>*{max-width:460px;margin-left:auto;margin-right:auto}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
+  .auth-back-row{max-width:460px;margin:0 auto 4px;display:flex}
+  .auth-back-btn{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:6px 8px 6px 2px;border-radius:9px}
+  .auth-back-btn:hover{background:rgba(255,255,255,.06)}
   .auth-tile{width:58px;height:58px;border-radius:17px;background:var(--seg-bg);border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
   #auth h2{text-align:center;font-size:29px;letter-spacing:-.025em;margin:0 0 8px}
   .auth-toggle{text-align:center;margin:0 0 6px;font-size:14.5px}
@@ -44567,14 +44570,15 @@ _CSS = """
      the FAQ close the home page. Presentation only, on
      top of the existing surfaces and handlers.
      ============================================================ */
-  #nav-pricing{position:relative;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:6px 2px}
+  #nav-pricing{position:relative;color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:8px 14px;border:1px solid var(--line-strong);border-radius:12px}
+  #nav-pricing:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
   .price-badge{position:absolute;left:50%;top:100%;transform:translateX(-50%) rotate(-3deg);margin-top:1px;background:#ff4d8d;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;line-height:1.3}
-  .get-started-btn{padding:9px 18px;font-size:14.5px}
-  .profile-icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
-  .profile-icon-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .get-started-btn{padding:9px 18px;font-size:14.5px;border-radius:12px}
+  .profile-icon-btn{width:38px;height:38px;border-radius:50%;border:1px solid transparent;background:var(--accent);color:#fff;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
+  .profile-icon-btn:hover{border-color:transparent;background:var(--accent-bright)}
   .lang-wrap{position:relative;display:inline-block}
-  .lang-btn{width:38px;height:38px;border-radius:12px;border:1px solid var(--line-strong);background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:border-color .15s,background .15s}
-  .lang-btn:hover{border-color:#54545f;background:rgba(255,255,255,.06)}
+  .lang-btn{width:38px;height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .15s}
+  .lang-btn:hover{background:rgba(255,255,255,.06)}
   .lang-menu button{display:block;width:100%;text-align:left;background:none;border:0;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;padding:8px 10px;border-radius:9px;cursor:pointer}
   .lang-menu button:hover{background:rgba(255,255,255,.06)}
   .lang-menu button.on{color:var(--accent-bright)}
@@ -44744,6 +44748,19 @@ _CSS = """
     box-shadow:inset 0 1px 1px rgba(255,255,255,.4),0 3px 20px rgba(152,117,255,.09)}
   #create.mf-generate:hover,#create.btn.gen:hover{filter:brightness(1.06);
     box-shadow:0 1px 26px rgba(191,155,255,.31),inset 0 1px 1px rgba(255,255,255,.8)}
+  /* Generate wears a cloud (Jack, 2026-12-22): the body
+     goes to a full pill and two bumps in the same
+     gradient rise over its top edge, so the silhouette
+     reads as a cloud at any width. The label, the states
+     and the tap target are the button's own, unchanged;
+     the disabled fade (.btn:disabled) covers the bumps
+     with the body. The top margin gives the bumps their
+     room in the composer row. */
+  #create.mf-generate,#create.btn.gen{border-radius:999px;position:relative;z-index:0;margin-top:12px}
+  #create.mf-generate::before,#create.btn.gen::before,
+  #create.mf-generate::after,#create.btn.gen::after{content:'';position:absolute;border-radius:50%;background:inherit;z-index:-1}
+  #create.mf-generate::before,#create.btn.gen::before{width:36px;height:36px;left:16%;top:-14px}
+  #create.mf-generate::after,#create.btn.gen::after{width:25px;height:25px;right:14%;top:-10px}
   .composer-row #create{margin-left:8px}
   #attach-sheet{border-top:1px solid rgba(255,255,255,.07)}
   .drop{border:1.5px dashed rgba(192,181,222,.31);border-radius:14px;background:rgba(173,150,255,.03)}
@@ -45170,10 +45187,161 @@ _INFO_CSS = """
 </style>
 """
 
-_INFO_HEADER = """<header>
+# The one masthead (Jack, 2026-12-22): every page
+# carries this same header — the language switcher,
+# Pricing with its free clips badge, Get started, and
+# the profile icon signed out; the balance and the
+# account menu signed in — and no page keeps a private
+# copy. The studio shell splices it into its page, the
+# info and legal pages use it as their header, and the
+# gallery and library pages swap theirs for it as they
+# build (see _with_shared_header), so the header
+# cannot drift page to page again. Its styles ride the
+# shared _CSS every page already carries.
+_HEADER_HTML = """<header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav><a href="/gallery">Gallery</a><a href="/">Studio</a></nav>
+  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
+  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></a><button class="btn get-started-btn" id="nav-get-started" type="button">Get started</button><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
 </header>"""
+
+# The shared header script (see its own note): the
+# behavior the pages outside the studio shell need
+# for the masthead above.
+_HEADER_JS = """<script>
+// The shared header's wiring outside the studio shell
+// (2026-12-22): the language menu, the Create button's
+// trip to the studio, the signed out buttons' trip to
+// the studio sign in panel (/?signin=1, whose Back
+// button returns to the page the visitor came from),
+// and the signed in swap the shell renders itself —
+// balance and the account menu in, the sign in buttons
+// out — driven by /api/me. The studio never loads this
+// script; its own richer wiring owns the header there.
+(function () {
+  var byId = function (id) { return document.getElementById(id); };
+  var langBtn = byId('lang-btn'), langMenu = byId('lang-menu');
+  if (langBtn && langMenu) {
+    langBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = langMenu.style.display !== 'none';
+      langMenu.style.display = open ? 'none' : 'flex';
+      langBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+    });
+    document.addEventListener('click', function (e) {
+      var w = byId('lang-wrap');
+      if (w && !w.contains(e.target)) {
+        langMenu.style.display = 'none';
+        langBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    langMenu.querySelectorAll('button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var lang = b.dataset.lang || 'en';
+        try { localStorage.setItem('mf-lang', lang); } catch (e) {}
+        document.cookie = 'mf_lang=' + lang
+          + '; path=/; max-age=31536000; samesite=lax';
+        location.reload();
+      });
+    });
+  }
+  var create = byId('mast-create');
+  if (create) create.addEventListener('click', function () {
+    location.href = '/';
+  });
+  var signin = byId('nav-signin'), started = byId('nav-get-started');
+  function toPanel(e) {
+    e.preventDefault();
+    location.href = '/?signin=1';
+  }
+  if (signin) {
+    signin.onclick = null;
+    signin.addEventListener('click', toPanel);
+  }
+  if (started) {
+    started.onclick = null;
+    started.addEventListener('click', toPanel);
+  }
+  var avatar = byId('avatar'), profileMenu = byId('profile-menu');
+  if (avatar && profileMenu) {
+    avatar.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var open = profileMenu.style.display !== 'none';
+      profileMenu.style.display = open ? 'none' : 'flex';
+    });
+    document.addEventListener('click', function (e) {
+      var p = byId('profile');
+      if (p && !p.contains(e.target))
+        profileMenu.style.display = 'none';
+    });
+  }
+  var bal = byId('mast-balance');
+  if (bal) bal.addEventListener('click', function () {
+    location.href = '/';
+  });
+  ['menu-account', 'menu-billing', 'menu-api'].forEach(function (id) {
+    var el = byId(id);
+    if (el) el.addEventListener('click', function (e) {
+      e.preventDefault();
+      location.href = '/';
+    });
+  });
+  var logout = byId('menu-logout');
+  if (logout) logout.addEventListener('click', function () {
+    fetch('/api/logout', { method: 'POST' })
+      .then(function () { location.reload(); })
+      .catch(function () { location.reload(); });
+  });
+  fetch('/api/me').then(function (r) {
+    return r.ok ? r.json() : null;
+  }).then(function (u) {
+    if (!u) return;
+    if (signin) signin.style.display = 'none';
+    var pricing = byId('nav-pricing');
+    if (pricing) pricing.style.display = 'none';
+    if (started) started.style.display = 'none';
+    var profile = byId('profile');
+    if (profile) profile.style.display = 'inline-block';
+    var email = byId('menu-email');
+    if (email)
+      email.textContent = u.email || u.display_name || u.handle || '';
+    if (bal) {
+      bal.hidden = false;
+      var v = byId('mast-balance-v');
+      if (v && typeof u.balance_cents === 'number')
+        v.textContent = '$' + (u.balance_cents / 100).toFixed(2);
+    }
+    if (avatar) {
+      if (u.avatar_url) {
+        var im = document.createElement('img');
+        im.src = u.avatar_url;
+        im.alt = '';
+        avatar.appendChild(im);
+      } else {
+        avatar.textContent = (u.email || u.display_name
+          || u.handle || '?').trim().charAt(0).toUpperCase();
+      }
+    }
+  }).catch(function () {});
+})();
+</script>"""
+
+
+def _with_shared_header(html_text: str) -> str:
+    """Swap a built page's own header for the one
+    shared masthead and add the shared header script,
+    so a page assembled from its own pieces (the
+    gallery, the library) still carries the same
+    header as every other page."""
+    start = html_text.find("<header>")
+    end = html_text.find("</header>", start)
+    if start < 0 or end < 0:
+        return html_text
+    out = (html_text[:start] + _HEADER_HTML
+           + html_text[end + len("</header>"):])
+    return out.replace("</body>", _HEADER_JS + "\n</body>", 1)
+
+
+_INFO_HEADER = _HEADER_HTML
 
 _INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a><a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></footer><script>
 (function () {
@@ -45535,6 +45703,7 @@ def _info_page(title: str, description: str, body: str) -> str:
         + "\n</div>\n</main>\n"
         + _INFO_FOOTER
         + _PWA_SCRIPT
+        + _HEADER_JS
         + "\n</body></html>"
     )
 
@@ -46804,16 +46973,13 @@ APP_HTML = (
 <link rel="preload" as="image" href="/cinematic/sky-square.webp" media="(max-width:740px)" fetchpriority="high">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head><body><div class="mf-sky" aria-hidden="true"></div><main>
-<header>
-  <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
-  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></a><button class="btn get-started-btn" id="nav-get-started" type="button">Get started</button><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span></nav>
-</header>
+""" + _HEADER_HTML + """
 
 <div id="live-status" class="sr-only" role="status" aria-live="polite"></div>
 <div id="live-alert" class="sr-only" role="alert" aria-live="assertive"></div>
 
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
+  <p class="auth-back-row"><button class="auth-back-btn" id="auth-back-top" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></p>
   <div class="auth-mark"><span class="auth-tile"><svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg></span></div>
   <h2 id="auth-heading">Get started with Moonfactory</h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
@@ -48035,6 +48201,30 @@ function closeAuthPanel() {
   document.body.style.overflow = '';
 }
 $('auth-back').onclick = () => closeAuthPanel();
+// The panel's top Back button (Jack, 2026-12-22): always
+// visible while the panel is open, above the heading. A
+// visitor who opened the panel in place goes back to the
+// page under it. A visitor who was sent to the studio
+// from another page (the shared header on the other
+// pages links here with ?signin=1) goes back to that
+// page, or home when no same site page sits behind them.
+let authReturnNav = false;
+function authReturnToOrigin() {
+  try {
+    const r = new URL(document.referrer);
+    if (r.origin === location.origin
+        && r.pathname !== location.pathname) {
+      history.back();
+      return;
+    }
+  } catch (e) {}
+  location.href = '/';
+}
+function authBack() {
+  if (authReturnNav) { authReturnToOrigin(); return; }
+  closeAuthPanel();
+}
+if ($('auth-back-top')) $('auth-back-top').onclick = authBack;
 $('nav-signin').onclick = e => { e.preventDefault(); openAuthPanel(); };
 $('nav-get-started').onclick = e => { e.preventDefault(); openAuthPanel(); };
 
@@ -48162,6 +48352,14 @@ if (new URLSearchParams(location.search).get('oauth') === 'error') {
   openAuthPanel();
   openEmailForm();
   msg('auth-msg', 'That sign in did not finish. Try again, or use your email and password.', 'err');
+}
+// A visitor sent here by another page's header (the
+// shared header outside the studio links its sign in
+// buttons to /?signin=1) lands with the panel open and
+// its Back button returning to the page they came from.
+if (new URLSearchParams(location.search).get('signin') === '1') {
+  authReturnNav = true;
+  openAuthPanel();
 }
 
 // File payloads are the one thing a pending creation cannot
@@ -62789,10 +62987,7 @@ GALLERY_HTML = (
 <meta name="apple-mobile-web-app-title" content="Moonfactory">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head><body><main>
-<header>
-  <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
-  <nav><a href="/">Studio</a></nav>
-</header>
+""" + _HEADER_HTML + """
 <div style="max-width:880px;margin:56px auto 22px">
   <h2>Explore</h2>
   <p class="muted">Clips are public by default. Paid accounts can opt out.
@@ -63498,7 +63693,7 @@ async function loadJobs(keepPages) {
         + "</body></html>")
 
 
-LIBRARY_HTML = _library_html()
+LIBRARY_HTML = _with_shared_header(_library_html())
 
 
 # The sign-in page (Jack, 2026-11-27): the page a request with
@@ -63683,6 +63878,7 @@ def _page_etag(html_text: str) -> str:
 
 
 APP_ETAG = _page_etag(APP_HTML)
+GALLERY_HTML = _with_shared_header(GALLERY_HTML)
 GALLERY_ETAG = _page_etag(GALLERY_HTML)
 LIBRARY_ETAG = _page_etag(LIBRARY_HTML)
 AUTH_ETAG = _page_etag(AUTH_HTML)
