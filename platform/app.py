@@ -59803,6 +59803,23 @@ if ('serviceWorker' in navigator) {
   background: var(--card); padding: 4px 0 6px;
 }
 .mfx-hero #values:has(.charpanel) { scroll-padding-top: 42px; }
+/* Smooth panel scrolling (Jack, 2026-12-22): the
+   values scroller is a center-aligned grid with the
+   browser's scroll anchoring left on, and in a real
+   browser an animated scroll toward the create form
+   overshot to the bottom and snapped back — the
+   anchor kept re-solving the scroll position against
+   the centered grid origin while the section heads
+   stuck and unstuck. While the panel is open, the
+   scroller lays its one item out from the top like a
+   plain scroll box and anchoring is off, so the
+   scroll position moves only when the user moves it
+   and a stepped scroll lands exactly where it was
+   left. The card photos already sit in aspect-ratio
+   boxes, so nothing grows as they load. */
+.mfx-hero #values:has(.charpanel) {
+  align-content: start; overflow-anchor: none;
+}
 .mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
 .mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
 .mfx-hero .timing { position: relative; }

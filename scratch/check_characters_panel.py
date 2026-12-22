@@ -65,6 +65,24 @@ and Jack):
   half cut under its edge. Pins: the sticky rule
   and the scroll padding; the journey scrolls and
   measures the stuck head fully visible at the top.
+- Smooth scrolling (2026-12-22, the live retest):
+  an animated scroll toward the create form
+  overshot to the bottom and snapped back. The
+  scroller is a center-aligned grid with the
+  browser's scroll anchoring on, so the anchor kept
+  re-solving the position against the centered
+  origin while the heads stuck and unstuck. Pins:
+  while the panel is open the scroller lays out
+  from the top (align-content: start) with
+  anchoring off (overflow-anchor: none). The
+  journey wheels through the panel in steps under
+  a per-frame recorder and asserts a monotonic
+  scroll that settles where it was left, no
+  content shift while the card photos land (they
+  sit in aspect-ratio boxes), and every create
+  form field fully visible at a real scroll
+  position. Screenshots at the top, middle and
+  bottom of the stepped scroll.
 
 Run:  python3 scratch/check_characters_panel.py
 """
@@ -164,6 +182,15 @@ check("position: sticky" in _head_rule,
 check("#values:has(.charpanel)" in SRC
       and "scroll-padding-top" in SRC,
       "the panel scroller has no scroll padding for the stuck heads")
+_glide_rule = ""
+_glide_needle = ".mfx-hero #values:has(.charpanel) {\n  align-content: start;"
+if _glide_needle in SRC:
+    _glide_rule = _glide_needle + SRC.split(
+        _glide_needle, 1)[1].split("}", 1)[0]
+check("align-content: start" in _glide_rule
+      and "overflow-anchor: none" in _glide_rule,
+      "the panel scroller is not top-anchored with scroll "
+      "anchoring off (the overshoot and snap-back fix)")
 
 # No separator lines: the panel CSS block (from its
 # banner comment to the end of its media query) must
@@ -618,6 +645,175 @@ if (!/No saved characters yet/.test(noneText)) {
 }
 if (/Loading your saved characters/.test(noneText)) {
   fail('the loading line stays up after an empty list landed');
+}
+// Smooth scrolling (the live retest's overshoot and
+// snap-back): a fresh page whose character photos
+// land slowly, scrolled by wheel in steps under a
+// per-frame recorder. The scroll must be monotonic,
+// settle where it was left, and never move while
+// the photos land; the scroller must compute to
+// top-anchored with anchoring off; and every create
+// form field must sit fully inside the visible box
+// at a real scroll position.
+const glide = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+glide.on('pageerror', e => errs.push('glide: ' + e.message));
+await glide.route('**/*', async route => {
+  const url = new URL(route.request().url());
+  const p = url.pathname;
+  if (p === '/' || p === '') return route.fulfill({ contentType: 'text/html', body: shell });
+  if (p.startsWith('/cinematic/')) {
+    const name = p.split('/').pop();
+    if (assets[name]) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets[name] });
+    return route.fulfill({ status: 404, body: '' });
+  }
+  if (p === '/api/config') return route.fulfill({ contentType: 'application/json', body: config });
+  if (p === '/api/me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
+  if (p === '/api/characters') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ characters: CHARS }) });
+  if (/^\/api\/characters\/[^/]+\/image\/\d+$/.test(p)) {
+    await new Promise(r => setTimeout(r, 1500));
+    return route.fulfill({ contentType: 'image/png', body: PNG });
+  }
+  if (p === '/api/jobs') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ jobs: [], total_videos: 0, total_images: 0 }) });
+  if (p.startsWith('/api/')) return route.fulfill({ contentType: 'application/json', body: '{}' });
+  return route.fulfill({ status: 404, body: '' });
+});
+await glide.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+await glide.waitForSelector('.mfx-hero', { timeout: 30000 });
+await glide.waitForTimeout(3500);
+await glide.waitForSelector('[data-action="edit:Characters"]', { timeout: 15000 });
+await glide.locator('[data-action="edit:Characters"]').first().click();
+await glide.waitForSelector('.charpanel', { timeout: 15000 });
+await glide.waitForTimeout(300);
+const glideStyles = await glide.evaluate(() => {
+  const cs = getComputedStyle(document.querySelector('#values'));
+  return { align: cs.alignContent, anchor: cs.overflowAnchor };
+});
+if (glideStyles.align !== 'start' || glideStyles.anchor !== 'none') {
+  fail('the panel scroller does not compute to top-anchored '
+    + 'with anchoring off: ' + JSON.stringify(glideStyles));
+}
+// The recorder: every animation frame, the scroll
+// position and the content height, changes only.
+await glide.evaluate(() => {
+  window.__traj = [];
+  const v = document.querySelector('#values');
+  const loop = () => {
+    const s = window.__traj;
+    const cur = [Math.round(v.scrollTop), v.scrollHeight];
+    const last = s[s.length - 1];
+    if (!last || last[0] !== cur[0] || last[1] !== cur[1]) s.push(cur);
+    if (s.length < 4000) requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+});
+const glideGeo = () => glide.evaluate(() => {
+  const v = document.querySelector('#values');
+  const card = document.querySelector('.chargrid.saved .charcard');
+  const panel = document.querySelector('.charpanel');
+  return { st: Math.round(v.scrollTop), sh: v.scrollHeight,
+    ch: v.clientHeight,
+    cardOff: card && panel
+      ? Math.round(card.getBoundingClientRect().top
+        - panel.getBoundingClientRect().top) : -1 };
+});
+const g0 = await glideGeo();
+await glide.locator('#editor').screenshot({ path: OUT + '/panel-scroll-top.png' });
+// Scroll partway down while the photos are still
+// landing, then hold still: the landing must not
+// move the scroll or grow the content.
+const gbox = await glide.locator('#values').boundingBox();
+await glide.mouse.move(gbox.x + gbox.width / 2, gbox.y + gbox.height / 2);
+await glide.mouse.wheel(0, 120);
+await glide.waitForTimeout(350);
+await glide.mouse.wheel(0, 120);
+await glide.waitForTimeout(350);
+const gMid = await glideGeo();
+if (gMid.st <= 0) fail('the wheel steps did not scroll the panel');
+await glide.waitForFunction(() =>
+  [...document.querySelectorAll('.charpanel img')]
+    .every(i => i.complete && i.naturalWidth > 0), null,
+  { timeout: 20000 });
+await glide.waitForTimeout(900);
+const gLanded = await glideGeo();
+if (Math.abs(gLanded.st - gMid.st) > 1) {
+  fail('the scroll moved while the photos landed: '
+    + gMid.st + ' -> ' + gLanded.st);
+}
+if (gLanded.sh !== g0.sh || gLanded.cardOff !== g0.cardOff) {
+  fail('the content shifted as the photos landed: '
+    + JSON.stringify({ g0, gLanded }));
+}
+// Keep wheeling in steps to the bottom.
+let midShot = false;
+for (let n = 0; n < 8; n++) {
+  await glide.mouse.wheel(0, 120);
+  await glide.waitForTimeout(350);
+  const g = await glideGeo();
+  if (!midShot && g.st >= (g.sh - g.ch) / 2) {
+    await glide.locator('#editor').screenshot({ path: OUT + '/panel-scroll-mid.png' });
+    midShot = true;
+  }
+  if (g.st >= g.sh - g.ch) break;
+}
+if (!midShot) fail('the stepped scroll never crossed the middle');
+await glide.waitForTimeout(700);
+const gEnd = await glideGeo();
+if (gEnd.st < gEnd.sh - gEnd.ch - 1) {
+  fail('the stepped scroll never reached the bottom: '
+    + JSON.stringify(gEnd));
+}
+await glide.locator('#editor').screenshot({ path: OUT + '/panel-scroll-bottom.png' });
+// The recorded trajectory: never backwards, and the
+// content height never changed under the scroll.
+const traj = await glide.evaluate(() => window.__traj);
+for (let i = 1; i < traj.length; i++) {
+  if (traj[i][0] < traj[i - 1][0] - 1) {
+    fail('the scroll snapped back mid-glide at step ' + i + ': '
+      + JSON.stringify(traj.slice(Math.max(0, i - 3), i + 2)));
+    break;
+  }
+  if (traj[i][1] !== traj[0][1]) {
+    fail('the content height changed mid-glide at step ' + i + ': '
+      + JSON.stringify(traj.slice(Math.max(0, i - 3), i + 2)));
+    break;
+  }
+}
+// Every create form field fully visible at a real
+// scroll position: park each one inside the visible
+// box and measure it there.
+for (const [label, sel] of [
+  ['upload area', '.charside .charupload'],
+  ['name field', '.charside [data-field="New character name"]'],
+  ['notes field', '.charside [data-field="New character notes"]'],
+  ['create button', '.charside .charcreate'],
+]) {
+  const vis = await glide.evaluate(s => {
+    const v = document.querySelector('#values');
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const vr = v.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    const elTopInPanel = er.top - vr.top + v.scrollTop;
+    const head = document.querySelector('.charpanel .charhead');
+    const hh = head ? head.offsetHeight : 0;
+    v.scrollTop = Math.max(0, Math.min(
+      elTopInPanel - hh, v.scrollHeight - v.clientHeight));
+    return true;
+  }, sel);
+  if (!vis) fail('the ' + label + ' is missing from the form');
+  await glide.waitForTimeout(250);
+  const inside = await glide.evaluate(s => {
+    const v = document.querySelector('#values');
+    const el = document.querySelector(s);
+    const vr = v.getBoundingClientRect();
+    const er = el.getBoundingClientRect();
+    return { top: Math.round(er.top - vr.top),
+      bottom: Math.round(er.bottom - vr.top), ch: v.clientHeight };
+  }, sel);
+  if (inside.top < -1 || inside.bottom > inside.ch + 1) {
+    fail('the ' + label + ' is never fully visible: '
+      + JSON.stringify(inside));
+  }
 }
 // Phone width: the columns stack.
 const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
