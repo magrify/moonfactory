@@ -50,6 +50,14 @@ Journeys:
      $0.3005 at five seconds (default and audio-off alike)
      and FramePack's $0.25 rate-table cost, through the
      bridge.
+  K. The catalog expansion lanes (Dec 22, 2026): six
+     VidLab video lanes through picker, quote, the bridge
+     decision and the closed submission gate.
+  L. The image catalog expansion lanes (Dec 22, 2026):
+     sixteen fal image lanes, each through its picker
+     entry, a priced quote with the shadow routing summary,
+     a bridge decision naming its endpoint, and a 503
+     refusal from create_image_core at the closed gate.
 
 Run:  modal-venv/bin/python scratch/check_registry_integration_journeys.py
 """
@@ -200,7 +208,7 @@ for name in (
         "_image_params", "_image_reference_cap", "_image_character",
         "_extra_characters", "_image_character_prompt",
         "_image_reference_count", "_image_controls",
-        "_image_payment", "quote_image_core",
+        "_image_payment", "quote_image_core", "create_image_core",
         "_quote_image_core_base",
         "_audio_params", "_audio_controls", "_audio_references",
         "_audio_require_refs",
@@ -245,6 +253,7 @@ PNG_B64 = (
 
 config = ns["config"]()
 entries = {m["id"]: m for m in config["models"]}
+image_entries = {m["id"]: m for m in config["image_models"]}
 entry = entries["seedance26_flash"]
 check(entry.get("tagline"), "A: picker entry carries its tagline")
 check(entry.get("registry", {}).get("source") == "provider_registry"
@@ -765,15 +774,105 @@ check(abs(_dec["selected"]["price_usd"] - 0.50) < 1e-9,
       "catalog cost through the bridge")
 
 # ------------------------------------------------------------------
+# Journey L: the image catalog expansion lanes (Dec 22, 2026)
+# ------------------------------------------------------------------
+# Sixteen image lanes wired from fal's captured endpoint
+# schemas and prices. Each: picker entry with its label and tagline, the
+# registry's served record for the lane, a priced quote
+# carrying the shadow routing summary, the full bridge
+# decision naming the lane's own endpoint, and -- with the
+# unproven gate closed -- a real submission refused by
+# create_image_core in plain words before any charge, hold
+# or submit.
+
+_L_LANES = (
+    ("ideogram_v3", "1024x1024", "fal", "fal-ai/ideogram/v3", 4),
+    ("ideogram_v2", "16:9", "fal", "fal-ai/ideogram/v2", 10),
+    ("ideogram_v2a", "16:9", "fal", "fal-ai/ideogram/v2a", 5),
+    ("recraft_v3", "1024x1024", "fal",
+     "fal-ai/recraft/v3/text-to-image", 5),
+    ("recraft_v41", "1024x1024", "fal",
+     "fal-ai/recraft/v4.1/text-to-image", 5),
+    ("minimax_image01", "1:1", "fal", "fal-ai/minimax/image-01", 2),
+    ("fibo2", "1:1", "fal", "bria/fibo-2/generate", 5),
+    ("qwen_image1", "1024x1024", "fal", "fal-ai/qwen-image", 3),
+    ("qwen_image_2512", "1024x1024", "fal",
+     "fal-ai/qwen-image-2512", 3),
+    ("hidream_i1_full", "1024x1024", "fal",
+     "fal-ai/hidream-i1-full", 7),
+    ("hidream_i1_fast", "1024x1024", "fal",
+     "fal-ai/hidream-i1-fast", 2),
+    ("hidream_o1", "1024x1024", "fal", "fal-ai/hidream-o1-image", 2),
+    ("ernie_image", "1024x1024", "fal", "fal-ai/ernie-image", 4),
+    ("ernie_image_turbo", "1024x1024", "fal",
+     "fal-ai/ernie-image/turbo", 2),
+    ("sd35_large", "1024x1024", "fal",
+     "fal-ai/stable-diffusion-v35-large", 9),
+    ("zimage_base", "1024x1024", "fal", "fal-ai/z-image/base", 2),
+)
+ns["UNPROVEN_LANES_OPEN"] = False
+for _lane_id, _size, _provider, _endpoint, _price in _L_LANES:
+    _entry = image_entries[_lane_id]
+    check(_entry.get("tagline") == app.MODEL_TAGLINES[_lane_id]
+          and _entry.get("label") == app.image_lane_name(_lane_id)
+          and _entry.get("tier")
+          == app.image_lane_tier(_lane_id)
+          and _size in _entry.get("sizes", []),
+          f"L: {_lane_id} picker entry carries its label, "
+          "tagline and sold size")
+    _served = registry_bridge.picker_entry_served(_lane_id)
+    check(_served is not None
+          and _served.get("category") == "image"
+          and _served.get("source") == "provider_registry"
+          and _served.get("modes") == ["image", "reference",
+                                       "text"],
+          f"L: {_lane_id} registry served record is an image "
+          "record with its modes")
+    _body = {"image_model": _lane_id, "image_size": _size,
+             "prompt": "a lighthouse at dusk"}
+    _quote = ns["quote_image_core"](paid_user(), dict(_body))
+    check(_quote.get("price_cents") == _price
+          and (_quote.get("routing") or {}).get("posture")
+          == "shadow",
+          f"L: {_lane_id} quote prices at {_price} cents and "
+          "carries the shadow summary")
+    _dec = registry_bridge.shadow_decision(
+        _lane_id,
+        {"mode": "text", "resolution": _size,
+         "generated_seconds": 0.0, "reference_video_seconds": 0.0,
+         "reference_image_urls": [], "reference_video_urls": [],
+         "reference_audio_urls": [], "start_image": None,
+         "end_image": None, "controls": {}, "speech_script": ""})
+    check(_dec is not None
+          and _dec["selected"]["endpoint"] == _endpoint
+          and _dec["selected"]["provider"] == _provider,
+          f"L: {_lane_id} shadow decision names its endpoint")
+    SUBMITS.clear()
+    JOBS.clear()
+    _refused = None
+    try:
+        ns["create_image_core"](paid_user(), dict(_body),
+                                 "203.0.113.7")
+    except HTTPException as exc:
+        _refused = exc
+    check(_refused is not None and _refused.status_code == 503
+          and _refused.detail
+          == "This model is not open for jobs yet."
+          and not SUBMITS and not JOBS,
+          f"L: {_lane_id} real submission is refused while "
+          "the gate is closed")
+ns["UNPROVEN_LANES_OPEN"] = True
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-K "
+print("PASS check_registry_integration_journeys: journeys A-L "
       "complete (picker, quote, validation, simulated "
       "submission, fallback parity, audio create stamp, "
       "expansion lanes, submission gate, identity resolution, "
-      "catalog expansion lanes, "
+      "catalog expansion lanes, image catalog expansion lanes, "
       "application pricing), zero spend")

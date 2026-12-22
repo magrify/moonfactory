@@ -6271,6 +6271,22 @@ MODEL_TAGLINES = {
     "gpt_image25_flare": "GPT Image 2.5 Flare. An OpenAI build for bright stills.",
     "gpt_image25_sunburst": "GPT Image 2.5 Sunburst, a second OpenAI build.",
     "gpt_image2": "GPT Image 2. OpenAI stills with strong text.",
+    "ideogram_v3": "Ideogram V3. Strong lettering and layout in stills.",
+    "ideogram_v2": "Ideogram V2. Text-heavy stills at any ratio.",
+    "ideogram_v2a": "Ideogram V2A. The quicker Ideogram line.",
+    "recraft_v3": "Recraft V3. Clean vector-friendly stills and design work.",
+    "recraft_v41": "Recraft V4.1. Recraft's newest stills build.",
+    "minimax_image01": "MiniMax Image 01. MiniMax stills at a tiny price.",
+    "fibo2": "FIBO 2. Bria's structured stills with fine control.",
+    "qwen_image1": "Qwen Image. Alibaba's original Qwen stills build.",
+    "qwen_image_2512": "Qwen Image 2512. The refreshed Qwen stills build.",
+    "hidream_i1_full": "HiDream I1 Full. HiDream's full-quality stills.",
+    "hidream_i1_fast": "HiDream I1 Fast. Quick HiDream stills.",
+    "hidream_o1": "HiDream O1. HiDream's newest stills build.",
+    "ernie_image": "ERNIE Image. Baidu's stills build.",
+    "ernie_image_turbo": "ERNIE Image Turbo. Baidu's quicker stills.",
+    "sd35_large": "Stable Diffusion 3.5 Large. Stability's open stills build.",
+    "zimage_base": "Z-Image Base. The full Z-Image build, not the turbo.",
     "flux_lora": "FLUX with your trained LoRA styles applied.",
     "soul_id": "Soul ID turns your photos into a reusable character.",
     "soul2": "Soul 2.0 character images with a consistent face.",
@@ -7187,6 +7203,16 @@ UNPROVEN_LANES = frozenset({
     # as the lanes above.
     "wan4_preview", "wan4_prime", "seedance25_priority",
     "wan27_r2v", "gemini_omni", "vidu_q4_preview",
+    # Catalog expansion wave 2 (2026-12-22): the image
+    # lanes wired from the captured fal catalog, same
+    # posture -- listed and quotable, submissions disabled
+    # until Jack authorizes them.
+    "ideogram_v3", "ideogram_v2",
+    "ideogram_v2a", "recraft_v3", "recraft_v41",
+    "minimax_image01", "fibo2", "qwen_image1",
+    "qwen_image_2512", "hidream_i1_full", "hidream_i1_fast",
+    "hidream_o1", "ernie_image", "ernie_image_turbo",
+    "sd35_large", "zimage_base",
 })
 UNPROVEN_LANES_OPEN = False
 
@@ -18462,6 +18488,12 @@ document.getElementById('go').onclick = async () => {{
                            "resolution": tier.lower()}
                 if aspect:
                     payload["aspect_ratio"] = aspect
+            elif lane.get("fal_aspect") and ":" in size:
+                # Aspect-keyed lanes (catalog expansion wave
+                # 2, 2026-12-22): the schema takes an
+                # aspect_ratio and no size at all, and the
+                # size key IS the ratio the customer picked.
+                payload["aspect_ratio"] = size
             # Pixel-keyed sizes (GPT Image) go out as the explicit
             # dimensions fal's schema accepts; without this the
             # request silently took fal's landscape default instead
@@ -30918,6 +30950,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
             lane = pricing.IMAGE_LANES.get(lane_id)
             if not lane:
                 raise HTTPException(status_code=400, detail="unknown image model")
+            if lane_id in UNPROVEN_LANES and not UNPROVEN_LANES_OPEN:
+                # Unproven lane (Dec 22, 2026): listed and
+                # quotable, but real submissions stay off
+                # until Jack authorizes them -- the same gate
+                # create_api_job applies to the video lanes,
+                # here before the payment check, the price
+                # and the charge, so nothing is charged and
+                # nothing reaches a provider.
+                raise HTTPException(
+                    status_code=503,
+                    detail="This model is not open for jobs yet.")
             free_lane = bool(lane.get("free"))
             served_free = False
             klein_on_kaggle = False
@@ -56937,6 +56980,16 @@ if ('serviceWorker' in navigator) {
     // its own open project mark; Mischief 1's maker is TBC.
     if (p('framepack')) return 'framepack';
     if (p('mischief')) return 'tbc';
+    // Catalog expansion wave 2 (2026-12-22): the image
+    // lanes' labs. Ideogram and Recraft wear their real
+    // marks; HiDream, Baidu and Bria wear monograms drawn
+    // for this pass until genuine brand assets are sourced.
+    if (p('ideogram')) return 'ideogram';
+    if (p('recraft')) return 'recraft';
+    if (p('hidream')) return 'hidream';
+    if (p('ernie')) return 'baidu';
+    if (p('fibo')) return 'bria';
+    if (p('sd35')) return 'stability';
     if (p('vidra')) return 'vidra';
     if (p('magi')) return 'magi';
     if (id === 'soul2') return 'higgsfield';

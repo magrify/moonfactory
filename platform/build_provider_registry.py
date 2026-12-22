@@ -811,6 +811,307 @@ INTEGRATION_LANES = {
                         "4K": 42.0},
         "cost_shape_seconds": 10.0,
     },
+    # Catalog expansion wave 2 (2026-12-22): sixteen image
+    # lanes wired into the application from fal's captured
+    # endpoint schemas and prices (audit expansion harvest
+    # of 2026-12-21). Costs are per image, keyed by the
+    # sold size ("sizes": size key -> raw cents in
+    # pricing.py's IMAGE_LANES): flat rates on the aspect
+    # and pixel lanes, and the per-megapixel lanes priced
+    # at the captured per-megapixel rate times 1024x1024's
+    # exact megapixels (1.048576), the native formula
+    # preserved at the sold shape. Payloads are
+    # PAYLOAD-UNVERIFIED and the lanes sit in the
+    # application's UNPROVEN_LANES, so real submissions
+    # stay disabled until Jack authorizes them. The fal
+    # Gemini image endpoints are NOT here: they are the
+    # same builds the nano_banana lanes already sell, so
+    # their routes compete as registry candidates. GPT
+    # Image 1 is not here either: VidLab's captured catalog
+    # still lists it, but Jack ordered that lane removed
+    # on 2026-11-25 because OpenAI shut the model down.
+    "ideogram_v3": {
+        "display_name": "Ideogram V3",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "ideogram-v3",
+        "endpoint": "fal-ai/ideogram/v3",
+        "modes": {"text": "fal-ai/ideogram/v3",
+                  "image": "fal-ai/ideogram/v3",
+                  "reference": "fal-ai/ideogram/v3"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 3.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "ideogram_v2": {
+        "display_name": "Ideogram V2",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "ideogram-v2",
+        "endpoint": "fal-ai/ideogram/v2",
+        "modes": {"text": "fal-ai/ideogram/v2",
+                  "image": "fal-ai/ideogram/v2",
+                  "reference": "fal-ai/ideogram/v2"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1:1": 8.0, "16:9": 8.0, "9:16": 8.0,
+                  "4:3": 8.0, "3:4": 8.0, "3:2": 8.0,
+                  "2:3": 8.0, "16:10": 8.0, "10:16": 8.0,
+                  "3:1": 8.0, "1:3": 8.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "ideogram_v2a": {
+        "display_name": "Ideogram V2A",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "ideogram-v2a",
+        "endpoint": "fal-ai/ideogram/v2a",
+        "modes": {"text": "fal-ai/ideogram/v2a",
+                  "image": "fal-ai/ideogram/v2a",
+                  "reference": "fal-ai/ideogram/v2a"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1:1": 4.0, "16:9": 4.0, "9:16": 4.0,
+                  "4:3": 4.0, "3:4": 4.0, "3:2": 4.0,
+                  "2:3": 4.0, "16:10": 4.0, "10:16": 4.0,
+                  "3:1": 4.0, "1:3": 4.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "recraft_v3": {
+        "display_name": "Recraft V3",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "recraft-v3",
+        "endpoint": "fal-ai/recraft/v3/text-to-image",
+        "modes": {"text": "fal-ai/recraft/v3/text-to-image",
+                  "image": "fal-ai/recraft/v3/text-to-image",
+                  "reference": "fal-ai/recraft/v3/text-to-image"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 4.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "recraft_v41": {
+        "display_name": "Recraft V4.1",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "recraft-v4-1",
+        "endpoint": "fal-ai/recraft/v4.1/text-to-image",
+        "modes": {"text": "fal-ai/recraft/v4.1/text-to-image",
+                  "image": "fal-ai/recraft/v4.1/text-to-image",
+                  "reference": "fal-ai/recraft/v4.1/text-to-image"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 3.5},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "minimax_image01": {
+        "display_name": "MiniMax Image 01",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "minimax-image-01",
+        "endpoint": "fal-ai/minimax/image-01",
+        "modes": {"text": "fal-ai/minimax/image-01",
+                  "image": "fal-ai/minimax/image-01",
+                  "reference": "fal-ai/minimax/image-01"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1:1": 1.0, "16:9": 1.0, "9:16": 1.0,
+                  "4:3": 1.0, "3:4": 1.0, "3:2": 1.0,
+                  "2:3": 1.0, "21:9": 1.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "fibo2": {
+        "display_name": "FIBO 2",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fibo-2-generate",
+        "endpoint": "bria/fibo-2/generate",
+        "modes": {"text": "bria/fibo-2/generate",
+                  "image": "bria/fibo-2/generate",
+                  "reference": "bria/fibo-2/generate"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1:1": 4.0, "16:9": 4.0, "9:16": 4.0,
+                  "4:3": 4.0, "3:4": 4.0, "3:2": 4.0,
+                  "2:3": 4.0, "21:9": 4.0},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "qwen_image1": {
+        "display_name": "Qwen Image",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-qwen-image",
+        "endpoint": "fal-ai/qwen-image",
+        "modes": {"text": "fal-ai/qwen-image",
+                  "image": "fal-ai/qwen-image",
+                  "reference": "fal-ai/qwen-image"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 2.0972},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "qwen_image_2512": {
+        "display_name": "Qwen Image 2512",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-qwen-image-2512",
+        "endpoint": "fal-ai/qwen-image-2512",
+        "modes": {"text": "fal-ai/qwen-image-2512",
+                  "image": "fal-ai/qwen-image-2512",
+                  "reference": "fal-ai/qwen-image-2512"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 2.0972},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "hidream_i1_full": {
+        "display_name": "HiDream I1 Full",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-hidream-i1-full",
+        "endpoint": "fal-ai/hidream-i1-full",
+        "modes": {"text": "fal-ai/hidream-i1-full",
+                  "image": "fal-ai/hidream-i1-full",
+                  "reference": "fal-ai/hidream-i1-full"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 5.2429},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "hidream_i1_fast": {
+        "display_name": "HiDream I1 Fast",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-hidream-i1-fast",
+        "endpoint": "fal-ai/hidream-i1-fast",
+        "modes": {"text": "fal-ai/hidream-i1-fast",
+                  "image": "fal-ai/hidream-i1-fast",
+                  "reference": "fal-ai/hidream-i1-fast"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 1.0486},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "hidream_o1": {
+        "display_name": "HiDream O1",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-hidream-o1-image",
+        "endpoint": "fal-ai/hidream-o1-image",
+        "modes": {"text": "fal-ai/hidream-o1-image",
+                  "image": "fal-ai/hidream-o1-image",
+                  "reference": "fal-ai/hidream-o1-image"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 1.0486},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "ernie_image": {
+        "display_name": "ERNIE Image",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-ernie-image",
+        "endpoint": "fal-ai/ernie-image",
+        "modes": {"text": "fal-ai/ernie-image",
+                  "image": "fal-ai/ernie-image",
+                  "reference": "fal-ai/ernie-image"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 3.1457},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "ernie_image_turbo": {
+        "display_name": "ERNIE Image Turbo",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "ernie-image-turbo",
+        "endpoint": "fal-ai/ernie-image/turbo",
+        "modes": {"text": "fal-ai/ernie-image/turbo",
+                  "image": "fal-ai/ernie-image/turbo",
+                  "reference": "fal-ai/ernie-image/turbo"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 1.0486},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "sd35_large": {
+        "display_name": "Stable Diffusion 3.5 Large",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "fal-ai-stable-diffusion-v35-large",
+        "endpoint": "fal-ai/stable-diffusion-v35-large",
+        "modes": {"text": "fal-ai/stable-diffusion-v35-large",
+                  "image": "fal-ai/stable-diffusion-v35-large",
+                  "reference": "fal-ai/stable-diffusion-v35-large"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 6.8157},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
+    "zimage_base": {
+        "display_name": "Z-Image Base",
+        "category": "image",
+        "base_provider": "fal",
+        "product": "z-image-base",
+        "endpoint": "fal-ai/z-image/base",
+        "modes": {"text": "fal-ai/z-image/base",
+                  "image": "fal-ai/z-image/base",
+                  "reference": "fal-ai/z-image/base"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "sizes": {"1024x1024": 1.0486},
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; fal catalog capture read "
+                  "2026-12-21",
+    },
 }
 
 
@@ -918,7 +1219,7 @@ def add_integration_lanes(lanes):
                 }
         lanes["main"][lane_id] = {
             "display_name": spec["display_name"],
-            "category": "video",
+            "category": spec["category"],
             "base_provider": spec["base_provider"],
             "modes": mode_records,
             "resolution_providers": {},
@@ -929,40 +1230,63 @@ def add_integration_lanes(lanes):
             "fixture_override": None,
             "integration_lane": "2026-12-22",
         }
-        seconds = spec["cost_shape_seconds"]
-        for mode, endpoint in spec["modes"].items():
-            for resolution, cents in spec["rates_cents"].items():
-                # a rate may carry both audio postures
-                # (PixVerse V6); a plain rate prices both alike
-                postures = cents if isinstance(cents, dict) \
-                    else {"on": cents, "off": cents}
-                for audio in ("on", "off"):
-                    rate = postures[audio]
-                    ep = endpoint[resolution] \
-                        if isinstance(endpoint, dict) else endpoint
-                    key = "|".join(["main", lane_id, mode,
-                                    resolution, audio])
-                    lanes["_code_costs"][key] = {
-                        "cost_usd": round(rate * seconds / 100.0, 6),
-                        "basis": "PROVIDER_RATES base rate "
-                                 "(integration lane, wired "
-                                 "2026-12-22)",
-                        "product": spec["product"],
-                        "dispatch_route":
-                            f"{spec['base_provider']}::{ep}",
-                        "output_seconds": seconds,
-                        "input_seconds": None,
-                        "per_second_usd": rate / 100.0,
-                        "corrections_applied": True,
-                    }
+        if spec.get("sizes"):
+            # Image lanes (catalog expansion wave 2,
+            # 2026-12-22): per-image costs keyed by the sold
+            # size, on the audit's own image convention (the
+            # rows the frozen build already carries for the
+            # image lanes): no mode, no audio posture, no
+            # per-second rate, no output seconds. The native
+            # per-image formula is preserved exactly.
+            for size_key, raw_cents in spec["sizes"].items():
+                key = "|".join(["main", lane_id, "", size_key, ""])
+                lanes["_code_costs"][key] = {
+                    "cost_usd": round(raw_cents / 100.0, 6),
+                    "basis": "lane entry raw_cents (generation)",
+                    "product": spec["product"],
+                    "dispatch_route":
+                        f"{spec['base_provider']}::{spec['endpoint']}",
+                    "output_seconds": None,
+                    "input_seconds": None,
+                    "corrections_applied": True,
+                }
+        else:
+            seconds = spec["cost_shape_seconds"]
+            for mode, endpoint in spec["modes"].items():
+                for resolution, cents in spec["rates_cents"].items():
+                    # a rate may carry both audio postures
+                    # (PixVerse V6); a plain rate prices both alike
+                    postures = cents if isinstance(cents, dict) \
+                        else {"on": cents, "off": cents}
+                    for audio in ("on", "off"):
+                        rate = postures[audio]
+                        ep = endpoint[resolution] \
+                            if isinstance(endpoint, dict) else endpoint
+                        key = "|".join(["main", lane_id, mode,
+                                        resolution, audio])
+                        lanes["_code_costs"][key] = {
+                            "cost_usd": round(rate * seconds / 100.0, 6),
+                            "basis": "PROVIDER_RATES base rate "
+                                     "(integration lane, wired "
+                                     "2026-12-22)",
+                            "product": spec["product"],
+                            "dispatch_route":
+                                f"{spec['base_provider']}::{ep}",
+                            "output_seconds": seconds,
+                            "input_seconds": None,
+                            "per_second_usd": rate / 100.0,
+                            "corrections_applied": True,
+                        }
         overlay.append({
             "lane_id": lane_id,
             "product": spec["product"],
             "provider": spec["base_provider"],
             "modes": sorted(spec["modes"]),
-            "source": "platform/app.py + platform/pricing.py "
-                      "as wired 2026-12-22; fal docs read "
-                      "2026-12-22",
+            "source": spec.get(
+                "source",
+                "platform/app.py + platform/pricing.py "
+                "as wired 2026-12-22; fal docs read "
+                "2026-12-22"),
         })
     lanes["identity_links"] = {
         lane: sorted(products)

@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 219 after integration overlays",
-      len(REG.lanes["main"]) == 219)
+check("main lanes 235 after integration overlays",
+      len(REG.lanes["main"]) == 235)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -85,7 +85,7 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
-      len(REG.meta["integration_lanes"]["lanes"]) == 17)
+      len(REG.meta["integration_lanes"]["lanes"]) == 33)
 # Catalog expansion lanes (Dec 22, 2026): six VidLab lanes
 # wired into the application from the captured VidLab
 # catalog join the main revision's lane table with their
@@ -110,6 +110,44 @@ check("wan4_prime shadow decision selects its vidlab route",
       _dec.selected["provider"] == "vidlab"
       and _dec.selected["endpoint"] == "wan-4-prime"
       and abs(_dec.selected["price_usd"] - 1.16) < 1e-9)
+# Catalog expansion wave 2 (Dec 22, 2026): sixteen image
+# lanes wired from the captured fal catalog join the main
+# revision's lane table as image lanes, with their dispatch
+# endpoints resolved from the application code.
+for _lane, _endpoint in (
+        ("ideogram_v3", "fal-ai/ideogram/v3"),
+        ("ideogram_v2", "fal-ai/ideogram/v2"),
+        ("ideogram_v2a", "fal-ai/ideogram/v2a"),
+        ("recraft_v3", "fal-ai/recraft/v3/text-to-image"),
+        ("recraft_v41", "fal-ai/recraft/v4.1/text-to-image"),
+        ("minimax_image01", "fal-ai/minimax/image-01"),
+        ("fibo2", "bria/fibo-2/generate"),
+        ("qwen_image1", "fal-ai/qwen-image"),
+        ("qwen_image_2512", "fal-ai/qwen-image-2512"),
+        ("hidream_i1_full", "fal-ai/hidream-i1-full"),
+        ("hidream_i1_fast", "fal-ai/hidream-i1-fast"),
+        ("hidream_o1", "fal-ai/hidream-o1-image"),
+        ("ernie_image", "fal-ai/ernie-image"),
+        ("ernie_image_turbo", "fal-ai/ernie-image/turbo"),
+        ("sd35_large", "fal-ai/stable-diffusion-v35-large"),
+        ("zimage_base", "fal-ai/z-image/base")):
+    _route = REG.current_route("main", _lane, "text")
+    check(f"image expansion lane {_lane} resolves as an image lane",
+          REG.lane("main", _lane)["category"] == "image"
+          and _route is not None
+          and _route["endpoint"] == _endpoint
+          and _route["endpoint_source"] == "dispatch_code")
+for _lane, _size, _want in (
+        ("ideogram_v2", "16:9", 0.08),
+        ("qwen_image1", "1024x1024", 0.020972),
+        ("sd35_large", "1024x1024", 0.068157)):
+    _cost = REG.code_cost("main", _lane, "", _size, "")
+    check(f"image expansion lane {_lane} {_size} keeps its "
+          "per-image cost",
+          _cost is not None
+          and abs(_cost["cost_usd"] - _want) < 1e-9
+          and "per_second_usd" not in _cost
+          and _cost["output_seconds"] is None)
 # Identity resolutions (Jack's review of 79f1448, Dec 22,
 # 2026): two of the eleven integration lanes were duplicate
 # customer labels for builds other lanes already sell --

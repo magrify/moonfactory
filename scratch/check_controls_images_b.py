@@ -53,8 +53,10 @@ check(controls.validate_schema() and len(LANES)==37
 # Pin updated Dec 22, 2026 (second defect-fix pass): the
 # duplicate-label resolution removed two entries (114 -> 112);
 # the image shelf is unchanged.
+# Pin updated Dec 22, 2026 (catalog expansion wave 2): the
+# sixteen fal image lanes grew IMAGE_CONTROLS (75 -> 91).
 check(len(controls.VIDEO_CONTROLS)==118
-      and len(controls.IMAGE_CONTROLS)==75,"prior lanes preserved")
+      and len(controls.IMAGE_CONTROLS)==91,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
