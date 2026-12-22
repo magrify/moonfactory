@@ -50,13 +50,18 @@ models = [m["id"] for m in app.MODELS]
 strict = set(controls.VIDEO_CONTROLS)
 hard = {"kling4", "pixverse_v7"}
 house = set(app.HOUSE_MODEL_PRICING_LANE)
-check(len(models) == 109 and len(set(models)) == 109, "video lane count")
-check(len(strict) == 103 and len(hard) == 2 and len(house) == 4,
+# Pins updated Dec 22, 2026: the registry integration lanes
+# (LTX 2.3, FramePack, Mischief 1) joined MODELS and
+# VIDEO_CONTROLS together, 109 -> 112 and 103 -> 106.
+check(len(models) == 112 and len(set(models)) == 112, "video lane count")
+check(len(strict) == 106 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
       and not (hard & house), "a video lane is missed or counted twice")
-check(len(app.PER_SECOND_MODELS) == 105
+# Pin updated Dec 22, 2026: three registry integration lanes
+# joined the per-second shelf (105 -> 108).
+check(len(app.PER_SECOND_MODELS) == 108
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 74
@@ -100,6 +105,13 @@ ns.update({
     "rate_table": lambda: {"rates": rates, "updated_at": 0},
     "api_lane_state": lambda m, t=None: {"paused": m == "vidu_q2"},
     "_google_oauth_configured": lambda: False,
+    # Stubs added Dec 22, 2026: the parity finishing pass gave
+    # the served config Apple and OIDC provider entries; the
+    # extracted config calls these helpers, which live inside
+    # api() and are not module globals.
+    "_apple_configured": lambda: False,
+    "_oidc_provider": lambda name: None,
+    "_sso_label": lambda: "",
     "_x_oauth_configured": lambda: False,
     "_telegram_configured": lambda: False,
     "_telegram_bot_username": lambda: "",
@@ -129,7 +141,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 109 and len(config["image_models"]) == 75,
+check(len(config["models"]) == 112 and len(config["image_models"]) == 75,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

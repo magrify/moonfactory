@@ -828,7 +828,10 @@ check(app._silent_captions("wan2.2", True, None)
 native_audio = [model["id"] for model in app.MODELS
                 if not app.lane_audio(model["id"])["native_speech"]
                 and app.lane_audio(model["id"])["native_audio"]]
-check(native_audio == ["kling26_motion", "kling3_motion",
+# Pin updated Dec 22, 2026: the registry integration added
+# LTX 2.3, a native-audio lane with no speech claim, ahead of
+# the Kling motion lanes in MODELS order.
+check(native_audio == ["ltx23", "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",
                        "kling_o3", "kling_o3_pro",

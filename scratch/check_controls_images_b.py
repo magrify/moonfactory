@@ -46,7 +46,9 @@ LANES=("seedream55_unc seedream5pro_unc zimage_unc zimage_pro_unc "
  "zimage_turbo").split()
 check(controls.validate_schema() and len(LANES)==37
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
-check(len(controls.VIDEO_CONTROLS)==103
+# Pin updated Dec 22, 2026: VIDEO_CONTROLS grew by the three
+# registry integration lanes; the image shelf is unchanged.
+check(len(controls.VIDEO_CONTROLS)==106
       and len(controls.IMAGE_CONTROLS)==75,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "platform"))
 import app  # noqa: E402
 import controls  # noqa: E402
 import pricing  # noqa: E402
+import registry_bridge  # noqa: E402
 
 failures = []
 
@@ -237,6 +238,10 @@ chain_ns = {
     "jobs": {}, "HTTPException": PinHTTPException,
     "_now": lambda: 1000.0,
     "controls": controls,
+    # Dec 22, 2026: chain segments stamp the registry's shadow
+    # decision before submitting; the extracted function reads
+    # the bridge from its globals, like the real app does.
+    "registry_bridge": registry_bridge,
     "_chain_segment_file": lambda job, idx, url: "seg",
     "_chain_last_frame": lambda job, idx, path: "frame",
     "submit_api_job": lambda job, body, params, prompt, base: (

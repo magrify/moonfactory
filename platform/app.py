@@ -6070,6 +6070,11 @@ MODEL_TAGLINES = {
     "flux31_video": "Black Forest Labs video with strong detail and steady motion.",
     "flux31_video_fast": "The fast FLUX 3.1 lane for quick drafts and finals.",
     "flux3_video": "The earlier FLUX video generation, sharp for short clips.",
+    # Registry integration lanes (2026-12-22): their card
+    # lines, written from what each lane really does.
+    "ltx23": "LTX 2.3 video with synchronized sound made in the same pass.",
+    "framepack": "Turns one still frame into a moving clip.",
+    "mischief1": "Short clips from a single start frame, three or five seconds.",
     "wan3_omni_ref": "Wan 3.0 shaped by your reference video, image and sound.",
     "wan_motion": "Your subject performs the motion from a reference video.",
     "kling26_motion": "A subject image follows the motion in your reference video.",
@@ -14310,13 +14315,14 @@ def api():
         ]
         # Provider registry integration (Dec 22, 2026): every
         # picker entry also carries the permanent provider
-        # registry's own record for its lane (the product, the
-        # per-mode dispatch endpoints the registry derived from
-        # this revision's code, and the owner rules that bind
-        # the lane), read through registry_bridge. The bridge is
+        # registry's record for its lane, in the bridge's
+        # customer-safe projection (category, state, the mode
+        # names it carries, and the owner rule that binds it;
+        # suppliers, endpoints and routes never serve), read
+        # through registry_bridge. The bridge is
         # failure-tolerant: when the registry data cannot load,
         # the entries serve exactly as they did before.
-        _picker = registry_bridge.picker_entries(
+        _picker = registry_bridge.picker_entries_served(
             [e["id"] for e in model_entries])
         for _entry in model_entries:
             if _entry["id"] in _picker:
@@ -14577,7 +14583,7 @@ def api():
         # registry's record for the lane beside the live rates,
         # so the pricing surface and the picker read the same
         # registry the quotes and job records consult.
-        _picker = registry_bridge.picker_entries(list(lanes))
+        _picker = registry_bridge.picker_entries_served(list(lanes))
         for _mid, _lane_entry in lanes.items():
             if _mid in _picker:
                 _lane_entry["registry"] = _picker[_mid]
@@ -20781,7 +20787,11 @@ document.getElementById('go').onclick = async () => {{
             # unchanged.
             _routing = registry_bridge.shadow_decision(model, _params)
             if _routing is not None:
-                _quote["routing"] = _routing
+                # The quote is a customer surface: it carries
+                # the bridge's customer-safe summary of the
+                # decision, never routes or supplier names.
+                _quote["routing"] = registry_bridge.customer_summary(
+                    _routing)
             _warnings = registry_bridge.lane_warnings(model, _params)
             if _warnings:
                 _quote["registry_warnings"] = _warnings
@@ -28928,7 +28938,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
         }
         _routing = registry_bridge.shadow_decision(lane_id, _params)
         if _routing is not None:
-            result["routing"] = _routing
+            result["routing"] = registry_bridge.customer_summary(
+                _routing)
         return result
 
     @web.post("/api/audio/quote")
@@ -30378,7 +30389,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             _routing = registry_bridge.shadow_decision(
                 str(_lane), _params)
             if _routing is not None:
-                result["routing"] = _routing
+                result["routing"] = registry_bridge.customer_summary(
+                    _routing)
         return result
 
 

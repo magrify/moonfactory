@@ -234,6 +234,83 @@ def picker_entries(lane_ids, revision: str = "main") -> dict:
     return out
 
 
+# ------------------------------------------------------------------
+# customer-safe projections
+# ------------------------------------------------------------------
+# The served config, the pricing payload and the quote responses
+# are customer surfaces: they never carry supplier names,
+# endpoints, route keys or money internals (the rule
+# scratch/check_controls_final.py enforces with its PRIVATE word
+# list). The full registry records stay server-side: job records
+# carry the full decision, and these projections are what the
+# customer surfaces attach.
+
+_SUPPLIER_WORDS = (
+    "fal", "beatapi", "vidlab", "framehush", "spicyapi",
+    "cometapi", "novita", "hotapi", "unifically", "kie",
+    "wiro", "piapi", "openrouter", "replicate", "wavespeed",
+    "eachlabs", "toapis", "youart", "higgsfield", "supplier",
+    "kaggle", "modal",
+)
+
+
+def _customer_safe(text: str) -> bool:
+    low = f" {text.lower()} "
+    return not any(f" {w} " in low or f"{w}::" in low
+                   or f"::{w}" in low for w in _SUPPLIER_WORDS) \
+        and not any(w in text.lower() for w in
+                    ("fal-ai", "fal.ai", "raw_cost", "raw_cents"))
+
+
+def picker_entry_served(lane_id: str, revision: str = "main"):
+    """The registry record for one lane, projected for the
+    customer surfaces: the lane, its category and state, the
+    mode names it carries, and its owner rule. No product id
+    (supplier-prefixed for some catalogs), no provider, no
+    endpoint."""
+    entry = picker_entry(lane_id, revision)
+    if entry is None:
+        return None
+    served = {
+        "lane": entry["lane"],
+        "category": entry["category"],
+        "state": entry["state"],
+        "modes": sorted(entry["modes"]),
+        "source": "provider_registry",
+    }
+    if "owner_rule" in entry:
+        served["owner_rule"] = entry["owner_rule"]
+    return served
+
+
+def picker_entries_served(lane_ids, revision: str = "main") -> dict:
+    out = {}
+    for lane_id in lane_ids:
+        entry = picker_entry_served(lane_id, revision)
+        if entry is not None:
+            out[lane_id] = entry
+    return out
+
+
+def customer_summary(decision: dict | None) -> dict | None:
+    """A shadow decision projected for a quote response: the
+    posture, whether a cheaper compatible route exists in the
+    registry for this exact composition and what it would save,
+    and how much the router considered. No routes, no names."""
+    if decision is None:
+        return None
+    return {
+        "posture": decision["posture"],
+        "cheaper_route_available":
+            decision.get("recommended") is not None,
+        "saving_usd": decision.get("saving_usd"),
+        "candidates_considered":
+            len(decision.get("alternatives") or [])
+            + len(decision.get("leads") or []),
+        "conflicts": len(decision.get("conflicts") or []),
+    }
+
+
 def catalog_summary() -> dict | None:
     """Registry totals for diagnostics surfaces: product, route
     and quote counts, the OpenRouter reconciliation, and the
@@ -285,7 +362,9 @@ def lane_warnings(lane_id: str, params: dict,
             f"the provider registry carries no {req.mode} route "
             f"for {lane_id}; the application dispatch table is "
             "the only record of this mode")
-    return warnings
+    # Warnings ride on quote responses, a customer surface: a
+    # warning that names a supplier or an endpoint never rides.
+    return [w for w in warnings if _customer_safe(w)]
 
 
 def data_dir() -> Path:
