@@ -59763,11 +59763,46 @@ if ('serviceWorker' in navigator) {
 .mfx-hero #values .charpanel .charfield,
 .mfx-hero #values .charpanel .charsearch {
   height: auto; width: 100%; min-width: 0; padding: 11px 14px;
-  border: 1px solid var(--edge); border-radius: 13px;
+  border: 1px solid var(--line-strong); border-radius: 13px;
   background: #0d0d15; color: inherit; font-size: 1rem;
 }
 .mfx-hero #values .charpanel textarea.charfield { resize: vertical; }
 .mfx-hero #values .charpanel .charuse { padding: 10px 18px; }
+/* The panel's own button shapes (Jack, 2026-12-22):
+   the global .mfx-hero button reset (border: 0,
+   background: none, color: inherit) outranks the
+   panel's class rules, so the dashed Add another and
+   Upload areas, the lavender Create and Use buttons
+   and the round card buttons all rendered bare.
+   Restore the mockup's shapes here, where the
+   specificity wins. The borders inside the Create a
+   character form are part of the design; the section
+   divider lines Jack refused stay out. */
+.mfx-hero #values .charpanel .charadd,
+.mfx-hero #values .charpanel .charupload {
+  border: 1.5px dashed rgba(197,177,255,.55);
+  background: rgba(197,177,255,.05); color: #e6e0ff;
+}
+.mfx-hero #values .charpanel .charcreate,
+.mfx-hero #values .charpanel .charuse,
+.mfx-hero #values .charpanel .charplus {
+  background: linear-gradient(105deg,#d6c6ff,#b89dff); color: #160e2b;
+}
+.mfx-hero #values .charpanel .charx {
+  background: rgba(8,6,16,.62); color: #fff;
+}
+/* Clean panel scrolling (Jack, 2026-12-22): the
+   section heads stick to the top of the values
+   scroller instead of sliding half cut under its
+   edge, on the panel surface color so cards pass
+   under them cleanly, and the scroller keeps a
+   scroll padding so a heading scrolled into view
+   never parks underneath a stuck one. */
+.mfx-hero #values .charpanel .charhead {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--card); padding: 4px 0 6px;
+}
+.mfx-hero #values:has(.charpanel) { scroll-padding-top: 42px; }
 .mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
 .mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
 .mfx-hero .timing { position: relative; }
@@ -60490,6 +60525,8 @@ let editorOpen = false, sheetReturn = null, lastFocus = null;
 let sheetState = { view: 'list', query: '', kind: '', target: null };
 let uploadSlot = null, uploadRole = '', detailIdx = -1;
 let charactersCache = [];
+let charactersLoaded = false;
+let charactersFetch = null;
 function blankState() {
   return { id: 0, task: 0, text: '', lyricsText: '', values: {},
     raw: {}, files: [], start: null, end: null, enhance: true,
@@ -61586,6 +61623,11 @@ function edit(tab, keep) {
       draw();
     }
   };
+  // Opening the Characters panel starts the saved
+  // character load when it has not landed yet; the
+  // load rebuilds the open panel when it resolves,
+  // so the list is simply there (2026-12-22).
+  if (ed.querySelector('.charpanel')) refreshCharacters();
 }
 function durText(label) {
   // The spoken form of a duration choice (QA audit L3,
@@ -61693,7 +61735,9 @@ function renderCharacterPanel() {
     </div>`;
   }).join('');
   const savedBody = !charactersCache.length
-    ? '<p class="fhint">No saved characters yet. Create one with the form.</p>'
+    ? (currentUser && !charactersLoaded
+      ? '<p class="fhint">Loading your saved characters.</p>'
+      : '<p class="fhint">No saved characters yet. Create one with the form.</p>')
     : `<p class="fhint" data-char-nomatch="1"${q && charactersCache.every(c => !(c.name || '').toLowerCase().includes(q)) ? '' : ' hidden'}>No saved character matches that search.</p>`;
   const staged = (s.portraitFiles || []).length;
   const count = picked.length;
@@ -63482,14 +63526,55 @@ function chars() {
   try { return (typeof characterData !== 'undefined' && characterData) || []; }
   catch (e) { return []; }
 }
-async function refreshCharacters() {
-  charactersCache = chars();
-  if (!charactersCache.length && currentUser) {
-    try {
-      const d = await api('/api/characters');
-      charactersCache = (d && d.characters) || [];
-    } catch (e) {}
+function rerenderOpenCharacterPanel() {
+  // A saved character load that lands while the panel
+  // is open rebuilds the panel in place (2026-12-22):
+  // the panel used to keep the empty state it first
+  // rendered with until some click rebuilt it, so an
+  // account's saved characters looked missing. Focus
+  // goes back to the field the user was in; the values
+  // themselves ride in state (s.values for the form,
+  // charSearchText for the search), so nothing typed
+  // is lost.
+  if (!editorOpen) return;
+  const panel = document.querySelector('#editor .charpanel');
+  if (!panel) return;
+  const ae = document.activeElement;
+  let restore = '';
+  if (ae && panel.contains(ae) && ae.dataset) {
+    if (ae.dataset.charSearch !== undefined) restore = 'search';
+    else if (ae.dataset.field) restore = ae.dataset.field;
   }
+  edit(s.tab, true);
+  if (restore === 'search') {
+    const si = document.querySelector('[data-char-search]');
+    if (si) si.focus();
+  } else if (restore) {
+    const fi = document.querySelector(
+      '#editor [data-field="' + restore + '"]');
+    if (fi) fi.focus();
+  }
+}
+async function refreshCharacters() {
+  const local = chars();
+  if (local.length) {
+    charactersCache = local;
+    charactersLoaded = true;
+    return;
+  }
+  if (charactersCache.length || !currentUser || charactersLoaded) return;
+  if (!charactersFetch) {
+    charactersFetch = (async () => {
+      try {
+        const d = await api('/api/characters');
+        charactersCache = (d && d.characters) || [];
+        charactersLoaded = true;
+        rerenderOpenCharacterPanel();
+      } catch (e) {}
+      charactersFetch = null;
+    })();
+  }
+  await charactersFetch;
 }
 // Soul 2.0 training (2026-12-22): the confirm names the
 // price before anything is charged, the same $2.50 the

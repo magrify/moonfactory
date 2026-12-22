@@ -37,6 +37,35 @@ What this pins:
   the × removes, Cancel closes. Screenshots land in
   ~/workspace/moonfactory-characters-panel-proof.
 
+Follow-ups (2026-12-22, from the live click-through
+and Jack):
+
+- The borders INSIDE the Create a character form are
+  part of the design (the dashed Upload area, the
+  name and notes field borders): the global button
+  reset outranked the panel's class rules and stripped
+  them, along with the lavender Create and Use fills.
+  Pins: the cinematic override rules exist, and the
+  journey asserts the computed styles (dashed border
+  and tint on the add and upload areas, the gradient
+  on Create, a clearly visible field border).
+- The saved characters load and render on panel
+  open: the panel used to render from the still
+  empty cache and keep the false "No saved
+  characters yet" until a click rebuilt it. Pins:
+  the load state, the deduped fetch, the in-place
+  rebuild when the load lands, the panel open kick,
+  and a loading line that stands in for the empty
+  claim. The journey replays it with a deliberately
+  slowed character list: no click, the list simply
+  appears; and an account with truly none still
+  gets the empty claim.
+- Clean scrolling: the section heads stick to the
+  top of the values scroller instead of sliding
+  half cut under its edge. Pins: the sticky rule
+  and the scroll padding; the journey scrolls and
+  measures the stuck head fully visible at the top.
+
 Run:  python3 scratch/check_characters_panel.py
 """
 
@@ -100,6 +129,41 @@ check("function tabFields(" in SRC
       "the Characters tab does not render as one panel")
 check("data-char-search-toggle" in SRC and "charSearchText" in SRC,
       "the saved character search is not wired")
+
+# Follow-up pins (2026-12-22): the form borders, the
+# on-open character load, the sticky section heads.
+check(".mfx-hero #values .charpanel .charadd,\n"
+      ".mfx-hero #values .charpanel .charupload {" in SRC
+      and ".mfx-hero #values .charpanel .charcreate," in SRC,
+      "the cinematic restore of the panel's button shapes "
+      "(dashed areas, lavender fills) is missing")
+_field_rule = ""
+if ".mfx-hero #values .charpanel .charfield," in SRC:
+    _field_rule = SRC.split(
+        ".mfx-hero #values .charpanel .charfield,", 1)[1] \
+        .split("}", 1)[0]
+check("var(--line-strong)" in _field_rule,
+      "the panel field border is not the visible strength")
+check("let charactersLoaded = false;" in SRC
+      and "let charactersFetch = null;" in SRC,
+      "the character load state is missing")
+check("function rerenderOpenCharacterPanel()" in SRC
+      and "rerenderOpenCharacterPanel();" in SRC,
+      "the open panel is not rebuilt when the load lands")
+check("Loading your saved characters." in SRC,
+      "the panel has no loading line for the saved list")
+check("if (ed.querySelector('.charpanel')) refreshCharacters();" in SRC,
+      "opening the panel does not start the character load")
+_head_rule = ""
+if ".mfx-hero #values .charpanel .charhead {" in SRC:
+    _head_rule = SRC.split(
+        ".mfx-hero #values .charpanel .charhead {", 1)[1] \
+        .split("}", 1)[0]
+check("position: sticky" in _head_rule,
+      "the panel section heads do not stick while scrolling")
+check("#values:has(.charpanel)" in SRC
+      and "scroll-padding-top" in SRC,
+      "the panel scroller has no scroll padding for the stuck heads")
 
 # No separator lines: the panel CSS block (from its
 # banner comment to the end of its media query) must
@@ -317,6 +381,84 @@ if (!seps.length || seps.some(([t, b]) => t !== '0px' || b !== '0px')) {
   fail('the panel draws separator lines: ' + JSON.stringify(seps));
 }
 await page.locator('#editor').screenshot({ path: OUT + '/panel-desktop-top.png' });
+// The form borders and fills compute for real (the
+// global button reset used to strip them): the add
+// and upload areas wear their dashed border and
+// tint, Create wears the lavender gradient with its
+// dark label, and the name field border is clearly
+// visible, not the faint edge line.
+const formStyles = await page.evaluate(() => {
+  const grab = sel => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const cs = getComputedStyle(el);
+    return { style: cs.borderTopStyle, width: cs.borderTopWidth,
+      color: cs.borderTopColor, bg: cs.backgroundColor,
+      bgi: cs.backgroundImage, label: cs.color };
+  };
+  return {
+    add: grab('.charpanel .charadd'),
+    upload: grab('.charpanel .charupload'),
+    create: grab('.charpanel .charcreate'),
+    name: grab('.charpanel .charfield'),
+  };
+});
+const alphaOf = rgba => {
+  const m = /rgba?\(([^)]+)\)/.exec(rgba || '');
+  if (!m) return 1;
+  const parts = m[1].split(',').map(x => parseFloat(x));
+  return parts.length === 4 ? parts[3] : 1;
+};
+for (const key of ['add', 'upload']) {
+  const st = formStyles[key];
+  if (!st || st.style !== 'dashed' || parseFloat(st.width) < 1
+      || alphaOf(st.bg) <= 0) {
+    fail('the ' + key + ' area lost its dashed border: '
+      + JSON.stringify(st));
+  }
+}
+if (!formStyles.create
+    || !/linear-gradient/.test(formStyles.create.bgi)
+    || formStyles.create.label !== 'rgb(22, 14, 43)') {
+  fail('the Create button lost its lavender fill: '
+    + JSON.stringify(formStyles.create));
+}
+if (!formStyles.name || alphaOf(formStyles.name.color) < 0.25) {
+  fail('the name field border is too faint: '
+    + JSON.stringify(formStyles.name));
+}
+await page.evaluate(() => {
+  const b = document.querySelector('.charpanel .charcreate');
+  if (b) b.scrollIntoView({ block: 'end' });
+});
+await page.waitForTimeout(400);
+await page.locator('#editor').screenshot({ path: OUT + '/panel-desktop-form.png' });
+// Clean scrolling: scrolled down, the first section
+// head sticks fully visible at the top of the values
+// scroller instead of sliding half cut under its edge.
+await page.evaluate(() => {
+  document.querySelector('#values').scrollTop = 120;
+});
+await page.waitForTimeout(350);
+const stick = await page.evaluate(() => {
+  const v = document.querySelector('#values');
+  const h = document.querySelector('.charpanel .charhead');
+  const vr = v.getBoundingClientRect();
+  const hr = h.getBoundingClientRect();
+  return { pos: getComputedStyle(h).position,
+    gap: Math.round(hr.top - vr.top),
+    headH: h.offsetHeight, visH: Math.round(hr.height) };
+});
+if (stick.pos !== 'sticky') fail('the section head is not sticky');
+if (stick.gap < -1 || stick.gap > 3 || stick.visH !== stick.headH) {
+  fail('the section head is cut at the top while scrolling: '
+    + JSON.stringify(stick));
+}
+await page.locator('#editor').screenshot({ path: OUT + '/panel-desktop-scroll.png' });
+await page.evaluate(() => {
+  document.querySelector('#values').scrollTop = 0;
+});
+await page.waitForTimeout(300);
 // Add Maya: she leads as the first pick.
 await savedCard('c_maya').locator('.charplus').click();
 await page.waitForTimeout(500);
@@ -393,6 +535,90 @@ await page.locator('#editor').screenshot({ path: OUT + '/panel-desktop-full.png'
 await page.locator('.charfoot [data-action="cancel"]').click();
 await page.waitForTimeout(500);
 if (await page.locator('#editor').isVisible()) fail('Cancel did not close the panel');
+// The on-open load, replayed with a deliberately
+// slowed character list (the production disease: the
+// panel rendered from the empty cache and kept the
+// false empty claim until a click rebuilt it). The
+// panel opens mid-load, shows the loading line, and
+// the saved characters simply appear. No click after
+// the open.
+const slow = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+slow.on('pageerror', e => errs.push('slow: ' + e.message));
+await slow.route('**/*', async route => {
+  const url = new URL(route.request().url());
+  const p = url.pathname;
+  if (p === '/' || p === '') return route.fulfill({ contentType: 'text/html', body: shell });
+  if (p.startsWith('/cinematic/')) {
+    const name = p.split('/').pop();
+    if (assets[name]) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets[name] });
+    return route.fulfill({ status: 404, body: '' });
+  }
+  if (p === '/api/config') return route.fulfill({ contentType: 'application/json', body: config });
+  if (p === '/api/me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
+  if (p === '/api/characters' && route.request().method() === 'GET') {
+    await new Promise(r => setTimeout(r, 5000));
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ characters: CHARS }) });
+  }
+  if (/^\/api\/characters\/[^/]+\/image\/\d+$/.test(p)) return route.fulfill({ contentType: 'image/png', body: PNG });
+  if (p === '/api/jobs') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ jobs: [], total_videos: 0, total_images: 0 }) });
+  if (p.startsWith('/api/')) return route.fulfill({ contentType: 'application/json', body: '{}' });
+  return route.fulfill({ status: 404, body: '' });
+});
+await slow.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+await slow.waitForSelector('.mfx-hero', { timeout: 30000 });
+await slow.waitForTimeout(1000);
+await slow.waitForSelector('[data-action="edit:Characters"]', { timeout: 15000 });
+await slow.locator('[data-action="edit:Characters"]').first().click();
+await slow.waitForSelector('.charpanel', { timeout: 15000 });
+await slow.waitForTimeout(300);
+const earlyText = await slow.locator('.charpanel').innerText();
+if (/No saved characters yet/.test(earlyText)) {
+  fail('the panel claims no saved characters while the list is still loading');
+}
+if (!/Loading your saved characters/.test(earlyText)) {
+  fail('the panel shows no loading line while the list loads');
+}
+await slow.locator('#editor').screenshot({ path: OUT + '/panel-desktop-loading.png' });
+await slow.waitForSelector('.chargrid.saved [data-char-card="c_maya"]', { timeout: 20000 });
+const lateText = await slow.locator('.charpanel').innerText();
+if (/No saved characters yet/.test(lateText)) {
+  fail('the panel still claims no saved characters after the list landed');
+}
+await slow.locator('#editor').screenshot({ path: OUT + '/panel-desktop-loaded.png' });
+// An account with truly no characters still gets the
+// empty claim, and only once the load has landed.
+const none = await browser.newPage({ viewport: { width: 1500, height: 1000 } });
+none.on('pageerror', e => errs.push('none: ' + e.message));
+await none.route('**/*', async route => {
+  const url = new URL(route.request().url());
+  const p = url.pathname;
+  if (p === '/' || p === '') return route.fulfill({ contentType: 'text/html', body: shell });
+  if (p.startsWith('/cinematic/')) {
+    const name = p.split('/').pop();
+    if (assets[name]) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets[name] });
+    return route.fulfill({ status: 404, body: '' });
+  }
+  if (p === '/api/config') return route.fulfill({ contentType: 'application/json', body: config });
+  if (p === '/api/me') return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
+  if (p === '/api/characters') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ characters: [] }) });
+  if (p === '/api/jobs') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ jobs: [], total_videos: 0, total_images: 0 }) });
+  if (p.startsWith('/api/')) return route.fulfill({ contentType: 'application/json', body: '{}' });
+  return route.fulfill({ status: 404, body: '' });
+});
+await none.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+await none.waitForSelector('.mfx-hero', { timeout: 30000 });
+await none.waitForTimeout(1500);
+await none.waitForSelector('[data-action="edit:Characters"]', { timeout: 15000 });
+await none.locator('[data-action="edit:Characters"]').first().click();
+await none.waitForSelector('.charpanel', { timeout: 15000 });
+await none.waitForTimeout(1200);
+const noneText = await none.locator('.charpanel').innerText();
+if (!/No saved characters yet/.test(noneText)) {
+  fail('an account with no characters does not get the empty claim');
+}
+if (/Loading your saved characters/.test(noneText)) {
+  fail('the loading line stays up after an empty list landed');
+}
 // Phone width: the columns stack.
 const mob = await browser.newPage({ viewport: { width: 390, height: 844 } });
 mob.on('pageerror', e => errs.push('mobile: ' + e.message));
