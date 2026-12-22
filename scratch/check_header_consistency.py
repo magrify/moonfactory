@@ -624,6 +624,22 @@ check("const AUTH_BRAND_WORD = '<span class=\"auth-brand\">"
       "+ AUTH_BRAND_WORD;" in SRC,
       "the mode toggle no longer rebuilds the heading "
       "with the treated Moonfactory word in both states")
+# Every small print line in the card is centered like the
+# rest of the card (Jack, 2026-12-22): the verify email
+# line under the terms line wore no centering class and
+# rendered left aligned while every other line centered.
+check('class="muted auth-fineprint">New accounts must '
+      'verify their email before creating.' in auth_block
+      and 'class="muted">New accounts must verify'
+      not in auth_block,
+      "the verify email line at the bottom of the sign "
+      "in card is not in the centered fineprint set")
+check('class="muted auth-fineprint">New accounts must '
+      'verify their email before creating.' in app.AUTH_HTML,
+      "the standalone sign in page's verify email line "
+      "is not in the centered fineprint set")
+check("text-align:center" in css_rule(".auth-fineprint"),
+      "the card fineprint rule lost its centering")
 media_line = next(
     (ln for ln in SRC.splitlines()
      if ".starchart-pair{grid-template-columns:1fr}" in ln), "")

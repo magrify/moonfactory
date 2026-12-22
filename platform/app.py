@@ -48078,7 +48078,7 @@ APP_HTML = (
   <p id="auth-msg"></p>
   <p class="auth-help"><a href="mailto:support@magrify.com">Need help?</a></p>
   <p class="muted auth-fineprint">By continuing, you agree to our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>, <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a> and <a href="/acceptable-use" target="_blank" rel="noopener">Acceptable Use Policy</a>.</p>
-  <p class="muted">New accounts must verify their email before creating.</p>
+  <p class="muted auth-fineprint">New accounts must verify their email before creating.</p>
  </div>
 </div>
 
