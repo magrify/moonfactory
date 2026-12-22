@@ -488,6 +488,66 @@ VIDEO_CONTROLS = {
     "flux3_max": {"controls": (_sound("fal"),), "inputs": {}},
     "hailuo02": {"controls": (), "inputs": {}},
     "hailuo02_pro": {"controls": (), "inputs": {}},
+    # Catalog expansion wave 3 lanes (2026-12-22), from
+    # each model's captured fal schema. HeyGen Video takes
+    # a seed and its prompt polish select beside reference
+    # media of every kind; the Veo 3 fal pair carries the
+    # priced sound toggle, a negative prompt and a seed,
+    # with an end frame and image references like the
+    # shelf's Veo lanes; PixVerse C1's sound rides fal's
+    # generate_audio_switch field; Hailuo 02 Fast and
+    # FramePack F1 mirror their base lanes; Vidu Q1 takes
+    # a seed and its movement select on every endpoint
+    # (its style select is not exposed because the
+    # start-end endpoint publishes no style field);
+    # Kandinsky 6 Pro carries sound, seed and a negative
+    # prompt (its steps and upscale fields would change
+    # the flat price, so they stay unexposed); LTX Video
+    # 13B Distilled takes a seed and a negative prompt.
+    "heygen_video": {"controls": (
+        _seed("fal"),
+        {"id": "prompt_enhancement", "type": "select",
+         "label": "Prompt polish", "optional": True,
+         "options": (("turbo", "Turbo"), ("quality", "Quality"),
+                     ("ultraquality", "Ultra quality"),
+                     ("disabled", "Off")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "prompt_enhancement"}}),
+        "inputs": {"references": ("images", "videos", "audios")}},
+    "veo3_fal": {"controls": (
+        _sound("fal", variant=True), _negative("fal", 500),
+        _seed("fal")),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "veo3_fast_fal": {"controls": (
+        _sound("fal", variant=True), _negative("fal", 500),
+        _seed("fal")),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "pixverse_c1": {"controls": (
+        _sound("fal", field="generate_audio_switch",
+               variant=True),
+        _seed("fal")),
+        "inputs": {"references": ("images",)}},
+    "hailuo02_fast": {"controls": (), "inputs": {}},
+    "framepack_f1": {"controls": (_seed("fal"),), "inputs": {}},
+    "vidu_q1": {"controls": (
+        _seed("fal"),
+        {"id": "movement_amplitude", "type": "select",
+         "label": "Movement", "optional": True,
+         "options": (("auto", "Auto"), ("small", "Small"),
+                     ("medium", "Medium"), ("large", "Large")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal",
+                    "field": "movement_amplitude"}}),
+        "inputs": {"end_frame": True,
+                   "references": ("images",)}},
+    "kandinsky6_pro": {"controls": (
+        _sound("fal"), _seed("fal"), _negative("fal", 500)),
+        "inputs": {}},
+    "ltxv13b_distilled": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
     "wan3_omni_ref": {
         "controls": (_seed("fal"),),
         "inputs": {"references": ("images", "videos", "audios")}},

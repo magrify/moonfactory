@@ -64,8 +64,11 @@ house = set(app.HOUSE_MODEL_PRICING_LANE)
 # omni12 instead), 120 -> 118 and 114 -> 112.
 # Pin updated Dec 22, 2026 (catalog expansion): six VidLab
 # lanes joined the shelf, 118 -> 124 and 112 -> 118.
-check(len(models) == 124 and len(set(models)) == 124, "video lane count")
-check(len(strict) == 118 and len(hard) == 2 and len(house) == 4,
+# Pin updated Dec 22, 2026 (catalog expansion wave 3):
+# nine fal video lanes joined the shelf the same way,
+# 124 -> 133 and 118 -> 127.
+check(len(models) == 133 and len(set(models)) == 133, "video lane count")
+check(len(strict) == 127 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
@@ -78,7 +81,11 @@ check(set(models) == strict | hard | house
 # duplicate-label lanes left the per-second shelf (116 -> 114).
 # Pin updated Dec 22, 2026 (catalog expansion): the six
 # VidLab lanes are per-second lanes too (114 -> 120).
-check(len(app.PER_SECOND_MODELS) == 120
+# Pin updated Dec 22, 2026 (catalog expansion wave 3):
+# the nine fal lanes joined the per-second shelf too
+# (120 -> 129); Vidu Q1 and Kandinsky 6 Pro ride it with
+# their flat costs governing, like Vidu Q2.
+check(len(app.PER_SECOND_MODELS) == 129
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 90
@@ -162,7 +169,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 124 and len(config["image_models"]) == 91,
+check(len(config["models"]) == 133 and len(config["image_models"]) == 91,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

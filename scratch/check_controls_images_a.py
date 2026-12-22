@@ -59,7 +59,11 @@ check(controls.validate_schema() and len(LANES)==34
 # expansion lanes added eight more (106 -> 114).
 # Pin updated Dec 22, 2026 (second defect-fix pass): the
 # duplicate-label resolution removed two entries (114 -> 112).
-check(len(controls.VIDEO_CONTROLS)==118,"video lanes preserved")
+# Pin updated Dec 22, 2026 (catalog expansion): six VidLab
+# lanes added six more (112 -> 118).
+# Pin updated Dec 22, 2026 (catalog expansion wave 3):
+# nine fal video lanes added nine more (118 -> 127).
+check(len(controls.VIDEO_CONTROLS)==127,"video lanes preserved")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
     check(not any(x in flat for x in ("submit","builder","beatapi","vidlab",

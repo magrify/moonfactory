@@ -5408,6 +5408,48 @@ VIDEO_ASPECTS = {
     "hailuo02": {m: () for m in ("text", "image", "reference")},
     "hailuo02_pro": {m: () for m in ("text", "image",
                                       "reference")},
+    # Catalog expansion wave 3 lanes (2026-12-22), from
+    # each model's captured fal schema: HeyGen Video takes
+    # six ratios in text mode and the same six plus its
+    # adaptive pick in reference mode, and follows the
+    # frame in image mode; the Veo 3 fal pair takes 16:9
+    # and 9:16 in every mode; PixVerse C1 takes eight
+    # ratios in text and reference modes and follows the
+    # frame in image mode; Hailuo 02 Fast publishes no
+    # aspect field; FramePack F1 takes 16:9 and 9:16 on
+    # its one image mode; Vidu Q1 takes 16:9, 9:16 and 1:1
+    # in text and reference modes and follows the frame in
+    # image mode; Kandinsky 6 Pro takes five ratios in
+    # text mode and follows the frame in image mode; LTX
+    # Video 13B Distilled takes 16:9, 9:16 and 1:1 in text
+    # mode and those plus auto in image mode.
+    "heygen_video": {"text": ("21:9", "16:9", "4:3", "1:1",
+                              "3:4", "9:16"),
+                     "image": (),
+                     "reference": ("21:9", "16:9", "4:3", "1:1",
+                                   "3:4", "9:16", "adaptive")},
+    "veo3_fal": {m: ("16:9", "9:16")
+                 for m in ("text", "image", "reference")},
+    "veo3_fast_fal": {m: ("16:9", "9:16")
+                      for m in ("text", "image", "reference")},
+    "pixverse_c1": {"text": ("16:9", "4:3", "1:1", "3:4",
+                             "9:16", "2:3", "3:2", "21:9"),
+                    "image": (),
+                    "reference": ("16:9", "4:3", "1:1", "3:4",
+                                  "9:16", "2:3", "3:2", "21:9")},
+    "hailuo02_fast": {m: () for m in ("text", "image",
+                                      "reference")},
+    "framepack_f1": {"text": (), "image": ("16:9", "9:16"),
+                     "reference": ()},
+    "vidu_q1": {"text": ("16:9", "9:16", "1:1"), "image": (),
+                "reference": ("16:9", "9:16", "1:1")},
+    "kandinsky6_pro": {"text": ("16:9", "9:16", "1:1", "4:3",
+                                 "3:4"),
+                       "image": (), "reference": ()},
+    "ltxv13b_distilled": {"text": ("16:9", "9:16", "1:1"),
+                          "image": ("16:9", "9:16", "1:1",
+                                    "auto"),
+                          "reference": ()},
     "wan3_omni_ref": {"text": (), "image": (),
                       "reference": _SIX_ASPECTS},
     "kling_o3_vref": {"text": (), "image": (),
@@ -5631,6 +5673,18 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "ltx23_fast": 5000,
     "hailuo02": 2000,
     "hailuo02_pro": 2000,
+    # Catalog expansion wave 3 lanes (2026-12-22): each
+    # fal schema's own published prompt limit (HeyGen
+    # Video 32,000 characters; the Veo 3 fal pair 20,000;
+    # Hailuo 02 Fast 2,000; Vidu Q1 1,500). PixVerse C1,
+    # FramePack F1, Kandinsky 6 Pro and LTX Video 13B
+    # Distilled publish none, so the house cap stands for
+    # them.
+    "heygen_video": 32000,
+    "veo3_fal": 20000,
+    "veo3_fast_fal": 20000,
+    "hailuo02_fast": 2000,
+    "vidu_q1": 1500,
     # YouArt gap fill (2026-12-18): the Seedance Omni pair
     # and Omni Flash 1.0 publish the same 5,000 character
     # prompt room as their sibling lanes; Wan 3.0 Omni
@@ -5906,6 +5960,23 @@ MODELS = [
     {"id": "flux3_max", "label": "FLUX 3 Max", "paid_only": True},
     {"id": "hailuo02", "label": "MiniMax Hailuo 02", "paid_only": True},
     {"id": "hailuo02_pro", "label": "MiniMax Hailuo 02 Pro", "paid_only": True},
+    # Catalog expansion wave 3 lanes (2026-12-22): nine
+    # more fal models wired end to end from the audit's
+    # captured fal schemas and prices, each under its own
+    # name. The Veo 3 pair rides fal here, a different
+    # route from the shelf's Veo 3.1 lanes, so the lane
+    # ids carry the route in their names. Payloads are
+    # PAYLOAD-UNVERIFIED until a proof job runs, and every
+    # lane sits in UNPROVEN_LANES below.
+    {"id": "heygen_video", "label": "HeyGen Video", "paid_only": True},
+    {"id": "veo3_fal", "label": "Veo 3", "paid_only": True},
+    {"id": "veo3_fast_fal", "label": "Veo 3 Fast", "paid_only": True},
+    {"id": "pixverse_c1", "label": "PixVerse C1", "paid_only": True},
+    {"id": "hailuo02_fast", "label": "MiniMax Hailuo 02 Fast", "paid_only": True},
+    {"id": "framepack_f1", "label": "FramePack F1", "paid_only": True},
+    {"id": "vidu_q1", "label": "Vidu Q1", "paid_only": True},
+    {"id": "kandinsky6_pro", "label": "Kandinsky 6 Pro", "paid_only": True},
+    {"id": "ltxv13b_distilled", "label": "LTX Video 13B Distilled", "paid_only": True},
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the reference endpoint sold as its own lane, the one
     # surface that takes reference videos for Wan 3.0.
@@ -6151,6 +6222,17 @@ MODEL_TAGLINES = {
     "flux3_max": "Black Forest Labs' strongest FLUX video model.",
     "hailuo02": "MiniMax Hailuo 02 at 768p, six or ten second clips.",
     "hailuo02_pro": "MiniMax Hailuo 02 Pro at 1080p, six second clips.",
+    # Catalog expansion wave 3 lanes (2026-12-22): their
+    # card lines, written from what each lane really does.
+    "heygen_video": "HeyGen's video model with its own sound, from text, a frame or references.",
+    "veo3_fal": "Google's Veo 3 on fal. Short clips with native sound and speech.",
+    "veo3_fast_fal": "Veo 3 Fast on fal. The quicker Veo 3 lane with sound.",
+    "pixverse_c1": "PixVerse C1. Fast clips with optional sound at up to 1080p.",
+    "hailuo02_fast": "MiniMax Hailuo 02 Fast from a start frame, six or ten seconds.",
+    "framepack_f1": "FramePack F1. Long smooth clips grown from one still frame.",
+    "vidu_q1": "Vidu Q1. Five second 1080p clips from text, frames or references.",
+    "kandinsky6_pro": "Kandinsky 6 Pro. Five second clips with sound made in the same pass.",
+    "ltxv13b_distilled": "LTX Video 13B Distilled. Lightricks' fast open build for long clips.",
     "wan3_omni_ref": "Wan 3.0 shaped by your reference video, image and sound.",
     "wan_motion": "Your subject performs the motion from a reference video.",
     "kling26_motion": "A subject image follows the motion in your reference video.",
@@ -6406,6 +6488,11 @@ START_IMAGE_REQUIRED_MODELS = (
     # Mischief 1 publish image-to-video endpoints only on fal,
     # so a job without a start image cannot be sent.
     "framepack", "mischief1",
+    # Catalog expansion wave 3 lanes (2026-12-22): Hailuo
+    # 02 Fast and FramePack F1 publish image-to-video
+    # endpoints only on fal, so a job without a start
+    # image cannot be sent.
+    "hailuo02_fast", "framepack_f1",
     # Catalog expansion (2026-12-22): Vidu Q4 Preview's
     # captured catalog entry requires at least one image;
     # it publishes no text-to-video mode.
@@ -7213,6 +7300,13 @@ UNPROVEN_LANES = frozenset({
     "qwen_image_2512", "hidream_i1_full", "hidream_i1_fast",
     "hidream_o1", "ernie_image", "ernie_image_turbo",
     "sd35_large", "zimage_base",
+    # Catalog expansion wave 3 (2026-12-22): the video
+    # lanes wired from the captured fal catalog, same
+    # posture -- listed and quotable, submissions disabled
+    # until Jack authorizes them.
+    "heygen_video", "veo3_fal", "veo3_fast_fal",
+    "pixverse_c1", "hailuo02_fast", "framepack_f1",
+    "vidu_q1", "kandinsky6_pro", "ltxv13b_distilled",
 })
 UNPROVEN_LANES_OPEN = False
 
@@ -7251,6 +7345,13 @@ PER_SECOND_MODELS = (
     "kling3_turbo", "seedance10", "seedance10_pro",
     "hailuo20", "h3_lite", "h3_fast", "h3_max_turbo",
     "happyhorse10", "veo3_lite_relaxed",
+    # Catalog expansion wave 3 (2026-12-22): the fal
+    # per-second lanes, plus Vidu Q1 and Kandinsky 6 Pro,
+    # whose flat per-generation costs govern through
+    # FLAT_CLIP_COST_CENTS exactly like Vidu Q2 above.
+    "heygen_video", "veo3_fal", "veo3_fast_fal",
+    "pixverse_c1", "hailuo02_fast", "framepack_f1",
+    "vidu_q1", "kandinsky6_pro", "ltxv13b_distilled",
     # MAGI-2 via FrameHush (wired via Higgsfield 2026-11-25,
     # rerouted 2026-11-26).
     "magi2",
@@ -7326,6 +7427,18 @@ MODEL_PROVIDER = {
     "flux3_max": "fal",
     "hailuo02": "fal",
     "hailuo02_pro": "fal",
+    # Catalog expansion wave 3 lanes (2026-12-22): all
+    # nine ride fal endpoints, stated outright like every
+    # wired lane.
+    "heygen_video": "fal",
+    "veo3_fal": "fal",
+    "veo3_fast_fal": "fal",
+    "pixverse_c1": "fal",
+    "hailuo02_fast": "fal",
+    "framepack_f1": "fal",
+    "vidu_q1": "fal",
+    "kandinsky6_pro": "fal",
+    "ltxv13b_distilled": "fal",
     "wan3_omni_ref": "fal",
     "seedance25_omni": "youart",
     "seedance25_flash_omni": "youart",
@@ -7753,6 +7866,36 @@ LANE_AUDIO = {
                  "note": "MiniMax Hailuo 02 publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
     "hailuo02_pro": {"native_speech": False, "native_audio": False,
                      "note": "MiniMax Hailuo 02 Pro publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    # Catalog expansion wave 3 lanes (2026-12-22): HeyGen
+    # Video makes its own sound in the same pass (fal's
+    # catalog line for the family, read 2026-12-22; no
+    # dialogue claim, so speech stays false); the Veo 3
+    # fal pair makes native sound and speech behind its
+    # priced switch, like the shelf's Veo lanes; PixVerse
+    # C1 makes sound behind its switch (no dialogue claim
+    # in its captured description, so speech stays false);
+    # Kandinsky 6 Pro makes sound in the same pass behind
+    # its switch (no dialogue claim); Hailuo 02 Fast,
+    # FramePack F1, Vidu Q1 and LTX Video 13B Distilled
+    # publish no audio on their fal schemas: silent lanes.
+    "heygen_video": {"native_speech": False, "native_audio": True,
+                     "note": "HeyGen Video generates its own sound in the same pass on its fal endpoints (fal's catalog line, read 2026-12-22); no dialogue claim is published, so speech stays false"},
+    "veo3_fal": {"native_speech": True, "native_audio": True,
+                 "note": "Veo 3 generates native audio including dialogue on its fal endpoints (fal's own docs, read 2026-12-22); the sound switch rides the wired route and prices both postures"},
+    "veo3_fast_fal": {"native_speech": True, "native_audio": True,
+                      "note": "Veo 3 Fast generates native audio including dialogue on its fal endpoints (fal's own docs, read 2026-12-22); the sound switch rides the wired route and prices both postures"},
+    "pixverse_c1": {"native_speech": False, "native_audio": True,
+                    "note": "PixVerse C1 generates sound in the same pass behind its fal switch (fal's own pricing lines, read 2026-12-22); no dialogue claim is published, so speech stays false"},
+    "hailuo02_fast": {"native_speech": False, "native_audio": False,
+                      "note": "MiniMax Hailuo 02 Fast publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "framepack_f1": {"native_speech": False, "native_audio": False,
+                     "note": "FramePack F1 publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "vidu_q1": {"native_speech": False, "native_audio": False,
+                "note": "Vidu Q1 publishes no audio on its fal schemas (read 2026-12-22): a silent lane"},
+    "kandinsky6_pro": {"native_speech": False, "native_audio": True,
+                       "note": "Kandinsky 6 Pro generates audio in the same pass behind its fal switch (fal's own schema, read 2026-12-22); no dialogue claim is published, so speech stays false"},
+    "ltxv13b_distilled": {"native_speech": False, "native_audio": False,
+                          "note": "LTX Video 13B Distilled publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
     "wan3_omni_ref": {"native_speech": True, "native_audio": True,
                       "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass (maker documentation read 2026-12-02); the fal reference endpoint carries the model's own audio"},
     "kling_o3_vref": {"native_speech": False, "native_audio": True,
@@ -11378,6 +11521,27 @@ MODEL_DURATION_BOUNDS = {
     "flux3_max": (5, 20),
     "hailuo02": (6, 10),
     "hailuo02_pro": (6, 6),
+    # Catalog expansion wave 3 lanes (2026-12-22), each
+    # fal schema's own duration range: HeyGen Video 5 to
+    # 30 whole seconds; the Veo 3 fal pair sells its
+    # stepped lengths below; PixVerse C1 1 to 15; Hailuo
+    # 02 Fast sells 6 and 10; FramePack F1 counts frames
+    # (30 to 900 at an implied 30 frames per second, the
+    # same arithmetic the base FramePack lane documents),
+    # sold here as 1 to 30 whole seconds; Vidu Q1 and
+    # Kandinsky 6 Pro make exactly 5 second clips; LTX
+    # Video 13B Distilled counts frames (9 to 1,441 at
+    # its schema's default 24 frames per second), sold
+    # here as 1 to 60 whole seconds.
+    "heygen_video": (5, 30),
+    "veo3_fal": (4, 8),
+    "veo3_fast_fal": (4, 8),
+    "pixverse_c1": (1, 15),
+    "hailuo02_fast": (6, 10),
+    "framepack_f1": (1, 30),
+    "vidu_q1": (5, 5),
+    "kandinsky6_pro": (5, 5),
+    "ltxv13b_distilled": (1, 60),
     "grok": (1, 15),
     # Grok Imagine Video 1.5 and 1.5 Lite take 1 to 15 seconds
     # (xAI's docs and both wired routes' pages, read 2026-11-17).
@@ -11509,6 +11673,15 @@ MODEL_DURATION_STEPS = {
     "ltx23_fast": (6, 8, 10),
     "hailuo02": (6, 10),
     "hailuo02_pro": (6,),
+    # Catalog expansion wave 3 lanes (2026-12-22): the
+    # Veo 3 fal pair enumerates 4, 6 and 8 second clips
+    # like the shelf's Veo lanes; Hailuo 02 Fast sells 6
+    # and 10; Vidu Q1 and Kandinsky 6 Pro sell exactly 5.
+    "veo3_fal": (4, 6, 8),
+    "veo3_fast_fal": (4, 6, 8),
+    "hailuo02_fast": (6, 10),
+    "vidu_q1": (5,),
+    "kandinsky6_pro": (5,),
     "luma_ray32": (5, 10),
     "pika22": (5, 10),
     # LTX takes only the even lengths: fal's LTX API schema
@@ -11710,6 +11883,24 @@ MODEL_REF_CAPS = {
     "flux3_max": (0, 0, 0),
     "hailuo02": (0, 0, 0),
     "hailuo02_pro": (0, 0, 0),
+    # Catalog expansion wave 3 lanes (2026-12-22): the
+    # Veo 3 fal pair takes the same 3 reference images as
+    # the shelf's Veo lanes; HeyGen Video's reference
+    # endpoint takes images, videos and audios, capped at
+    # the fal reference family's house bound of 8 each
+    # (its schema publishes no count); PixVerse C1 and
+    # Vidu Q1 take reference images only, capped at 8;
+    # Hailuo 02 Fast, FramePack F1, Kandinsky 6 Pro and
+    # LTX Video 13B Distilled take no reference media.
+    "heygen_video": (8, 8, 8),
+    "veo3_fal": (3, 0, 0),
+    "veo3_fast_fal": (3, 0, 0),
+    "pixverse_c1": (8, 0, 0),
+    "hailuo02_fast": (0, 0, 0),
+    "framepack_f1": (0, 0, 0),
+    "vidu_q1": (8, 0, 0),
+    "kandinsky6_pro": (0, 0, 0),
+    "ltxv13b_distilled": (0, 0, 0),
     "wan3_omni_ref": (10, 5, 5),
     "kling_o3_vref": (4, 1, 0),
     "happyhorse_ref": (9, 0, 0),
@@ -12207,6 +12398,12 @@ TEXT_IMAGE_ONLY_MODELS = (
     # six fal schemas takes reference media either.
     "longcat_video", "longcat_video_distilled",
     "ltx23_fast", "flux3_max", "hailuo02", "hailuo02_pro",
+    # Catalog expansion wave 3 lanes (2026-12-22): Hailuo
+    # 02 Fast, FramePack F1, Kandinsky 6 Pro and LTX Video
+    # 13B Distilled publish no reference inputs on fal, a
+    # prompt and a start image only.
+    "hailuo02_fast", "framepack_f1", "kandinsky6_pro",
+    "ltxv13b_distilled",
 )
 # Models that take a prompt and nothing else on their wired
 # route: any image, video or audio input is refused at
@@ -12717,6 +12914,34 @@ FAL_ENDPOINTS = {
     ("hailuo02", "image"): "fal-ai/minimax/hailuo-02/standard/image-to-video",
     ("hailuo02_pro", "text"): "fal-ai/minimax/hailuo-02/pro/text-to-video",
     ("hailuo02_pro", "image"): "fal-ai/minimax/hailuo-02/pro/image-to-video",
+    # Catalog expansion wave 3 lanes (2026-12-22): fal's
+    # own endpoint ids from the captured harvest, read
+    # 2026-12-22. HeyGen Video publishes its endpoints
+    # under the heygen namespace; Vidu Q1's start-end
+    # endpoint is chosen inside its submit branch when an
+    # end frame rides, so only its three mode endpoints
+    # sit here.
+    ("heygen_video", "text"): "heygen/heygen-video/text-to-video",
+    ("heygen_video", "image"): "heygen/heygen-video/image-to-video",
+    ("heygen_video", "reference"): "heygen/heygen-video/reference-to-video",
+    ("veo3_fal", "text"): "fal-ai/veo3",
+    ("veo3_fal", "image"): "fal-ai/veo3/image-to-video",
+    ("veo3_fal", "reference"): "fal-ai/veo3/reference-to-video",
+    ("veo3_fast_fal", "text"): "fal-ai/veo3/fast",
+    ("veo3_fast_fal", "image"): "fal-ai/veo3/fast/image-to-video",
+    ("veo3_fast_fal", "reference"): "fal-ai/veo3/fast/reference-to-video",
+    ("pixverse_c1", "text"): "fal-ai/pixverse/c1/text-to-video",
+    ("pixverse_c1", "image"): "fal-ai/pixverse/c1/image-to-video",
+    ("pixverse_c1", "reference"): "fal-ai/pixverse/c1/reference-to-video",
+    ("hailuo02_fast", "image"): "fal-ai/minimax/hailuo-02-fast/image-to-video",
+    ("framepack_f1", "image"): "fal-ai/framepack/f1",
+    ("vidu_q1", "text"): "fal-ai/vidu/q1/text-to-video",
+    ("vidu_q1", "image"): "fal-ai/vidu/q1/image-to-video",
+    ("vidu_q1", "reference"): "fal-ai/vidu/q1/reference-to-video",
+    ("kandinsky6_pro", "text"): "fal-ai/kandinsky6-pro/text-to-video",
+    ("kandinsky6_pro", "image"): "fal-ai/kandinsky6-pro/image-to-video",
+    ("ltxv13b_distilled", "text"): "fal-ai/ltxv-13b-098-distilled",
+    ("ltxv13b_distilled", "image"): "fal-ai/ltxv-13b-098-distilled/image-to-video",
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the same fal endpoint the wan3 lane keeps as its
     # spare, sold here as its own lane because the wired
@@ -20398,6 +20623,20 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model in ("heygen_video", "pixverse_c1",
+                     "hailuo02_fast", "framepack_f1",
+                     "kandinsky6_pro", "ltxv13b_distilled") \
+                and end_image:
+            # Catalog expansion wave 3 lanes (2026-12-22):
+            # none of these six fal schemas carries an end
+            # frame field on the endpoints this build wires;
+            # refused rather than silently dropped, same as
+            # above. The Veo 3 fal pair and Vidu Q1 do take
+            # one, so they are not in this refusal.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no end frame",
+            )
         _total_cap = MODEL_REF_TOTAL_CAPS.get(model)
         if _total_cap is not None and (
                 len(ref_images) + len(ref_videos) + len(ref_audios)
@@ -21469,6 +21708,243 @@ document.getElementById('go').onclick = async () => {{
             payload = {
                 "prompt": prompt,
                 "duration": str(params["duration"]),
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+        elif model == "heygen_video":
+            # HeyGen Video on fal (2026-12-22, catalog
+            # expansion wave 3), HeyGen's schema for the
+            # heygen/heygen-video endpoints (fal's captured
+            # harvest, read 2026-12-22): the prompt, the
+            # duration (5 to 30 whole seconds), the
+            # resolution (fal's 768p tier rides the
+            # platform's 720p pick; its 2K tier is named
+            # "2k"), aspect_ratio on the text and reference
+            # endpoints, the start frame as image_url, and
+            # references as reference_image_urls,
+            # reference_video_urls and reference_audio_urls
+            # on the reference endpoint. The seed and the
+            # prompt polish select ride the shared controls
+            # pass. Sound is always made; the schema carries
+            # no audio switch and no end frame field.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": {"720p": "768p", "2K": "2k"}.get(
+                    params["resolution"], params["resolution"]),
+            }
+            if params["mode"] in ("text", "reference"):
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+            elif params["mode"] == "reference":
+                if params["reference_image_urls"]:
+                    payload["reference_image_urls"] = (
+                        params["reference_image_urls"])
+                if params["reference_video_urls"]:
+                    payload["reference_video_urls"] = (
+                        params["reference_video_urls"])
+                if params["reference_audio_urls"]:
+                    payload["reference_audio_urls"] = (
+                        params["reference_audio_urls"])
+        elif model in ("veo3_fal", "veo3_fast_fal"):
+            # Veo 3 and Veo 3 Fast on fal (2026-12-22,
+            # catalog expansion wave 3), Google's schema for
+            # the fal-ai/veo3 endpoints (fal's captured
+            # harvest, read 2026-12-22): like the shelf's
+            # Veo branch above -- clip length as a string,
+            # frames as image_url / end_image_url, references
+            # as image_urls -- except the sound switch rides
+            # the shared controls pass (generate_audio)
+            # instead of riding always-on, because fal
+            # prices the two postures apart on this route
+            # and the lane's variant pricing follows it. The
+            # negative prompt and the seed ride the shared
+            # controls pass too.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": f"{params['duration']}s",
+                "resolution": params["resolution"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+                if params["end_image"]:
+                    payload["end_image_url"] = (
+                        f"data:image/png;base64,"
+                        f"{params['end_image']}")
+            elif params["mode"] == "reference":
+                if params["reference_image_urls"]:
+                    payload["image_urls"] = (
+                        params["reference_image_urls"])
+        elif model == "pixverse_c1":
+            # PixVerse C1 on fal (2026-12-22, catalog
+            # expansion wave 3), PixVerse's schema for the
+            # fal-ai/pixverse/c1 endpoints (fal's captured
+            # harvest, read 2026-12-22): the prompt, the
+            # duration (1 to 15 whole seconds), the
+            # resolution (fal's 540p tier rides the
+            # platform's 480p pick, the same mapping the
+            # Vidu Q4 Preview lane uses), aspect_ratio on
+            # the text and reference endpoints, the start
+            # frame as image_url, and references as
+            # image_references on the reference endpoint.
+            # The sound switch rides the shared controls
+            # pass under fal's own field name
+            # (generate_audio_switch), and the seed rides it
+            # too. No end frame field on any endpoint.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": {"480p": "540p"}.get(
+                    params["resolution"], params["resolution"]),
+            }
+            if params["mode"] in ("text", "reference"):
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+            elif params["mode"] == "reference":
+                if params["reference_image_urls"]:
+                    payload["image_references"] = (
+                        params["reference_image_urls"])
+        elif model == "hailuo02_fast":
+            # MiniMax Hailuo 02 Fast on fal (2026-12-22,
+            # catalog expansion wave 3), MiniMax's schema
+            # for fal-ai/minimax/hailuo-02-fast/image-to-video
+            # (fal's captured harvest, read 2026-12-22): the
+            # start frame as image_url, the prompt (required
+            # on this endpoint) and the duration as a string
+            # ("6" or "10"), like the Hailuo 02 pair above.
+            # The endpoint renders 512p only, sold as the
+            # platform's 480p tier, so no resolution or
+            # aspect field rides the payload, and the schema
+            # carries no seed, sound or negative field.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": str(params["duration"]),
+                "image_url": (
+                    f"data:image/png;base64,{params['start_image']}"),
+            }
+        elif model == "framepack_f1":
+            # FramePack F1 on fal (2026-12-22, catalog
+            # expansion wave 3), the FramePack schema for
+            # fal-ai/framepack/f1 (fal's captured harvest,
+            # read 2026-12-22): the start frame as
+            # image_url, the prompt, num_frames in place of
+            # a duration field (30 to 900 frames at an
+            # implied 30 frames per second, the same
+            # documented arithmetic the base FramePack lane
+            # uses), the resolution and the aspect_ratio.
+            # The seed rides the shared controls pass.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "image_url": (
+                    f"data:image/png;base64,{params['start_image']}"),
+                "prompt": prompt,
+                "num_frames": int(params["duration"]) * 30,
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
+            }
+            if str(body.get("negative_prompt") or "").strip():
+                payload["negative_prompt"] = body["negative_prompt"]
+        elif model == "vidu_q1":
+            # Vidu Q1 on fal (2026-12-22, catalog expansion
+            # wave 3), Vidu's schema for the fal-ai/vidu/q1
+            # endpoints (fal's captured harvest, read
+            # 2026-12-22): the prompt and the start frame as
+            # image_url; an end frame moves the job to the
+            # family's start-end endpoint, whose fields are
+            # start_image_url and end_image_url. References
+            # ride reference_image_urls on the reference
+            # endpoint, which fal's harvest marks as still
+            # rolling out. The seed and the movement select
+            # ride the shared controls pass. Every job is
+            # the family's one shape (5 seconds, 1080p), so
+            # no duration or resolution field rides the
+            # payload; aspect_ratio rides the text and
+            # reference endpoints, and image mode follows
+            # the frame.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {"prompt": prompt}
+            if params["mode"] == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            elif params["mode"] == "image":
+                if params["end_image"]:
+                    endpoint = "fal-ai/vidu/q1/start-end-to-video"
+                    payload["start_image_url"] = (
+                        f"data:image/png;base64,"
+                        f"{params['start_image']}")
+                    payload["end_image_url"] = (
+                        f"data:image/png;base64,"
+                        f"{params['end_image']}")
+                else:
+                    payload["image_url"] = (
+                        f"data:image/png;base64,"
+                        f"{params['start_image']}")
+            elif params["mode"] == "reference":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+                if params["reference_image_urls"]:
+                    payload["reference_image_urls"] = (
+                        params["reference_image_urls"])
+        elif model == "kandinsky6_pro":
+            # Kandinsky 6 Pro on fal (2026-12-22, catalog
+            # expansion wave 3), Kandinsky Lab's schema for
+            # the fal-ai/kandinsky6-pro endpoints (fal's
+            # captured harvest, read 2026-12-22): the prompt,
+            # aspect_ratio on the text endpoint (image mode
+            # follows the frame), and the start frame as
+            # image_url. The schema carries no duration or
+            # resolution field: every generation is the
+            # priced shape (5 seconds at 480p, default steps,
+            # no upscale), and the steps and upscale fields
+            # stay unexposed because they would change the
+            # flat price. Sound, the seed and the negative
+            # prompt ride the shared controls pass
+            # (generate_audio).
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {"prompt": prompt}
+            if params["mode"] == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+        elif model == "ltxv13b_distilled":
+            # LTX Video 13B Distilled on fal (2026-12-22,
+            # catalog expansion wave 3), Lightricks' schema
+            # for fal-ai/ltxv-13b-098-distilled (fal's
+            # captured harvest, read 2026-12-22): the
+            # prompt, num_frames in place of a duration
+            # field (9 to 1,441 frames at the schema's
+            # default frame_rate of 24, so the ordered
+            # seconds convert at 24 frames per second and
+            # frame_rate rides at its default), the
+            # resolution, aspect_ratio, and the start frame
+            # as image_url on the image endpoint. The seed
+            # and the negative prompt ride the shared
+            # controls pass. No end frame field.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "num_frames": int(params["duration"]) * 24,
+                "frame_rate": 24,
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
             }
             if params["mode"] == "image":
                 payload["image_url"] = (
@@ -57186,6 +57662,15 @@ if ('serviceWorker' in navigator) {
     // for this pass until genuine brand assets are sourced.
     if (p('ideogram')) return 'ideogram';
     if (p('recraft')) return 'recraft';
+    // Catalog expansion wave 3 (2026-12-22): the video
+    // lanes' labs. HeyGen and Kandinsky Lab wear
+    // monograms drawn for this pass until genuine brand
+    // assets are sourced; the Veo 3 fal pair, PixVerse
+    // C1, the Hailuo 02 Fast lane, FramePack F1, Vidu Q1
+    // and LTX Video 13B Distilled already resolve through
+    // the prefix rules above.
+    if (p('heygen')) return 'heygen';
+    if (p('kandinsky')) return 'kandinsky';
     if (p('hidream')) return 'hidream';
     if (p('ernie')) return 'baidu';
     if (p('fibo')) return 'bria';

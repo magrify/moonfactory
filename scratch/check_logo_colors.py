@@ -101,10 +101,15 @@ def check(cond, msg):
 
 files = {p.stem: p.read_text() for p in LOGOS.glob("*.svg")}
 # The registry adds FramePack and the TBC mark for Mischief 1.
-new_marks = {"framepack", "tbc"}
-check(new_marks <= set(files), "missing FramePack or TBC logo")
+# Catalog expansion wave 2 (Dec 22, 2026) adds the Baidu,
+# Bria and HiDream monograms; wave 3 adds the HeyGen and
+# Kandinsky Lab monograms. All seven are drawn marks, not
+# original brand assets.
+new_marks = {"framepack", "tbc", "baidu", "bria", "hidream",
+             "heygen", "kandinsky"}
+check(new_marks <= set(files), "missing a drawn monogram logo")
 check(len(set(files) - new_marks) == 43,
-      f"expected 43 original marks plus FramePack and TBC, found {len(files)} logos")
+      f"expected 43 original marks plus the drawn monograms, found {len(files)} logos")
 
 for name, text in sorted(files.items()):
     fills = set(re.findall(r'fill="([^"]+)"', text))

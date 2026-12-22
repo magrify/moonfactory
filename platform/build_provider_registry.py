@@ -811,6 +811,216 @@ INTEGRATION_LANES = {
                         "4K": 42.0},
         "cost_shape_seconds": 10.0,
     },
+    # Catalog expansion wave 3 (2026-12-22): nine video
+    # lanes wired into the application from fal's captured
+    # endpoint schemas, pricing overrides and billing
+    # records (audit expansion harvest of 2026-12-21).
+    # Rates are fal's base per-second prices in cents;
+    # mode and posture variants (HeyGen's reference rates,
+    # the Veo pair's and PixVerse C1's audio postures) live
+    # in pricing.py's variant tables, the same split the
+    # wave 1 comment above records. The two flat lanes
+    # carry their worst-case per-second ceilings here, so
+    # the code cost at each lane's one sold shape (5
+    # seconds) lands exactly on its flat per-generation
+    # cost in pricing.py's FLAT_CLIP_COST_CENTS. Payloads
+    # are PAYLOAD-UNVERIFIED and the lanes sit in the
+    # application's UNPROVEN_LANES, so real submissions
+    # stay disabled until Jack authorizes them.
+    "heygen_video": {
+        "display_name": "HeyGen Video",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "heygen-video",
+        "modes": {
+            "text": "heygen/heygen-video/text-to-video",
+            "image": "heygen/heygen-video/image-to-video",
+            "reference": "heygen/heygen-video/reference-to-video",
+        },
+        "duration_bounds": [5, 30],
+        "ref_caps": [8, 8, 8],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "HeyGen Video generates its own "
+                          "sound in the same pass (fal's "
+                          "catalog line, read 2026-12-22); "
+                          "no dialogue claim is published; "
+                          "the endpoint renders 768p at the "
+                          "tier the application sells as 720p"},
+        "rates_cents": {"480p": 2.0, "720p": 3.5,
+                        "1080p": 7.5, "2K": 7.5},
+        "cost_shape_seconds": 10.0,
+    },
+    "veo3_fal": {
+        "display_name": "Veo 3",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "veo-3",
+        "modes": {
+            "text": "fal-ai/veo3",
+            "image": "fal-ai/veo3/image-to-video",
+            "reference": "fal-ai/veo3/reference-to-video",
+        },
+        "duration_bounds": [4, 8],
+        "ref_caps": [3, 0, 0],
+        "audio": {"native_speech": True, "native_audio": True,
+                  "note": "Veo 3 generates native audio "
+                          "including dialogue on its fal "
+                          "endpoints; fal prices the audio "
+                          "postures apart ($0.40 on, $0.20 "
+                          "off per second)"},
+        "rates_cents": {"720p": {"on": 40.0, "off": 20.0},
+                        "1080p": {"on": 40.0, "off": 20.0}},
+        "cost_shape_seconds": 10.0,
+    },
+    "veo3_fast_fal": {
+        "display_name": "Veo 3 Fast",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "veo-3-fast",
+        "modes": {
+            "text": "fal-ai/veo3/fast",
+            "image": "fal-ai/veo3/fast/image-to-video",
+            "reference": "fal-ai/veo3/fast/reference-to-video",
+        },
+        "duration_bounds": [4, 8],
+        "ref_caps": [3, 0, 0],
+        "audio": {"native_speech": True, "native_audio": True,
+                  "note": "Veo 3 Fast generates native audio "
+                          "including dialogue on its fal "
+                          "endpoints; fal prices the audio "
+                          "postures apart ($0.15 on, $0.10 "
+                          "off per second)"},
+        "rates_cents": {"720p": {"on": 15.0, "off": 10.0},
+                        "1080p": {"on": 15.0, "off": 10.0}},
+        "cost_shape_seconds": 10.0,
+    },
+    "pixverse_c1": {
+        "display_name": "PixVerse C1",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "pixverse-c1",
+        "modes": {
+            "text": "fal-ai/pixverse/c1/text-to-video",
+            "image": "fal-ai/pixverse/c1/image-to-video",
+            "reference": "fal-ai/pixverse/c1/reference-to-video",
+        },
+        "duration_bounds": [1, 15],
+        "ref_caps": [8, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "PixVerse C1 generates sound "
+                          "behind its fal switch; fal prices "
+                          "the postures apart at every tier "
+                          "and mode; no dialogue claim is "
+                          "published (read 2026-12-22); the "
+                          "endpoint renders 540p at the tier "
+                          "the application sells as 480p"},
+        "rates_cents": {"360p": {"on": 4.0, "off": 3.0},
+                        "480p": {"on": 5.0, "off": 4.0},
+                        "720p": {"on": 6.5, "off": 5.0},
+                        "1080p": {"on": 12.0, "off": 9.5}},
+        "cost_shape_seconds": 10.0,
+    },
+    "hailuo02_fast": {
+        "display_name": "MiniMax Hailuo 02 Fast",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "hailuo-02-fast",
+        "modes": {
+            "image": "fal-ai/minimax/hailuo-02-fast/image-to-video",
+        },
+        "duration_bounds": [6, 10],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "Hailuo 02 Fast publishes no audio "
+                          "on its fal schema (read 2026-12-22); "
+                          "it renders at 512p, sold as the "
+                          "480p tier"},
+        "rates_cents": {"480p": 1.7},
+        "cost_shape_seconds": 10.0,
+    },
+    "framepack_f1": {
+        "display_name": "FramePack F1",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "framepack-f1",
+        "modes": {
+            "image": "fal-ai/framepack/f1",
+        },
+        "duration_bounds": [1, 30],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "FramePack F1 publishes no audio "
+                          "on its fal schema (read 2026-12-22); "
+                          "fal's captured billing carries one "
+                          "per-second price with no resolution "
+                          "split"},
+        "rates_cents": {"480p": 3.33, "720p": 3.33},
+        "cost_shape_seconds": 10.0,
+    },
+    "vidu_q1": {
+        "display_name": "Vidu Q1",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "vidu-q1",
+        "modes": {
+            "text": "fal-ai/vidu/q1/text-to-video",
+            "image": "fal-ai/vidu/q1/image-to-video",
+            "reference": "fal-ai/vidu/q1/reference-to-video",
+        },
+        "duration_bounds": [5, 5],
+        "ref_caps": [8, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "Vidu Q1 publishes no audio on "
+                          "its fal schemas (read 2026-12-22); "
+                          "flat $0.40 per generation at its "
+                          "one shape; fal's harvest marks the "
+                          "reference endpoint as still rolling "
+                          "out"},
+        "rates_cents": {"1080p": 8.0},
+        "cost_shape_seconds": 5.0,
+    },
+    "kandinsky6_pro": {
+        "display_name": "Kandinsky 6 Pro",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "kandinsky-6-pro",
+        "modes": {
+            "text": "fal-ai/kandinsky6-pro/text-to-video",
+            "image": "fal-ai/kandinsky6-pro/image-to-video",
+        },
+        "duration_bounds": [5, 5],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "Kandinsky 6 Pro generates audio "
+                          "in the same pass behind its fal "
+                          "switch; no dialogue claim is "
+                          "published; flat per generation at "
+                          "the default shape ($1.35 text, "
+                          "$1.40 image), the lane's governing "
+                          "cost is the higher figure"},
+        "rates_cents": {"480p": 28.0},
+        "cost_shape_seconds": 5.0,
+    },
+    "ltxv13b_distilled": {
+        "display_name": "LTX Video 13B Distilled",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "ltxv-13b-098-distilled",
+        "modes": {
+            "text": "fal-ai/ltxv-13b-098-distilled",
+            "image": "fal-ai/ltxv-13b-098-distilled/image-to-video",
+        },
+        "duration_bounds": [1, 60],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "LTX Video 13B Distilled publishes "
+                          "no audio on its fal schema (read "
+                          "2026-12-22); the schema counts "
+                          "frames at a default 24 frames per "
+                          "second"},
+        "rates_cents": {"480p": 2.0, "720p": 2.0},
+        "cost_shape_seconds": 10.0,
+    },
     # Catalog expansion wave 2 (2026-12-22): sixteen image
     # lanes wired into the application from fal's captured
     # endpoint schemas and prices (audit expansion harvest
