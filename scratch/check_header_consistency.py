@@ -661,6 +661,73 @@ check(".faq-block h2{text-align:center" in app._INFO_CSS
       and ".faq-block details{" in app._INFO_CSS,
       "the info pages lost the contained FAQ styling")
 
+# ---------------------------------------------------------------
+# The mobile signed out redesign (Jack, 2026-12-22): at
+# phone width a signed out studio visitor gets the
+# daytime sky and meadow backdrop, a hamburger at the
+# header's right edge holding language, sign in and
+# Pricing, the 5 FREE CLIPS badge riding ON Get started,
+# the active mode tab in solid lavender with dark text,
+# the Generate cloud as the wide lavender bar under the
+# card, and the bot check row moved below the Surprise
+# me row so the first screenful is header, heading,
+# composer and Generate only. Every rule scopes to
+# body.mf-guest (set by showGuestStudio, removed by
+# showStudio) at phone width, so signed in and desktop
+# views keep the look pinned above.
+# ---------------------------------------------------------------
+check(_h.find('id="nav-burger"') > _h.find('id="mast-balance"'),
+      "the hamburger is missing from the header or sits "
+      "inside the right nav (it must ride on the header "
+      "itself, after the nav, so the open panel cannot "
+      "carry it away)")
+check("#nav-burger{display:none}" in SRC,
+      "the hamburger is not hidden outside the redesign scope")
+check("document.body.classList.add('mf-guest')" in SRC
+      and "document.body.classList.remove('mf-guest')" in SRC,
+      "the shell does not scope the guest state to the body")
+check("header.classList.toggle('mf-burger-open', open)" in SRC
+      and "getElementById('nav-burger')" in SRC,
+      "the hamburger is not wired to open the header panel")
+check("body.mf-guest header #lang-wrap,body.mf-guest header "
+      "#nav-signin,body.mf-guest header #nav-pricing{display:none}"
+      in SRC,
+      "the guest phone bar still shows language, sign in "
+      "or Pricing outside the hamburger")
+check("body.mf-guest header.mf-burger-open nav:not(.mast-nav)"
+      "{position:absolute" in SRC
+      and "body.mf-guest header.mf-burger-open .lang-menu"
+      "{position:static" in SRC,
+      "the open hamburger does not turn the right cluster "
+      "into its dropdown panel")
+check("body.mf-guest #nav-pricing-badge{top:-9px;left:auto;"
+      "right:-6px;transform:rotate(-3deg)" in SRC,
+      "the badge does not ride on the Get started button "
+      "in the guest phone scope")
+check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh"
+      in SRC and "url(/cinematic/day-sky.webp)" in SRC,
+      "the guest phone backdrop is not the daytime sky scene")
+check('"day-sky.webp": "image/webp"' in SRC
+      and (ROOT / "platform" / "cinematic" / "day-sky.webp").exists(),
+      "the daytime sky artwork is not served by the "
+      "cinematic route or the file is missing")
+check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
+      '{ background: linear-gradient(105deg, #d6c6ff 2%, '
+      '#b89dff 97%); color: #160e2b;' in SRC,
+      "the active mode tab is not solid lavender with "
+      "dark text in the guest phone scope")
+check("body.mf-guest .mfx-hero #toolbar .primary.generate "
+      "{ position: absolute;" in SRC
+      and "top: calc(100% + 18px)" in SRC
+      and "background-size: 100% 100%" in SRC,
+      "the Generate cloud is not the wide bar under the "
+      "card in the guest phone scope")
+check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
+      and "body.mf-guest .mfx-hero .mfx-botchecks "
+      "{ order: 4; margin-top: auto; }" in SRC,
+      "the bot check row does not sit below the Surprise "
+      "me row in the guest phone scope")
+
 if failures:
     print("FAILURES:", len(failures))
     for f in failures:

@@ -14785,6 +14785,7 @@ def api():
                  "Lora_400Regular_Italic.woff": "font/woff",
                  "sky.webp": "image/webp",
                  "sky-square.webp": "image/webp",
+                 "day-sky.webp": "image/webp",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -46389,6 +46390,32 @@ _CSS = """
     .mf-bottomnav svg{width:21px;height:21px;flex:none}
     .mf-bottomnav [aria-current]{color:#d1bcff}
   }
+  /* Mobile signed out redesign (Jack, 2026-12-22): the
+     phone signed out studio gets his mockup's daytime
+     sky and meadow backdrop, a hamburger at the header's
+     right edge holding the language, sign in and Pricing
+     controls, and the 5 FREE CLIPS badge riding on the
+     Get started button instead of hanging under it.
+     Every rule scopes to body.mf-guest at phone width, a
+     class the studio shell sets only for a signed out
+     visitor, so signed in and desktop views keep the
+     current look exactly. */
+  #nav-burger{display:none}
+  @media(max-width:740px){
+    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky.webp) center top/cover no-repeat}
+    body.mf-guest header{padding-right:52px}
+    body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
+    body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
+    body.mf-guest #nav-pricing-badge{top:-9px;left:auto;right:-6px;transform:rotate(-3deg);margin-top:0}
+    body.mf-guest header.mf-burger-open nav:not(.mast-nav){position:absolute;top:calc(100% + 8px);right:10px;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:216px;background:#14141d;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 22px 60px rgba(3,2,11,.55);z-index:80}
+    body.mf-guest header.mf-burger-open #lang-wrap,body.mf-guest header.mf-burger-open #nav-signin,body.mf-guest header.mf-burger-open #nav-pricing{display:flex}
+    body.mf-guest header.mf-burger-open #lang-wrap{flex-direction:column;align-items:stretch}
+    body.mf-guest header.mf-burger-open .lang-btn,body.mf-guest header.mf-burger-open #nav-signin{width:100%;justify-content:flex-start;gap:10px;padding:0 10px}
+    body.mf-guest header.mf-burger-open .lang-btn::after,body.mf-guest header.mf-burger-open #nav-signin::after{content:attr(aria-label);font-size:14.5px;font-weight:600}
+    body.mf-guest header.mf-burger-open .lang-menu{position:static;box-shadow:none;border:0;background:rgba(255,255,255,.03);margin-top:6px;min-width:0}
+    body.mf-guest header.mf-burger-open #nav-pricing{width:100%;justify-content:flex-start;padding:0 10px}
+    body.mf-guest header.mf-burger-open #nav-get-started{width:100%;justify-content:center;margin-top:2px}
+  }
   @media(max-width:510px){
     .models .scard{aspect-ratio:.94}
   }
@@ -46733,7 +46760,7 @@ _INFO_CSS = """
 _HEADER_HTML = """<header>
   <a class="logo" href="/"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></a>
   <nav class="mast-nav" aria-label="Studio"><button type="button" id="mast-create" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg>Create</button><a href="/gallery" id="nav-explore">Explore</a></nav>
-  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span></a><button class="btn get-started-btn" id="nav-get-started" type="button"><span id="nav-get-started-text">Get started</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button></nav>
+  <nav><span class="profile lang-wrap" id="lang-wrap"><button class="lang-btn" id="lang-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Language"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2c0 3.5-2.3 6.8-4.5 8.5C5.8 15 9 16.6 12 17"/><path d="M6 8.5c1 2.3 3.2 4.9 6 6.5"/><path d="M13 21l4.5-10L22 21M14.8 17.5h5.4"/></svg></button><span class="menu lang-menu" id="lang-menu" style="display:none"><button type="button" data-lang="en">English</button><button type="button" data-lang="es">Español</button><button type="button" data-lang="fr">Français</button><button type="button" data-lang="de">Deutsch</button><button type="button" data-lang="pt">Português</button></span></span><button class="profile-icon-btn" id="nav-signin" type="button" aria-label="Sign in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.4-3.4 4.2-5 7.5-5s6.1 1.6 7.5 5"/></svg></button><span class="profile" id="profile" style="display:none"><button class="avatar" id="avatar" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu"></button><span class="menu" id="profile-menu" style="display:none"><span class="menu-email" id="menu-email"></span><a href="/library" id="menu-library">Library</a><a href="/library#characters" id="menu-characters">Characters</a><a href="#" id="menu-account">Account</a><a href="#" id="menu-billing">Billing</a><a href="#" id="menu-api">API</a><a href="/help">Help</a><button type="button" id="menu-logout">Log out</button></span></span><a href="/pricing" id="nav-pricing"><span id="nav-pricing-text">Pricing</span></a><button class="btn get-started-btn" id="nav-get-started" type="button"><span id="nav-get-started-text">Get started</span><span class="price-badge" id="nav-pricing-badge">5 FREE CLIPS</span></button><button class="mf-balance" id="mast-balance" type="button" hidden aria-label="Your balance, open billing"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14.5 5.6A6 6 0 1 1 5.6 14.5"/><path d="M9 6.5v5M7.2 8.2c.5-.5 1.1-.7 1.8-.7 1 0 1.8.6 1.8 1.4 0 1.9-3.6 1-3.6 2.8 0 .8.8 1.3 1.8 1.3.7 0 1.3-.2 1.8-.6"/></svg><span id="mast-balance-v"></span></button></nav><button class="nav-burger" id="nav-burger" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg></button>
 </header>"""
 
 # The shared header script (see its own note): the
@@ -50343,6 +50370,12 @@ function restoreCreateForm(d) {
 // note about the sign-in-at-Generate rule and an empty library.
 function showGuestStudio() {
   currentUser = null;
+  // The mobile signed out redesign (Jack, 2026-12-22)
+  // scopes its whole look to this class: it lands only
+  // once the shell knows the visitor is signed out, and
+  // showStudio takes it back off, so signed in and
+  // desktop views keep the current look untouched.
+  document.body.classList.add('mf-guest');
   $('nav-signin').style.display = '';
   $('nav-pricing').style.display = '';
   $('nav-get-started').style.display = '';
@@ -50447,6 +50480,7 @@ function genBlocked(text) {
 function showStudio(u) {
   currentUser = u;
   loadPricing();
+  document.body.classList.remove('mf-guest');
   $('auth').style.display = 'none'; document.body.style.overflow = ''; $('studio').style.display = 'block';
   $('nav-signin').style.display = 'none';
   $('nav-pricing').style.display = 'none';
@@ -57225,6 +57259,43 @@ function closeLangMenu() {
   mfApplyLang();
 }
 
+// The phone signed out menu (Jack, 2026-12-22): at
+// phone width a signed out visitor gets a hamburger at
+// the header's right edge, and the header's right cluster
+// (language, sign in, Pricing, Get started) becomes its
+// dropdown panel. Nothing moves in the DOM and no handler
+// changes: the panel is the same elements under a header
+// class, so every control keeps the behavior it has in
+// the bar. Choosing anything in the panel closes it.
+{
+  const burger = document.getElementById('nav-burger');
+  const header = document.querySelector('header');
+  if (burger && header) {
+    const setOpen = open => {
+      header.classList.toggle('mf-burger-open', open);
+      burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    burger.onclick = e => {
+      e.stopPropagation();
+      setOpen(!header.classList.contains('mf-burger-open'));
+    };
+    document.addEventListener('click', e => {
+      if (header.classList.contains('mf-burger-open')
+          && !header.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') setOpen(false);
+    });
+    for (const id of ['nav-signin', 'nav-pricing', 'nav-get-started']) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', () => setOpen(false));
+    }
+    const langMenu = document.getElementById('lang-menu');
+    if (langMenu) langMenu.querySelectorAll('button').forEach(b =>
+      b.addEventListener('click', () => setOpen(false)));
+  }
+}
+
 // Footer language item and Cookie Settings (2026-12-22):
 // the footer's language button opens the same language
 // menu the header carries, and its label always names the
@@ -60578,6 +60649,44 @@ if ('serviceWorker' in navigator) {
 
 .mfx-hero .mfx-status{max-width:640px;margin:10px auto 0;text-align:center;color:var(--faint)}
 .mfx-hero .mfx-status:empty{display:none}
+
+/* Mobile signed out redesign (Jack, 2026-12-22): the
+   composer in his phone mockups. Filled controls come in
+   lavender or white and their text contrasts with the
+   fill: the active mode tab takes the solid lavender
+   gradient with dark text, the Generate cloud is the
+   wide lavender bar under the card, and the quiet
+   controls sit transparent with white text and lavender
+   icons on the dark navy card. The bot check row moves
+   below the Surprise me row in the hero's flex order so
+   the first screenful is header, heading, composer and
+   Generate only; the widget itself is untouched, only
+   its place in the order changes. Every rule scopes to
+   body.mf-guest at phone width. */
+@media (max-width: 740px) {
+  body.mf-guest .mfx-hero { min-height: calc(118svh - 42px); }
+  body.mf-guest .mfx-hero h1 { order: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
+  body.mf-guest .mfx-hero h1 em { color: #e9ccff; }
+  body.mf-guest .mfx-hero .composer { order: 2; }
+  body.mf-guest .mfx-hero #modes { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .1); }
+  body.mf-guest .mfx-hero #modes button { color: #fff; }
+  body.mf-guest .mfx-hero #modes button svg { display: block; }
+  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%); color: #160e2b; box-shadow: none; }
+  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] svg { color: #160e2b; }
+  body.mf-guest .mfx-hero .enhance { color: #fff; }
+  body.mf-guest .mfx-hero #strip .mini { background: transparent; border-color: transparent; color: #fff; }
+  body.mf-guest .mfx-hero #strip .mini svg { color: #c9b4ff; }
+  body.mf-guest .mfx-hero #strip .mini.filled, body.mf-guest .mfx-hero #strip .mini[aria-pressed="true"], body.mf-guest .mfx-hero #strip .mini.task { background: #b893ff2b; border-color: #c6aeff55; color: #fff; }
+  body.mf-guest .mfx-hero #strip .mini.note { background: transparent; border-color: transparent; color: #cfc9dd; }
+  body.mf-guest .mfx-hero .pill { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .13); color: #fff; }
+  body.mf-guest .mfx-hero #toolbar { position: relative; }
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: -12px; right: -12px; top: calc(100% + 18px); width: auto; height: 88px; min-height: 88px; aspect-ratio: auto; background-size: 100% 100%; margin: 0; z-index: 5; }
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: 122px; }
+  body.mf-guest .mfx-hero .extras button { background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
+  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
+  body.mf-guest .mfx-hero #value-strip { order: 5; }
+  body.mf-guest .mfx-hero #job-msg { order: 6; }
+}
 
 </style>
 <dialog id="sheet" aria-labelledby="sheetTitle">

@@ -1,0 +1,427 @@
+"""Rendered proof for the mobile signed out redesign
+(Jack, 2026-12-22: the daytime sky mockups, the badge on
+the Get started button, the hamburger, the wide lavender
+cloud under the card, and the Cloudflare bot check moved
+below the Surprise me row).
+
+Builds the served studio shell from this tree, feeds it
+the live /api/config shape (saved at scratch/live-config.json,
+falling back to the library picker fixture), and drives
+headless Chromium. One environment limit: this VM's
+egress proxy refuses Chromium's tunnel to
+challenges.cloudflare.com (curl reaches it fine), so the
+proof stands in for Cloudflare's api.js with a local
+implementation of the same client API (render, reset,
+remove, getResponse) that draws the solved widget into
+the container the app hands it and yields a token through
+the same hidden input the app reads. The app's render
+call, container, and token path are exercised unchanged;
+only Cloudflare's own servers are stood in for.
+
+- guest phone (390x844): the first screenful (header,
+  heading, composer, cloud, no bot check box), the badge
+  riding on Get started, the lavender active mode tab,
+  the bot check below the extras row carrying a token,
+  the mode tabs, the model picker, the hamburger reaching
+  language and Pricing, and every bottom tab landing
+  where its name says.
+- signed in phone: no guest class, no hamburger, the
+  night sky and the current composer look unchanged.
+- guest desktop: no hamburger, Pricing in the bar, the
+  badge hanging under Get started as today.
+
+Run:  python3 scratch/mobile_signedout_proof.py
+"""
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+
+import app  # noqa: E402
+
+PROOF_DIR = Path.home() / "workspace" / "moonfactory-mobile-signedout-proof"
+TEST_SITE_KEY = "1x00000000000000000000AA"
+
+# The local stand-in for Cloudflare's Turnstile client
+# API (see the module docstring for why). render draws
+# the solved widget box into the container it is given
+# and leaves the token in the hidden response input,
+# exactly the surface the app's botFields reads.
+TS_STUB_JS = r"""
+window.turnstile = (function () {
+  var seq = 0;
+  var widgets = {};
+  return {
+    render: function (sel, opts) {
+      var el = document.querySelector(sel);
+      if (!el) throw new Error('no container ' + sel);
+      var id = 'wid-' + (++seq);
+      var token = 'standin-token-' + id + '-' + Date.now();
+      el.innerHTML = '';
+      var box = document.createElement('div');
+      box.setAttribute('data-ts-stub', '1');
+      box.style.cssText = 'width:300px;height:65px;background:#23232e;'
+        + 'border:1px solid #3a3a48;border-radius:8px;display:flex;'
+        + 'align-items:center;gap:10px;padding:0 14px;color:#e8e8f0;'
+        + 'font:14px sans-serif;box-sizing:border-box;margin:0 auto';
+      box.innerHTML = '<span style="width:26px;height:26px;border-radius:50%;'
+        + 'background:#22c55e;color:#fff;display:inline-flex;align-items:center;'
+        + 'justify-content:center;font-size:15px">&#10003;</span>'
+        + '<span>Success!</span>'
+        + '<span style="margin-left:auto;font-size:9px;color:#9a98a8;'
+        + 'text-align:right">CLOUDFLARE<br>local stand-in</span>';
+      var input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = 'cf-turnstile-response';
+      input.value = token;
+      el.appendChild(box);
+      el.appendChild(input);
+      widgets[id] = token;
+      if (opts && typeof opts.callback === 'function') opts.callback(token);
+      return id;
+    },
+    getResponse: function (id) { return widgets[id] || ''; },
+    reset: function (id) {},
+    remove: function (id) { delete widgets[id]; }
+  };
+})();
+"""
+
+
+def build_config():
+    live = ROOT / "scratch" / "live-config.json"
+    if live.exists():
+        cfg = json.loads(live.read_text())
+    else:
+        src = (ROOT / "scratch" / "check_studio_library_picker.py").read_text()
+        m = re.search(r"FIXTURE_CONFIG_JSON = r'''(.*?)'''", src, re.S)
+        assert m, "config fixture not found"
+        cfg = json.loads(m.group(1))
+    cfg["turnstile_site_key"] = TEST_SITE_KEY
+    return json.dumps(cfg)
+
+
+DRIVER = r"""
+import { createRequire } from 'module';
+import { readFileSync, readdirSync, existsSync } from 'fs';
+import { join } from 'path';
+const require = createRequire(join(process.argv[3], '/'));
+const { chromium } = require('playwright-core');
+const DIR = process.argv[2];
+const SHOTS = process.argv[4];
+const CINEMATIC = process.argv[5];
+const shell = readFileSync(join(DIR, 'shell.html'), 'utf8');
+const config = readFileSync(join(DIR, 'config.json'), 'utf8');
+const assets = {};
+for (const f of readdirSync(DIR)) {
+  if (f.endsWith('.js') || f.endsWith('.css')) {
+    assets[f] = readFileSync(join(DIR, f));
+  }
+}
+const ME = {
+  email: 'owner@example.com', display_name: 'Owner',
+  auth_provider: 'email', verified: true, plan: 'creator',
+  paid_customer: true, is_owner: true, adult_confirmed: true,
+  access_surface: 'create', surface_label: 'Create', handle: '@owner',
+  avatar_url: '', gallery_opt_out: false, past_due: false,
+  plan_paid_via: null, np_subscription: false, np_funded_usd: null,
+  balance_cents: 99829, plan_renews: true, plan_cancel_at: null,
+  plan_ends_at: null, free_creates_left: 0, created_at: 1700000000,
+};
+const TS_STUB = readFileSync(process.argv[6], 'utf8');
+const fail = m => { console.log('MOBILE SIGNEDOUT PROOF FAIL ' + m); process.exit(1); };
+const ok = m => console.log('ok - ' + m);
+const MIME = { '.webp': 'image/webp', '.woff': 'font/woff', '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const browser = await chromium.launch();
+
+async function wire(page, signedIn) {
+  const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    const p = url.pathname;
+    if (url.hostname === 'challenges.cloudflare.com') {
+      if (p === '/turnstile/v0/api.js') return route.fulfill({ contentType: 'text/javascript', body: TS_STUB });
+      return route.fulfill({ status: 404, body: '' });
+    }
+    if (p === '/' || p === '') return route.fulfill({ contentType: 'text/html', body: shell });
+    if (p.startsWith('/cinematic/')) {
+      const name = p.split('/').pop();
+      if (assets[name]) return route.fulfill({ contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body: assets[name] });
+      const disk = join(CINEMATIC, name);
+      if (!p.includes('/logos/') && existsSync(disk)) {
+        const ext = name.slice(name.lastIndexOf('.'));
+        return route.fulfill({ contentType: MIME[ext] || 'application/octet-stream', body: readFileSync(disk) });
+      }
+      return route.fulfill({ status: 404, body: '' });
+    }
+    if (p === '/api/config') return route.fulfill({ contentType: 'application/json', body: config });
+    if (p === '/api/me') {
+      if (signedIn) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(ME) });
+      return route.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"no"}' });
+    }
+    if (p === '/api/jobs') return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ jobs: [], total_videos: 0, total_images: 0 }) });
+    if (p.startsWith('/api/')) return route.fulfill({ contentType: 'application/json', body: '{}' });
+    if (p === '/pricing' || p === '/gallery' || p === '/library') {
+      return route.fulfill({ contentType: 'text/html', body: '<html><body><h1>stub ' + p + '</h1></body></html>' });
+    }
+    return route.fulfill({ status: 404, body: '' });
+  });
+  return errs;
+}
+const box = (page, sel) => page.locator(sel).first().boundingBox();
+const vis = async (page, sel) => {
+  const el = page.locator(sel).first();
+  if (await el.count() !== 1) return false;
+  return el.isVisible();
+};
+
+// ---------- Guest phone ----------
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const errs = await wire(page, false);
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.mfx-hero', { timeout: 30000 });
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(1800);
+
+  if (!await vis(page, '#nav-burger')) fail('guest phone: hamburger not visible');
+  if (await vis(page, '#nav-pricing')) fail('guest phone: Pricing still in the bar');
+  if (await vis(page, '#lang-wrap')) fail('guest phone: language still in the bar');
+  if (!await vis(page, '#nav-get-started')) fail('guest phone: Get started missing from the bar');
+  ok('guest phone header: logo, Get started, hamburger; language and Pricing behind the menu');
+
+  const btn = await box(page, '#nav-get-started');
+  const badge = await box(page, '#nav-pricing-badge');
+  if (!btn || !badge) fail('guest phone: Get started or badge has no box');
+  if (!(badge.y < btn.y + btn.height - 4 && badge.y + badge.height > btn.y - 2))
+    fail('guest phone: badge does not ride on the Get started button: ' + JSON.stringify({ btn, badge }));
+  if (!(badge.x + badge.width > btn.x + btn.width - 14))
+    fail('guest phone: badge is not at the button right edge: ' + JSON.stringify({ btn, badge }));
+  ok('guest phone: 5 FREE CLIPS badge rides on the Get started button ' + JSON.stringify(badge));
+
+  const pressed = await page.evaluate(() => {
+    const b = document.querySelector('#modes button[aria-pressed="true"]');
+    if (!b) return null;
+    const cs = getComputedStyle(b);
+    return { text: b.textContent.trim(), bg: cs.backgroundImage, color: cs.color };
+  });
+  if (!pressed) fail('guest phone: no pressed mode tab');
+  if (!/linear-gradient/.test(pressed.bg) || !/d6c6ff|184, 157, 255|b89dff/i.test(pressed.bg))
+    fail('guest phone: active mode tab is not the lavender gradient: ' + JSON.stringify(pressed));
+  if (pressed.color !== 'rgb(22, 14, 43)')
+    fail('guest phone: active mode tab text is not dark on lavender: ' + pressed.color);
+  ok('guest phone: active mode tab ' + pressed.text + ' is lavender with dark text');
+
+  const sky = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
+  if (!/day-sky\.webp/.test(sky)) fail('guest phone: backdrop is not the day sky: ' + sky);
+  ok('guest phone: daytime sky backdrop is live');
+
+  const cloud = await box(page, '#toolbar .primary.generate');
+  const card = await box(page, '#composer');
+  if (!cloud || !card) fail('guest phone: cloud or card has no box');
+  if (!(cloud.y > card.y + card.height - 6))
+    fail('guest phone: cloud is not under the card: ' + JSON.stringify({ cloud, card }));
+  if (Math.abs(cloud.width - card.width) > 26)
+    fail('guest phone: cloud does not span the card width: ' + JSON.stringify({ cloud, card }));
+  ok('guest phone: wide lavender cloud sits under the card ' + JSON.stringify(cloud));
+
+  // The bot check: rendered, below the extras row, and
+  // out of the first screenful.
+  let token = '';
+  for (let i = 0; i < 40 && !token; i++) {
+    token = await page.evaluate(() => {
+      const el = document.querySelector('#botcheck2 input[name="cf-turnstile-response"]');
+      return el ? el.value : '';
+    }).catch(() => '');
+    if (!token) await page.waitForTimeout(750);
+  }
+  const layout = await page.evaluate(() => {
+    const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY }; };
+    return { bot: r('.mfx-botchecks'), extras: r('#extras'), widget: !!document.querySelector('#botcheck2 [data-ts-stub]') };
+  });
+  if (!layout.widget) fail('guest phone: bot check widget never rendered into its container');
+  if (!layout.bot || !layout.extras) fail('guest phone: bot check or extras row missing');
+  if (!(layout.bot.top >= layout.extras.bottom - 2))
+    fail('guest phone: bot check is not below the extras row: ' + JSON.stringify(layout));
+  if (!(layout.bot.top >= 844))
+    fail('guest phone: bot check still inside the first screenful: top=' + layout.bot.top);
+  if (!token) fail('guest phone: bot check produced no token in its new position');
+  ok('guest phone: bot check renders below the extras row at y=' + Math.round(layout.bot.top)
+     + ' (first screenful ends at 844) and its token reads back, len=' + token.length);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: SHOTS + '/mobile-guest-first.png' });
+
+  await page.evaluate(() => document.querySelector('.mfx-botchecks').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: SHOTS + '/mobile-guest-botcheck.png' });
+
+  // Mode tabs switch and the composer stays alive.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('[data-action="mode:1"]').first().click();
+  await page.waitForTimeout(900);
+  const imgPressed = await page.evaluate(() =>
+    document.querySelector('#modes button[aria-pressed="true"]').textContent.trim());
+  if (!/Image/.test(imgPressed)) fail('guest phone: Image tab did not take the press: ' + imgPressed);
+  await page.screenshot({ path: SHOTS + '/mobile-guest-image-mode.png' });
+  await page.locator('[data-action="mode:2"]').first().click();
+  await page.waitForTimeout(900);
+  const audPressed = await page.evaluate(() =>
+    document.querySelector('#modes button[aria-pressed="true"]').textContent.trim());
+  if (!/Audio/.test(audPressed)) fail('guest phone: Audio tab did not take the press: ' + audPressed);
+  await page.locator('[data-action="mode:0"]').first().click();
+  await page.waitForTimeout(900);
+  ok('guest phone: mode tabs switch Video Image Audio and back');
+
+  // The model picker opens with rows.
+  await page.locator('[data-action="model"]').first().click();
+  await page.waitForTimeout(1100);
+  const rows = await page.locator('#results .row').count();
+  if (!rows) fail('guest phone: model picker opened with no rows');
+  await page.screenshot({ path: SHOTS + '/mobile-guest-picker.png' });
+  await page.locator('#sheet [data-action="close"]').first().click();
+  await page.waitForTimeout(500);
+  ok('guest phone: model picker opens with ' + rows + ' rows');
+
+  // The hamburger reaches language and Pricing.
+  await page.locator('#nav-burger').click();
+  await page.waitForTimeout(500);
+  if (!await page.evaluate(() => document.querySelector('header').classList.contains('mf-burger-open')))
+    fail('guest phone: hamburger did not open the menu');
+  if (!await vis(page, '#nav-pricing')) fail('guest phone: Pricing not reachable in the menu');
+  if (!await vis(page, '#lang-btn')) fail('guest phone: language not reachable in the menu');
+  if (!await vis(page, '#nav-signin')) fail('guest phone: sign in not reachable in the menu');
+  await page.screenshot({ path: SHOTS + '/mobile-guest-menu.png' });
+  await page.locator('#lang-btn').click();
+  await page.waitForTimeout(400);
+  if (!await vis(page, '#lang-menu')) fail('guest phone: language menu did not open inside the panel');
+  await page.locator('#lang-menu button[data-lang="es"]').click();
+  await page.waitForTimeout(500);
+  const langNow = await page.evaluate(() => document.documentElement.lang || document.querySelector('#nav-pricing-text').textContent);
+  ok('guest phone: language menu works inside the panel (pricing label now: ' + langNow + ')');
+  await page.locator('#nav-burger').click();
+  await page.waitForTimeout(400);
+  await page.locator('#nav-pricing').click();
+  await page.waitForURL('**/pricing', { timeout: 8000 });
+  ok('guest phone: Pricing in the menu lands on /pricing');
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(1200);
+
+  // Bottom tabs land where their names say.
+  await page.locator('.mf-bottomnav [data-mfnav="tab-clone"]').click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#clone-pane')) fail('guest phone: Clone bottom tab did not open the clone pane');
+  await page.locator('.mf-bottomnav [data-mfnav="tab-clip"]').click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#clip-pane')) fail('guest phone: Clip bottom tab did not open the clip pane');
+  await page.locator('.mf-bottomnav [data-mfnav="tab-create"]').click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#create-pane')) fail('guest phone: Create bottom tab did not open the create pane');
+  await page.locator('.mf-bottomnav a[href="/gallery"]').click();
+  await page.waitForURL('**/gallery', { timeout: 8000 });
+  await page.goBack();
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(800);
+  await page.locator('.mf-bottomnav a[href="/library"]').click();
+  await page.waitForURL('**/library', { timeout: 8000 });
+  ok('guest phone: bottom tabs land on Create, Clip, Clone, Gallery, Library');
+  if (errs.length) fail('guest phone page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// ---------- Signed in phone: unchanged ----------
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const errs = await wire(page, true);
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.mfx-hero', { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('profile').style.display !== 'none', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  if (await page.evaluate(() => document.body.classList.contains('mf-guest')))
+    fail('signed in phone: guest class leaked onto a signed in view');
+  if (await vis(page, '#nav-burger')) fail('signed in phone: hamburger shows for a signed in visitor');
+  const sky = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
+  if (!/sky-square\.webp/.test(sky)) fail('signed in phone: backdrop changed: ' + sky);
+  const pressed = await page.evaluate(() => {
+    const b = document.querySelector('#modes button[aria-pressed="true"]');
+    const cs = getComputedStyle(b);
+    return { bg: cs.backgroundImage, color: cs.color };
+  });
+  if (/linear-gradient\(105deg, rgb\(214, 198, 255\)/.test(pressed.bg))
+    fail('signed in phone: active mode tab took the guest lavender fill: ' + JSON.stringify(pressed));
+  await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
+  ok('signed in phone: no guest class, no hamburger, night sky, current composer look');
+  if (errs.length) fail('signed in phone page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// ---------- Guest desktop: unchanged ----------
+{
+  const page = await browser.newPage({ viewport: { width: 1363, height: 936 } });
+  const errs = await wire(page, false);
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  if (await vis(page, '#nav-burger')) fail('guest desktop: hamburger shows on desktop');
+  if (!await vis(page, '#nav-pricing')) fail('guest desktop: Pricing missing from the bar');
+  const btn = await box(page, '#nav-get-started');
+  const badge = await box(page, '#nav-pricing-badge');
+  if (!btn || !badge) fail('guest desktop: Get started or badge has no box');
+  if (!(badge.y >= btn.y + btn.height - 2))
+    fail('guest desktop: badge no longer hangs under Get started: ' + JSON.stringify({ btn, badge }));
+  const sky = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
+  if (!/sky\.webp/.test(sky) || /day-sky/.test(sky)) fail('guest desktop: backdrop changed: ' + sky);
+  await page.screenshot({ path: SHOTS + '/desktop-guest.png' });
+  ok('guest desktop: bar unchanged, badge hangs under Get started, night sky');
+  if (errs.length) fail('guest desktop page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+console.log('MOBILE SIGNEDOUT PROOF PASS');
+await browser.close();
+"""
+
+
+def main():
+    node = shutil.which("node")
+    if not node:
+        print("FAIL node is not available")
+        return 1
+    work = Path(tempfile.mkdtemp(prefix="mf-mobile-signedout-"))
+    (work / "shell.html").write_text(
+        app._split_studio_shell(app.APP_HTML, app.APP_ETAG))
+    for name, (body, _mt) in app._STUDIO_ASSETS.items():
+        (work / name).write_bytes(body)
+    (work / "config.json").write_text(build_config())
+    (work / "ts-stub.js").write_text(TS_STUB_JS)
+    PROOF_DIR.mkdir(parents=True, exist_ok=True)
+    driver = work / "mobile_signedout_driver.mjs"
+    driver.write_text(DRIVER)
+    run = subprocess.run(
+        [node, str(driver), str(work), str(ROOT / "webtests"),
+         str(PROOF_DIR), str(ROOT / "platform" / "cinematic"),
+         str(work / "ts-stub.js")],
+        capture_output=True, text=True, timeout=600)
+    out = run.stdout + run.stderr
+    print(out.strip()[-4000:])
+    if "MOBILE SIGNEDOUT PROOF PASS" not in out:
+        print("FAIL")
+        return 1
+    print("PASS mobile_signedout_proof ->", PROOF_DIR)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
