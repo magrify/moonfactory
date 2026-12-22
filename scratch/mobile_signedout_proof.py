@@ -225,13 +225,37 @@ const vis = async (page, sel) => {
   ok('guest phone: daytime sky backdrop is live');
 
   const cloud = await box(page, '#toolbar .primary.generate');
-  const card = await box(page, '#composer');
+  const card = await box(page, '#mainCard');
   if (!cloud || !card) fail('guest phone: cloud or card has no box');
   if (!(cloud.y > card.y + card.height - 6))
     fail('guest phone: cloud is not under the card: ' + JSON.stringify({ cloud, card }));
-  if (Math.abs(cloud.width - card.width) > 26)
-    fail('guest phone: cloud does not span the card width: ' + JSON.stringify({ cloud, card }));
-  ok('guest phone: wide lavender cloud sits under the card ' + JSON.stringify(cloud));
+  if (Math.abs(cloud.width - card.width) > 2)
+    fail('guest phone: cloud does not match the card width: ' + JSON.stringify({ cloud, card }));
+  if (Math.abs(cloud.height - cloud.width * 118 / 260) > 6)
+    fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
+  ok('guest phone: lavender cloud sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
+
+  const badgeT = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('#nav-pricing-badge')).transform);
+  if (badgeT !== 'none') fail('guest phone: badge is still rotated: ' + badgeT);
+  ok('guest phone: badge sits straight');
+
+  const fit = await page.evaluate((cardBox) => {
+    const bad = [];
+    const inside = (el, name) => {
+      const r = el.getBoundingClientRect();
+      if (r.left < cardBox.x - 1 || r.right > cardBox.x + cardBox.width + 1)
+        bad.push(name + ' ' + JSON.stringify({ l: r.left, r: r.right }));
+      if (el.scrollWidth > el.clientWidth + 1)
+        bad.push(name + ' text clipped');
+    };
+    document.querySelectorAll('#modes button').forEach(b => inside(b, 'mode tab ' + b.textContent.trim()));
+    inside(document.querySelector('#improve'), 'improve');
+    document.querySelectorAll('#strip .mini').forEach(c => inside(c, 'chip ' + c.textContent.trim()));
+    return bad;
+  }, card);
+  if (fit.length) fail('guest phone: composer rows spill past the card: ' + fit.join('; '));
+  ok('guest phone: tabs row, Enhance and every chip sit inside the card');
 
   // The bot check: rendered, below the extras row, and
   // out of the first screenful.

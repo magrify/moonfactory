@@ -700,10 +700,10 @@ check("body.mf-guest header.mf-burger-open nav:not(.mast-nav)"
       "{position:static" in SRC,
       "the open hamburger does not turn the right cluster "
       "into its dropdown panel")
-check("body.mf-guest #nav-pricing-badge{top:-9px;left:auto;"
-      "right:-6px;transform:rotate(-3deg)" in SRC,
-      "the badge does not ride on the Get started button "
-      "in the guest phone scope")
+check("body.mf-guest #nav-pricing-badge{top:-7px;left:auto;"
+      "right:10px;transform:none" in SRC,
+      "the badge does not sit straight on the Get started "
+      "button's top corner in the guest phone scope")
 check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh"
       in SRC and "url(/cinematic/day-sky.webp)" in SRC,
       "the guest phone backdrop is not the daytime sky scene")
@@ -717,11 +717,21 @@ check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
       "the active mode tab is not solid lavender with "
       "dark text in the guest phone scope")
 check("body.mf-guest .mfx-hero #toolbar .primary.generate "
-      "{ position: absolute;" in SRC
+      "{ position: absolute; left: 0; right: 0;" in SRC
       and "top: calc(100% + 18px)" in SRC
+      and "aspect-ratio: 260 / 118" in SRC
       and "background-size: 100% 100%" in SRC,
-      "the Generate cloud is not the wide bar under the "
-      "card in the guest phone scope")
+      "the Generate cloud is not the card width bar with "
+      "its artwork proportions kept in the guest phone scope")
+check("body.mf-guest .mfx-hero #modes { background: "
+      "rgba(255, 255, 255, .07);" in SRC
+      and "min-width: 0; flex: 1 1 auto; }" in SRC
+      and "body.mf-guest .mfx-hero #improve { flex: none; }"
+      in SRC
+      and "body.mf-guest .mfx-hero #strip { flex-wrap: wrap; "
+      "overflow: visible;" in SRC,
+      "the guest phone composer rows can still spill past "
+      "the card (modes row fixed, chips do not wrap)")
 check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
       and "body.mf-guest .mfx-hero .mfx-botchecks "
       "{ order: 4; margin-top: auto; }" in SRC,
