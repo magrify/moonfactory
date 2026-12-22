@@ -228,6 +228,76 @@ def main(argv):
         "status": r["statuses"],
         "priced_rows": int(r["priced_rows"] or 0),
     } for r in rows(inputs / "route_status.csv")]
+
+    # ---- OpenRouter 33 reconciliation (Dec 22, 2026) ---------------
+    # route_status.csv descends from expansion/final_inventory.csv,
+    # which never carried the 33 OpenRouter video-catalog routes.
+    # The audit's own inventory (inputs/inventory.jsonl route keys,
+    # 15,054 routes) DOES carry them, and outputs/quotes.csv prices
+    # every one (157 public-lead rows). The first registry build
+    # therefore landed at 15,021 routes; Jack caught the gap
+    # against the final inventory's 15,054. Reconcile here, from
+    # the inventory itself: every inventory route key missing from
+    # route_status.csv is restored with its endpoint preserved,
+    # its priced_rows counted from the quote table, and its
+    # provenance recorded. No endpoint is renamed and no identity
+    # is merged: inputs/aliases.csv carries no OpenRouter rows, so
+    # these endpoints have no documented alias forms; the same
+    # products' routes on other providers are sibling routes under
+    # the product record, not aliases, and stay separate.
+    inv_products = {}
+    inv_routes = {}
+    for line in (inputs / "inventory.jsonl").read_text().splitlines():
+        if not line.strip():
+            continue
+        prod = json.loads(line)
+        inv_products[prod["product_id"]] = prod
+        for prov in prod.get("providers", []):
+            for key in prov.get("route_keys", []):
+                inv_routes[key] = (prod["product_id"], prov)
+    quote_counts = {}
+    for r in rows(outputs / "quotes.csv"):
+        k = (r["provider"], r["endpoint_id"])
+        quote_counts[k] = quote_counts.get(k, 0) + 1
+    known = {r["key"] for r in routes}
+    reconciliation = []
+    for key in sorted(inv_routes):
+        if key in known:
+            continue
+        pid, prov = inv_routes[key]
+        prod = inv_products[pid]
+        siblings = sorted(
+            k for p in prod.get("providers", [])
+            for k in p.get("route_keys", []) if k != key)
+        row = {
+            "key": key,
+            "provider": prov["provider"],
+            "endpoint": prov["provider_id"],
+            "modalities": ";".join(prod.get("modes", [])),
+            "status": "listed",
+            "priced_rows": quote_counts.get(
+                (prov["provider"], prov["provider_id"]), 0),
+            "reconciled": "inventory_only",
+            "inventory_status": prov.get("route_status", ""),
+        }
+        routes.append(row)
+        reconciliation.append({
+            "route_key": key,
+            "product_id": pid,
+            "product_name": prod["canonical_name"],
+            "kind": prod["kind"],
+            "category": prod["category"],
+            "endpoint": prov["provider_id"],
+            "priced_rows": row["priced_rows"],
+            "inventory_status": prov.get("route_status", ""),
+            "aliases": [],
+            "alias_note": "inputs/aliases.csv carries no "
+                          "OpenRouter rows; the endpoint is the "
+                          "provider's catalog model id and has no "
+                          "documented alias form",
+            "sibling_routes_same_product": siblings,
+        })
+    routes.sort(key=lambda r: r["key"])
     (OUT / "routes.json").write_text(json.dumps(routes))
 
     # ---- quotes (evidence classes stay separate) -------------------
@@ -431,6 +501,19 @@ def main(argv):
         },
         "ranking": ranking,
         "main_candidates": main_candidates,
+        "openrouter_reconciliation": {
+            "count": len(reconciliation),
+            "note": "Routes present in the audit inventory "
+                    "(inputs/inventory.jsonl, 15,054 route keys) "
+                    "but absent from route_status.csv, restored "
+                    "Dec 22, 2026 so the registry matches the "
+                    "final inventory exactly. All 33 are "
+                    "OpenRouter video-catalog routes. Endpoints "
+                    "preserved verbatim; priced_rows counted "
+                    "from outputs/quotes.csv; no aliases exist "
+                    "for these endpoints in inputs/aliases.csv.",
+            "routes": reconciliation,
+        },
     }
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1))
     print(json.dumps(meta["counts"], indent=1))

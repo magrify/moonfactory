@@ -49,7 +49,25 @@ check("kinds classified",
 check("states classified",
       counts["by_state"] == {"proposed": 10351, "live": 841,
                              "branch_only": 74, "not_carried": 54})
-check("routes inventoried 15021", len(REG.routes) == 15021)
+check("routes inventoried 15054", len(REG.routes) == 15054)
+# OpenRouter 33 reconciliation (Dec 22, 2026): the audit's final
+# inventory carries 15,054 route keys; route_status.csv carried
+# only 15,021 because the 33 OpenRouter video-catalog routes
+# never entered expansion/final_inventory.csv. The builder now
+# restores them from inputs/inventory.jsonl, endpoints verbatim,
+# and meta.json records the reconciliation route by route.
+_recon = REG.meta["openrouter_reconciliation"]
+check("openrouter reconciliation records 33 routes",
+      _recon["count"] == 33 and
+      all(r["route_key"].startswith("OpenRouter::")
+          for r in _recon["routes"]))
+_route_keys = {r["key"] for r in REG.routes}
+check("every reconciled route is in the registry",
+      all(r["route_key"] in _route_keys for r in _recon["routes"]))
+check("reconciled routes carry priced quote rows",
+      all(r["priced_rows"] > 0 for r in _recon["routes"]))
+check("reconciled routes document aliases (none exist)",
+      all(r["aliases"] == [] for r in _recon["routes"]))
 check("quotes 5437, classes separate",
       len(REG.quotes) == 5437 and
       REG.meta["counts"]["quotes_by_class"] ==
