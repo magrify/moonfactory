@@ -56,6 +56,16 @@ Rules pinned here:
   backdrop (the Higgsfield pattern, Jack, 2026-12-22):
   the whole dialog inside one .auth-card of 480px at
   most, never a full page sprawl on the page background.
+- The card's centering is safe at any window height:
+  the backdrop is a flex column whose spacer pair
+  (#auth::before / #auth::after) splits the height the
+  card does not need and shrinks to nothing when the
+  card is taller than the window, so the card then
+  starts under the top padding and the backdrop
+  scrolls the rest into reach. The first pass centered
+  the card with margin:auto, which pushed its top
+  above the visible area on shorter windows and cut
+  off the Back row and the mark (Jack, 2026-12-22).
 - The FAQ sections are centered, contained columns:
   the studio section keeps its 760px measure with a
   centered heading (a stray brace in the starchart
@@ -531,6 +541,19 @@ check("max-width:480px" in card_css
       and "background:var(--card)" in card_css
       and "border-radius:24px" in card_css,
       "the sign in card lost its contained card styling")
+check("flex-direction:column" in auth_css,
+      "the sign in backdrop is not a flex column, so a card "
+      "taller than the window can still center its top out "
+      "of reach")
+spacer_css = css_rule("#auth::before,#auth::after")
+check('content:""' in spacer_css and "flex:1 0 0" in spacer_css,
+      "the sign in backdrop lost the spacer pair that keeps "
+      "a tall card's top inside the visible area")
+check("margin:0 auto" in card_css and "flex:none" in card_css
+      and "margin:auto" not in card_css,
+      "the sign in card centers itself with margin auto "
+      "again, which pushes its top above the visible area "
+      "on short windows")
 check("#auth>*{max-width:460px" not in SRC,
       "the old per child 460px column rule is back on the sign in panel")
 auth_block = app.APP_HTML.split('<div id="auth"', 1)[1].split(

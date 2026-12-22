@@ -45079,9 +45079,25 @@ _CSS = """
      it. The brand lockup (.logo, the header's component)
      stays directly over the heading, both centered in the
      card. Closing or completing sign in returns to the
-     studio exactly as it was. */
-  #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:rgba(5,5,10,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);overflow-y:auto;padding:28px 16px;display:flex}
-  .auth-card{margin:auto;width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 30px 24px;box-shadow:0 34px 90px rgba(0,0,0,.62)}
+     studio exactly as it was.
+     Positioning (Jack, 2026-12-22, second pass): the
+     card used to center itself with margin:auto inside
+     the scrolling flex backdrop. That centering is
+     unsafe — a card taller than the window overflowed
+     the top of the backdrop, and the scroller cannot
+     reach above its own start, so the Back row and the
+     brand lockup were cut off and unreachable on
+     shorter windows. The backdrop is now a flex column
+     whose two spacer pseudo elements split whatever
+     height the card does not need (the card sits
+     centered when it fits) and shrink to nothing when
+     it does not, so the card then starts right under
+     the top padding and the backdrop scrolls the rest
+     into reach. The card's top is never above the
+     visible area at any window height. */
+  #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:rgba(5,5,10,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);overflow-y:auto;padding:28px 16px;display:flex;flex-direction:column}
+  #auth::before,#auth::after{content:"";flex:1 0 0}
+  .auth-card{margin:0 auto;flex:none;width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 30px 24px;box-shadow:0 34px 90px rgba(0,0,0,.62)}
   .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
   .auth-back-row{margin:0 0 4px;display:flex}
   .auth-back-btn{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:6px 8px 6px 2px;border-radius:9px}
