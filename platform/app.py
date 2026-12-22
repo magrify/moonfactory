@@ -45056,8 +45056,13 @@ _CSS = """
      free clips badge moves from Pricing to Get started,
      whose label now lives in its own span so the language
      swap cannot wipe the badge. */
-  #nav-pricing{color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;padding:8px 14px;background:transparent;border:0;border-radius:0}
-  #nav-pricing:hover{color:#fff;background:transparent}
+  /* Pricing restyle (Jack, 2026-12-22, supersedes the
+     plain text above): Pricing wears the same fill and
+     style as the language and account buttons — the
+     dark translucent treatment, sized for its word. It
+     stays the word Pricing only: no icon, no badge. */
+  #nav-pricing{height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.03);color:var(--ink);text-decoration:none;font-weight:600;font-size:14.5px;display:inline-flex;align-items:center;justify-content:center;padding:0 14px;cursor:pointer;transition:background .15s}
+  #nav-pricing:hover{background:rgba(255,255,255,.06)}
   .price-badge{position:absolute;left:50%;top:100%;transform:translateX(-50%) rotate(-3deg);margin-top:1px;background:#ff4d8d;color:#fff;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:5px;white-space:nowrap;pointer-events:none;line-height:1.3}
   .get-started-btn{position:relative;padding:9px 18px;font-size:14.5px;border-radius:12px}
   .profile-icon-btn{width:38px;height:38px;border-radius:12px;border:0;background:rgba(255,255,255,.03);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;transition:background .15s}

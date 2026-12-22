@@ -85,7 +85,8 @@ const measure = async (page, ids) => page.evaluate((ids) => {
   ok(m['lang-btn'].bg === m['nav-signin'].bg && m['lang-btn'].radius === m['nav-signin'].radius,
      'signed out: account icon does not match language button');
   ok(m['nav-pricing'].borderTop === '0px', 'signed out: Pricing border ' + m['nav-pricing'].borderTop);
-  ok(m['nav-pricing'].bg === 'rgba(0, 0, 0, 0)', 'signed out: Pricing fill ' + m['nav-pricing'].bg);
+  ok(m['nav-pricing'].bg === 'rgba(255, 255, 255, 0.03)', 'signed out: Pricing fill ' + m['nav-pricing'].bg);
+  ok(m['nav-pricing'].radius === '12px', 'signed out: Pricing radius ' + m['nav-pricing'].radius);
   ok(m['nav-get-started'].position === 'relative', 'signed out: Get started not positioned for the badge');
   const badgeParent = await page.evaluate(() =>
     document.getElementById('nav-pricing-badge').closest('button, a')?.id);

@@ -15,9 +15,13 @@ Rules pinned here:
   wears the language button's own treatment: a 38px
   rounded square (border-radius 12px, no border) on the
   dark translucent fill rgba(255,255,255,.03) — never
-  the purple filled circle it shipped with. Pricing is
-  plain text: no border, no fill, resting or hovered.
-  The 5 FREE CLIPS badge rides on Get started (which is
+  the purple filled circle it shipped with. Pricing
+  wears that same treatment too (Jack, 2026-12-22,
+  superseding the plain text pass): the translucent
+  fill, the 12px radius, no border, the same hover —
+  sized for its word, which stays the word Pricing
+  only, no icon and no badge. The 5 FREE CLIPS badge
+  rides on Get started (which is
   position:relative to anchor it and stays a rectangle,
   border-radius 12px, not a pill), and the button's
   label lives in its own span so the language swap
@@ -156,10 +160,15 @@ check("position:relative" in css_rule(".get-started-btn"),
 check("border:0" in css_rule(".lang-btn"),
       "the language button still carries a border")
 _pricing_rule = css_rule("#nav-pricing")
-check("border:1px" not in _pricing_rule
+check("background:rgba(255,255,255,.03)" in _pricing_rule
+      and "border-radius:12px" in _pricing_rule
       and "border:0" in _pricing_rule
-      and "background:transparent" in _pricing_rule,
-      "Pricing still carries a border or a fill")
+      and "height:38px" in _pricing_rule
+      and "background:transparent" not in _pricing_rule,
+      "Pricing does not wear the language and account button fill")
+check("background:rgba(255,255,255,.06)"
+      in css_rule("#nav-pricing:hover"),
+      "Pricing hover does not match the language and account buttons")
 
 # ---------------------------------------------------------------
 # The reorder itself (Jack, 2026-12-22): language, then
