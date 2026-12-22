@@ -712,6 +712,56 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # above fal at 720p and 1080p.
     "flux3_video": {"720p": 17.0, "1080p": 29.0, "2K": 32.0,
                     "4K": 47.0},
+    # LTX 2.3 via fal (2026-12-22, registry integration; fal's
+    # own docs for fal-ai/ltx-2.3, read 2026-12-22): per second
+    # by tier, 1080p $0.08, 1440p $0.16, 2160p $0.32; the 2K
+    # and 4K customer labels map to fal's 1440p and 2160p in
+    # the submit payload, like the FLUX lanes.
+    "ltx23": {"1080p": 8.0, "2K": 16.0, "4K": 32.0},
+    # FramePack via fal (2026-12-22, registry integration;
+    # fal's own docs for fal-ai/framepack, read 2026-12-22):
+    # $0.0333 per second at 480p, 720p at 1.5 times that; the
+    # row carries the exact 720p figure, never below raw.
+    # Resolution fix (2026-12-22): fal's schema carries a
+    # resolution field (480p default) and the submit payload
+    # now sends the pick, so the tiers differ in the request
+    # exactly as fal prices them.
+    "framepack": {"480p": 3.33, "720p": 5.0},
+    # Mischief 1 via fal (2026-12-22, registry integration;
+    # fal's own docs for tbc/mischief-1/image-to-video, read
+    # 2026-12-22): per second by tier, 480p $0.005, 720p $0.01,
+    # 3 and 5 second clips only. Resolution fix (2026-12-22):
+    # the tiers are fal's genuine per-tier prices and the
+    # submit payload now sends the pick, so the tiers differ
+    # in the request exactly as fal prices them.
+    "mischief1": {"480p": 0.5, "720p": 1.0},
+    # Defect-fix expansion lanes via fal (2026-12-22; fal's
+    # own endpoint docs, read 2026-12-22). Every rate is
+    # fal's list price per second at read time.
+    # Grok Imagine Video: 480p $0.05, 720p $0.07; image mode
+    # adds a $0.002 image input fee, below cent rounding and
+    # not modelled here.
+    # LongCat Video: 480p $0.025, 720p $0.04 (the 720p figure
+    # is fal's own pricing line; the 480p figure is the
+    # audit's captured fal rate for the 480p endpoint).
+    "longcat_video": {"480p": 2.5, "720p": 4.0},
+    # LongCat Video Distilled: 480p $0.005, 720p $0.01 (the
+    # audit's captured fal rates for the distilled endpoints).
+    "longcat_video_distilled": {"480p": 0.5, "720p": 1.0},
+    # LTX 2.3 Fast: 1080p $0.06, 1440p $0.12, 2160p $0.24;
+    # the 2K and 4K labels map like the base lane.
+    "ltx23_fast": {"1080p": 6.0, "2K": 12.0, "4K": 24.0},
+    # FLUX 3 Max: 720p $0.17, 1080p $0.29, 2K $0.40, 4K $0.80.
+    "flux3_max": {"720p": 17.0, "1080p": 29.0, "2K": 40.0,
+                  "4K": 80.0},
+    # MiniMax Hailuo 02 Standard: $0.045. The endpoint
+    # renders at 768p, sold as the platform's 720p tier like
+    # every other 768p lane on the shelf. Pro (1080p): $0.08
+    # (the audit's captured fal rate for the pro endpoints;
+    # the standard endpoint's own docs carry the family
+    # schema).
+    "hailuo02": {"720p": 4.5},
+    "hailuo02_pro": {"1080p": 8.0},
     # Wan 3.0 Omni Reference via fal (fal's own model file
     # for alibaba/wan-3.0/reference-to-video, read
     # 2026-12-18): per second by tier; reference video
@@ -1526,6 +1576,17 @@ MODEL_RESOLUTIONS = {
     "seedance25_flash_omni": ("480p", "720p"),
     "omni10": ("720p",),
     "flux3_video": ("720p", "1080p", "2K", "4K"),
+    # Registry integration lanes (2026-12-22): the sizes each
+    # model really makes on its fal route.
+    "ltx23": ("1080p", "2K", "4K"),
+    "framepack": ("480p", "720p"),
+    "mischief1": ("480p", "720p"),
+    "longcat_video": ("480p", "720p"),
+    "longcat_video_distilled": ("480p", "720p"),
+    "ltx23_fast": ("1080p", "2K", "4K"),
+    "flux3_max": ("720p", "1080p", "2K", "4K"),
+    "hailuo02": ("720p",),
+    "hailuo02_pro": ("1080p",),
     "wan3_omni_ref": ("480p", "720p", "1080p"),
     "kling_o3_vref": ("720p",),
     "happyhorse_ref": ("720p", "1080p"),

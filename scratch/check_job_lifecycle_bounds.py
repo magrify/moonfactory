@@ -42,8 +42,14 @@ class HTTPException(Exception):
 
 
 NOW = [1_000_000.0]
+sys.path.insert(0, str(ROOT / "platform"))
+import registry_bridge  # noqa: E402
+# Dec 22, 2026: _chain_segment_done stamps the registry's
+# shadow decision before submitting the next segment; the
+# extracted functions read the bridge from their globals.
 g = {"HTTPException": HTTPException, "_now": lambda: NOW[0],
      "pysecrets": pysecrets, "Path": Path,
+     "registry_bridge": registry_bridge,
      "jobs": {}, "meta": {}}
 for name in ("_poll_limit_for", "_poll_bound_start",
              "_poll_final_signature", "mirror_status",

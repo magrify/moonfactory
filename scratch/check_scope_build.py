@@ -158,9 +158,12 @@ for mid in app.PER_SECOND_MODELS:
         check(res in rates, f"{mid} missing a rate for {res}")
 
 # --- video shelf count ------------------------------------------------
-check(len(app.MODELS) == 109,
-      "video shelf has 109 models (nine YouArt gap lanes "
-      "added 2026-12-18; was 100)")
+# Shelf pin updated Dec 22, 2026: three registry integration
+# lanes joined; was 109.
+check(len(app.MODELS) == 118,
+      "video shelf has 118 models (duplicate-label resolution "
+      "removed grok_imagine and gemini_omni_flash as lanes "
+      "2026-12-22; was 120)")
 
 # --- image shelf (item 1) ------------------------------------------
 check(len(pricing.IMAGE_LANES) == 74,

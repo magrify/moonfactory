@@ -357,7 +357,12 @@ for body in ({"prompt": "a moon"},
           f"valid image body refused: {body}")
 refuses(lambda: image_params({"prompt": "a moon", "image_size": "1K"}),
         "pick an image model", "a size with no image model")
-check("_image_params(body)" in fn("quote_image_core")
+# Pin updated Dec 22, 2026: the image quote's base core is
+# _quote_image_core_base since the registry integration
+# wrapped quote_image_core; the shared-params call lives
+# there now, and the wrapper adds no params handling of its
+# own.
+check("_image_params(body)" in fn("_quote_image_core_base")
       and "_image_params(body)" in fn("create_image_core"),
       "image quote and create left the shared params")
 
@@ -828,7 +833,20 @@ check(app._silent_captions("wan2.2", True, None)
 native_audio = [model["id"] for model in app.MODELS
                 if not app.lane_audio(model["id"])["native_speech"]
                 and app.lane_audio(model["id"])["native_audio"]]
-check(native_audio == ["kling26_motion", "kling3_motion",
+# Pin updated Dec 22, 2026: the registry integration added
+# LTX 2.3, a native-audio lane with no speech claim, ahead of
+# the Kling motion lanes in MODELS order.
+# Pin updated Dec 22, 2026 (defect-fix expansion): Grok
+# Imagine Video, LTX 2.3 Fast, FLUX 3 Max and Gemini Omni
+# Flash joined the native-audio lanes in MODELS order.
+# Pin updated Dec 22, 2026 (second defect-fix pass): the
+# duplicate-label resolution removed grok_imagine and
+# gemini_omni_flash as lanes (their fal routes compete
+# inside the grok and omni12 lanes), so they leave this
+# list; the surviving lanes' audio records are unchanged.
+check(native_audio == ["ltx23", "ltx23_fast",
+                       "flux3_max",
+                       "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",
                        "kling_o3", "kling_o3_pro",

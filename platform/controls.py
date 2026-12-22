@@ -444,6 +444,27 @@ VIDEO_CONTROLS = {
                "inputs": {"end_frame": True,
                           "references": ("videos",)}},
     "flux3_video": {"controls": (_sound("fal"),), "inputs": {}},
+    # Registry integration lanes (2026-12-22): LTX 2.3 carries
+    # the fal sound toggle and takes an end frame beside its
+    # start frame; FramePack and Mischief 1 are start-frame
+    # lanes whose fal schemas take a seed and nothing else.
+    "ltx23": {"controls": (_sound("fal"),),
+              "inputs": {"end_frame": True}},
+    "framepack": {"controls": (_seed("fal"),), "inputs": {}},
+    "mischief1": {"controls": (_seed("fal"),), "inputs": {}},
+    # Defect-fix expansion lanes (2026-12-22): LTX 2.3 Fast
+    # and FLUX 3 Max carry the fal sound toggle; LongCat
+    # takes a seed; Grok Imagine Video, the Hailuo 02 pair
+    # and Gemini Omni Flash publish no seed or switch on
+    # their wired fal schemas, so they carry no controls.
+    # None of the six takes an end frame or references.
+    "longcat_video": {"controls": (_seed("fal"),), "inputs": {}},
+    "longcat_video_distilled": {"controls": (_seed("fal"),),
+                                "inputs": {}},
+    "ltx23_fast": {"controls": (_sound("fal"),), "inputs": {}},
+    "flux3_max": {"controls": (_sound("fal"),), "inputs": {}},
+    "hailuo02": {"controls": (), "inputs": {}},
+    "hailuo02_pro": {"controls": (), "inputs": {}},
     "wan3_omni_ref": {
         "controls": (_seed("fal"),),
         "inputs": {"references": ("images", "videos", "audios")}},

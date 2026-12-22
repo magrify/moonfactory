@@ -49,7 +49,11 @@ LOGOS = ROOT / "platform" / "cinematic" / "logos"
 disk = {p.name[:-len(".svg")]: p.read_bytes()
         for p in sorted(LOGOS.glob("*.svg"))}
 
-check(len(disk) == 43, f"43 logo files on disk ({len(disk)})")
+# The registry adds FramePack and the TBC mark for Mischief 1.
+new_marks = {"framepack", "tbc"}
+check(new_marks <= set(disk), "missing FramePack or TBC logo")
+check(len(set(disk) - new_marks) == 43,
+      f"expected 43 original marks plus FramePack and TBC, found {len(disk)} logos")
 check(set(app._LOGO_HASHED) == set(disk),
       "the hash map covers every logo on disk, no more, no less")
 bad = [stem for stem, body in disk.items()
@@ -135,7 +139,7 @@ try:
                 and "86400" in r.headers.get("cache-control", "")):
             wrong.append(stem)
     check(not wrong,
-          f"route serves all 43 hashed names byte-identical "
+          f"route serves all {len(disk)} hashed names byte-identical "
           f"with the day cache ({wrong})")
     r = client.get("/cinematic/logos/gemini.svg")
     check(r.status_code == 200 and r.content == disk["gemini"],

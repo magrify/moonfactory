@@ -1,0 +1,544 @@
+# Moonfactory permanent model registry and routing system
+
+December 22, 2026. Branch `registry-routing-2026-12-22`, built
+from main tip 662fc60. Implementation phase after the closed
+audit; built entirely from the final audit package and Jack's
+implementation handoff. **Nothing is activated: no merge, no
+deploy, no production change, no provider call, no spend.
+MODAL SPEND: NONE AUTHORIZED.**
+
+## What was added (the whole diff — purely additive)
+
+| File | What it is |
+|---|---|
+| `platform/provider_registry.py` | The registry + routing engine. Stdlib only, no Modal/FastAPI imports, so it runs and tests anywhere. |
+| `platform/build_provider_registry.py` | Offline builder that derives the registry data from the audit snapshot + handoff CSVs. Rebuild data there, never by hand. |
+| `platform/provider_registry_data/` | The built registry: `products.json`, `routes.json`, `quotes.json`, `lanes.json`, `channels.json`, `supplemental_routes.json`, `balances.json`, `meta.json`. |
+| `scratch/check_provider_registry.py` | Regression suite, simulated submissions only. 46 checks, all passing. |
+| `docs/provider-registry-routing-2026-12-22.md` | This file. |
+
+No existing file is modified. The studio's `platform/registry.py`
+(capability descriptions for the composer) is untouched; this is
+the provider/route layer beneath it that the audit's
+implementation plan named first.
+
+## What the registry holds
+
+- **11,320 catalog products, classified** — by record kind
+  (9,731 unique model builds, 932 quality tiers, 325 operation
+  records, 232 endpoint records, 69 non-model records, 17
+  workflows, 8 asset listings, 3 utilities, 3 admin endpoints)
+  and by owner state (841 live, 74 branch-only, 10,351 proposed,
+  54 not carried). A customer-facing model count may only be
+  derived from the 9,731 unique model builds; the audit's
+  "10,449 addable" figure was a mixed register (10,347 proposed
+  + 48 branch-only + 54 not carried), and the four proposed
+  records absent from that register are named through the
+  handoff's exception list (106 membership exceptions ingested).
+- **15,021 routes** inventoried with provider, endpoint,
+  modalities, and status.
+- **5,437 priced quotes with evidence classes kept separate**:
+  46 account quotes, 5,391 public leads. Code estimates live in
+  the lane code-cost table (with the 116 input-duration
+  corrections applied); actual charges are not in this build at
+  all. No class is ever merged into another.
+- **Per-revision lane dispatch** (204 main lanes, 233 branch
+  lanes), derived from each revision's own dispatch code fixture
+  at build time — never keyed by audit job numbers. The main-only
+  restored submit paths and the 44 restored branch paths are
+  applied to their own revisions. Every mode endpoint carries a
+  provenance tag (`dispatch_code`, `code_cost_record`, or
+  `unresolved`); an unresolved endpoint blocks any savings claim
+  for that mode.
+- **FrameHush channels** (14 records; #58/#60 structured with
+  capability vectors), **the five supplemental route records**
+  (SpicyAPI Kling 3.0 ×3, UnificAlly ElevenLabs TTS, UnificAlly
+  nano-banana), and the **funding snapshot** (runtime eligibility
+  seed only).
+
+## How routing decides
+
+`route_request()` takes a request in the exact shape that would
+be sent to an adapter (lane, revision, mode, resolution, audio,
+output/input seconds, reference kind, controls, output count,
+chars) and returns a decision:
+
+1. **Current route first.** The revision's dispatch endpoint is
+   resolved from its own code before any price is compared. A
+   missing endpoint (Vidu Q3's `novita::`) ends the matter: no
+   saving can be claimed.
+2. **Compatibility is strict.** A candidate must match on model,
+   operation, build, required inputs, controls, resolution,
+   sound, duration, and output count. Missing metadata makes it
+   *unverified* on that dimension, never assumed compatible.
+   A route that requires an image the request does not carry is
+   incompatible.
+3. **Pricing uses the captured shape**: per-second output-only,
+   per-second with a with-video rate (FrameHush #58; input
+   seconds free), BeatAPI-style input+output billing, VidLab's
+   reference formula `max(output + reference, ceil(ratio ×
+   output))` at the +video_input rate, per-image, per-1,000
+   characters, flat, and per-job minimums. An unknown input
+   billing shape with input seconds attached is unresolved,
+   never assumed free.
+4. **Same-endpoint parity.** A candidate that IS the current
+   dispatch endpoint is marked `same_endpoint` and can claim no
+   saving. This is the mechanism behind the handoff's corrected
+   branch numbers, reproduced in the data build: of the 44
+   restored branch rows, 40 carried cheaper flags before
+   restoration and 6 survive (the seedance25_unc text rows,
+   whose restored endpoint genuinely differs).
+5. **Evidence discipline.** Only a compatible, endpoint-resolved
+   **account quote** on an enabled route can be *recommended*.
+   Public leads are reported as leads, never switches. Code
+   estimates price the current route only.
+6. **Owner rules before ranking.** The standard Seedream 5.0
+   Pro lane is pinned (its uncensored twin ranks independently);
+   MAGI-2 is never chased; Meta Muse products (21, matched by
+   the `meta-muse-` catalog prefix) are legal-restricted and
+   never candidates; FrameHush #58/#60 are disabled candidates —
+   priced and reported, never recommended. Channel 60 excludes
+   first frames, frame pairs, edits, and extension, and its
+   video-mode jobs are quarantined until the operation is
+   established (a reference video is distinct from a video
+   edit). On both channels, an explicit audio on/off request is
+   unverified — the captured audio description is general and
+   the branch lane controls expose seed alone — so those
+   requests leave the channels ineligible until the payload is
+   demonstrated. The Wan 2.6 Flash text/video dispatch conflict
+   (the captured VidLab schema requires an image) is flagged on
+   every affected decision, never silently rerouted.
+7. **Funding is runtime-only.** Eligibility is a pure function
+   of the balances handed in: zero balance makes a route
+   runtime-ineligible for a job it cannot cover, billing not set
+   up blocks, a free allowance admits, an unknown balance does
+   not block. A top-up restores eligibility with the same
+   registry — no rebuild, no redeploy. Funding never removes a
+   registry entry.
+8. **Shadow mode only.** `selected` is always the current
+   dispatch route (fallback parity is structural: the suite
+   asserts it for every lane and mode on both revisions).
+   Passing `activation=True` raises. Activation is a separate,
+   future, owner-approved step.
+
+## Discrepancies resolved during implementation
+
+- **Branch savings collapse, reproduced.** Restoring the 44
+  branch dispatch paths drops their cheaper flags 40 → 6 within
+  the supplied rows (handoff's full rerun: branch flags 54 →
+  20, combined ranking 10 → 6). The four audit-package priority
+  entries that do not survive are exactly the same-endpoint
+  cases; the router now makes that class of false flag
+  impossible by construction.
+- **Catalog counts reconciled.** The 10,449 mixed register is
+  decomposed and classified (see above); the owner catalog's
+  10,351 proposed records are the inventory, with the four
+  register-absent records identified.
+- **FrameHush #58/#60 rates structured** from the Dec 22
+  signed-in capture (account rates, default group), superseding
+  the unattributed formatted-string rates: #58 720p $0.016/s,
+  1080p $0.069/s, with-video $0.032/$0.14, input seconds free;
+  #60 720p $0.05/s, 1080p $0.08/s, 4K $0.10/s, output seconds
+  only for every job shape.
+- **Per-revision truth.** The branch revision's own code
+  already dispatches Seedance 2.6/2.6 Flash to FrameHush #60/#58
+  while main dispatches to BeatAPI. The registry keeps the
+  revisions separate and scopes every ranking to one revision,
+  so neither fact contaminates the other.
+- **Seedream 5.0 Pro endpoint provenance.** The dispatch maps
+  leave the lane's endpoint blank; it is filled from the
+  code-cost dispatch record and tagged `code_cost_record`,
+  never silently treated as dispatch-code truth.
+
+## Remaining blockers
+
+1. **FrameHush #58/#60 audio payload** — branch controls expose
+   seed alone; until someone demonstrates generate_audio on/off
+   reaching the supported payload, both channels stay ineligible
+   for explicit audio requests (and disabled regardless).
+2. **Channel 60 video operation** — reference video vs edit is
+   unestablished; the six video-mode jobs stay quarantined.
+3. **Kling identity split** — SpicyAPI's `kling/3.0/*` routes
+   are recorded but price no job; the lane product is
+   `kling-v3` (ToAPIs). Owner left the split in place Dec 21.
+4. **Wan identity split** — `wan-2-6-flash` vs `wan2-6-flash`
+   stay separate products.
+5. **Wan 2.6 Flash dispatch conflict** — main routes text jobs
+   to a VidLab endpoint whose schema requires an image
+   (jobs j1201–j1204 class). Flagged by the router; the product
+   decision is the owner's.
+6. **Vidu Q3 endpoint** — main dispatch resolves to `novita::`
+   (no endpoint). No comparison is possible until the real
+   endpoint is established from code.
+7. **UnificAlly identity** — the signed-in account displays
+   magrifywebsites@gmail.com; records say the account was
+   created via GitHub under support@magrify.com; the OAuth
+   provider is unconfirmed. Its prices are public list only.
+8. **UnificAlly product splits** — ElevenLabs TTS prices are
+   captured but the lane dispatches under product
+   `tts-eleven-v3` while the inventory product is `elevenlabs`;
+   no evidence ties them. The nano-banana price row carries a
+   page-URL endpoint form that does not map to the inventory
+   route. Both stand as unmapped evidence, by design.
+9. **Unresolved lane endpoints** — 157 main and 169 branch
+   lane-mode endpoints could not be resolved from the dispatch
+   derivation; those modes can carry no savings claim until the
+   endpoints are established from code.
+10. **Uncosted picker lanes** — Hunyuan 1.5, LTX 2.5
+    Uncensored, Wan 2.2, Wan 2.2 Uncut have no code rate
+    anywhere; they stay listed and unpriced.
+11. **Snapshot expiry** — Wiro's 32 scheduled price rises take
+    effect Dec 23, 2026, 17:00 UTC; SpicyAPI/Wiro quotes are
+    snapshots with evidence dates. The engine does not yet drop
+    expired snapshots from ranking; the re-capture is scheduled
+    (WI-2), and expiry enforcement belongs with it.
+12. **Repo app test environment** — RESOLVED by the
+    integration pass (below): a pinned modal-venv inside the
+    worktree runs the app-level checks; the environment gap no
+    longer blocks verification.
+13. **Lab marks for the two new lanes** — the FramePack and
+    TBC marks in platform/cinematic/logos are simple
+    monograms drawn for this pass so the frontend lab
+    resolver covers both lanes. Genuine brand assets were
+    not in the repo and should replace the monograms when
+    sourced.
+14. **Final suite classification (Dec 22, 2026)** — of the
+    205 repo scratch checks plus the registry and journey
+    suites, every failure seen on this branch is either fixed
+    here or fails identically on pristine main 4726891 in
+    this environment. The 13 pre-existing failures on main:
+    cinematic_redesign, cross_container_claims, customer_copy,
+    default_models, footer_center, hashed_logos, legal_pages,
+    library_recent, oauth_dialog, qa_followup,
+    x_telegram_auth, and image_character_elements plus
+    mcp_preflight_audio_stale, whose harness gaps this branch
+    also repairs so both pass here. check_output_classifier
+    and check_poster_guarantee exceed the 120 second per
+    check budget in this VM on main and on this branch alike
+    (model files and onnxruntime are absent here); those are
+    environment limits, not regressions.
+
+## Application integration (Dec 22, 2026, second pass)
+
+Jack's verdict on the first pass: the foundation was built but
+nothing in the application used it. This pass wires the
+registry into the application itself, on this branch, with
+production activation still disabled.
+
+### OpenRouter 33 reconciliation
+
+The audit's final inventory holds 15,054 route keys; the first
+registry build held 15,021 because it built routes from
+route_status.csv, which descends from
+expansion/final_inventory.csv — a file that never carried the
+33 OpenRouter video-catalog routes. They exist only in
+inputs/inventory.jsonl (with the status text "listed in
+OpenRouter video catalog; priced in pricing_formulas.csv;
+route row absent from expansion/final_inventory.csv") and in
+the quote table (157 public-lead rows across 35 OpenRouter
+video endpoints; 155 of them belong to these 33 routes). The
+builder now reconciles from the inventory itself: every
+inventory route key missing from route_status.csv is restored
+with its endpoint verbatim, its priced_rows counted from the
+quote table, and its provenance recorded. The registry ends at
+15,054 routes, full parity. meta.json carries the
+reconciliation route by route (openrouter_reconciliation):
+alibaba/happyhorse-1.0, alibaba/happyhorse-1.1,
+alibaba/happywan, alibaba/happywan-prime, alibaba/wan-3.0,
+alibaba/wan-3.0-prime, black-forest-labs/flux-3-1-video,
+black-forest-labs/flux-3-video,
+black-forest-labs/flux-video-edit,
+black-forest-labs/flux-video-upscale, bytedance/seedance-2.0,
+bytedance/seedance-2.0-fast, bytedance/seedance-2.0-mini,
+bytedance/seedance-2.5, bytedance/seedance-2.5-flash,
+bytedance/seedance-2.6, google/veo-3.1, google/veo-3.1-fast,
+google/veo-3.1-lite, heygen/avatar-iv, heygen/heygen-avatar-6,
+heygen/heygen-avatar-6-turbo, heygen/heygen-video-1,
+meta/muse-video-2, minimax/hailuo-2.3, minimax/hailuo-3,
+minimax/hailuo-3-max, runway/aleph-2, runway/gen-4.5,
+tbc/mischief-1, x-ai/grok-imagine-video,
+x-ai/grok-imagine-video-1.5, x-ai/grok-imagine-video-1.5-lite.
+Aliases: inputs/aliases.csv carries no OpenRouter rows, so
+these endpoints have no documented alias forms; the same
+products' routes on other providers are recorded per route as
+sibling routes, never merged — identities stay separate. One
+data quirk preserved as found: the inventory's canonical name
+for runway/gen-4.5 is "runway-gen 4-5" (with a space).
+
+### The bridge: platform/registry_bridge.py
+
+A failure-tolerant bridge between the application and the
+engine. If the registry data cannot load, every bridge call
+returns None/empty and the application behaves exactly as it
+did without it; problems are recorded on the module, never
+raised into a customer request. It exposes shadow_decision
+(the router's decision for one validated request, built from
+the application's own _api_job_params output so the router
+judges the exact composition the job will run), picker_entry
+(the full registry record, server-side), picker_entry_served
+and customer_summary (the customer-safe projections below),
+lane_warnings (registry compatibility warnings), and
+catalog_summary. Activation is never requested:
+provider_registry raises on activation=True in this build.
+
+### What is wired where (platform/app.py unless named)
+
+- Imports and packaging: app.py imports registry_bridge; both
+  Modal images (the app image and the clip image) package
+  provider_registry.py, registry_bridge.py and
+  provider_registry_data/.
+- Picker (GET /api/config): every model entry carries the
+  registry's served record for its lane (category, state, the
+  mode names it carries, the owner rule that binds it), and
+  the payload carries a provider_registry summary (11,320
+  products, 15,054 routes, 5,437 quotes, posture shadow).
+- Pricing (GET /api/pricing): every per-second lane entry
+  carries the same served registry record; the payload
+  carries the same summary.
+- Quotes: the per-second quote (quote_job_core, behind both
+  /api/jobs/quote and /api/v1/quote), the image quote
+  (quote_image_core, wrapping _quote_image_core_base) and the
+  audio quote (quote_audio_core) each carry the router's
+  decision as a customer-safe summary (posture, whether a
+  cheaper compatible route exists, the saving, how many
+  candidates were considered, conflict count). The video quote
+  also carries registry_warnings when the registry knows a
+  conflict for the composition (the Wan 2.6 Flash text
+  dispatch is the live example).
+- Submission: create_api_job stamps the full shadow decision
+  on the job record before submit_api_job runs; chain segments
+  stamp their own decision in _chain_segment_done; image lane
+  creates stamp theirs in create_image_core. The stamp is
+  data: dispatch reads job["provider"] exactly as before, and
+  the decision's selected route is that route by construction
+  (fallback parity is structural, and the journeys check
+  asserts it).
+- Validation: _api_job_params stays authoritative; the
+  registry adds warnings alongside it, never instead of it.
+  New-lane validation uses the same machinery as every lane
+  (duration steps and bounds, start-image-required,
+  text/image-only, end-frame refusals).
+
+Customer-surface rule (enforced by check_controls_final's
+PRIVATE scan): served payloads never carry supplier names,
+endpoints, route keys or money internals. That is why quotes
+and picker entries carry projections, while full decisions
+live only on internal job records (public_job is an allowlist
+and does not pass them through).
+
+### Lanes added by this pass
+
+Three fal lanes the registry catalog held but the application
+did not sell, wired end to end (picker entry, pricing rows,
+controls entries, duration/resolution/aspect tables,
+validation sets, FAL_ENDPOINTS, submit branches marked
+PAYLOAD-UNVERIFIED, card taglines). Funding never gated them:
+fal's balance is a runtime fact, not an implementation one.
+
+- LTX 2.3 (ltx23): fal-ai/ltx-2.3 text and image endpoints;
+  $0.08/$0.16/$0.32 per second at 1080p/1440p/2160p (sold as
+  1080p/2K/4K); 6/8/10 second steps; native synchronized
+  audio through the sound toggle; end frame accepted;
+  prompt cap 5,000.
+- FramePack (framepack): fal-ai/framepack, image only;
+  $0.0333 per second at 480p, 720p at 1.5x; the schema counts
+  frames (30–900 at an implied 30 per second), sold as 1–30
+  whole seconds and submitted as num_frames = seconds x 30 —
+  the frame-rate arithmetic is the schema's own and is
+  recorded as an assumption in the submit branch; start image
+  required; prompt cap 500; silent.
+- Mischief 1 (mischief1): tbc/mischief-1/image-to-video;
+  $0.005/$0.01 per second at 480p/720p; 3 and 5 second steps
+  only; start image required; no aspect field (output follows
+  the frame); silent.
+
+The builder records the three in lanes.json as an integration
+overlay (207 main lanes) with endpoint_source "dispatch_code"
+and code-cost rows, and in meta.json under integration_lanes.
+Product states in products.json remain the audit's.
+
+### The parity merge
+
+Main moved while this branch was being built: the parity
+finishing pass merged at 4726891 (OAuth for Apple, ChatGPT,
+Microsoft and SSO gated on credentials, five-language
+coverage including settings labels and info pages, 184 model
+taglines, the Top Models arena, the Higgsfield-pattern
+footer, Characters). This branch merged main in (merge commit
+ac52db4, no conflicts) and keeps all of it: the three new
+lanes gained taglines to satisfy the finishing pass's rule
+that every lane carries one, and the registry projections
+were shaped so the finishing pass's customer-facing behavior
+is unchanged. Overlap for the eventual merge of this branch
+back to main: none outstanding — this branch already contains
+main.
+
+### Testing environment and simulated journeys
+
+modal-venv (inside the worktree, git-ignored by the repo's
+own rules) carries the production image's pinned set (Modal,
+fastapi[standard]==0.165.0, requests==2.34.2, stripe==17.1.0,
+pynacl==1.6.2, pillow==13.0.0, numpy==2.5.5); `import app`
+and every app-level check now run in this VM. Two stale pins
+that predated this work were repaired (the composer's
+dedupePickerList wrapper in check_draft_models and
+check_gemini_neon_lane). Two harness gaps the parity merge
+shipped were repaired the same way (OAuth helper stubs in
+check_controls_final; _extra_characters extraction in
+check_controls_images_a) — both failed identically on main
+4726891 itself.
+
+scratch/check_registry_integration_journeys.py drives the
+actual application cores (extracted from app.py, the repo's
+own harness pattern) through five journeys with the provider
+boundary stubbed: A) Seedance 2.6 Flash picker, quote and
+simulated BeatAPI submission with fallback parity and the
+disabled #58 candidate on the record; B) LTX 2.3 picker,
+quote and simulated fal submission with the wired payload;
+C) FramePack's start-image refusal and its num_frames
+submission; D) the Wan 2.6 Flash registry warning on a text
+quote; E) image and audio quotes carrying the summary, with
+the Seedream pin verified on the full server-side decision.
+
+## Defect fix pass (Dec 22, 2026, third pass)
+
+Jack's independent review of the integration commit found
+six defects. Each is fixed in the implementation, with a
+regression test that fails on the reviewed commit and passes
+here. MODAL SPEND: NONE AUTHORIZED; activation stays off;
+nothing here merges or deploys.
+
+1. **Incorrect routing (resolution dispatch).** The builder
+   recorded MODEL_PROVIDER_OVERRIDES but nothing resolved
+   them, so `current_route` named the lane's base provider at
+   every resolution. The builder now resolves per-mode
+   `resolution_routes` following app.py's own precedence
+   (mode override first, then the resolution override, then
+   the base provider), with endpoints from the dispatch maps
+   or, failing that, agreement in the code-cost table
+   (tagged; disagreement stays unresolved). The engine's
+   `current_route` takes the resolution and consults the
+   table. Enumeration on the registry's recorded mode basis:
+   80 (lane, mode, resolution) configurations per revision
+   across exactly 10 lanes (grok, kling4, ltx25,
+   minimax_h3_max, seedance2, veo3_fast, veo3_lite,
+   vidu_q3_mix, vidu_q4, wan25). Jack's exact cases hold:
+   Seedance 2.0 at 720p is UnificAlly
+   (bytedance/seedance-2.0-pro), Kling 4 at 4K is UnificAlly
+   (kuaishou/kling-4.0-video), Grok at 720p is ToAPIs
+   (grok-video-1.0). Endpoints for the override routes on
+   seedance2 480p (CometAPI), ltx25 (Kie), vidu_q4 1080p
+   (Vidu), vidu_q3_mix (Vidu), wan25 (Kie) and minimax_h3_max
+   720p (CometAPI) are not in the captured maps; the provider
+   attribution is correct and the endpoints stay unresolved,
+   which by the standing rule means no savings claim.
+2. **Incorrect cost estimates (duration scaling).** The
+   code-cost table keys one fixture shape per lane/mode/
+   resolution/audio with no duration dimension, and the
+   router quoted the fixture cost verbatim (LTX 2.3 read
+   $0.80 at 6, 8 and 10 seconds). The builder now derives
+   `per_second_usd` on every output-billed row (3,488-row
+   table audited: every output-billed row carries it, no
+   input-billed row does), and the router prices the current
+   route at the requested duration. LTX 2.3 at 1080p is
+   $0.48 / $0.64 / $0.80 for 6 / 8 / 10 seconds. Input-billed
+   fixtures at a mismatched shape price as not established
+   rather than scaling wrong.
+3. **Cheapest routing bug.** The recommendation picked the
+   cheapest compatible candidate without comparing it to the
+   current route, so a synthetic $80 account quote was
+   recommended over Seedance 2.6 Flash's $1.285 current
+   route. A recommendation now requires a strictly lower
+   price than the current route's; at or above it the
+   candidate is recorded `not_cheaper_than_current`, and
+   with no established current price it is
+   `saving_not_established`. The gate is a comparison, not a
+   block: a genuinely cheaper compatible quote is still
+   recommended (both directions are under test, with the
+   expensive candidate fully funded, per Jack's case).
+4. **Resolution pricing (FramePack, Mischief 1).** Both
+   lanes charged per-resolution rates while their payloads
+   carried no resolution, so identical payloads priced
+   differently and fal served its default tier. fal's own
+   endpoint docs (llms.txt, read 2026-12-22) settle it:
+   FramePack's schema carries `resolution` (480p default;
+   "720p generations cost 1.5x more than 480p generations")
+   and `aspect_ratio`, over a $0.0333 per second base;
+   Mischief 1's schema carries `resolution` (480p/720p,
+   default 720p) priced $0.005 / $0.01 per second. The
+   payloads now send the customer's pick, so the tiers
+   differ in the request exactly as fal prices them; the
+   recorded rates were fal's genuine tiers all along.
+   Journey C proves the two Mischief tiers now produce
+   different payloads and FramePack's carries its pick.
+5. **Audio integration gap.** `create_audio_core` never
+   stamped the routing decision. It now stamps the full
+   shadow decision before dispatch, built from the create
+   path's own prompt, references and controls, exactly as
+   the video and image paths stamp theirs. Journey F runs
+   the actual audio create core through the stubbed
+   boundary and reads the stamp off the stored job.
+6. **Registry integrity (whitespace).** The catalog CSVs
+   join providers and route keys with "; "; the builder
+   split without stripping, padding 3,751 of the 15,054
+   route keys and 1,283 provider names with a leading space,
+   and two charge units carried a trailing space. The
+   builder strips on split and normalizes charge units (the
+   engine's padded workaround entry is removed), and the
+   registry suite now fails on any whitespace-corrupted
+   reference and asserts every one of the 15,054 product
+   route keys resolves exactly to a route inventory key.
+
+**Catalog expansion.** Eight more fal lanes are wired end
+to end from fal's own endpoint docs (picker, pricing,
+controls, validation, submit payloads marked
+PAYLOAD-UNVERIFIED): Grok Imagine Video, LongCat Video,
+LongCat Video Distilled, LTX 2.3 Fast, FLUX 3 Max, MiniMax
+Hailuo 02, MiniMax Hailuo 02 Pro and Gemini Omni Flash.
+Main lanes 207 -> 215 in the registry; MODELS 112 -> 120 in
+the application. Wan 2.7 and PixVerse V6 were candidates and
+are deliberately not duplicated: the application already
+carries both (Kie and VidLab routes), so their fal routes
+compete as registry candidates. Hailuo 02's endpoint
+renders at 768p and is sold as the platform's 720p tier,
+the house convention for 768p lanes. Known unmodelled
+costs, recorded rather than hidden: Grok's $0.002 image
+input fee in image mode and Gemini Omni Flash's input
+tokens at $1.50 per million. The catalog pin checks
+(check_controls_final, check_controls_video_a,
+check_inapplicable_fields) were updated for the new lanes
+in their own documented pattern.
+
+## Tests
+
+`python3 scratch/check_provider_registry.py` — 91 checks, all
+passing, simulated submissions only: registry integrity and
+classification counts; the OpenRouter 33 reconciliation
+(15,054 routes, endpoints verbatim, priced rows present, no
+aliases documented); the integration-lane overlay (207 main
+lanes, LTX 2.3 / FramePack / Mischief 1 endpoints resolved
+from dispatch code, the LTX shadow decision selecting its fal
+route at the code price); fallback parity across every
+lane/mode on both revisions; BeatAPI preservation with
+FrameHush #58/#60 as disabled candidates at the captured
+prices; channel 60 exclusions and quarantine; channel 58
+with-video pricing; the audio-unverified rule; the Seedream
+pin and the uncensored lane's independence; MAGI-2 no-chase;
+the missing-endpoint and Wan-conflict rules; same-endpoint
+parity and the 44-row branch reproduction; zero-balance
+ineligibility and top-up restoration against the same
+registry; the input-billing shapes including the VidLab
+formula and its floor; missing-metadata and required-image
+discipline; public leads never becoming recommendations.
+
+`modal-venv/bin/python scratch/check_registry_integration_journeys.py`
+— the seven simulated customer journeys described above
+(A-E from the integration pass; F, the audio create stamp,
+and G, the eight expansion lanes, from this pass), all
+passing, zero spend.
+
+The repo's full scratch suite (218 check files) runs in
+modal-venv; the integration pass's final numbers are recorded
+in the delivery report for this branch. The two verify_*
+scripts the parity pass added are live-proof scripts against
+moonfactory.app and are not part of the offline suite.

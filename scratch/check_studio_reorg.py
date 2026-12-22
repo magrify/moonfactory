@@ -66,6 +66,7 @@ sys.path.insert(0, str(ROOT / "platform"))
 import controls  # noqa: E402
 import pricing  # noqa: E402
 import registry  # noqa: E402
+import registry_bridge  # noqa: E402
 
 failures = []
 
@@ -300,6 +301,7 @@ class FakeRequests:
 
 fake = FakeRequests()
 ns = {
+    "registry_bridge": registry_bridge,
     "pricing": pricing, "controls": controls, "registry": registry,
     "requests": fake, "jobs": jobs, "users": users,
     "json": json, "time": time, "uuid": uuid,

@@ -126,7 +126,33 @@ def finish(job, rec, user, settle=False):
     return job
 
 
+sys.path.insert(0, str(ROOT / "platform"))
+import registry_bridge  # noqa: E402
+
+
+def _assign(name):
+    for node in ast.walk(TREE):
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == name
+                for t in node.targets):
+            return node.value
+    raise AssertionError(name)
+
+
+# Dec 22, 2026 (second defect-fix pass): create_api_job refuses
+# the unproven lanes before any hold. The gate's own values are
+# read out of app.py so the harness can never drift from them;
+# the drama model (grok15) is not one of the unproven lanes.
+_UNPROVEN_CALL = _assign("UNPROVEN_LANES")
+UNPROVEN_LANES = frozenset(ast.literal_eval(_UNPROVEN_CALL.args[0]))
+UNPROVEN_LANES_OPEN = ast.literal_eval(_assign("UNPROVEN_LANES_OPEN"))
+
 ns = {
+    # Dec 22, 2026: create_api_job stamps the registry's shadow
+    # decision on the job record before dispatch.
+    "registry_bridge": registry_bridge,
+    "UNPROVEN_LANES": UNPROVEN_LANES,
+    "UNPROVEN_LANES_OPEN": UNPROVEN_LANES_OPEN,
     "jobs": jobs, "dramas": dramas, "users": users, "os": os,
     "json": json, "pysecrets": secrets, "threading": threading,
     "HTTPException": HTTPException, "JSONResponse": JSONResponse,

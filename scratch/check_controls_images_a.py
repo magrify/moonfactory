@@ -37,6 +37,10 @@ ns=dict(vars(app)); ns.update({
     "data":{"id":"t","taskId":"t"}}),
 })
 for n in ("_image_params","_image_reference_cap","_image_character",
+          # Dec 22, 2026: the parity Characters work routes the
+          # reference count through _extra_characters; extract
+          # it beside the functions that call it.
+          "_extra_characters",
           "_image_character_prompt","_image_reference_count",
           "_image_controls","_submit_provider_image"):
     exec(source_of(n),ns)
@@ -49,7 +53,13 @@ LANES=("nano_banana_21 nano_banana_3 nano_banana_pro nano_banana_2 "
  "flux2_klein4b flux1_schnell stock sdxl_ovh ugc_image1 house").split()
 check(controls.validate_schema() and len(LANES)==34
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
-check(len(controls.VIDEO_CONTROLS)==103,"video lanes preserved")
+# Pin updated Dec 22, 2026: the registry integration lanes
+# added three video control entries (103 -> 106).
+# Pin updated Dec 22, 2026 (defect-fix expansion): the eight
+# expansion lanes added eight more (106 -> 114).
+# Pin updated Dec 22, 2026 (second defect-fix pass): the
+# duplicate-label resolution removed two entries (114 -> 112).
+check(len(controls.VIDEO_CONTROLS)==112,"video lanes preserved")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
     check(not any(x in flat for x in ("submit","builder","beatapi","vidlab",

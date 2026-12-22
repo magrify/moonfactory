@@ -50,13 +50,31 @@ models = [m["id"] for m in app.MODELS]
 strict = set(controls.VIDEO_CONTROLS)
 hard = {"kling4", "pixverse_v7"}
 house = set(app.HOUSE_MODEL_PRICING_LANE)
-check(len(models) == 109 and len(set(models)) == 109, "video lane count")
-check(len(strict) == 103 and len(hard) == 2 and len(house) == 4,
+# Pins updated Dec 22, 2026: the registry integration lanes
+# (LTX 2.3, FramePack, Mischief 1) joined MODELS and
+# VIDEO_CONTROLS together, 109 -> 112 and 103 -> 106.
+# Pins updated Dec 22, 2026 (defect-fix expansion): eight
+# more fal lanes (Grok Imagine Video, LongCat Video and its
+# Distilled build, LTX 2.3 Fast, FLUX 3 Max, Hailuo 02 and
+# its Pro build, Gemini Omni Flash) joined the same way,
+# 112 -> 120 and 106 -> 114.
+# Pins updated Dec 22, 2026 (second defect-fix pass): the
+# duplicate-label resolution removed grok_imagine and
+# gemini_omni_flash as lanes (identity links on grok and
+# omni12 instead), 120 -> 118 and 114 -> 112.
+check(len(models) == 118 and len(set(models)) == 118, "video lane count")
+check(len(strict) == 112 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
       and not (hard & house), "a video lane is missed or counted twice")
-check(len(app.PER_SECOND_MODELS) == 105
+# Pin updated Dec 22, 2026: three registry integration lanes
+# joined the per-second shelf (105 -> 108).
+# Pin updated Dec 22, 2026 (defect-fix expansion): the eight
+# expansion lanes joined the per-second shelf too (108 -> 116).
+# Pin updated Dec 22, 2026 (second defect-fix pass): the two
+# duplicate-label lanes left the per-second shelf (116 -> 114).
+check(len(app.PER_SECOND_MODELS) == 114
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 74
@@ -100,6 +118,13 @@ ns.update({
     "rate_table": lambda: {"rates": rates, "updated_at": 0},
     "api_lane_state": lambda m, t=None: {"paused": m == "vidu_q2"},
     "_google_oauth_configured": lambda: False,
+    # Stubs added Dec 22, 2026: the parity finishing pass gave
+    # the served config Apple and OIDC provider entries; the
+    # extracted config calls these helpers, which live inside
+    # api() and are not module globals.
+    "_apple_configured": lambda: False,
+    "_oidc_provider": lambda name: None,
+    "_sso_label": lambda: "",
     "_x_oauth_configured": lambda: False,
     "_telegram_configured": lambda: False,
     "_telegram_bot_username": lambda: "",
@@ -125,11 +150,15 @@ for name in ("_refuse_unknown_fields",
              "_quote_for", "_image_params", "_image_reference_cap",
              "_image_character", "_image_character_prompt",
              "_image_reference_count", "_image_controls",
-             "_image_payment", "quote_image_core", "_clip_quote_for"):
+             "_image_payment", "quote_image_core",
+             # Dec 22, 2026: quote_image_core wraps the base core
+             # to attach the registry routing summary; the
+             # extracted wrapper needs the base beside it.
+             "_quote_image_core_base", "_clip_quote_for"):
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 109 and len(config["image_models"]) == 75,
+check(len(config["models"]) == 118 and len(config["image_models"]) == 75,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}
