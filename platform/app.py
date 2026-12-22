@@ -62067,6 +62067,16 @@ async function review() {
   if (x.drama) { dramaReview(); return; }
   syncScene();
   const stamp = ++reviewStamp;
+  // Library picks land on their file URL first and load
+  // their bytes in the background (hydrateLibraryItem);
+  // the create body built below reads those bytes, so a
+  // pick still loading finishes loading here, and one
+  // whose file cannot be loaded stops the review rather
+  // than sending an empty frame.
+  if (!await hydrateLibraryItems()) {
+    toast('That library file could not be loaded.');
+    return;
+  }
   const isMovie = mode === 0 && s.scenes && s.scenes.length > 0;
   const d = isMovie ? { kind: 'movie' } : buildDispatch();
   if (!d) return;
@@ -62870,6 +62880,62 @@ async function loadStudioJobs(seq) {
     ${!mine && !session ? btn('browse', 'Choose files', 'primary') : ''}
     </div>`);
 }
+// The bytes of a library pick (fix, 2026-12-22, second
+// pass): the create body reads an attached frame's data
+// URL, so a library item must hold its file's bytes
+// before a create fires. The pick used to fetch those
+// bytes BEFORE landing anything, so the click waited on
+// one full file read through the one web container —
+// queued behind the sheet's own thumbnail loads, which
+// are the same file endpoint — and for as long as that
+// took, the live sheet just sat open: no close, no
+// toast, nothing attached, a click that looked dead
+// (the 2026-12-22 live click-through, twice). The pick
+// now lands on the job's own file URL at once — the
+// strip's thumbnail reads that URL — and the bytes
+// follow in the background; review() awaits any item
+// still loading before the create body is built, and a
+// file that cannot be loaded stops the review instead
+// of sending an empty frame.
+function hydrateLibraryItem(item) {
+  if (!item || !item.url
+      || !item.url.startsWith('/api/jobs/')) {
+    return Promise.resolve(!!(item && item.dataUrl));
+  }
+  if (item.dataUrl) return Promise.resolve(true);
+  if (item.hydrating) return item.hydrating;
+  item.hydrating = (async () => {
+    try {
+      const r = await fetch(item.url);
+      if (!r.ok) throw new Error('load');
+      const blob = await r.blob();
+      item.dataUrl = await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(String(fr.result || ''));
+        fr.onerror = rej;
+        fr.readAsDataURL(blob);
+      });
+      return true;
+    } catch (e) {
+      item.hydrateFailed = true;
+      return false;
+    } finally {
+      item.hydrating = null;
+    }
+  })();
+  return item.hydrating;
+}
+async function hydrateLibraryItems() {
+  const pending = allItems().map(e => e.item).filter(it =>
+    it && !it.dataUrl && it.url
+    && it.url.startsWith('/api/jobs/'));
+  if (!pending.length) return true;
+  statusMsg('Loading your library file…');
+  const done = await Promise.all(
+    pending.map(it => hydrateLibraryItem(it)));
+  statusMsg('');
+  return done.every(Boolean);
+}
 async function pickStudioJob(j) {
   const kind = studioJobKind(j);
   const role = pickRole || studioRoleFor(kind, studioJobName(j));
@@ -62878,23 +62944,14 @@ async function pickStudioJob(j) {
     toast('Choose a compatible file and role.');
     return;
   }
-  let dataUrl = '';
-  try {
-    const r = await fetch('/api/jobs/' + j.id + '/file');
-    if (!r.ok) throw new Error('load');
-    const blob = await r.blob();
-    dataUrl = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result || ''));
-      fr.onerror = rej;
-      fr.readAsDataURL(blob);
-    });
-  } catch (e) { toast('That file could not be loaded.'); return; }
   const item = { name: studioJobName(j), kind, role,
-    url: '/api/jobs/' + j.id + '/file', dataUrl, note: '',
+    url: '/api/jobs/' + j.id + '/file', dataUrl: '', note: '',
     seconds: '' };
   closeSheet();
-  if (addItem(item)) draw();
+  if (addItem(item)) {
+    draw();
+    hydrateLibraryItem(item);
+  }
   else toast('Check the file type and limit for this model.');
 }
 function defaultVideoIdx() {
