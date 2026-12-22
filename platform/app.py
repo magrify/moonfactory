@@ -61903,10 +61903,88 @@ function restoreTemplate(b) {
 // ------------------------------------------------------------------
 // Events: one delegated handler, as in the reference.
 // ------------------------------------------------------------------
+let studioJobs = [];
+let studioSheetSeq = 0;
+function studioJobKind(j) {
+  if (j.kind === 'image') return 'image';
+  if (j.kind === 'audio') return 'audio';
+  if (['clip_job', 'edit_source', 'ec_character', 'voice_clone']
+      .includes(j.kind)) return '';
+  return 'video';
+}
+function studioJobName(j) {
+  const base = j.model || 'Library file';
+  return j.prompt ? base + ' · ' + j.prompt.slice(0, 60) : base;
+}
 function studioLibrary() {
-  openSheet('Studio library', `<div class="stack">${libraryFiles.length
-    ? libraryFiles.map((r, j) => btn('reuse:' + j, token(r) + esc(r.name), 'row')).join('')
-    : '<p>Choose a file on this device to add it to your session.</p>' + btn('browse', 'Choose files', 'primary')}</div>`);
+  // The Studio library sheet (fix, 2026-12-22): it used to
+  // list only the files added from this device in this
+  // session, so the media the user had already generated
+  // into their Moonfactory library never appeared and the
+  // button looked dead. It now reads the signed in user's
+  // own jobs from /api/jobs, the same owner scoped list
+  // behind the Library page, filtered to finished work
+  // whose kind fits the slot being filled, with the
+  // session files still listed below.
+  const seq = ++studioSheetSeq;
+  openSheet('Studio library', `<div class="stack">
+    <p class="hint">Loading your library…</p></div>`);
+  loadStudioJobs(seq);
+}
+async function loadStudioJobs(seq) {
+  let jobs = [], failed = false;
+  try {
+    const r = await api('/api/jobs');
+    jobs = (r.jobs || []).filter(j => j.status === 'done'
+      && studioJobKind(j));
+    if (pickRole) {
+      const want = roleKind(pickRole);
+      jobs = jobs.filter(j => studioJobKind(j) === want);
+    }
+  } catch (e) { failed = true; }
+  if (seq !== studioSheetSeq || !$('#sheet').open
+      || $('#sheetTitle').textContent !== 'Studio library') return;
+  studioJobs = jobs;
+  const mine = jobs.map((j, k) => btn('libjob:' + k,
+    token({ kind: studioJobKind(j),
+      url: '/api/jobs/' + j.id + '/file' })
+    + esc(studioJobName(j)), 'row')).join('');
+  const session = libraryFiles.map((r, j) =>
+    btn('reuse:' + j, token(r) + esc(r.name), 'row')).join('');
+  openSheet('Studio library', `<div class="stack">
+    ${mine || (failed
+      ? '<p>Sign in to see your library.</p>'
+      : '<p>Nothing in your library fits this slot yet.</p>')}
+    ${session}
+    ${!mine && !session ? btn('browse', 'Choose files', 'primary') : ''}
+    </div>`);
+}
+async function pickStudioJob(j) {
+  const kind = studioJobKind(j);
+  const role = pickRole
+    || (roles().find(r => r.kind === kind) || {}).name;
+  if (!role || roleKind(role) !== kind) {
+    toast('Choose a compatible file and role.');
+    return;
+  }
+  let dataUrl = '';
+  try {
+    const r = await fetch('/api/jobs/' + j.id + '/file');
+    if (!r.ok) throw new Error('load');
+    const blob = await r.blob();
+    dataUrl = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
+  } catch (e) { toast('That file could not be loaded.'); return; }
+  const item = { name: studioJobName(j), kind, role,
+    url: '/api/jobs/' + j.id + '/file', dataUrl, note: '',
+    seconds: '' };
+  closeSheet();
+  if (addItem(item)) draw();
+  else toast('Check the file type and limit for this model.');
 }
 function defaultVideoIdx() {
   const i = VIDEOS.findIndex(v => v.pid === 'seedance');
@@ -62007,6 +62085,11 @@ function mfxAction(a, b, d) {
     case 'undo': undoText(); break;
     case 'source': source(b); break;
     case 'assets': studioLibrary(); break;
+    case 'libjob': {
+      const j = studioJobs[i];
+      if (j) pickStudioJob(j);
+      break;
+    }
     case 'reuse': {
       const f = libraryFiles[i];
       if (!f) break;
