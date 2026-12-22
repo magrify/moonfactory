@@ -733,6 +733,48 @@ IMAGE_CONTROLS = {
                    "inputs": {"references": 14}, "prompt_max": 6000},
     "gpt_image2": {"controls": (), "inputs": {"references": 16},
                    "prompt_max": 20000},
+    # Catalog expansion wave 2 (2026-12-22): controls from
+    # each model's captured schema (fal's captured endpoint
+    # schemas). A control is wired only where the captured
+    # schema carries the field.
+    "ideogram_v3": {"controls": (
+        _seed("fal"), _negative("fal", 500),
+        _prompt_toggle("fal", "enable_prompt_expansion")),
+        "inputs": {}},
+    "ideogram_v2": {"controls": (
+        _seed("fal"), _negative("fal", 500),
+        _prompt_toggle("fal", "enable_prompt_expansion")),
+        "inputs": {}},
+    "ideogram_v2a": {"controls": (
+        _seed("fal"),
+        _prompt_toggle("fal", "enable_prompt_expansion")),
+        "inputs": {}},
+    "recraft_v3": {"controls": (), "inputs": {}},
+    "recraft_v41": {"controls": (), "inputs": {}},
+    "minimax_image01": {"controls": (
+        _prompt_toggle("fal", "prompt_optimizer"),), "inputs": {}},
+    "fibo2": {"controls": (_seed("fal"),), "inputs": {}},
+    "qwen_image1": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
+    "qwen_image_2512": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
+    "hidream_i1_full": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
+    "hidream_i1_fast": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
+    "hidream_o1": {"controls": (_seed("fal"),), "inputs": {}},
+    "ernie_image": {"controls": (
+        _seed("fal"), _negative("fal", 500),
+        _prompt_toggle("fal", "enable_prompt_expansion")),
+        "inputs": {}},
+    "ernie_image_turbo": {"controls": (
+        _seed("fal"), _negative("fal", 500),
+        _prompt_toggle("fal", "enable_prompt_expansion")),
+        "inputs": {}},
+    "sd35_large": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
+    "zimage_base": {"controls": (
+        _seed("fal"), _negative("fal", 500)), "inputs": {}},
     "gpt_image25_flare": {"controls": (), "inputs": {"references": 16},
                           "prompt_max": 20000},
     "gpt_image25_sunburst": {"controls": (), "inputs": {"references": 16},

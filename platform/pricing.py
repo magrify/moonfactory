@@ -4348,6 +4348,154 @@ IMAGE_LANES = {
         "ua_style": "flat",
         "raw_cents": {"square": 1.35},
     },
+    # Catalog expansion wave 2 (2026-12-22): sixteen image
+    # lanes wired from fal's captured endpoint schemas and
+    # prices (audit expansion/fal capabilities harvest of
+    # 2026-12-21). Every lane sits in UNPROVEN_LANES in
+    # app.py: listed and quotable, real submissions disabled
+    # until Jack authorizes them. Payloads
+    # PAYLOAD-UNVERIFIED until a proof job runs. GPT Image 1
+    # is NOT here: VidLab's captured catalog still lists it,
+    # but Jack ordered that lane removed on 2026-11-25
+    # because OpenAI shut the model down on 2026-10-23 (the
+    # removal is pinned in check_gpt_image1_retired.py), and
+    # a stale catalog listing does not revive it.
+    "ideogram_v3": {
+        # Ideogram V3 on fal (captured schema and price,
+        # 2026-12-21): a flat $0.03 per image at any size;
+        # the lane sells fal's square HD shape, sent as
+        # explicit dimensions like the GPT Image lanes.
+        "label": "Ideogram V3 · $$", "provider": "fal",
+        "endpoint": "fal-ai/ideogram/v3",
+        "raw_cents": {"1024x1024": 3.0},
+    },
+    "ideogram_v2": {
+        # Ideogram V2 on fal: a flat $0.08 per image; the
+        # schema takes an aspect_ratio and no size, so the
+        # size keys are the documented ratios themselves and
+        # the submit sends the pick as its aspect_ratio
+        # (the fal_aspect lane flag below in app.py).
+        "label": "Ideogram V2 · $$$", "provider": "fal",
+        "endpoint": "fal-ai/ideogram/v2",
+        "fal_aspect": True,
+        "raw_cents": {"1:1": 8.0, "16:9": 8.0, "9:16": 8.0,
+                      "4:3": 8.0, "3:4": 8.0, "3:2": 8.0,
+                      "2:3": 8.0, "16:10": 8.0, "10:16": 8.0,
+                      "3:1": 8.0, "1:3": 8.0},
+    },
+    "ideogram_v2a": {
+        # Ideogram V2A on fal: the faster V2 line, a flat
+        # $0.04 per image on the same aspect_ratio shape.
+        "label": "Ideogram V2A · $$$", "provider": "fal",
+        "endpoint": "fal-ai/ideogram/v2a",
+        "fal_aspect": True,
+        "raw_cents": {"1:1": 4.0, "16:9": 4.0, "9:16": 4.0,
+                      "4:3": 4.0, "3:4": 4.0, "3:2": 4.0,
+                      "2:3": 4.0, "16:10": 4.0, "10:16": 4.0,
+                      "3:1": 4.0, "1:3": 4.0},
+    },
+    "recraft_v3": {
+        # Recraft V3 on fal: a flat $0.04 per image; the
+        # schema's image_size takes explicit dimensions.
+        "label": "Recraft V3 · $$$", "provider": "fal",
+        "endpoint": "fal-ai/recraft/v3/text-to-image",
+        "raw_cents": {"1024x1024": 4.0},
+    },
+    "recraft_v41": {
+        # Recraft V4.1 on fal: a flat $0.035 per image on
+        # the same image_size shape as V3.
+        "label": "Recraft V4.1 · $$", "provider": "fal",
+        "endpoint": "fal-ai/recraft/v4.1/text-to-image",
+        "raw_cents": {"1024x1024": 3.5},
+    },
+    "minimax_image01": {
+        # MiniMax Image 01 on fal: a flat $0.01 per image;
+        # the schema takes an aspect_ratio and no size, so
+        # the size keys are its documented ratios.
+        "label": "MiniMax Image 01 · $", "provider": "fal",
+        "endpoint": "fal-ai/minimax/image-01",
+        "fal_aspect": True,
+        "raw_cents": {"1:1": 1.0, "16:9": 1.0, "9:16": 1.0,
+                      "4:3": 1.0, "3:4": 1.0, "3:2": 1.0,
+                      "2:3": 1.0, "21:9": 1.0},
+    },
+    "fibo2": {
+        # Bria FIBO 2 on fal (its generate endpoint): a flat
+        # $0.04 per image; the schema takes an aspect_ratio,
+        # so the size keys are the documented ratios the
+        # lane sells.
+        "label": "FIBO 2 · $$$", "provider": "fal",
+        "endpoint": "bria/fibo-2/generate",
+        "fal_aspect": True,
+        "raw_cents": {"1:1": 4.0, "16:9": 4.0, "9:16": 4.0,
+                      "4:3": 4.0, "3:4": 4.0, "3:2": 4.0,
+                      "2:3": 4.0, "21:9": 4.0},
+    },
+    # The per-megapixel fal lanes below sell one size,
+    # 1024x1024 (1.048576 megapixels), priced at the
+    # captured per-megapixel rate times the size's exact
+    # megapixels: the native per-megapixel formula,
+    # preserved exactly at the sold shape, and the submit
+    # sends the explicit dimensions fal bills on.
+    "qwen_image1": {
+        # Qwen Image (the original) on fal at $0.02 per
+        # megapixel (captured, 2026-12-21).
+        "label": "Qwen Image · $", "provider": "fal",
+        "endpoint": "fal-ai/qwen-image",
+        "raw_cents": {"1024x1024": 2.0972},
+    },
+    "qwen_image_2512": {
+        # Qwen Image 2512 on fal at $0.02 per megapixel.
+        "label": "Qwen Image 2512 · $", "provider": "fal",
+        "endpoint": "fal-ai/qwen-image-2512",
+        "raw_cents": {"1024x1024": 2.0972},
+    },
+    "hidream_i1_full": {
+        # HiDream I1 Full on fal at $0.05 per megapixel.
+        "label": "HiDream I1 Full · $$$", "provider": "fal",
+        "endpoint": "fal-ai/hidream-i1-full",
+        "raw_cents": {"1024x1024": 5.2429},
+    },
+    "hidream_i1_fast": {
+        # HiDream I1 Fast on fal at $0.01 per megapixel.
+        "label": "HiDream I1 Fast · $", "provider": "fal",
+        "endpoint": "fal-ai/hidream-i1-fast",
+        "raw_cents": {"1024x1024": 1.0486},
+    },
+    "hidream_o1": {
+        # HiDream O1 Image on fal at $0.01 per megapixel.
+        "label": "HiDream O1 · $", "provider": "fal",
+        "endpoint": "fal-ai/hidream-o1-image",
+        "raw_cents": {"1024x1024": 1.0486},
+    },
+    "ernie_image": {
+        # Baidu ERNIE Image on fal at $0.03 per megapixel.
+        "label": "ERNIE Image · $$", "provider": "fal",
+        "endpoint": "fal-ai/ernie-image",
+        "raw_cents": {"1024x1024": 3.1457},
+    },
+    "ernie_image_turbo": {
+        # Baidu ERNIE Image Turbo on fal at $0.01 per
+        # megapixel.
+        "label": "ERNIE Image Turbo · $", "provider": "fal",
+        "endpoint": "fal-ai/ernie-image/turbo",
+        "raw_cents": {"1024x1024": 1.0486},
+    },
+    "sd35_large": {
+        # Stable Diffusion 3.5 Large on fal at $0.065 per
+        # megapixel.
+        "label": "Stable Diffusion 3.5 Large · $$$",
+        "provider": "fal",
+        "endpoint": "fal-ai/stable-diffusion-v35-large",
+        "raw_cents": {"1024x1024": 6.8157},
+    },
+    "zimage_base": {
+        # Z-Image Base on fal at $0.01 per megapixel (the
+        # base build; the Turbo build rides its own lanes).
+        "label": "Z-Image Base · $", "provider": "fal",
+        "endpoint": "fal-ai/z-image/base",
+        "raw_cents": {"1024x1024": 1.0486},
+    },
 }
 
 
@@ -4548,6 +4696,35 @@ IMAGE_SIZE_LABELS = {
                                      "2K": "2048 x 2048"},
     "grok_imagine15_edit": {"match": "Same size as your image"},
     "ugc_image1": {"square": "Square"},
+    # Catalog expansion wave 2 (2026-12-22): the word keys
+    # name what the key chooses (a ratio on the fal_aspect
+    # lanes), and the pixel keys carry their dimensions.
+    "ideogram_v3": {"1024x1024": "1024 x 1024"},
+    "ideogram_v2": {"1:1": "1:1", "16:9": "16:9", "9:16": "9:16",
+                    "4:3": "4:3", "3:4": "3:4", "3:2": "3:2",
+                    "2:3": "2:3", "16:10": "16:10",
+                    "10:16": "10:16", "3:1": "3:1", "1:3": "1:3"},
+    "ideogram_v2a": {"1:1": "1:1", "16:9": "16:9", "9:16": "9:16",
+                     "4:3": "4:3", "3:4": "3:4", "3:2": "3:2",
+                     "2:3": "2:3", "16:10": "16:10",
+                     "10:16": "10:16", "3:1": "3:1", "1:3": "1:3"},
+    "recraft_v3": {"1024x1024": "1024 x 1024"},
+    "recraft_v41": {"1024x1024": "1024 x 1024"},
+    "minimax_image01": {"1:1": "1:1", "16:9": "16:9",
+                        "9:16": "9:16", "4:3": "4:3", "3:4": "3:4",
+                        "3:2": "3:2", "2:3": "2:3", "21:9": "21:9"},
+    "fibo2": {"1:1": "1:1", "16:9": "16:9", "9:16": "9:16",
+              "4:3": "4:3", "3:4": "3:4", "3:2": "3:2",
+              "2:3": "2:3", "21:9": "21:9"},
+    "qwen_image1": {"1024x1024": "1024 x 1024"},
+    "qwen_image_2512": {"1024x1024": "1024 x 1024"},
+    "hidream_i1_full": {"1024x1024": "1024 x 1024"},
+    "hidream_i1_fast": {"1024x1024": "1024 x 1024"},
+    "hidream_o1": {"1024x1024": "1024 x 1024"},
+    "ernie_image": {"1024x1024": "1024 x 1024"},
+    "ernie_image_turbo": {"1024x1024": "1024 x 1024"},
+    "sd35_large": {"1024x1024": "1024 x 1024"},
+    "zimage_base": {"1024x1024": "1024 x 1024"},
 }
 
 
