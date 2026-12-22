@@ -55,7 +55,9 @@ check(controls.validate_schema() and len(LANES)==34
       and set(LANES)<=set(controls.IMAGE_CONTROLS),"lanes")
 # Pin updated Dec 22, 2026: the registry integration lanes
 # added three video control entries (103 -> 106).
-check(len(controls.VIDEO_CONTROLS)==106,"video lanes preserved")
+# Pin updated Dec 22, 2026 (defect-fix expansion): the eight
+# expansion lanes added eight more (106 -> 114).
+check(len(controls.VIDEO_CONTROLS)==114,"video lanes preserved")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
     check(not any(x in flat for x in ("submit","builder","beatapi","vidlab",

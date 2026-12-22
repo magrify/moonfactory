@@ -836,7 +836,12 @@ native_audio = [model["id"] for model in app.MODELS
 # Pin updated Dec 22, 2026: the registry integration added
 # LTX 2.3, a native-audio lane with no speech claim, ahead of
 # the Kling motion lanes in MODELS order.
-check(native_audio == ["ltx23", "kling26_motion", "kling3_motion",
+# Pin updated Dec 22, 2026 (defect-fix expansion): Grok
+# Imagine Video, LTX 2.3 Fast, FLUX 3 Max and Gemini Omni
+# Flash joined the native-audio lanes in MODELS order.
+check(native_audio == ["ltx23", "grok_imagine", "ltx23_fast",
+                       "flux3_max", "gemini_omni_flash",
+                       "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",
                        "kling_o3", "kling_o3_pro",

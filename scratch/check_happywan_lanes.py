@@ -217,9 +217,10 @@ check(pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND.get("happywan")
 check('"happywan": "happywan-wan4",' in SRC,
       "FrameHush model id for happywan drifted")
 # Shelf pin updated Dec 22, 2026: three registry integration lanes joined; was 109.
-check(len(app.MODELS) == 112,
-      "the picker shelf holds 112 video models (three registry "
-      "integration lanes added 2026-12-22; was 109)")
+# Shelf pin updated Dec 22, 2026 (defect-fix expansion): eight more lanes joined; was 112.
+check(len(app.MODELS) == 120,
+      "the picker shelf holds 120 video models (eight "
+      "defect-fix expansion lanes added 2026-12-22; was 112)")
 
 est = pricing.per_second_estimate("happywan", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 60.1

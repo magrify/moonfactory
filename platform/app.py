@@ -5367,6 +5367,34 @@ VIDEO_ASPECTS = {
                   "reference": ()},
     "mischief1": {m: () for m in ("text", "image",
                                   "reference")},
+    # Defect-fix expansion lanes (2026-12-22), from each
+    # model's fal schema: Grok Imagine Video takes seven
+    # ratios in text mode and follows the frame in image
+    # mode (its auto default); LongCat takes 16:9, 9:16 and
+    # 1:1 in text mode and follows the frame in image mode;
+    # LTX 2.3 Fast mirrors LTX 2.3; FLUX 3 Max takes its
+    # seven ratios in text mode and follows the frame in
+    # image mode; the Hailuo 02 pair publishes no aspect
+    # field; Gemini Omni Flash takes 16:9 and 9:16 in text
+    # mode and follows the frame in image mode.
+    "grok_imagine": {"text": ("16:9", "4:3", "3:2", "1:1",
+                              "2:3", "3:4", "9:16"),
+                     "image": (), "reference": ()},
+    "longcat_video": {"text": ("16:9", "9:16", "1:1"),
+                      "image": (), "reference": ()},
+    "longcat_video_distilled": {"text": ("16:9", "9:16", "1:1"),
+                                "image": (), "reference": ()},
+    "ltx23_fast": {"text": ("16:9", "9:16"),
+                   "image": ("16:9", "9:16"),
+                   "reference": ()},
+    "flux3_max": {"text": ("21:9", "2:1", "16:9", "4:3", "1:1",
+                           "3:4", "9:16"),
+                  "image": (), "reference": ()},
+    "hailuo02": {m: () for m in ("text", "image", "reference")},
+    "hailuo02_pro": {m: () for m in ("text", "image",
+                                      "reference")},
+    "gemini_omni_flash": {"text": ("16:9", "9:16"),
+                          "image": (), "reference": ()},
     "wan3_omni_ref": {"text": (), "image": (),
                       "reference": _SIX_ASPECTS},
     "kling_o3_vref": {"text": (), "image": (),
@@ -5582,6 +5610,16 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     # publishes none, so the house cap stands.
     "ltx23": 5000,
     "framepack": 500,
+    # Defect-fix expansion lanes (2026-12-22): each fal
+    # schema's own published prompt limit (Grok Imagine
+    # Video 4,096 characters; LTX 2.3 Fast 5,000; Hailuo 02
+    # 2,000; Gemini Omni Flash 20,000). LongCat and FLUX 3
+    # Max publish none, so the house cap stands for them.
+    "grok_imagine": 4096,
+    "ltx23_fast": 5000,
+    "hailuo02": 2000,
+    "hailuo02_pro": 2000,
+    "gemini_omni_flash": 20000,
     # YouArt gap fill (2026-12-18): the Seedance Omni pair
     # and Omni Flash 1.0 publish the same 5,000 character
     # prompt room as their sibling lanes; Wan 3.0 Omni
@@ -5842,6 +5880,18 @@ MODELS = [
     # Mischief 1 (2026-12-22, registry integration): TBC's
     # image-to-video model on fal, 3 and 5 second clips.
     {"id": "mischief1", "label": "Mischief 1", "paid_only": True},
+    # Defect-fix expansion lanes (2026-12-22): eight more
+    # fal models wired end to end from fal's own endpoint
+    # docs, each under its own name. Payloads are
+    # PAYLOAD-UNVERIFIED until a proof job runs.
+    {"id": "grok_imagine", "label": "Grok Imagine Video", "paid_only": True},
+    {"id": "longcat_video", "label": "LongCat Video", "paid_only": True},
+    {"id": "longcat_video_distilled", "label": "LongCat Video Distilled", "paid_only": True},
+    {"id": "ltx23_fast", "label": "LTX 2.3 Fast", "paid_only": True},
+    {"id": "flux3_max", "label": "FLUX 3 Max", "paid_only": True},
+    {"id": "hailuo02", "label": "MiniMax Hailuo 02", "paid_only": True},
+    {"id": "hailuo02_pro", "label": "MiniMax Hailuo 02 Pro", "paid_only": True},
+    {"id": "gemini_omni_flash", "label": "Gemini Omni Flash", "paid_only": True},
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the reference endpoint sold as its own lane, the one
     # surface that takes reference videos for Wan 3.0.
@@ -6075,6 +6125,14 @@ MODEL_TAGLINES = {
     "ltx23": "LTX 2.3 video with synchronized sound made in the same pass.",
     "framepack": "Turns one still frame into a moving clip.",
     "mischief1": "Short clips from a single start frame, three or five seconds.",
+    "grok_imagine": "xAI's Grok Imagine Video with sound made in the same pass.",
+    "longcat_video": "Meituan's LongCat Video, built for long smooth clips.",
+    "longcat_video_distilled": "LongCat Video Distilled, the fast low cost build.",
+    "ltx23_fast": "LTX 2.3 Fast, the quicker LTX build with sound in the same pass.",
+    "flux3_max": "Black Forest Labs' strongest FLUX video model.",
+    "hailuo02": "MiniMax Hailuo 02 at 768p, six or ten second clips.",
+    "hailuo02_pro": "MiniMax Hailuo 02 Pro at 1080p, six second clips.",
+    "gemini_omni_flash": "Google's Gemini Omni Flash with native sound in the same pass.",
     "wan3_omni_ref": "Wan 3.0 shaped by your reference video, image and sound.",
     "wan_motion": "Your subject performs the motion from a reference video.",
     "kling26_motion": "A subject image follows the motion in your reference video.",
@@ -7077,6 +7135,9 @@ PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
     "flux3_video", "wan3_omni_ref", "ltx23", "framepack", "mischief1",
+    "grok_imagine", "longcat_video", "longcat_video_distilled",
+    "ltx23_fast", "flux3_max", "hailuo02", "hailuo02_pro",
+    "gemini_omni_flash",
     "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling45_preview", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "seedance26", "seedance26_flash", "veo3_lite", "omni12", "omni11", "hailuo23",
@@ -7172,6 +7233,16 @@ MODEL_PROVIDER = {
     "ltx23": "fal",
     "framepack": "fal",
     "mischief1": "fal",
+    # Defect-fix expansion lanes (2026-12-22): all eight ride
+    # fal endpoints, stated outright like every wired lane.
+    "grok_imagine": "fal",
+    "longcat_video": "fal",
+    "longcat_video_distilled": "fal",
+    "ltx23_fast": "fal",
+    "flux3_max": "fal",
+    "hailuo02": "fal",
+    "hailuo02_pro": "fal",
+    "gemini_omni_flash": "fal",
     "wan3_omni_ref": "fal",
     "seedance25_omni": "youart",
     "seedance25_flash_omni": "youart",
@@ -7575,6 +7646,28 @@ LANE_AUDIO = {
                   "note": "FramePack publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
     "mischief1": {"native_speech": False, "native_audio": False,
                   "note": "Mischief 1 publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    # Defect-fix expansion lanes (2026-12-22): Grok Imagine
+    # Video, LTX 2.3 Fast, FLUX 3 Max and Gemini Omni Flash
+    # make sound in the same pass on fal (the first three
+    # carry a sound switch on the wired route; Gemini's is
+    # always on). LongCat and the Hailuo 02 pair publish no
+    # audio on their fal schemas: silent lanes.
+    "grok_imagine": {"native_speech": False, "native_audio": True,
+                     "note": "Grok Imagine Video generates audio with the video on its fal endpoints (fal's own docs, read 2026-12-22); the model's own audio applies, the wired route publishes no switch"},
+    "longcat_video": {"native_speech": False, "native_audio": False,
+                      "note": "LongCat Video publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "longcat_video_distilled": {"native_speech": False, "native_audio": False,
+                                "note": "LongCat Video Distilled publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "ltx23_fast": {"native_speech": False, "native_audio": True,
+                   "note": "LTX 2.3 Fast generates synchronized audio in the same pass on its fal endpoints (fal's own docs, read 2026-12-22); the sound switch rides the wired route"},
+    "flux3_max": {"native_speech": False, "native_audio": True,
+                  "note": "FLUX 3 Max generates audio in the same pass on its fal endpoints (fal's own docs, read 2026-12-22); the sound switch rides the wired route"},
+    "hailuo02": {"native_speech": False, "native_audio": False,
+                 "note": "MiniMax Hailuo 02 publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "hailuo02_pro": {"native_speech": False, "native_audio": False,
+                     "note": "MiniMax Hailuo 02 Pro publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "gemini_omni_flash": {"native_speech": False, "native_audio": True,
+                          "note": "Gemini Omni Flash generates native audio in the same pass on its fal endpoints, included in the rate (fal's own docs, read 2026-12-22); the wired route publishes no switch"},
     "wan3_omni_ref": {"native_speech": True, "native_audio": True,
                       "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass (maker documentation read 2026-12-02); the fal reference endpoint carries the model's own audio"},
     "kling_o3_vref": {"native_speech": False, "native_audio": True,
@@ -11168,6 +11261,22 @@ MODEL_DURATION_BOUNDS = {
     "ltx23": (6, 10),
     "framepack": (1, 30),
     "mischief1": (3, 5),
+    # Defect-fix expansion lanes (2026-12-22), each fal
+    # schema's own duration range: Grok Imagine Video 1 to
+    # 15, LongCat 1 to 32 (its frame count at 30 frames per
+    # second runs 17 to 961), LTX 2.3 Fast sells the stepped
+    # lengths below, FLUX 3 Max 5 to 20, Hailuo 02 sells 6
+    # and 10, Hailuo 02 Pro sells 6 only (fal's family docs
+    # bar 10 second clips at 1080p), Gemini Omni Flash 3
+    # to 15.
+    "grok_imagine": (1, 15),
+    "longcat_video": (1, 32),
+    "longcat_video_distilled": (1, 32),
+    "ltx23_fast": (6, 10),
+    "flux3_max": (5, 20),
+    "hailuo02": (6, 10),
+    "hailuo02_pro": (6, 6),
+    "gemini_omni_flash": (3, 15),
     "grok": (1, 15),
     # Grok Imagine Video 1.5 and 1.5 Lite take 1 to 15 seconds
     # (xAI's docs and both wired routes' pages, read 2026-11-17).
@@ -11283,6 +11392,13 @@ MODEL_DURATION_STEPS = {
     # Mischief 1's schema takes exactly 3 or 5.
     "ltx23": (6, 8, 10),
     "mischief1": (3, 5),
+    # Defect-fix expansion lanes (2026-12-22): LTX 2.3
+    # Fast's schema enumerates 6, 8, 10 at the lengths this
+    # lane sells (its longer lengths are 1080p only); the
+    # Hailuo 02 pair sells its stepped lengths outright.
+    "ltx23_fast": (6, 8, 10),
+    "hailuo02": (6, 10),
+    "hailuo02_pro": (6,),
     "luma_ray32": (5, 10),
     "pika22": (5, 10),
     # LTX takes only the even lengths: fal's LTX API schema
@@ -11476,6 +11592,16 @@ MODEL_REF_CAPS = {
     "ltx23": (0, 0, 0),
     "framepack": (0, 0, 0),
     "mischief1": (0, 0, 0),
+    # Defect-fix expansion lanes (2026-12-22): none of the
+    # eight fal schemas takes reference media.
+    "grok_imagine": (0, 0, 0),
+    "longcat_video": (0, 0, 0),
+    "longcat_video_distilled": (0, 0, 0),
+    "ltx23_fast": (0, 0, 0),
+    "flux3_max": (0, 0, 0),
+    "hailuo02": (0, 0, 0),
+    "hailuo02_pro": (0, 0, 0),
+    "gemini_omni_flash": (0, 0, 0),
     "wan3_omni_ref": (10, 5, 5),
     "kling_o3_vref": (4, 1, 0),
     "happyhorse_ref": (9, 0, 0),
@@ -11958,6 +12084,11 @@ TEXT_IMAGE_ONLY_MODELS = (
     # Mischief 1 publish no reference inputs on fal, a prompt
     # and a start image only.
     "framepack", "mischief1",
+    # Defect-fix expansion lanes (2026-12-22): none of the
+    # eight fal schemas takes reference media either.
+    "grok_imagine", "longcat_video", "longcat_video_distilled",
+    "ltx23_fast", "flux3_max", "hailuo02", "hailuo02_pro",
+    "gemini_omni_flash",
 )
 # Models that take a prompt and nothing else on their wired
 # route: any image, video or audio input is refused at
@@ -12392,6 +12523,37 @@ FAL_ENDPOINTS = {
     ("ltx23", "image"): "fal-ai/ltx-2.3/image-to-video",
     ("framepack", "image"): "fal-ai/framepack",
     ("mischief1", "image"): "tbc/mischief-1/image-to-video",
+    # Defect-fix expansion lanes (2026-12-22): fal's own
+    # endpoint ids from its docs, read 2026-12-22. LongCat's
+    # endpoints are keyed by resolution, the Kling 3.0 shape.
+    ("grok_imagine", "text"): "xai/grok-imagine-video/text-to-video",
+    ("grok_imagine", "image"): "xai/grok-imagine-video/image-to-video",
+    ("longcat_video", "text"): {
+        "480p": "fal-ai/longcat-video/text-to-video/480p",
+        "720p": "fal-ai/longcat-video/text-to-video/720p",
+    },
+    ("longcat_video", "image"): {
+        "480p": "fal-ai/longcat-video/image-to-video/480p",
+        "720p": "fal-ai/longcat-video/image-to-video/720p",
+    },
+    ("longcat_video_distilled", "text"): {
+        "480p": "fal-ai/longcat-video/distilled/text-to-video/480p",
+        "720p": "fal-ai/longcat-video/distilled/text-to-video/720p",
+    },
+    ("longcat_video_distilled", "image"): {
+        "480p": "fal-ai/longcat-video/distilled/image-to-video/480p",
+        "720p": "fal-ai/longcat-video/distilled/image-to-video/720p",
+    },
+    ("ltx23_fast", "text"): "fal-ai/ltx-2.3/text-to-video/fast",
+    ("ltx23_fast", "image"): "fal-ai/ltx-2.3/image-to-video/fast",
+    ("flux3_max", "text"): "blackforestlabs/flux-3-max/text-to-video",
+    ("flux3_max", "image"): "blackforestlabs/flux-3-max/image-to-video",
+    ("hailuo02", "text"): "fal-ai/minimax/hailuo-02/standard/text-to-video",
+    ("hailuo02", "image"): "fal-ai/minimax/hailuo-02/standard/image-to-video",
+    ("hailuo02_pro", "text"): "fal-ai/minimax/hailuo-02/pro/text-to-video",
+    ("hailuo02_pro", "image"): "fal-ai/minimax/hailuo-02/pro/image-to-video",
+    ("gemini_omni_flash", "text"): "google/gemini-omni-flash/v1.2/text-to-video",
+    ("gemini_omni_flash", "image"): "google/gemini-omni-flash/v1.2/image-to-video",
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the same fal endpoint the wan3 lane keeps as its
     # spare, sold here as its own lane because the wired
@@ -20055,6 +20217,18 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model in ("grok_imagine", "longcat_video",
+                     "longcat_video_distilled", "ltx23_fast",
+                     "flux3_max", "hailuo02", "hailuo02_pro",
+                     "gemini_omni_flash") and end_image:
+            # Defect-fix expansion lanes (2026-12-22): none of
+            # the eight fal schemas carries an end frame field
+            # on the endpoints this build wires; refused
+            # rather than silently dropped, same as above.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no end frame",
+            )
         _total_cap = MODEL_REF_TOTAL_CAPS.get(model)
         if _total_cap is not None and (
                 len(ref_images) + len(ref_videos) + len(ref_audios)
@@ -20981,6 +21155,18 @@ document.getElementById('go').onclick = async () => {{
             # rate is the schema's own arithmetic, recorded
             # here because the docs name no fps field). The
             # seed rides the shared controls pass.
+            # Resolution fix (2026-12-22, Jack's review): the
+            # schema DOES carry resolution (480p default, and
+            # "720p generations cost 1.5x more than 480p
+            # generations" in fal's own words) and aspect_ratio
+            # (16:9 or 9:16). The first wiring sent neither,
+            # so every payload defaulted to 480p at fal while
+            # the lane charged the 720p rate for a 720p pick:
+            # two prices for identical payloads, and the 720p
+            # customer never got 720p. Both fields now ride
+            # the payload, so the tiers differ in the request
+            # exactly as fal prices them ($0.0333 per second
+            # at 480p, 1.5 times that at 720p).
             # PAYLOAD-UNVERIFIED until a proof job runs
             # (MODAL SPEND: NONE AUTHORIZED).
             payload = {
@@ -20988,6 +21174,8 @@ document.getElementById('go').onclick = async () => {{
                     f"data:image/png;base64,{params['start_image']}"),
                 "prompt": prompt,
                 "num_frames": int(params["duration"]) * 30,
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
             }
             if str(body.get("negative_prompt") or "").strip():
                 payload["negative_prompt"] = body["negative_prompt"]
@@ -21000,6 +21188,17 @@ document.getElementById('go').onclick = async () => {{
             # MODEL_DURATION_STEPS). The schema carries no
             # aspect field; the output follows the start
             # frame. The seed rides the shared controls pass.
+            # Resolution fix (2026-12-22, Jack's review): the
+            # schema DOES carry a resolution field (480p or
+            # 720p, default 720p; fal prices the tiers at
+            # $0.005 and $0.01 per second in its own docs).
+            # The first wiring sent no resolution, so every
+            # payload ran at fal's 720p default while a 480p
+            # pick was charged the 480p rate: two prices for
+            # identical payloads, and the silent tier sold
+            # below the route's raw cost. The pick now rides
+            # the payload, so the tiers differ in the request
+            # exactly as fal prices them.
             # PAYLOAD-UNVERIFIED until a proof job runs
             # (MODAL SPEND: NONE AUTHORIZED).
             payload = {
@@ -21007,7 +21206,153 @@ document.getElementById('go').onclick = async () => {{
                     f"data:image/png;base64,{params['start_image']}"),
                 "prompt": prompt,
                 "duration": params["duration"],
+                "resolution": params["resolution"],
             }
+        elif model == "grok_imagine":
+            # Grok Imagine Video on fal (2026-12-22,
+            # defect-fix expansion), xAI's schema for the
+            # xai/grok-imagine-video endpoints (fal's docs,
+            # read 2026-12-22): prompt, duration (1 to 15),
+            # resolution (480p or 720p) and aspect_ratio; the
+            # image endpoint adds the start frame as
+            # image_url and follows its frame unless a ratio
+            # is named. Sound is made in the same pass and the
+            # schema carries no switch, seed or negative
+            # field. fal also bills a $0.002 image input fee
+            # in image mode, below the app's cent rounding;
+            # the rate rows carry the per-second prices.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": params["resolution"],
+                "aspect_ratio": params["aspect_ratio"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+        elif model in ("longcat_video", "longcat_video_distilled"):
+            # LongCat Video on fal (2026-12-22, defect-fix
+            # expansion), Meituan's schema for the
+            # fal-ai/longcat-video endpoints (fal's docs,
+            # read 2026-12-22): the prompt and num_frames in
+            # place of a duration field (generated seconds
+            # are calculated at 30 frames per second in
+            # fal's own pricing words, so the ordered seconds
+            # convert at 30 frames per second); the endpoint
+            # itself is keyed by resolution in FAL_ENDPOINTS,
+            # so no resolution field rides the payload.
+            # aspect_ratio rides text mode; image mode
+            # follows the start frame. The seed rides the
+            # shared controls pass. The Distilled lane shares
+            # this shape at its own endpoints and rates.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "num_frames": int(params["duration"]) * 30,
+            }
+            if params["mode"] == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+            if str(body.get("negative_prompt") or "").strip():
+                payload["negative_prompt"] = body["negative_prompt"]
+        elif model == "ltx23_fast":
+            # LTX 2.3 Fast on fal (2026-12-22, defect-fix
+            # expansion), fal's own schema for the
+            # fal-ai/ltx-2.3 fast endpoints (fal's docs, read
+            # 2026-12-22): prompt, duration, resolution,
+            # aspect_ratio and the start frame as image_url,
+            # sound riding the shared controls pass
+            # (generate_audio). 2K and 4K map to fal's 1440p
+            # and 2160p like the base lane. No end frame: the
+            # create path refuses one for this lane.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": {"2K": "1440p", "4K": "2160p"}.get(
+                    params["resolution"], params["resolution"]),
+                "aspect_ratio": params["aspect_ratio"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+            if str(body.get("negative_prompt") or "").strip():
+                payload["negative_prompt"] = body["negative_prompt"]
+        elif model == "flux3_max":
+            # FLUX 3 Max on fal (2026-12-22, defect-fix
+            # expansion), Black Forest Labs' schema for the
+            # blackforestlabs/flux-3-max endpoints (fal's
+            # docs, read 2026-12-22): prompt, duration (5 to
+            # 20), resolution and aspect_ratio, the start
+            # frame as image_url on the image endpoint,
+            # sound riding the shared controls pass
+            # (generate_audio). 2K and 4K map to fal's 1440p
+            # and 2160p like the FLUX lanes. No end frame and
+            # no references on the wired endpoints.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "resolution": {"2K": "1440p", "4K": "2160p"}.get(
+                    params["resolution"], params["resolution"]),
+                "aspect_ratio": params["aspect_ratio"],
+                "duration": params["duration"],
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+        elif model in ("hailuo02", "hailuo02_pro"):
+            # MiniMax Hailuo 02 on fal (2026-12-22,
+            # defect-fix expansion), MiniMax's schema for
+            # the fal-ai/minimax/hailuo-02 endpoints (fal's
+            # docs, read 2026-12-22): the prompt and the
+            # duration as a string ("6" or "10"; the Pro lane
+            # sells 6 only). The tier is the endpoint itself
+            # (Standard renders 768p, Pro renders 1080p), so
+            # no resolution or aspect field rides the
+            # payload, and the schema carries no seed, sound
+            # or negative field; the prompt optimizer is
+            # fal's own default and is not sent.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": str(params["duration"]),
+            }
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+        elif model == "gemini_omni_flash":
+            # Gemini Omni Flash on fal (2026-12-22,
+            # defect-fix expansion), Google's schema for the
+            # google/gemini-omni-flash/v1.2 endpoints (fal's
+            # docs, read 2026-12-22): prompt, duration (3 to
+            # 15), resolution and aspect_ratio in text mode;
+            # the schema spells its top tier "4k", mapped
+            # here from the house 4K label. Native audio is
+            # made in the same pass and included in the
+            # rate; fal also bills input tokens at $1.50 per
+            # million, which the rate rows do not model.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": "4k"
+                if params["resolution"] == "4K"
+                else params["resolution"],
+            }
+            if params["mode"] == "text":
+                payload["aspect_ratio"] = params["aspect_ratio"]
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
         elif model == "flux31_video":
             # FLUX 3.1 Video on fal (2026-12-10), exactly fal's
             # own schema: prompt/aspect_ratio/resolution/
@@ -29036,6 +29381,34 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                  "midis", "files"))
                else {}),
         }
+        # Provider registry integration (Dec 22, 2026): the
+        # audio job record carries the router's shadow decision
+        # for its composition, stamped before dispatch, exactly
+        # as the video and image create paths stamp theirs.
+        # The first integration pass stamped video, chain and
+        # image creates and quoted audio without ever stamping
+        # the audio create itself (defect fix, Dec 22, 2026).
+        # The decision's selected route is the lane's current
+        # dispatch route by construction (shadow posture), and
+        # the dispatch below is unchanged.
+        _audio_routing_params = {
+            "mode": "text",
+            "resolution": "",
+            "generated_seconds": 0.0,
+            "reference_video_seconds": 0.0,
+            "reference_image_urls": list(refs.get("images") or []),
+            "reference_video_urls": list(refs.get("videos") or []),
+            "reference_audio_urls": list(refs.get("audios") or []),
+            "start_image": None,
+            "end_image": None,
+            "controls": picked_controls or {},
+            "speech_script": "",
+            "chars": len(prompt or ""),
+        }
+        _routing = registry_bridge.shadow_decision(
+            lane_id, _audio_routing_params)
+        if _routing is not None:
+            job["routing"] = _routing
         pricing.debit_balance_exact(user, charge)
         save_user(user)
         jobs[job_id] = job
@@ -56427,6 +56800,9 @@ if ('serviceWorker' in navigator) {
       return 'moonfactory';
     var p = function (s) { return id.indexOf(s) === 0; };
     if (p('veo') || p('omni') || p('nano_banana')) return 'gemini';
+    // Gemini Omni Flash (2026-12-22): its id opens with the
+    // maker's name rather than a product prefix above.
+    if (p('gemini')) return 'gemini';
     if (p('grok')) return 'xai';
     if (p('seedance') || p('seedream') || p('seed_audio')
       || p('seed_dubbing') || p('seed_translation')

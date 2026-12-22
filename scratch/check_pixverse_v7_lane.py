@@ -50,7 +50,7 @@ check(entry == {"id": MID, "label": "PixVerse V7",
                 "paid_only": True}, "picker entry")
 # Shelf pin updated Dec 22, 2026: three registry integration
 # lanes joined; was 109.
-check(len(app.MODELS) == 112, "shelf 112")
+check(len(app.MODELS) == 120, "shelf 120")
 check(MID in app.PER_SECOND_MODELS
       and MID in app.CHAIN_CONTINUATION_MODELS
       and MID not in app.TEXT_IMAGE_ONLY_MODELS

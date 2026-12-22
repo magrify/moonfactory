@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 207 after integration overlay",
-      len(REG.lanes["main"]) == 207)
+check("main lanes 215 after integration overlays",
+      len(REG.lanes["main"]) == 215)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -85,7 +85,7 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
-      len(REG.meta["integration_lanes"]["lanes"]) == 3)
+      len(REG.meta["integration_lanes"]["lanes"]) == 11)
 _dec = pr.route_request(REG, pr.Request(
     lane_id="ltx23", mode="text", resolution="1080p",
     audio="on", output_seconds=10.0))
@@ -362,6 +362,230 @@ check("nano banana 2: VidLab stays a public lead, not a switch",
       any(l["provider"] == "VidLab" and
           abs((l["price_usd"] or 0) - 0.03) < 1e-9 for l in d.leads),
       str(d.leads[:2]))
+
+# ------------------------------------------------------------------
+# 12. defect fix: resolution-level dispatch (Jack's review)
+# ------------------------------------------------------------------
+# The first build recorded MODEL_PROVIDER_OVERRIDES without
+# resolving them, so current_route named the base provider for
+# every configuration the application dispatches by resolution.
+# Jack's exact cases first, then the full enumeration.
+for _lane, _mode, _res, _prov in (
+        ("seedance2", "text", "720p", "unifically"),
+        ("seedance2", "image", "720p", "unifically"),
+        ("kling4", "text", "4K", "unifically"),
+        ("kling4", "image", "4K", "unifically"),
+        ("grok", "text", "720p", "toapis"),
+        ("grok", "image", "720p", "toapis")):
+    _r = REG.current_route("main", _lane, _mode, _res)
+    check(f"resolution dispatch {_lane} {_mode} {_res} -> {_prov}",
+          _r is not None and _r["provider"] == _prov
+          and bool(_r["endpoint"]), str(_r))
+_r = REG.current_route("main", "seedance2", "text", "720p")
+check("seedance2 720p endpoint is the UnificAlly dispatch slug",
+      _r["endpoint"] == "bytedance/seedance-2.0-pro", str(_r))
+# a mode override governs every resolution (app precedence):
+# ltx25's reference mode is override-governed (SpicyAPI), so
+# the builder records no resolution routes for it, while its
+# text mode at 720p resolves through the resolution table to
+# Kie. (The lane's reference mode itself has no dispatch
+# endpoint in the captured maps on any provider; it stays on
+# the unresolved-endpoints blocker list.)
+_l25 = REG.lane("main", "ltx25")
+check("ltx25 mode-overridden mode gets no resolution routes",
+      "reference" not in (_l25.get("resolution_routes") or {}),
+      str(_l25.get("resolution_routes")))
+_r = REG.current_route("main", "ltx25", "text", "720p")
+check("ltx25 text at 720p resolves to kie",
+      _r["provider"] == "kie", str(_r))
+# the full enumeration: 80 (lane, mode, resolution) shapes on
+# main across exactly the 10 override lanes Jack named.
+_enum = [(lid, md, res)
+         for lid, lane in REG.lanes["main"].items()
+         if not lid.startswith("_")
+         for md, per in (lane.get("resolution_routes") or {}).items()
+         for res in per]
+check("resolution-routed configurations enumerate to 80 on main",
+      len(_enum) == 80, str(len(_enum)))
+check("resolution routing spans exactly the 10 override lanes",
+      {lid for lid, _, _ in _enum} ==
+      {"grok", "kling4", "ltx25", "minimax_h3_max", "seedance2",
+       "veo3_fast", "veo3_lite", "vidu_q3_mix", "vidu_q4",
+       "wan25"}, str({lid for lid, _, _ in _enum}))
+# route_request carries the resolution through to the record
+d = pr.route_request(REG, pr.Request(
+    lane_id="seedance2", mode="text", resolution="720p",
+    audio="off", output_seconds=10, reference_kind="none"))
+check("route_request current record names the resolution route",
+      d.current["provider"] == "unifically"
+      and d.selected["route_key"] == d.current["route_key"],
+      str(d.current))
+
+# ------------------------------------------------------------------
+# 13. defect fix: duration scaling on per-second lanes
+# ------------------------------------------------------------------
+# Jack's exact case: LTX 2.3 at 1080p is $0.48 / $0.64 / $0.80
+# for 6 / 8 / 10 seconds. The first build quoted the 10 second
+# fixture cost ($0.80) at every duration.
+for _secs, _want in ((6, 0.48), (8, 0.64), (10, 0.80)):
+    d = pr.route_request(REG, pr.Request(
+        lane_id="ltx23", mode="text", resolution="1080p",
+        audio="on", output_seconds=_secs))
+    check(f"ltx23 1080p {_secs}s prices at ${_want}",
+          abs(d.current["price_usd"] - _want) < 1e-9,
+          str(d.current["price_usd"]))
+# the whole defect class: every output-billed code-cost row
+# carries a per-second rate, and every input-billed row does
+# not (its price is shape-bound, never scaled wrong).
+_cc = REG.lanes["_code_costs"]
+check("every output-billed code-cost row carries per_second_usd",
+      all("per_second_usd" in r for r in _cc.values()
+          if not r["input_seconds"] and r["output_seconds"]))
+check("no input-billed code-cost row carries per_second_usd",
+      all("per_second_usd" not in r for r in _cc.values()
+          if r["input_seconds"]))
+# an input-billed fixture at a different shape: price is not
+# established, never scaled.
+_inp = next((k for k, r in _cc.items() if r["input_seconds"]),
+            None)
+if _inp:
+    _rev, _lid, _md, _res, _aud = _inp.split("|")
+    _row = _cc[_inp]
+    d = pr.route_request(REG, pr.Request(
+        lane_id=_lid, revision=_rev, mode=_md or "text",
+        resolution=_res, audio=_aud,
+        output_seconds=_row["output_seconds"] + 5,
+        input_seconds=_row["input_seconds"],
+        reference_kind="video", has_image_input=True))
+    check("input-billed fixture at a new shape: price not "
+          "established", d.current["price_usd"] is None
+          or _lid.startswith("_"), str(d.current))
+
+# ------------------------------------------------------------------
+# 14. defect fix: a recommendation must beat the current route
+# ------------------------------------------------------------------
+# Jack's exact case: an $80 synthetic account quote against
+# Seedance 2.6 Flash's $1.285 current cost at 720p must never
+# be recommended, regardless of funding. The first build
+# recommended the cheapest compatible candidate without ever
+# comparing it to the current route's price.
+_synth = {"id": "synthetic-80", "product": "seedance-2-6-flash",
+          "provider": "Synthetic",
+          "endpoint": "synthetic/seedance-flash",
+          "operation": "t2v", "op_set": ["t2v", "i2v"],
+          "resolution": "720p", "audio": "off",
+          "reference_kind": "image",
+          "duration_basis": "per_second",
+          "input_billing": "output_only",
+          "charge_unit": "per_second", "unit_price_usd": 8.0,
+          "minimum_usd": None, "ref_billing_min_ratio": None,
+          "ref_billing_rounding": "", "requires_image": False,
+          "evidence_class": "account_quote",
+          "source_status": "account", "future_only": False,
+          "effective_date": "", "evidence": "regression injection"}
+REG._quotes_by_product.setdefault(
+    "seedance-2-6-flash", []).append(_synth)
+_rich = {"synthetic": {"spendable_usd": 100000.0,
+                       "billing_set_up": True}}
+d = pr.route_request(REG, pr.Request(
+    lane_id="seedance26_flash", mode="text", resolution="720p",
+    audio="off", output_seconds=10, reference_kind="none",
+    has_image_input=False), balances=_rich)
+check("seedance26_flash current cost is the $1.285 BeatAPI route",
+      abs(d.current["price_usd"] - 1.285) < 1e-9
+      and d.current["provider"] == "beatapi", str(d.current))
+check("the funded $80 alternative is never recommended",
+      d.recommended is None
+      and any(a["provider"] == "Synthetic"
+              and a["status"] == "not_cheaper_than_current"
+              and abs(a["price_usd"] - 80.0) < 1e-9
+              for a in d.alternatives), str(d.alternatives))
+# and the gate is a comparison, not a block: a genuinely
+# cheaper compatible account quote IS recommended.
+_cheap = dict(_synth, id="synthetic-cheap",
+              unit_price_usd=0.05,
+              endpoint="synthetic/seedance-flash-cheap")
+REG._quotes_by_product["seedance-2-6-flash"].append(_cheap)
+d = pr.route_request(REG, pr.Request(
+    lane_id="seedance26_flash", mode="text", resolution="720p",
+    audio="off", output_seconds=10, reference_kind="none",
+    has_image_input=False), balances=_rich)
+check("a genuinely cheaper quote is still recommended",
+      d.recommended is not None
+      and abs(d.recommended["price_usd"] - 0.50) < 1e-9,
+      str(d.recommended))
+REG._quotes_by_product["seedance-2-6-flash"] = [
+    q for q in REG._quotes_by_product["seedance-2-6-flash"]
+    if not q["id"].startswith("synthetic")]
+
+# ------------------------------------------------------------------
+# 15. defect fix: registry integrity (whitespace)
+# ------------------------------------------------------------------
+# The first build split the catalog's "; "-joined fields
+# without stripping: 3,751 of the 15,054 route keys and 1,283
+# provider names carried a leading space, and two charge
+# units a trailing one. Every reference must now be clean,
+# and every product route key must resolve exactly to a
+# route inventory key.
+_route_keys = {r["key"] for r in REG.routes}
+_padded = []
+for _p in REG.products.values():
+    _padded += [k for k in _p["route_keys"] if k != k.strip()]
+    _padded += [k for k in _p["providers"] if k != k.strip()]
+_padded += [q["charge_unit"] for q in REG.quotes
+            if q["charge_unit"] != q["charge_unit"].strip()]
+_padded += [r["key"] for r in REG.routes if r["key"] != r["key"].strip()]
+check("no whitespace-corrupted references anywhere",
+      not _padded, str(_padded[:3]))
+_total_keys = sum(len(_p["route_keys"])
+                  for _p in REG.products.values())
+check("all 15,054 product route keys resolve exactly",
+      _total_keys == 15054
+      and all(k in _route_keys for _p in REG.products.values()
+              for k in _p["route_keys"]), str(_total_keys))
+
+# ------------------------------------------------------------------
+# 16. defect-fix expansion lanes (Dec 22, 2026)
+# ------------------------------------------------------------------
+for _lane, _mode, _endpoint in (
+        ("grok_imagine", "text",
+         "xai/grok-imagine-video/text-to-video"),
+        ("grok_imagine", "image",
+         "xai/grok-imagine-video/image-to-video"),
+        ("ltx23_fast", "text", "fal-ai/ltx-2.3/text-to-video/fast"),
+        ("ltx23_fast", "image",
+         "fal-ai/ltx-2.3/image-to-video/fast"),
+        ("flux3_max", "text",
+         "blackforestlabs/flux-3-max/text-to-video"),
+        ("flux3_max", "image",
+         "blackforestlabs/flux-3-max/image-to-video"),
+        ("hailuo02", "text",
+         "fal-ai/minimax/hailuo-02/standard/text-to-video"),
+        ("hailuo02_pro", "image",
+         "fal-ai/minimax/hailuo-02/pro/image-to-video"),
+        ("gemini_omni_flash", "text",
+         "google/gemini-omni-flash/v1.2/text-to-video")):
+    _route = REG.current_route("main", _lane, _mode)
+    check(f"expansion lane {_lane} {_mode} resolves",
+          _route is not None
+          and _route["endpoint"] == _endpoint
+          and _route["endpoint_source"] == "dispatch_code")
+# LongCat endpoints are keyed by resolution inside the mode
+for _res, _endpoint in (
+        ("480p", "fal-ai/longcat-video/text-to-video/480p"),
+        ("720p", "fal-ai/longcat-video/text-to-video/720p")):
+    _route = REG.current_route("main", "longcat_video", "text",
+                               _res)
+    check(f"longcat_video text {_res} resolves its endpoint",
+          _route is not None and _route["endpoint"] == _endpoint)
+# no duplicate lanes for models the app already carries:
+# wan27 stays on Kie and pixverse_v6 stays on VidLab.
+check("wan27 is not duplicated (stays on kie)",
+      REG.current_route("main", "wan27", "text")["provider"]
+      == "kie")
+check("pixverse_v6 is not duplicated (stays on vidlab)",
+      REG.current_route("main", "pixverse_v6", "text")["provider"]
+      == "vidlab")
 
 print()
 if FAIL:

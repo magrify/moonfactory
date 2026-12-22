@@ -53,15 +53,22 @@ house = set(app.HOUSE_MODEL_PRICING_LANE)
 # Pins updated Dec 22, 2026: the registry integration lanes
 # (LTX 2.3, FramePack, Mischief 1) joined MODELS and
 # VIDEO_CONTROLS together, 109 -> 112 and 103 -> 106.
-check(len(models) == 112 and len(set(models)) == 112, "video lane count")
-check(len(strict) == 106 and len(hard) == 2 and len(house) == 4,
+# Pins updated Dec 22, 2026 (defect-fix expansion): eight
+# more fal lanes (Grok Imagine Video, LongCat Video and its
+# Distilled build, LTX 2.3 Fast, FLUX 3 Max, Hailuo 02 and
+# its Pro build, Gemini Omni Flash) joined the same way,
+# 112 -> 120 and 106 -> 114.
+check(len(models) == 120 and len(set(models)) == 120, "video lane count")
+check(len(strict) == 114 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
       and not (hard & house), "a video lane is missed or counted twice")
 # Pin updated Dec 22, 2026: three registry integration lanes
 # joined the per-second shelf (105 -> 108).
-check(len(app.PER_SECOND_MODELS) == 108
+# Pin updated Dec 22, 2026 (defect-fix expansion): the eight
+# expansion lanes joined the per-second shelf too (108 -> 116).
+check(len(app.PER_SECOND_MODELS) == 116
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 74
@@ -145,7 +152,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 112 and len(config["image_models"]) == 75,
+check(len(config["models"]) == 120 and len(config["image_models"]) == 75,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

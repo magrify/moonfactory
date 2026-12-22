@@ -169,14 +169,47 @@ def build_lanes(fixture, tag, endpoint_overrides, branch_restored):
             if tag == "branch" and (lid, md) in branch_restored:
                 provider, endpoint = branch_restored[(lid, md)]
             modes[md] = {"provider": provider, "endpoint": endpoint}
-        # resolution-level provider overrides are recorded, not
-        # flattened: the router consults them per resolution.
+        # Resolution-level dispatch (defect fix, Dec 22, 2026):
+        # app.py's provider_for() resolves a lane's provider by
+        # mode override first, then the resolution override in
+        # MODEL_PROVIDER_OVERRIDES, then the base provider. The
+        # first registry build recorded the overrides without
+        # ever resolving them, so the router named the base
+        # provider for 67 lane/mode/resolution configurations
+        # the application actually dispatches elsewhere (Jack's
+        # review: Seedance 2.0 at 720p is UnificAlly, Kling 4
+        # at 4K is UnificAlly, Grok at 720p is ToAPIs). Resolve
+        # them here, per mode, following the application's own
+        # precedence: a mode with a mode override is governed
+        # by it at every resolution and gets no resolution
+        # routes. Endpoints come from the override provider's
+        # dispatch maps for the mode; the code-cost fill in
+        # main() resolves the rest or leaves them unresolved.
+        res_ov = res_overrides.get(lid) or {}
+        resolution_routes = {}
+        for md in modes:
+            if md in (mode_overrides.get(lid) or {}):
+                continue
+            if tag == "branch" and (lid, md) in branch_restored:
+                continue
+            per = {}
+            for res, prov in res_ov.items():
+                if not prov or prov == base_provider:
+                    continue
+                per[res] = {
+                    "provider": prov,
+                    "endpoint": by_mode.get((prov, md))
+                    or endpoints.get(prov, ""),
+                }
+            if per:
+                resolution_routes[md] = per
         lanes[lid] = {
             "display_name": lane.get("display_name") or lid,
             "category": lane.get("category") or lane.get("kind") or "",
             "base_provider": base_provider,
             "modes": modes,
-            "resolution_providers": res_overrides.get(lid) or {},
+            "resolution_providers": res_ov,
+            "resolution_routes": resolution_routes,
             "duration_bounds": duration_bounds.get(lid),
             "ref_caps": ref_caps.get(lid),
             "audio": lane_audio.get(lid),
@@ -254,6 +287,171 @@ INTEGRATION_LANES = {
         "rates_cents": {"480p": 0.5, "720p": 1.0},
         "cost_shape_seconds": 5.0,
     },
+    # Defect-fix pass expansion (Dec 22, 2026): eight more fal
+    # lanes wired into the application from fal's own published
+    # endpoint docs (llms.txt per endpoint, read 2026-12-22).
+    # Rates are fal's list prices at read time; payloads are
+    # PAYLOAD-UNVERIFIED until a proof job runs (no spend was
+    # authorized). Funding never gates inclusion. Wan 2.7 and
+    # PixVerse V6 were candidates for this wave and are NOT
+    # here: the application already carries both (wan27 on Kie,
+    # pixverse_v6 on VidLab), so their fal routes compete as
+    # registry candidates instead of duplicate lanes. LongCat
+    # takes longcat_video because "longcat" is the house image
+    # lane.
+    "grok_imagine": {
+        "display_name": "Grok Imagine Video",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "xai-grok-imagine-video",
+        "modes": {
+            "text": "xai/grok-imagine-video/text-to-video",
+            "image": "xai/grok-imagine-video/image-to-video",
+        },
+        "duration_bounds": [1, 15],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "Grok Imagine Video generates audio "
+                          "with the video; fal also bills a "
+                          "$0.002 image input fee in image mode, "
+                          "below the app's cent rounding and not "
+                          "modelled in the rate rows"},
+        "rates_cents": {"480p": 5.0, "720p": 7.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "longcat_video": {
+        "display_name": "LongCat Video",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "fal-ai-longcat-video",
+        "modes": {
+            "text": {"480p": "fal-ai/longcat-video/text-to-video/480p",
+                     "720p": "fal-ai/longcat-video/text-to-video/720p"},
+            "image": {"480p": "fal-ai/longcat-video/image-to-video/480p",
+                      "720p": "fal-ai/longcat-video/image-to-video/720p"},
+        },
+        "duration_bounds": [1, 32],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "LongCat publishes no audio on its "
+                          "fal schema (read 2026-12-22)"},
+        "rates_cents": {"480p": 2.5, "720p": 4.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "longcat_video_distilled": {
+        "display_name": "LongCat Video Distilled",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "fal-ai-longcat-video-distilled",
+        "modes": {
+            "text": {"480p": "fal-ai/longcat-video/distilled/text-to-video/480p",
+                     "720p": "fal-ai/longcat-video/distilled/text-to-video/720p"},
+            "image": {"480p": "fal-ai/longcat-video/distilled/image-to-video/480p",
+                      "720p": "fal-ai/longcat-video/distilled/image-to-video/720p"},
+        },
+        "duration_bounds": [1, 32],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "LongCat Distilled publishes no audio "
+                          "on its fal schema (read 2026-12-22)"},
+        "rates_cents": {"480p": 0.5, "720p": 1.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "ltx23_fast": {
+        "display_name": "LTX 2.3 Fast",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "lightricks-ltx-2-3-fast",
+        "modes": {
+            "text": "fal-ai/ltx-2.3/text-to-video/fast",
+            "image": "fal-ai/ltx-2.3/image-to-video/fast",
+        },
+        "duration_bounds": [6, 10],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "LTX 2.3 Fast carries the same "
+                          "generate_audio switch as LTX 2.3; "
+                          "durations past 10 seconds are only "
+                          "supported at 1080p, so the lane sells "
+                          "6 to 10 seconds, valid at every tier"},
+        "rates_cents": {"1080p": 6.0, "2K": 12.0, "4K": 24.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "flux3_max": {
+        "display_name": "FLUX 3 Max",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "blackforestlabs-flux-3-max",
+        "modes": {
+            "text": "blackforestlabs/flux-3-max/text-to-video",
+            "image": "blackforestlabs/flux-3-max/image-to-video",
+        },
+        "duration_bounds": [5, 20],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "FLUX 3 Max carries a generate_audio "
+                          "switch on its fal endpoints"},
+        "rates_cents": {"720p": 17.0, "1080p": 29.0, "2K": 40.0,
+                        "4K": 80.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "hailuo02": {
+        "display_name": "MiniMax Hailuo 02",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "hailuo-02-standard",
+        "modes": {
+            "text": "fal-ai/minimax/hailuo-02/standard/text-to-video",
+            "image": "fal-ai/minimax/hailuo-02/standard/image-to-video",
+        },
+        "duration_bounds": [6, 10],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "Hailuo 02 Standard publishes no audio "
+                          "on its fal schema (read 2026-12-22); "
+                          "it renders at 768p"},
+        "rates_cents": {"720p": 4.5},
+        "cost_shape_seconds": 10.0,
+    },
+    "hailuo02_pro": {
+        "display_name": "MiniMax Hailuo 02 Pro",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "hailuo-02-pro",
+        "modes": {
+            "text": "fal-ai/minimax/hailuo-02/pro/text-to-video",
+            "image": "fal-ai/minimax/hailuo-02/pro/image-to-video",
+        },
+        "duration_bounds": [6, 6],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "Hailuo 02 Pro renders at 1080p; fal's "
+                          "family docs bar 10 second clips at "
+                          "1080p, so the lane sells 6 seconds"},
+        "rates_cents": {"1080p": 8.0},
+        "cost_shape_seconds": 6.0,
+    },
+    "gemini_omni_flash": {
+        "display_name": "Gemini Omni Flash",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "gemini-omni-flash-1-2",
+        "modes": {
+            "text": "google/gemini-omni-flash/v1.2/text-to-video",
+            "image": "google/gemini-omni-flash/v1.2/image-to-video",
+        },
+        "duration_bounds": [3, 15],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "Gemini Omni Flash generates native "
+                          "audio in the same pass, included in "
+                          "the per-second rate; fal also bills "
+                          "input tokens at $1.50 per million, "
+                          "which the rate rows do not model"},
+        "rates_cents": {"360p": 2.73, "720p": 8.19, "1080p": 12.29,
+                        "4K": 24.57},
+        "cost_shape_seconds": 10.0,
+    },
 }
 
 
@@ -263,16 +461,30 @@ def add_integration_lanes(lanes):
     meta.json."""
     overlay = []
     for lane_id, spec in INTEGRATION_LANES.items():
+        mode_records = {}
+        for mode, endpoint in spec["modes"].items():
+            if isinstance(endpoint, dict):
+                # the endpoint itself is keyed by resolution
+                # (LongCat); the router resolves it per request
+                mode_records[mode] = {
+                    "provider": spec["base_provider"],
+                    "endpoint": "",
+                    "endpoint_source": "dispatch_code",
+                    "resolution_endpoints": dict(endpoint),
+                }
+            else:
+                mode_records[mode] = {
+                    "provider": spec["base_provider"],
+                    "endpoint": endpoint,
+                    "endpoint_source": "dispatch_code",
+                }
         lanes["main"][lane_id] = {
             "display_name": spec["display_name"],
             "category": "video",
             "base_provider": spec["base_provider"],
-            "modes": {
-                mode: {"provider": spec["base_provider"],
-                       "endpoint": endpoint,
-                       "endpoint_source": "dispatch_code"}
-                for mode, endpoint in spec["modes"].items()},
+            "modes": mode_records,
             "resolution_providers": {},
+            "resolution_routes": {},
             "duration_bounds": spec["duration_bounds"],
             "ref_caps": spec["ref_caps"],
             "audio": spec["audio"],
@@ -282,19 +494,27 @@ def add_integration_lanes(lanes):
         seconds = spec["cost_shape_seconds"]
         for mode, endpoint in spec["modes"].items():
             for resolution, cents in spec["rates_cents"].items():
+                # a rate may carry both audio postures
+                # (PixVerse V6); a plain rate prices both alike
+                postures = cents if isinstance(cents, dict) \
+                    else {"on": cents, "off": cents}
                 for audio in ("on", "off"):
+                    rate = postures[audio]
+                    ep = endpoint[resolution] \
+                        if isinstance(endpoint, dict) else endpoint
                     key = "|".join(["main", lane_id, mode,
                                     resolution, audio])
                     lanes["_code_costs"][key] = {
-                        "cost_usd": round(cents * seconds / 100.0, 6),
+                        "cost_usd": round(rate * seconds / 100.0, 6),
                         "basis": "PROVIDER_RATES base rate "
                                  "(integration lane, wired "
                                  "2026-12-22)",
                         "product": spec["product"],
                         "dispatch_route":
-                            f"{spec['base_provider']}::{endpoint}",
+                            f"{spec['base_provider']}::{ep}",
                         "output_seconds": seconds,
                         "input_seconds": None,
+                        "per_second_usd": rate / 100.0,
                         "corrections_applied": True,
                     }
         overlay.append({
@@ -329,8 +549,17 @@ def main(argv):
             "category": r["category"],
             "maker": r["maker"],
             "state": r["state"],
-            "providers": [p for p in r["providers"].split(";") if p],
-            "route_keys": [k for k in r["route_keys"].split(";") if k],
+            # The catalog CSVs join these fields with "; " (a
+            # semicolon and a space), so every value after the
+            # first carried a leading space in the first build:
+            # 3,751 of the 15,054 route keys and 1,283 provider
+            # names. Strip on split (defect fix, Dec 22, 2026);
+            # the registry suite's integrity check fails if a
+            # padded reference ever comes back.
+            "providers": [p.strip() for p in r["providers"].split(";")
+                          if p.strip()],
+            "route_keys": [k.strip() for k in r["route_keys"].split(";")
+                           if k.strip()],
             "exclusion_reason": r["exclusion_reason"] or "",
             # membership in the audit's proposed register, where the
             # handoff's exception list disagrees with the catalog
@@ -435,7 +664,11 @@ def main(argv):
             "reference_kind": r["reference_kind"],
             "duration_basis": r["duration_basis"],
             "input_billing": r["input_billing"] or "unknown",
-            "charge_unit": r["charge_unit"],
+            # two rows carried "1000 characters " with a
+            # trailing space in the source CSV (defect fix,
+            # Dec 22, 2026); normalized here, and the engine's
+            # padded workaround entry is gone.
+            "charge_unit": r["charge_unit"].strip(),
             "unit_price_usd": float(r["unit_price_usd"])
             if r["unit_price_usd"] else None,
             "minimum_usd": float(r["minimum_usd"])
@@ -480,7 +713,7 @@ def main(argv):
             continue
         key = "|".join([r["fixture"], r["lane_id"], r["mode"],
                         r["resolution"], r["audio"]])
-        code_costs[key] = {
+        row = {
             "cost_usd": float(r["code_cost_usd"]),
             "basis": r["code_cost_basis"],
             "product": r["product_id"],
@@ -491,6 +724,19 @@ def main(argv):
             if r["input_seconds"] else None,
             "corrections_applied": True,
         }
+        # Duration scaling (defect fix, Dec 22, 2026): a row
+        # whose fixture job bills output seconds only carries
+        # its per-second rate, so the router can price the
+        # current route at the requested duration instead of
+        # quoting the fixture's 10 second shape at every length
+        # (LTX 2.3 read $0.80 at 6, 8 and 10 seconds). Rows
+        # that bill input seconds keep no rate: their cost is
+        # shape-bound and the router says so rather than
+        # scaling them wrong.
+        if row["input_seconds"] is None and row["output_seconds"]:
+            row["per_second_usd"] = round(
+                row["cost_usd"] / row["output_seconds"], 9)
+        code_costs[key] = row
     lanes["_code_costs"] = code_costs
 
     # Endpoint provenance fill: where a revision's dispatch maps
@@ -522,6 +768,32 @@ def main(argv):
                     mode["endpoint_source"] = "code_cost_record"
                 else:
                     mode["endpoint_source"] = "unresolved"
+            # the same fill for resolution-level routes: an
+            # endpoint the dispatch maps do not carry is taken
+            # from the code-cost rows for that exact lane, mode
+            # and resolution when they agree on one endpoint
+            # for the override provider.
+            for md, per in (lane.get("resolution_routes")
+                            or {}).items():
+                for res, rr in per.items():
+                    if rr["endpoint"]:
+                        rr["endpoint_source"] = "dispatch_code"
+                        continue
+                    found = set()
+                    for key, cc in code_costs.items():
+                        parts = key.split("|")
+                        if parts[0] == tag and parts[1] == lid \
+                                and parts[2] == md \
+                                and parts[3] == res:
+                            prov, _, ep = \
+                                cc["dispatch_route"].partition("::")
+                            if ep and prov == rr["provider"]:
+                                found.add(ep)
+                    if len(found) == 1:
+                        rr["endpoint"] = found.pop()
+                        rr["endpoint_source"] = "code_cost_record"
+                    else:
+                        rr["endpoint_source"] = "unresolved"
     integration_overlay = add_integration_lanes(lanes)
     (OUT / "lanes.json").write_text(json.dumps(lanes))
 

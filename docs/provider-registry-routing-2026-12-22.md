@@ -400,9 +400,118 @@ submission; D) the Wan 2.6 Flash registry warning on a text
 quote; E) image and audio quotes carrying the summary, with
 the Seedream pin verified on the full server-side decision.
 
+## Defect fix pass (Dec 22, 2026, third pass)
+
+Jack's independent review of the integration commit found
+six defects. Each is fixed in the implementation, with a
+regression test that fails on the reviewed commit and passes
+here. MODAL SPEND: NONE AUTHORIZED; activation stays off;
+nothing here merges or deploys.
+
+1. **Incorrect routing (resolution dispatch).** The builder
+   recorded MODEL_PROVIDER_OVERRIDES but nothing resolved
+   them, so `current_route` named the lane's base provider at
+   every resolution. The builder now resolves per-mode
+   `resolution_routes` following app.py's own precedence
+   (mode override first, then the resolution override, then
+   the base provider), with endpoints from the dispatch maps
+   or, failing that, agreement in the code-cost table
+   (tagged; disagreement stays unresolved). The engine's
+   `current_route` takes the resolution and consults the
+   table. Enumeration on the registry's recorded mode basis:
+   80 (lane, mode, resolution) configurations per revision
+   across exactly 10 lanes (grok, kling4, ltx25,
+   minimax_h3_max, seedance2, veo3_fast, veo3_lite,
+   vidu_q3_mix, vidu_q4, wan25). Jack's exact cases hold:
+   Seedance 2.0 at 720p is UnificAlly
+   (bytedance/seedance-2.0-pro), Kling 4 at 4K is UnificAlly
+   (kuaishou/kling-4.0-video), Grok at 720p is ToAPIs
+   (grok-video-1.0). Endpoints for the override routes on
+   seedance2 480p (CometAPI), ltx25 (Kie), vidu_q4 1080p
+   (Vidu), vidu_q3_mix (Vidu), wan25 (Kie) and minimax_h3_max
+   720p (CometAPI) are not in the captured maps; the provider
+   attribution is correct and the endpoints stay unresolved,
+   which by the standing rule means no savings claim.
+2. **Incorrect cost estimates (duration scaling).** The
+   code-cost table keys one fixture shape per lane/mode/
+   resolution/audio with no duration dimension, and the
+   router quoted the fixture cost verbatim (LTX 2.3 read
+   $0.80 at 6, 8 and 10 seconds). The builder now derives
+   `per_second_usd` on every output-billed row (3,488-row
+   table audited: every output-billed row carries it, no
+   input-billed row does), and the router prices the current
+   route at the requested duration. LTX 2.3 at 1080p is
+   $0.48 / $0.64 / $0.80 for 6 / 8 / 10 seconds. Input-billed
+   fixtures at a mismatched shape price as not established
+   rather than scaling wrong.
+3. **Cheapest routing bug.** The recommendation picked the
+   cheapest compatible candidate without comparing it to the
+   current route, so a synthetic $80 account quote was
+   recommended over Seedance 2.6 Flash's $1.285 current
+   route. A recommendation now requires a strictly lower
+   price than the current route's; at or above it the
+   candidate is recorded `not_cheaper_than_current`, and
+   with no established current price it is
+   `saving_not_established`. The gate is a comparison, not a
+   block: a genuinely cheaper compatible quote is still
+   recommended (both directions are under test, with the
+   expensive candidate fully funded, per Jack's case).
+4. **Resolution pricing (FramePack, Mischief 1).** Both
+   lanes charged per-resolution rates while their payloads
+   carried no resolution, so identical payloads priced
+   differently and fal served its default tier. fal's own
+   endpoint docs (llms.txt, read 2026-12-22) settle it:
+   FramePack's schema carries `resolution` (480p default;
+   "720p generations cost 1.5x more than 480p generations")
+   and `aspect_ratio`, over a $0.0333 per second base;
+   Mischief 1's schema carries `resolution` (480p/720p,
+   default 720p) priced $0.005 / $0.01 per second. The
+   payloads now send the customer's pick, so the tiers
+   differ in the request exactly as fal prices them; the
+   recorded rates were fal's genuine tiers all along.
+   Journey C proves the two Mischief tiers now produce
+   different payloads and FramePack's carries its pick.
+5. **Audio integration gap.** `create_audio_core` never
+   stamped the routing decision. It now stamps the full
+   shadow decision before dispatch, built from the create
+   path's own prompt, references and controls, exactly as
+   the video and image paths stamp theirs. Journey F runs
+   the actual audio create core through the stubbed
+   boundary and reads the stamp off the stored job.
+6. **Registry integrity (whitespace).** The catalog CSVs
+   join providers and route keys with "; "; the builder
+   split without stripping, padding 3,751 of the 15,054
+   route keys and 1,283 provider names with a leading space,
+   and two charge units carried a trailing space. The
+   builder strips on split and normalizes charge units (the
+   engine's padded workaround entry is removed), and the
+   registry suite now fails on any whitespace-corrupted
+   reference and asserts every one of the 15,054 product
+   route keys resolves exactly to a route inventory key.
+
+**Catalog expansion.** Eight more fal lanes are wired end
+to end from fal's own endpoint docs (picker, pricing,
+controls, validation, submit payloads marked
+PAYLOAD-UNVERIFIED): Grok Imagine Video, LongCat Video,
+LongCat Video Distilled, LTX 2.3 Fast, FLUX 3 Max, MiniMax
+Hailuo 02, MiniMax Hailuo 02 Pro and Gemini Omni Flash.
+Main lanes 207 -> 215 in the registry; MODELS 112 -> 120 in
+the application. Wan 2.7 and PixVerse V6 were candidates and
+are deliberately not duplicated: the application already
+carries both (Kie and VidLab routes), so their fal routes
+compete as registry candidates. Hailuo 02's endpoint
+renders at 768p and is sold as the platform's 720p tier,
+the house convention for 768p lanes. Known unmodelled
+costs, recorded rather than hidden: Grok's $0.002 image
+input fee in image mode and Gemini Omni Flash's input
+tokens at $1.50 per million. The catalog pin checks
+(check_controls_final, check_controls_video_a,
+check_inapplicable_fields) were updated for the new lanes
+in their own documented pattern.
+
 ## Tests
 
-`python3 scratch/check_provider_registry.py` — 55 checks, all
+`python3 scratch/check_provider_registry.py` — 91 checks, all
 passing, simulated submissions only: registry integrity and
 classification counts; the OpenRouter 33 reconciliation
 (15,054 routes, endpoints verbatim, priced rows present, no
@@ -423,7 +532,9 @@ formula and its floor; missing-metadata and required-image
 discipline; public leads never becoming recommendations.
 
 `modal-venv/bin/python scratch/check_registry_integration_journeys.py`
-— the five simulated customer journeys described above, all
+— the seven simulated customer journeys described above
+(A-E from the integration pass; F, the audio create stamp,
+and G, the eight expansion lanes, from this pass), all
 passing, zero spend.
 
 The repo's full scratch suite (218 check files) runs in

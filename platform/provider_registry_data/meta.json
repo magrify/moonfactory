@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 207,
+  "lanes_main": 215,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2585,6 +2585,86 @@
     "provider": "fal",
     "modes": [
      "image"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "grok_imagine",
+    "product": "xai-grok-imagine-video",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "longcat_video",
+    "product": "fal-ai-longcat-video",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "longcat_video_distilled",
+    "product": "fal-ai-longcat-video-distilled",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "ltx23_fast",
+    "product": "lightricks-ltx-2-3-fast",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "flux3_max",
+    "product": "blackforestlabs-flux-3-max",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "hailuo02",
+    "product": "hailuo-02-standard",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "hailuo02_pro",
+    "product": "hailuo-02-pro",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "gemini_omni_flash",
+    "product": "gemini-omni-flash-1-2",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
     ],
     "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
    }

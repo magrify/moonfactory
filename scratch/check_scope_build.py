@@ -160,9 +160,9 @@ for mid in app.PER_SECOND_MODELS:
 # --- video shelf count ------------------------------------------------
 # Shelf pin updated Dec 22, 2026: three registry integration
 # lanes joined; was 109.
-check(len(app.MODELS) == 112,
-      "video shelf has 112 models (three registry integration "
-      "lanes added 2026-12-22; was 109)")
+check(len(app.MODELS) == 120,
+      "video shelf has 120 models (eight defect-fix expansion "
+      "lanes added 2026-12-22; was 112)")
 
 # --- image shelf (item 1) ------------------------------------------
 check(len(pricing.IMAGE_LANES) == 74,

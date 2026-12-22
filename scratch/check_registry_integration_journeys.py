@@ -31,6 +31,13 @@ Journeys:
   E. Image and audio quotes carry the routing summary too
      (Seedream 5.0 Pro stays pinned: its full decision, read
      server-side through the bridge, names the pin).
+  F. Audio creation through submission (defect fix): the
+     actual create core runs to the stubbed boundary and the
+     stored job carries the full shadow decision, as video
+     and image creates do.
+  G. The defect-fix expansion lanes: eight fal lanes wired
+     from fal's own endpoint docs, each through picker,
+     quote and a simulated submission to its own endpoint.
 
 Run:  modal-venv/bin/python scratch/check_registry_integration_journeys.py
 """
@@ -184,7 +191,10 @@ for name in (
         "_image_payment", "quote_image_core",
         "_quote_image_core_base",
         "_audio_params", "_audio_controls", "_audio_references",
+        "_audio_require_refs",
         "_audio_lane_requirements", "_audio_bill", "quote_audio_core",
+        "create_audio_core", "_submit_provider_audio",
+        "_fail_provider_audio",
 ):
     try:
         exec(fn(name), ns)
@@ -331,6 +341,42 @@ check(len(SUBMITS) == 1
       "C: the submission went to the FramePack endpoint")
 check(SUBMITS[0]["payload"].get("num_frames") == 150,
       "C: five seconds ride as 150 frames")
+# Defect fix (Dec 22, 2026): FramePack's fal schema carries a
+# resolution field (480p default; 720p costs 1.5x more in
+# fal's own words) and an aspect_ratio field. The first wiring
+# sent neither, so a 720p pick produced the identical 480p
+# payload at the 720p price. The pick now rides the payload.
+check(SUBMITS[0]["payload"].get("resolution") == "720p"
+      and SUBMITS[0]["payload"].get("aspect_ratio")
+      in ("16:9", "9:16"),
+      "C: the FramePack payload carries the resolution and "
+      "aspect picks, so the tiers differ in the request")
+
+# Mischief 1, the same defect: its fal schema carries a
+# resolution field (default 720p; $0.005 at 480p, $0.01 at
+# 720p per second in fal's own docs). Two creates at the two
+# tiers must produce two different payloads, each carrying
+# its own pick.
+_mischief_payloads = {}
+for _res in ("720p", "480p"):
+    SUBMITS.clear()
+    JOBS.clear()
+    ns["create_api_job"](
+        paid_user(),
+        {"model": "mischief1", "prompt": "a paper boat races",
+         "duration_seconds": 5, "resolution": _res,
+         "start_image_png_b64": PNG_B64},
+        "mischief1", "https://moonfactory.app",
+        "a paper boat races", "")
+    check(len(SUBMITS) == 1
+          and "tbc/mischief-1/image-to-video" in SUBMITS[0]["url"],
+          f"C: the Mischief submission went to its endpoint ({_res})")
+    _mischief_payloads[_res] = SUBMITS[0]["payload"]
+check(_mischief_payloads["720p"].get("resolution") == "720p"
+      and _mischief_payloads["480p"].get("resolution") == "480p"
+      and _mischief_payloads["720p"] != _mischief_payloads["480p"],
+      "C: Mischief's two tiers produce different payloads, "
+      "each carrying its resolution pick")
 
 # ------------------------------------------------------------------
 # Journey D: Wan 2.6 Flash registry warning on the quote
@@ -373,12 +419,138 @@ check((aq.get("routing") or {}).get("posture") == "shadow",
       "E: the ElevenLabs v3 audio quote carries the summary")
 
 # ------------------------------------------------------------------
+# Journey F: audio creation through submission (defect fix)
+# ------------------------------------------------------------------
+# The first integration pass stamped video, chain and image
+# creates and quoted audio, but an audio CREATE carried no
+# routing record at all. This journey runs the actual audio
+# create core through the (stubbed) provider boundary and
+# reads the stamp off the stored job.
+
+SUBMITS.clear()
+JOBS.clear()
+
+
+class _AudioResp(_Resp):
+    # the fal audio branch accepts exactly 200; the shared
+    # stub's 202 is what the video adapters expect.
+    status_code = 200
+
+
+def _fake_post_200(url, headers=None, json=None, timeout=None):
+    SUBMITS.append({"url": url, "payload": json})
+    return _AudioResp()
+
+
+_real_requests = ns["requests"]
+ns["requests"] = SimpleNamespace(post=_fake_post_200, get=None)
+try:
+    aresp = ns["create_audio_core"](
+        paid_user(),
+        {"audio_model": "elevenlabs_v3",
+         "prompt": "Welcome to the river."},
+        "203.0.113.7")
+finally:
+    ns["requests"] = _real_requests
+ajob = JOBS[aresp["job_id"]]
+check(ajob["status"] == "running" and len(SUBMITS) >= 1,
+      "F: the audio create submitted through the boundary")
+adec = ajob.get("routing") or {}
+check(adec.get("posture") == "shadow"
+      and adec.get("selected", {}).get("provider") == "fal"
+      and adec.get("selected", {}).get("endpoint")
+      == "fal-ai/elevenlabs/tts/eleven-v3",
+      "F: the audio job record carries the full shadow "
+      "decision, selected on the dispatched route")
+
+# ------------------------------------------------------------------
+# Journey G: the defect-fix expansion lanes (Dec 22, 2026)
+# ------------------------------------------------------------------
+# Eight fal lanes wired from fal's own endpoint docs. Each:
+# picker entry with tagline and registry record, a priced
+# quote carrying the routing summary, and a simulated
+# submission to its own fal endpoint whose job record's
+# decision names the dispatched endpoint. Payloads are
+# PAYLOAD-UNVERIFIED until a proof job runs; the submissions
+# here are simulated at the boundary, zero spend.
+
+_G_LANES = (
+    ("grok_imagine",
+     {"duration_seconds": 6, "resolution": "720p"},
+     "xai/grok-imagine-video/text-to-video",
+     {"duration": 6, "resolution": "720p"}),
+    ("longcat_video",
+     {"duration_seconds": 5, "resolution": "720p"},
+     "fal-ai/longcat-video/text-to-video/720p",
+     {"num_frames": 150}),
+    ("longcat_video_distilled",
+     {"duration_seconds": 5, "resolution": "480p"},
+     "fal-ai/longcat-video/distilled/text-to-video/480p",
+     {"num_frames": 150}),
+    ("ltx23_fast",
+     {"duration_seconds": 8, "resolution": "1080p",
+      "controls": {"audio": True}},
+     "fal-ai/ltx-2.3/text-to-video/fast",
+     {"duration": 8, "generate_audio": True}),
+    ("flux3_max",
+     {"duration_seconds": 5, "resolution": "720p",
+      "controls": {"audio": True}},
+     "blackforestlabs/flux-3-max/text-to-video",
+     {"duration": 5, "generate_audio": True}),
+    ("hailuo02",
+     {"duration_seconds": 6, "resolution": "720p"},
+     "fal-ai/minimax/hailuo-02/standard/text-to-video",
+     {"duration": "6"}),
+    ("hailuo02_pro",
+     {"duration_seconds": 6, "resolution": "1080p"},
+     "fal-ai/minimax/hailuo-02/pro/text-to-video",
+     {"duration": "6"}),
+    ("gemini_omni_flash",
+     {"duration_seconds": 8, "resolution": "720p"},
+     "google/gemini-omni-flash/v1.2/text-to-video",
+     {"duration": 8, "resolution": "720p"}),
+)
+for _lane_id, _extra, _endpoint, _payload_bits in _G_LANES:
+    _entry = entries[_lane_id]
+    check(_entry.get("tagline") == app.MODEL_TAGLINES[_lane_id]
+          and _entry.get("registry", {}).get("source")
+          == "provider_registry",
+          f"G: {_lane_id} picker entry carries its tagline "
+          "and registry record")
+    _body = {"model": _lane_id,
+             "prompt": "a lighthouse beam over night water"}
+    _body.update(_extra)
+    _quote = ns["quote_job_core"](paid_user(), dict(_body))
+    check(_quote.get("routing", {}).get("posture") == "shadow"
+          and _quote["payment"]["method"]
+          in ("balance", "included"),
+          f"G: {_lane_id} quote prices and carries the summary")
+    SUBMITS.clear()
+    JOBS.clear()
+    ns["create_api_job"](paid_user(), dict(_body), _lane_id,
+                          "https://moonfactory.app",
+                          "a lighthouse beam over night water", "")
+    _job = next(iter(JOBS.values()))
+    check(_job["provider"] == "fal"
+          and len(SUBMITS) == 1
+          and _endpoint in SUBMITS[0]["url"],
+          f"G: {_lane_id} submits to its fal endpoint")
+    check(all(SUBMITS[0]["payload"].get(k) == v
+              for k, v in _payload_bits.items()),
+          f"G: {_lane_id} payload carries {_payload_bits}")
+    check((_job.get("routing") or {}).get("selected", {})
+          .get("endpoint") == _endpoint,
+          f"G: {_lane_id} job decision names the dispatched "
+          "endpoint")
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-E "
+print("PASS check_registry_integration_journeys: journeys A-G "
       "complete (picker, quote, validation, simulated "
-      "submission, fallback parity), zero spend")
+      "submission, fallback parity, audio create stamp, "
+      "expansion lanes), zero spend")

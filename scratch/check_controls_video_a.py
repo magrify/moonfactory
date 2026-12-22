@@ -65,7 +65,7 @@ def bad(model, **body):
 check(controls.validate_schema() is True, "schema")
 # Pin updated Dec 22, 2026: the registry integration lanes
 # (LTX 2.3, FramePack, Mischief 1) carry their own entries.
-check(len(controls.VIDEO_CONTROLS) == 106, "migrated count")
+check(len(controls.VIDEO_CONTROLS) == 114, "migrated count")
 for lane in controls.VIDEO_CONTROLS:
     flat = repr(controls.public_video(lane))
     check(not any(x in flat for x in (

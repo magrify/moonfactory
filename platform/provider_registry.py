@@ -99,7 +99,11 @@ _PER_IMAGE_UNITS = {"image", "images", "per_image"}
 _FLAT_UNITS = {"execution", "per-run", "per_run", "job", "request",
                "per_request", "requests", "per_job", "generation",
                "generations", "per-output-file"}
-_PER_1000_CHARS_UNITS = {"1000 characters", "1000 characters ",
+# "1000 characters " (trailing space) rode along in the first
+# build as a workaround for two padded source rows; the builder
+# now normalizes charge units at the source (defect fix,
+# Dec 22, 2026), so the padded form is gone from the set.
+_PER_1000_CHARS_UNITS = {"1000 characters",
                          "per_1k_chars", "character", "1K characters"}
 
 
@@ -180,16 +184,45 @@ class Registry:
     def lane_product(self, revision, lane_id):
         return self._lane_product.get((revision, lane_id))
 
-    def current_route(self, revision, lane_id, mode):
+    def current_route(self, revision, lane_id, mode, resolution=""):
+        """The route the lane's dispatch code selects for this
+        mode and resolution. Resolution-level dispatch resolves
+        the way app.py's provider_for() does: a mode override
+        governs every resolution (the builder records no
+        resolution routes for such modes), then the lane's
+        MODEL_PROVIDER_OVERRIDES entry for the resolution, then
+        the mode's base route. The first build never consulted
+        the overrides, so the router named the base provider
+        for configurations the application dispatches elsewhere
+        (defect fix, Dec 22, 2026: Seedance 2.0 at 720p is
+        UnificAlly, Kling 4 at 4K is UnificAlly, Grok at 720p
+        is ToAPIs). A mode whose endpoint is itself keyed by
+        resolution (LongCat) resolves through its
+        resolution_endpoints table."""
         lane = self.lane(revision, lane_id)
         if not lane:
             return None
         m = lane["modes"].get(mode)
         if not m:
             return None
-        return {"provider": m["provider"], "endpoint": m["endpoint"],
+        if resolution:
+            rr = ((lane.get("resolution_routes") or {}).get(mode)
+                  or {}).get(resolution)
+            if rr is not None:
+                return {"provider": rr["provider"],
+                        "endpoint": rr["endpoint"],
+                        "endpoint_source": rr.get(
+                            "endpoint_source", "unresolved"),
+                        "route_key":
+                            f"{rr['provider']}::{rr['endpoint']}"}
+        endpoint = m["endpoint"]
+        by_res = m.get("resolution_endpoints") or {}
+        if by_res:
+            endpoint = by_res.get(resolution) \
+                or next(iter(by_res.values()), "")
+        return {"provider": m["provider"], "endpoint": endpoint,
                 "endpoint_source": m.get("endpoint_source", "unresolved"),
-                "route_key": f"{m['provider']}::{m['endpoint']}"}
+                "route_key": f"{m['provider']}::{endpoint}"}
 
     def code_cost(self, revision, lane_id, mode, resolution, audio):
         """The code-estimate cost for a job shape, with the 116
@@ -425,6 +458,37 @@ class Decision:
     notes: list = field(default_factory=list)
 
 
+def _current_price(cc, req):
+    """The current route's price for THIS request shape.
+
+    The code-cost table records one fixture shape per lane,
+    mode, resolution and audio posture. A fixture that bills
+    output seconds only carries its per-second rate (the
+    builder derives it), and the price scales to the requested
+    duration: LTX 2.3 at 1080p is $0.48 at 6 seconds, $0.64 at
+    8 and $0.80 at 10. The first build quoted the fixture cost
+    verbatim at every duration (defect fix, Dec 22, 2026). A
+    fixture that bills input seconds is shape-bound: at any
+    other shape its price is not established, and the router
+    says so instead of scaling it wrong. With no duration on
+    the request, the fixture shape stands as recorded."""
+    if cc is None:
+        return None, ""
+    out = float(req.output_seconds or 0)
+    inp = float(req.input_seconds or 0)
+    f_out = float(cc.get("output_seconds") or 0)
+    f_in = float(cc.get("input_seconds") or 0)
+    per = cc.get("per_second_usd")
+    if out and f_out and per is not None and not f_in and not inp:
+        return round(per * out, 6), ""
+    if out and f_out and (abs(out - f_out) > 1e-9
+                          or abs(inp - f_in) > 1e-9):
+        return None, ("current route price is recorded at a "
+                      "different input-billed shape; not "
+                      "established for this request shape")
+    return cc["cost_usd"], ""
+
+
 def route_request(reg, req, balances=None, activation=False):
     """Route one request in shadow mode. With activation=False
     (the only mode this build ships), `selected` is always the
@@ -440,16 +504,20 @@ def route_request(reg, req, balances=None, activation=False):
                        f"{req.revision} revision registry")
     category = lane["category"]
     product = reg.lane_product(req.revision, req.lane_id)
-    cur = reg.current_route(req.revision, req.lane_id, req.mode)
+    cur = reg.current_route(req.revision, req.lane_id, req.mode,
+                            req.resolution)
     cc = reg.code_cost(req.revision, req.lane_id, req.mode,
                        req.resolution, req.audio)
+    cur_price, cur_price_note = _current_price(cc, req)
     current = dict(cur or {})
     current.update({
-        "price_usd": cc["cost_usd"] if cc else None,
+        "price_usd": cur_price,
         "evidence_class": "code_estimate" if cc else None,
         "product": product,
     })
     dec = Decision(request=req, current=current, selected=dict(current))
+    if cur_price_note:
+        dec.notes.append(cur_price_note)
 
     if (req.lane_id, req.mode) in REQUIRED_IMAGE_DISPATCH_CONFLICTS \
             and not req.has_image_input:
@@ -571,6 +639,33 @@ def route_request(reg, req, balances=None, activation=False):
             dec.alternatives.append(best)
         elif product in reg.restricted_products:
             best["status"] = "restricted"
+            dec.alternatives.append(best)
+        elif cur_price is None:
+            # A saving cannot be claimed against a current
+            # price that is not established for this shape.
+            best["status"] = "saving_not_established"
+            best.setdefault("reasons", []).append(
+                "the current route's price is not established "
+                "for this request shape, so no saving can be "
+                "claimed")
+            dec.alternatives.append(best)
+        elif best["price_usd"] >= cur_price - 1e-12:
+            # Cheapest is not the same as cheaper (defect fix,
+            # Dec 22, 2026): the first build recommended the
+            # cheapest compatible candidate without ever
+            # comparing it to the current route, so an $80
+            # alternative could be recommended over a $1.285
+            # current route. A recommendation now requires a
+            # strictly lower price than the current route's,
+            # whatever the funding picture looks like.
+            best["status"] = "not_cheaper_than_current"
+            best.setdefault("reasons", []).append(
+                "not cheaper than the current route; no switch "
+                "is recommended")
+            dec.notes.append(
+                "the cheapest compatible alternative is not "
+                "cheaper than the current route; no switch is "
+                "recommended")
             dec.alternatives.append(best)
         else:
             best["status"] = "recommended"
