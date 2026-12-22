@@ -55,7 +55,10 @@ check(controls.validate_schema() and len(LANES)==37
 # the image shelf is unchanged.
 # Pin updated Dec 22, 2026 (catalog expansion wave 2): the
 # sixteen fal image lanes grew IMAGE_CONTROLS (75 -> 91).
-check(len(controls.VIDEO_CONTROLS)==118
+# Pin updated Dec 22, 2026 (catalog expansion wave 3):
+# nine fal video lanes grew VIDEO_CONTROLS (118 -> 127);
+# the image shelf is unchanged.
+check(len(controls.VIDEO_CONTROLS)==127
       and len(controls.IMAGE_CONTROLS)==91,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:

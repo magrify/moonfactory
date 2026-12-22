@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 235,
+  "lanes_main": 244,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2740,6 +2740,99 @@
     "modes": [
      "image",
      "reference"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "heygen_video",
+    "product": "heygen-video",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "veo3_fal",
+    "product": "veo-3",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "veo3_fast_fal",
+    "product": "veo-3-fast",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "pixverse_c1",
+    "product": "pixverse-c1",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "hailuo02_fast",
+    "product": "hailuo-02-fast",
+    "provider": "fal",
+    "modes": [
+     "image"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "framepack_f1",
+    "product": "framepack-f1",
+    "provider": "fal",
+    "modes": [
+     "image"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "vidu_q1",
+    "product": "vidu-q1",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "kandinsky6_pro",
+    "product": "kandinsky-6-pro",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "ltxv13b_distilled",
+    "product": "ltxv-13b-098-distilled",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
     ],
     "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
    },

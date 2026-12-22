@@ -629,3 +629,130 @@ identity against the soul2 lane is unresolved), Sana
 utility, upscale, eraser, LoRA-training and
 endpoint-variant records, which stay in the register as
 unintegrated catalog.
+
+## Catalog expansion wave 3: video (Dec 22, 2026, sixth pass)
+
+Nine video lanes on branch
+catalog-expansion-video2-2026-12-22, wired end to end
+from fal's captured endpoint schemas, pricing overrides
+and billing records (audit expansion harvest of
+2026-12-21). The harvest is the only complete
+machine-readable spec source at scale: the other
+providers' captures (Kie, WaveSpeed, EachLabs, Novita,
+BeatAPI, SpicyAPI, Wiro, CometAPI, HotAPI, OpenRouter,
+Replicate) are pricing rosters without parameter-level
+specs, so no lane could be wired from them honestly this
+wave, and the VidLab catalog was already exhausted by
+wave 1 and the earlier shelves. The nine:
+
+- HeyGen Video (heygen/heygen-video text, image and
+  reference endpoints): 480p 2.0c/s, 768p 3.5c/s sold as
+  the 720p tier, 1080p 7.5c/s, 2K 7.5c/s; reference mode
+  carries its own rates (2.5 / 5.0 / 8.0 / 9.5c/s) in
+  pricing.py's variant table with no input billing.
+  Durations 5 to 30, six aspect ratios (plus adaptive in
+  reference mode), seed and prompt polish controls,
+  prompt cap 32,000, sound always made.
+- Veo 3 and Veo 3 Fast on fal (fal-ai/veo3 and
+  fal-ai/veo3/fast): the fal route for Google's Veo 3
+  generation, distinct lanes from the shelf's Veo 3.1
+  pair. Audio postures priced apart (Veo 3 $0.20 off /
+  $0.40 on per second; Fast $0.10 / $0.15), durations
+  4/6/8 as fal's string shape, end frames and image
+  references like the shelf's Veo lanes.
+- PixVerse C1 (fal-ai/pixverse/c1): with-audio rates
+  360p 4.0, 540p 5.0 sold as 480p, 720p 6.5, 1080p
+  12.0c/s; without-audio 3.0 / 4.0 / 5.0 / 9.5c/s in the
+  PixVerse silent table; sound rides fal's
+  generate_audio_switch field; references ride
+  image_references. Durations 1 to 15, eight ratios.
+- MiniMax Hailuo 02 Fast
+  (fal-ai/minimax/hailuo-02-fast/image-to-video): image
+  only, 512p at 1.7c/s sold as the 480p tier, durations
+  "6"/"10" as strings like the Hailuo 02 pair, prompt
+  required, silent.
+- FramePack F1 (fal-ai/framepack/f1): image only,
+  num_frames at 30 frames per second like the base
+  lane; fal's captured billing carries one price
+  (3.33c/s) with no resolution split, so both tiers
+  carry it — the base FramePack lane's documented 720p
+  premium does not appear in F1's record and is not
+  invented here.
+- Vidu Q1 (fal-ai/vidu/q1): flat $0.40 per generation
+  at its one shape (5 seconds, 1080p) in every mode; an
+  end frame dispatches to the family's start-end
+  endpoint; seed and movement controls (the style
+  select is not exposed because the start-end endpoint
+  publishes no style field); fal's harvest marks the
+  reference endpoint as still rolling out, and the
+  reference endpoint's bgm toggle is not exposed.
+- Kandinsky 6 Pro (fal-ai/kandinsky6-pro): flat per
+  generation at the default shape (5 seconds, 480p, 50
+  steps, no upscale), $1.35 text and $1.40 image; the
+  flat table is keyed by resolution, so it carries the
+  higher figure as the governing cost, and the steps
+  and upscale fields that would raise the price stay
+  unexposed. Sound, seed and negative controls.
+- LTX Video 13B Distilled
+  (fal-ai/ltxv-13b-098-distilled): 2.0c/s at 480p and
+  720p; num_frames at the schema's default frame_rate
+  of 24, so durations sell as 1 to 60 whole seconds;
+  seed and negative controls; silent.
+
+Each lane carries a picker entry with tagline and lab
+logo (HeyGen and Kandinsky Lab wear monograms drawn for
+this pass, heygen.svg and kandinsky.svg, until genuine
+brand assets are sourced; the other seven resolve
+through the existing prefix rules), pricing from the
+captured rates with native billing formulas preserved
+(per-second, audio-posture and flat shapes kept as
+captured), controls, duration, resolution and aspect
+sets, reference caps, prompt limits, submission wiring
+and registry overlay records. Registry lanes 235 -> 244
+through the builder overlay; the video shelf grows by
+nine in /api/config. All nine sit in UNPROVEN_LANES:
+listed and quotable, real submissions disabled until
+Jack authorizes them; payloads are PAYLOAD-UNVERIFIED.
+Journeys grow a Journey M (picker entry, priced quote
+with shadow summary, bridge decision, simulated
+submission payload shapes, 503 refusal at the closed
+gate), and the registry suite pins the new lanes'
+endpoint resolutions and bridge prices.
+
+Deliberately not lanes in this wave: the audio-driven
+avatar family (OmniHuman v1, v1.5 and v2, HeyGen Avatar
+IV, VEED Fabric 1.0, Kling AI Avatar v2 Standard and
+Pro) — output length is driven by the customer's audio
+file and no captured duration bound exists anywhere in
+the harvest or the registry, so a per-second quote
+cannot be formed honestly in the current
+duration-picker shape; HeyGen Avatar 6 (its captured
+billing unit is "units" with no established
+denominator) and the asset-based digital-twin endpoints
+(they require a trained twin id); the fal Hailuo 2.3
+tiers (Standard duplicates the sold hailuo23 build,
+2.3 Fast duplicates hailuo23_fast, and Pro's text schema
+has no captured duration set); Ovi (resolutions are raw
+pixel dimensions with no house-tier mapping and no
+duration parameter); the MiniMax video-01 family (flat
+per-video legacy builds with no captured duration or
+resolution sets); fal's per-video-flat LTX 0.9 endpoints
+(only the per-second 098 build is wired; the flat
+figures do not scale with length in captured billing);
+Mischief 2 (held by the Dec 22 frontier sweep: adapter
+derivative, fal expiry conflict, OpenRouter terms
+unverified); Meta Muse Video 2 (legal restriction
+stands); duplicate builds whose fal routes stay
+registry candidates (HappyHorse 1.0 and 1.1, HappyWan,
+Wan 2.5, 2.6 and 2.7, the Seedance fal token-priced
+routes, Kling v4, 4.5 Preview, O1, 2.5 Turbo, 3 Turbo
+and Motion Control, the Grok Imagine fal endpoints,
+the Gemini Omni Flash v1.1 and v1.2 fal endpoints, the
+Veo 3.1 fal endpoints, the PixVerse v6 and v7 fal
+routes, the LTX 2.3 22B per-megapixel endpoints and
+FramePack FLF2V); and the video-to-video utilities
+(upscalers, erasers, lipsync, dubbing, extend and edit
+endpoints, Bria, Topaz, sync.so, Descript, LatentSync,
+VEED utilities, ffmpeg-api), which have no standalone
+lane shape and stay in the register as unintegrated
+catalog, per the wave 1 precedent.

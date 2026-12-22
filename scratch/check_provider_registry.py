@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 235 after integration overlays",
-      len(REG.lanes["main"]) == 235)
+check("main lanes 244 after integration overlays",
+      len(REG.lanes["main"]) == 244)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -85,7 +85,7 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
-      len(REG.meta["integration_lanes"]["lanes"]) == 33)
+      len(REG.meta["integration_lanes"]["lanes"]) == 42)
 # Catalog expansion lanes (Dec 22, 2026): six VidLab lanes
 # wired into the application from the captured VidLab
 # catalog join the main revision's lane table with their
@@ -110,6 +110,62 @@ check("wan4_prime shadow decision selects its vidlab route",
       _dec.selected["provider"] == "vidlab"
       and _dec.selected["endpoint"] == "wan-4-prime"
       and abs(_dec.selected["price_usd"] - 1.16) < 1e-9)
+# Catalog expansion wave 3 (Dec 22, 2026): nine video
+# lanes wired from the captured fal catalog join the main
+# revision's lane table with their dispatch endpoints
+# resolved from the application code.
+for _lane, _mode, _endpoint in (
+        ("heygen_video", "text",
+         "heygen/heygen-video/text-to-video"),
+        ("heygen_video", "reference",
+         "heygen/heygen-video/reference-to-video"),
+        ("veo3_fal", "text", "fal-ai/veo3"),
+        ("veo3_fal", "image", "fal-ai/veo3/image-to-video"),
+        ("veo3_fast_fal", "text", "fal-ai/veo3/fast"),
+        ("pixverse_c1", "text",
+         "fal-ai/pixverse/c1/text-to-video"),
+        ("pixverse_c1", "reference",
+         "fal-ai/pixverse/c1/reference-to-video"),
+        ("hailuo02_fast", "image",
+         "fal-ai/minimax/hailuo-02-fast/image-to-video"),
+        ("framepack_f1", "image", "fal-ai/framepack/f1"),
+        ("vidu_q1", "text", "fal-ai/vidu/q1/text-to-video"),
+        ("vidu_q1", "reference",
+         "fal-ai/vidu/q1/reference-to-video"),
+        ("kandinsky6_pro", "text",
+         "fal-ai/kandinsky6-pro/text-to-video"),
+        ("ltxv13b_distilled", "text",
+         "fal-ai/ltxv-13b-098-distilled"),
+        ("ltxv13b_distilled", "image",
+         "fal-ai/ltxv-13b-098-distilled/image-to-video")):
+    _route = REG.current_route("main", _lane, _mode)
+    check(f"wave 3 lane {_lane} {_mode} resolves",
+          _route is not None
+          and _route["endpoint"] == _endpoint
+          and _route["endpoint_source"] == "dispatch_code")
+_dec = pr.route_request(REG, pr.Request(
+    lane_id="heygen_video", mode="text", resolution="720p",
+    audio="on", output_seconds=10.0))
+check("heygen_video shadow decision prices its base rate",
+      _dec.selected["provider"] == "fal"
+      and _dec.selected["endpoint"]
+      == "heygen/heygen-video/text-to-video"
+      and abs(_dec.selected["price_usd"] - 0.35) < 1e-9)
+_dec = pr.route_request(REG, pr.Request(
+    lane_id="veo3_fal", mode="text", resolution="720p",
+    audio="off", output_seconds=8.0))
+check("veo3_fal shadow decision prices its audio-off rate",
+      _dec.selected["provider"] == "fal"
+      and _dec.selected["endpoint"] == "fal-ai/veo3"
+      and abs(_dec.selected["price_usd"] - 1.60) < 1e-9)
+_dec = pr.route_request(REG, pr.Request(
+    lane_id="vidu_q1", mode="text", resolution="1080p",
+    audio="off", output_seconds=5.0))
+check("vidu_q1 shadow decision prices its flat shape",
+      _dec.selected["provider"] == "fal"
+      and _dec.selected["endpoint"]
+      == "fal-ai/vidu/q1/text-to-video"
+      and abs(_dec.selected["price_usd"] - 0.40) < 1e-9)
 # Catalog expansion wave 2 (Dec 22, 2026): sixteen image
 # lanes wired from the captured fal catalog join the main
 # revision's lane table as image lanes, with their dispatch

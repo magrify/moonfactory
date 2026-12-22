@@ -864,15 +864,184 @@ for _lane_id, _size, _provider, _endpoint, _price in _L_LANES:
 ns["UNPROVEN_LANES_OPEN"] = True
 
 # ------------------------------------------------------------------
+# Journey M: the wave 3 video catalog expansion lanes
+# (Dec 22, 2026)
+# ------------------------------------------------------------------
+# Nine fal lanes wired from the audit's captured fal
+# schemas, pricing overrides and billing records. Each:
+# picker entry with tagline and registry record, a priced
+# quote carrying the shadow routing summary, the bridge
+# decision naming the lane's own endpoint, a simulated
+# submission whose payload carries the lane's captured
+# shape, and -- with the unproven gate closed -- a real
+# submission refused in plain words before any hold or
+# submit. Payloads are PAYLOAD-UNVERIFIED until a proof
+# job runs; the submissions here are simulated at the
+# boundary, zero spend.
+
+_M_SUBMITS = (
+    ("heygen_video",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "heygen/heygen-video/text-to-video",
+     {"duration": 10, "resolution": "768p"}),
+    ("veo3_fal",
+     {"duration_seconds": 8, "resolution": "720p",
+      "controls": {"audio": False}},
+     "fal-ai/veo3",
+     {"duration": "8s", "generate_audio": False}),
+    ("pixverse_c1",
+     {"duration_seconds": 5, "resolution": "480p",
+      "controls": {"audio": True}},
+     "fal-ai/pixverse/c1/text-to-video",
+     {"resolution": "540p", "generate_audio_switch": True}),
+    ("hailuo02_fast",
+     {"duration_seconds": 6, "resolution": "480p",
+      "start_image_png_b64": PNG_B64},
+     "fal-ai/minimax/hailuo-02-fast/image-to-video",
+     {"duration": "6"}),
+    ("framepack_f1",
+     {"duration_seconds": 10, "resolution": "720p",
+      "start_image_png_b64": PNG_B64},
+     "fal-ai/framepack/f1",
+     {"num_frames": 300}),
+    ("vidu_q1",
+     {"duration_seconds": 5, "resolution": "1080p",
+      "start_image_png_b64": PNG_B64,
+      "end_image_png_b64": PNG_B64},
+     "fal-ai/vidu/q1/start-end-to-video",
+     {"start_image_url": "data:image/png;base64," + PNG_B64}),
+    ("kandinsky6_pro",
+     {"duration_seconds": 5, "resolution": "480p"},
+     "fal-ai/kandinsky6-pro/text-to-video",
+     {"generate_audio": True}),
+    ("ltxv13b_distilled",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "fal-ai/ltxv-13b-098-distilled",
+     {"num_frames": 240, "frame_rate": 24}),
+)
+for _lane_id, _extra, _endpoint, _payload_bits in _M_SUBMITS:
+    _entry = entries[_lane_id]
+    check(_entry.get("tagline") == app.MODEL_TAGLINES[_lane_id]
+          and _entry.get("registry", {}).get("source")
+          == "provider_registry",
+          f"M: {_lane_id} picker entry carries its tagline "
+          "and registry record")
+    _body = {"model": _lane_id,
+             "prompt": "a lighthouse beam over night water"}
+    _body.update(_extra)
+    _quote = ns["quote_job_core"](paid_user(), dict(_body))
+    check(_quote.get("routing", {}).get("posture") == "shadow"
+          and _quote["payment"]["method"]
+          in ("balance", "included"),
+          f"M: {_lane_id} quote prices and carries the summary")
+    SUBMITS.clear()
+    JOBS.clear()
+    ns["create_api_job"](paid_user(), dict(_body), _lane_id,
+                          "https://moonfactory.app",
+                          "a lighthouse beam over night water", "")
+    _job = next(iter(JOBS.values()))
+    check(_job["provider"] == "fal"
+          and len(SUBMITS) == 1
+          and _endpoint in SUBMITS[0]["url"],
+          f"M: {_lane_id} submits to its fal endpoint")
+    check(all(SUBMITS[0]["payload"].get(k) == v
+              for k, v in _payload_bits.items()),
+          f"M: {_lane_id} payload carries {_payload_bits}")
+    # Vidu Q1's end-frame job dispatches to the family's
+    # start-end endpoint, while the bridge records the
+    # lane's image-mode route for the same job; every
+    # other lane's decision names its dispatched endpoint.
+    _decision_endpoint = {
+        "vidu_q1": "fal-ai/vidu/q1/image-to-video",
+    }.get(_lane_id, _endpoint)
+    check((_job.get("routing") or {}).get("selected", {})
+          .get("endpoint") == _decision_endpoint,
+          f"M: {_lane_id} job decision names the dispatched "
+          "endpoint")
+
+_M_LANES = (
+    ("heygen_video",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "heygen/heygen-video/text-to-video"),
+    ("veo3_fal",
+     {"duration_seconds": 8, "resolution": "720p"},
+     "fal-ai/veo3"),
+    ("veo3_fast_fal",
+     {"duration_seconds": 8, "resolution": "720p"},
+     "fal-ai/veo3/fast"),
+    ("pixverse_c1",
+     {"duration_seconds": 5, "resolution": "720p"},
+     "fal-ai/pixverse/c1/text-to-video"),
+    ("hailuo02_fast",
+     {"duration_seconds": 6, "resolution": "480p",
+      "start_image_png_b64": PNG_B64},
+     "fal-ai/minimax/hailuo-02-fast/image-to-video"),
+    ("framepack_f1",
+     {"duration_seconds": 10, "resolution": "720p",
+      "start_image_png_b64": PNG_B64},
+     "fal-ai/framepack/f1"),
+    ("vidu_q1",
+     {"duration_seconds": 5, "resolution": "1080p"},
+     "fal-ai/vidu/q1/text-to-video"),
+    ("kandinsky6_pro",
+     {"duration_seconds": 5, "resolution": "480p"},
+     "fal-ai/kandinsky6-pro/text-to-video"),
+    ("ltxv13b_distilled",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "fal-ai/ltxv-13b-098-distilled"),
+)
+ns["UNPROVEN_LANES_OPEN"] = False
+for _lane_id, _extra, _endpoint in _M_LANES:
+    _body = {"model": _lane_id,
+             "prompt": "a lighthouse beam over night water"}
+    _body.update(_extra)
+    _params = ns["_api_job_params"](dict(_body), _lane_id,
+                                     for_quote=True)
+    _dec = registry_bridge.shadow_decision(_lane_id, _params)
+    check(_dec["selected"]["endpoint"] == _endpoint
+          and _dec["selected"]["provider"] == "fal",
+          f"M: {_lane_id} shadow decision names its fal "
+          "endpoint")
+    SUBMITS.clear()
+    JOBS.clear()
+    _refused = None
+    try:
+        ns["create_api_job"](paid_user(), dict(_body), _lane_id,
+                              "https://moonfactory.app",
+                              "a lighthouse beam over night water",
+                              "")
+    except HTTPException as exc:
+        _refused = exc
+    check(_refused is not None and _refused.status_code == 503
+          and _refused.detail
+          == "This model is not open for jobs yet."
+          and not SUBMITS and not JOBS,
+          f"M: {_lane_id} real submission is refused while "
+          "the gate is closed")
+ns["UNPROVEN_LANES_OPEN"] = True
+_params = ns["_api_job_params"](
+    {"model": "kandinsky6_pro", "prompt": "a flower",
+     "duration_seconds": 5, "resolution": "480p"},
+    "kandinsky6_pro", for_quote=True)
+_dec = registry_bridge.shadow_decision("kandinsky6_pro",
+                                       _params)
+check(abs(_dec["selected"]["price_usd"] - 1.4005) < 1e-9,
+      "M: kandinsky6_pro prices at the application's own "
+      "price for its flat shape through the bridge (the "
+      "$1.40 governing cost plus the per-second post "
+      "figure, evidence class application_pricing)")
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-L "
+print("PASS check_registry_integration_journeys: journeys A-M "
       "complete (picker, quote, validation, simulated "
       "submission, fallback parity, audio create stamp, "
       "expansion lanes, submission gate, identity resolution, "
       "catalog expansion lanes, image catalog expansion lanes, "
+      "wave 3 video catalog expansion lanes, "
       "application pricing), zero spend")
