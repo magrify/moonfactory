@@ -61,14 +61,17 @@ def act():
     assets = _re.findall(r'(?:src|href)="(/[^"]+\.(?:js|css)[^"]*)"', h)
     js_hit = {"pickStudioJob": "pickStudioJob" in h, "libjob": "libjob" in h}
     cloud_hit = "260%20118" in h
+    role_hit = "studioRoleFor" in h
     for a in assets:
         rr = requests.get(BASE + a, headers=UA_PC, timeout=120)
         if "pickStudioJob" in rr.text: js_hit["pickStudioJob"] = True
         if "libjob" in rr.text: js_hit["libjob"] = True
         if "260%20118" in rr.text: cloud_hit = True
+        if "studioRoleFor" in rr.text: role_hit = True
     out["home"] = {"http": r.status_code,
         "pick_studio_job": js_hit["pickStudioJob"], "libjob": js_hit["libjob"],
         "assets_checked": len(assets), "cloud_svg_generate": cloud_hit,
+        "studio_role_fix": role_hit,
         "badge": "5 FREE CLIPS" in h, "nav_pricing": 'id="nav-pricing"' in h,
         "one_header": h.count("<header") }
     r = requests.get(BASE + "/pricing", headers=UA_PC, timeout=120)
