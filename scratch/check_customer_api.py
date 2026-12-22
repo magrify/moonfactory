@@ -153,13 +153,16 @@ for route in ('@web.get("/api/v1/models")',
               '@web.post("/api/v1/images/quote")',
               '@web.post("/api/v1/jobs")',
               '@web.post("/api/v1/images")',
+              '@web.post("/api/v1/3d/quote")',
+              '@web.post("/api/v1/3d")',
               '@web.get("/api/v1/jobs")',
               '@web.get("/api/v1/jobs/{job_id}")',
               '@web.get("/api/v1/jobs/{job_id}/file")'):
     check(route in SRC, f"the v1 route {route} is missing")
 
 for name in ("v1_models", "v1_balance", "v1_quote", "v1_quote_image",
-             "v1_create_job", "v1_create_image", "v1_list_jobs",
+             "v1_create_job", "v1_create_image", "v1_quote_threed",
+             "v1_create_threed", "v1_list_jobs",
              "v1_get_job", "v1_job_file"):
     check("require_api_user(authorization)" in func_src(name),
           f"{name} does not resolve its API key first")
@@ -183,6 +186,10 @@ check("return quote_image_core(user, body)" in func_src("quote_image"),
       "the website image quote does not call the shared core")
 check("return quote_image_core(user, body)" in func_src("v1_quote_image"),
       "the API image quote does not call the shared core")
+check("return quote_threed_core(user, body)" in func_src("quote_threed"),
+      "the website 3d quote does not call the shared core")
+check("return quote_threed_core(user, body)" in func_src("v1_quote_threed"),
+      "the API 3d quote does not call the shared core")
 
 check("lambda: create_job_core(" in func_src("create_job"),
       "the website create does not call the shared create core")
@@ -194,6 +201,13 @@ check("lambda: create_image_core(user, body, client_ip(request))"
 check("create_image_core(user, body, client_ip(request))"
       in func_src("v1_create_image"),
       "the API image create does not call the shared core")
+check("lambda: create_threed_core(" in func_src("create_threed"),
+      "the website 3d create does not call the shared core")
+check("create_threed_core(" in func_src("v1_create_threed"),
+      "the API 3d create does not call the shared core")
+check('_api_create_account_checks(user, "threedcreate")'
+      in func_src("v1_create_threed"),
+      "the API 3d create does not run the shared account checks")
 check("list_jobs_core(" in func_src("list_jobs")
       and "list_jobs_core(" in func_src("v1_list_jobs"),
       "the two job lists do not share the one list core")
@@ -229,7 +243,8 @@ check("limit: int = 10" in checks_src
       and 'user.get("past_due")' in checks_src,
       "the API create checks drifted from the website's")
 check("bot_check_ok" not in func_src("v1_create_job")
-      and "bot_check_ok" not in func_src("v1_create_image"),
+      and "bot_check_ok" not in func_src("v1_create_image")
+      and "bot_check_ok" not in func_src("v1_create_threed"),
       "an API create runs the browser bot check")
 check("bot_check_ok(body, client_ip(request), user)"
       in func_src("create_job")
@@ -258,6 +273,13 @@ check("/api/v1/jobs" in app.API_DOCS_HTML
       "the docs lost the endpoint list or the curl example")
 check('{"detail": "a valid API key is required"}' in app.API_DOCS_HTML,
       "the docs do not show the error shape")
+check("POST /api/v1/3d" in app.API_DOCS_HTML
+      and "POST /api/v1/3d/quote" in app.API_DOCS_HTML,
+      "the docs lost the 3d endpoints")
+check("Blender add-on" in app.API_DOCS_HTML
+      and "integrations/blender/moonfactory_blender.zip"
+      in app.API_DOCS_HTML,
+      "the docs lost the Blender add-on section or its download")
 check('href="/api-docs"' in SRC,
       "nothing in the app links to the docs page")
 check('id="api-keys-list"' in SRC and 'id="api-key-create"' in SRC,

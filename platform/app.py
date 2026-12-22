@@ -28699,7 +28699,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def _api_create_account_checks(user: dict, bucket: str,
                                    limit: int = 10):
         """The account checks the website's create wrappers run,
-        shared by the two v1 create endpoints: the same pace
+        shared by the v1 create endpoints: the same pace
         bucket, the same verified and past due refusals."""
         if _rate_limited(bucket, user["id"], limit):
             raise HTTPException(status_code=429, detail="too many jobs, slow down")
@@ -28776,6 +28776,24 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return _idempotent_create(
             user, "image", body,
             lambda: create_image_core(user, body, client_ip(request)))
+
+    @web.post("/api/v1/3d/quote")
+    async def v1_quote_threed(request: Request,
+                              authorization: str = Header(default="")):
+        user = require_api_user(authorization)
+        body = await _v1_json_body(request)
+        return quote_threed_core(user, body)
+
+    @web.post("/api/v1/3d")
+    async def v1_create_threed(request: Request,
+                               authorization: str = Header(default="")):
+        user = require_api_user(authorization)
+        _api_create_account_checks(user, "threedcreate")
+        body = await _v1_json_body(request)
+        return _idempotent_create(
+            user, "threed", body,
+            lambda: create_threed_core(
+                user, body, client_ip(request)))
 
     @web.get("/api/v1/jobs")
     def v1_list_jobs(request: Request,
@@ -48426,7 +48444,8 @@ Bearer token.</p>
 
 <h2>Quote a job</h2>
 <pre>POST /api/v1/quote
-POST /api/v1/images/quote</pre>
+POST /api/v1/images/quote
+POST /api/v1/3d/quote</pre>
 <p>Send the create body. Quotes charge and create nothing.</p>
 <p>Some image sizes need fresh prices. The catalog calls them
 dynamic_quote_sizes. Quote first. Send image_quote_token with the
@@ -48448,8 +48467,18 @@ nothing.</p>
 maker takes aspect_ratio. Saved characters and picked elements can
 ride image models that take reference pictures.</p>
 
+<h2>Create a 3D model</h2>
+<pre>POST /api/v1/3d
+
+{"prompt": "A red chair", "threed_model": "tripo_h35_text"}</pre>
+<p>Set threed_model to any lane from the catalog list of 3D models.
+Image lanes build from one picture instead. Send its address in
+reference_image_urls. The job returns a GLB model file. Read it
+back and download it from the job addresses below. A lane that is
+not open yet answers 503 and charges nothing.</p>
+
 <h2>Safe retries</h2>
-<p>A video or image create may carry idempotency_key. Use a fresh
+<p>A video, image, or 3D create may carry idempotency_key. Use a fresh
 key for each attempt. Keep it between 8 and 128 characters. The
 same key with the same body replays the current job for 7 days.
 It makes and charges nothing twice. The same key with a different
@@ -48502,6 +48531,18 @@ attempt key. Approve one job at a time.</p>
 <p>Claude, Claude Code, Codex, and Cursor can use your key.
 ChatGPT can use OAuth sign in. Setup steps and the command line
 live in the code repository.</p>
+
+<h2>Blender add-on</h2>
+<p>Moonfactory ships a free add-on for Blender. It puts a
+Moonfactory panel in the 3D Viewport sidebar.</p>
+<p><a href="https://raw.githubusercontent.com/magrify/moonfactory/main/integrations/blender/moonfactory_blender.zip">Download the Blender add-on</a></p>
+<p>Install the zip from the Add-ons screen in Blender Preferences.
+Enable it and open the Moonfactory tab in the sidebar. Paste your
+API key and pick a save folder.</p>
+<p>Generate from this view renders your camera view and sends it
+as the first frame of a video job. The finished clip downloads
+into your save folder. Make a 3D model builds a model from your
+words and drops the finished GLB into your scene.</p>
 
 <h2>Rules that still apply</h2>
 <p>Website guards also guard the API. Bad prompts are refused
