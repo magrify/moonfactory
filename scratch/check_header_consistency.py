@@ -566,32 +566,64 @@ check(auth_block.count('class="auth-card"') == 1
       "the sign in contents do not sit inside the one card")
 check('class="auth-card"' in app.AUTH_HTML,
       "the standalone sign in page lost the card")
-# The card's brand lockup is the header's own (Jack,
-# 2026-12-22): the moon mark beside the Moonfactory
-# wordmark in the header's markup and colors (.logo),
-# never the lone mark in a tile above the heading.
+# The word Moonfactory inside the card's heading wears
+# the header's treatment (Jack, 2026-12-22, correcting
+# the lockup pass the same day): the moon mark right
+# beside the word inside the heading line, and the word
+# split Moon / factory in the header's ink and accent.
+# No standalone lockup line sits above the heading, so
+# the name is never said twice.
 check('class="auth-tile"' not in auth_block
       and ".auth-tile{" not in SRC,
       "the lone mark tile is back on the sign in card")
-lockup = ('<span class="logo auth-logo">'
-          '<svg width="27" height="27" viewBox="0 0 48 48"')
-check(auth_block.count(lockup) == 1
-      and "<span>Moon<em>factory</em></span>" in auth_block
-      and auth_block.find('class="auth-mark"')
-      < auth_block.find('id="auth-heading"'),
-      "the sign in card lost the header brand lockup "
-      "over its heading")
-check('class="logo auth-logo"' in app.AUTH_HTML,
-      "the standalone sign in page lost the header lockup")
-header_lockup = app._HEADER_HTML.split(
-    '<a class="logo" href="/">', 1)[1].split("</a>", 1)[0]
-card_lockup = (auth_block.split(
-    '<span class="logo auth-logo">', 1)[1].split(
-    "</span></div>", 1)[0]
-    if '<span class="logo auth-logo">' in auth_block else "")
-check(card_lockup.strip() == header_lockup.strip(),
-      "the card lockup artwork or wordmark differs from "
-      "the header's")
+check('class="logo auth-logo"' not in auth_block
+      and 'class="auth-mark"' not in auth_block
+      and ".auth-mark{" not in SRC
+      and ".auth-logo" not in SRC,
+      "a standalone brand lockup line is back above the "
+      "sign in heading, saying Moonfactory twice")
+brand = ('<span class="auth-brand">'
+         '<svg width="27" height="27" viewBox="0 0 48 48"')
+check('<h2 id="auth-heading">Get started with ' + brand
+      in auth_block
+      and "<span>Moon<em>factory</em></span>" in auth_block,
+      "the sign in heading lost the treated Moonfactory "
+      "word (the mark beside it, Moon and factory split)")
+check(brand in app.AUTH_HTML
+      and 'class="logo auth-logo"' not in app.AUTH_HTML,
+      "the standalone sign in page lost the treated "
+      "heading word or kept the lockup line")
+
+
+def first_svg(text):
+    at = text.find("<svg")
+    if at < 0:
+        return ""
+    return text[at:text.find("</svg>", at) + len("</svg>")]
+
+
+check(first_svg(auth_block.split('id="auth-heading"', 1)[1])
+      == first_svg(app._HEADER_HTML),
+      "the mark inside the sign in heading differs from "
+      "the header's moon mark")
+check("color:var(--accent-bright)"
+      in css_rule("#auth h2 .auth-brand em")
+      and "font-style:normal"
+      in css_rule("#auth h2 .auth-brand em"),
+      "the heading word's factory half lost the header "
+      "accent color")
+check("display:inline-flex"
+      in css_rule("#auth h2 .auth-brand")
+      and "white-space:nowrap"
+      in css_rule("#auth h2 .auth-brand"),
+      "the heading brand group lost its inline sizing")
+check("const AUTH_BRAND_WORD = '<span class=\"auth-brand\">"
+      in SRC
+      and "$('auth-heading').innerHTML = (create "
+      "? 'Get started with ' : 'Sign in to ') "
+      "+ AUTH_BRAND_WORD;" in SRC,
+      "the mode toggle no longer rebuilds the heading "
+      "with the treated Moonfactory word in both states")
 media_line = next(
     (ln for ln in SRC.splitlines()
      if ".starchart-pair{grid-template-columns:1fr}" in ln), "")

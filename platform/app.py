@@ -45098,7 +45098,9 @@ _CSS = """
   #auth{position:fixed;inset:0;z-index:120;max-width:none!important;margin:0!important;border:none;border-radius:0;box-shadow:none;background:rgba(5,5,10,.74);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);overflow-y:auto;padding:28px 16px;display:flex;flex-direction:column}
   #auth::before,#auth::after{content:"";flex:1 0 0}
   .auth-card{margin:0 auto;flex:none;width:100%;max-width:480px;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px 30px 24px;box-shadow:0 34px 90px rgba(0,0,0,.62)}
-  .auth-mark{display:flex;justify-content:center;margin-bottom:16px}
+  #auth h2 .auth-brand{display:inline-flex;align-items:center;gap:.3em;white-space:nowrap;font-weight:800;letter-spacing:-.02em}
+  #auth h2 .auth-brand svg{width:.95em;height:.95em;flex:none;display:block}
+  #auth h2 .auth-brand em{font-style:normal;color:var(--accent-bright)}
   .auth-back-row{margin:0 0 4px;display:flex}
   .auth-back-btn{display:inline-flex;align-items:center;gap:5px;background:none;border:0;color:var(--ink);font:inherit;font-size:15px;font-weight:600;cursor:pointer;padding:6px 8px 6px 2px;border-radius:9px}
   .auth-back-btn:hover{background:rgba(255,255,255,.06)}
@@ -48044,8 +48046,7 @@ APP_HTML = (
 <div id="auth" class="card" style="display:none;max-width:460px;margin-left:auto;margin-right:auto">
  <div class="auth-card">
   <p class="auth-back-row"><button class="auth-back-btn" id="auth-back-top" type="button"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back</button></p>
-  <div class="auth-mark"><span class="logo auth-logo"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div>
-  <h2 id="auth-heading">Get started with Moonfactory</h2>
+  <h2 id="auth-heading">Get started with <span class="auth-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></h2>
   <p class="auth-toggle muted"><span id="auth-toggle-text">Already have an account?</span> <a href="#" id="auth-mode-link">Sign in</a></p>
   <p class="muted" id="auth-intro">Sign in and your video starts.</p>
   <div class="auth-providers" id="auth-oauth" style="display:none">
@@ -49303,11 +49304,12 @@ $('nav-get-started').onclick = e => { e.preventDefault(); openAuthPanel(); };
 // button, and each button's own handler above is unchanged.
 // The email form starts folded behind its pill, like the
 // design's Continue with email step.
+const AUTH_BRAND_WORD = '<span class="auth-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span>';
 let authMode = 'create';
 function setAuthMode(mode) {
   authMode = mode;
   const create = mode === 'create';
-  $('auth-heading').textContent = create ? 'Get started with Moonfactory' : 'Sign in to Moonfactory';
+  $('auth-heading').innerHTML = (create ? 'Get started with ' : 'Sign in to ') + AUTH_BRAND_WORD;
   $('auth-toggle-text').textContent = create
     ? 'Already have an account?' : 'New to Moonfactory?';
   $('auth-mode-link').textContent = create ? 'Sign in' : 'Create an account';

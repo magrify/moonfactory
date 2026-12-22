@@ -81,12 +81,14 @@ auth = HTML.split('<div id="auth"', 1)[1].split(
 check('class="auth-tile"' not in auth,
       "the lone mark in a tile is gone from the dialog "
       "(header lockup, Jack, 2026-12-22)")
-check('class="logo auth-logo"' in auth
+check('class="logo auth-logo"' not in auth
+      and '<span class="auth-brand">' in auth
       and "M23.3 8A16 16 0 1 0 32.6 37.5" in auth
       and "<span>Moon<em>factory</em></span>" in auth,
-      "the header brand lockup tops the dialog: the moon "
-      "mark beside the Moonfactory wordmark in the "
-      "header's own markup and colors")
+      "the word Moonfactory inside the dialog heading "
+      "wears the header treatment: the moon mark beside "
+      "it and Moon / factory split in the header's "
+      "colors, with no lockup line above the heading")
 check('<h2 id="auth-heading">Create your account</h2>' in auth,
       "the dialog opens on the Create your account heading")
 check('<span id="auth-toggle-text">Already have an account?</span>'
