@@ -444,6 +444,14 @@ VIDEO_CONTROLS = {
                "inputs": {"end_frame": True,
                           "references": ("videos",)}},
     "flux3_video": {"controls": (_sound("fal"),), "inputs": {}},
+    # Registry integration lanes (2026-12-22): LTX 2.3 carries
+    # the fal sound toggle and takes an end frame beside its
+    # start frame; FramePack and Mischief 1 are start-frame
+    # lanes whose fal schemas take a seed and nothing else.
+    "ltx23": {"controls": (_sound("fal"),),
+              "inputs": {"end_frame": True}},
+    "framepack": {"controls": (_seed("fal"),), "inputs": {}},
+    "mischief1": {"controls": (_seed("fal"),), "inputs": {}},
     "wan3_omni_ref": {
         "controls": (_seed("fal"),),
         "inputs": {"references": ("images", "videos", "audios")}},

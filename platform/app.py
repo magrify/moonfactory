@@ -58,6 +58,7 @@ sys.path.insert(0, "/platform")
 import pricing  # noqa: E402
 import controls  # noqa: E402
 import registry  # noqa: E402
+import registry_bridge  # noqa: E402
 import spicy_image_quotes  # noqa: E402
 import clipping  # noqa: E402
 import fun_camera  # noqa: E402
@@ -1017,6 +1018,9 @@ image = (
     # image like pricing and controls; its absence crash
     # looped the first reorg deploy (ModuleNotFoundError).
     .add_local_file(str(Path(__file__).parent / "registry.py"), "/platform/registry.py")
+    .add_local_file(str(Path(__file__).parent / "provider_registry.py"), "/platform/provider_registry.py")
+    .add_local_file(str(Path(__file__).parent / "registry_bridge.py"), "/platform/registry_bridge.py")
+    .add_local_dir(str(Path(__file__).parent / "provider_registry_data"), "/platform/provider_registry_data")
     .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
@@ -1116,6 +1120,9 @@ clip_image = (
     .add_local_file(str(Path(__file__).parent / "pricing.py"), "/platform/pricing.py")
     .add_local_file(str(Path(__file__).parent / "controls.py"), "/platform/controls.py")
     .add_local_file(str(Path(__file__).parent / "registry.py"), "/platform/registry.py")
+    .add_local_file(str(Path(__file__).parent / "provider_registry.py"), "/platform/provider_registry.py")
+    .add_local_file(str(Path(__file__).parent / "registry_bridge.py"), "/platform/registry_bridge.py")
+    .add_local_dir(str(Path(__file__).parent / "provider_registry_data"), "/platform/provider_registry_data")
     .add_local_file(str(Path(__file__).parent / "spicy_image_quotes.py"), "/platform/spicy_image_quotes.py")
     .add_local_file(
         str(Path(__file__).parent.parent
@@ -5314,6 +5321,19 @@ VIDEO_ASPECTS = {
                         "21:9", "2:1", "4:3", "3:4", "9:21",
                         "auto"),
                     "reference": ()},
+    # Registry integration lanes (2026-12-22), from each
+    # model's fal schema: LTX 2.3 takes 16:9 and 9:16 (its
+    # image endpoint also takes auto); FramePack takes 16:9
+    # and 9:16 on its one image mode; Mischief 1 publishes no
+    # aspect field at all (the output follows the start
+    # frame), like the HappyHorse edit lane.
+    "ltx23": {"text": ("16:9", "9:16"),
+              "image": ("16:9", "9:16", "auto"),
+              "reference": ()},
+    "framepack": {"text": (), "image": ("16:9", "9:16"),
+                  "reference": ()},
+    "mischief1": {m: () for m in ("text", "image",
+                                  "reference")},
     "wan3_omni_ref": {"text": (), "image": (),
                       "reference": _SIX_ASPECTS},
     "kling_o3_vref": {"text": (), "image": (),
@@ -5523,6 +5543,12 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "kling4_flash": 8000,
     "kling3": 2500,
     "omni11": 5000,
+    # Registry integration lanes (2026-12-22): each fal
+    # schema's own published prompt limit (LTX 2.3 takes
+    # 5,000 characters; FramePack takes 500). Mischief 1
+    # publishes none, so the house cap stands.
+    "ltx23": 5000,
+    "framepack": 500,
     # YouArt gap fill (2026-12-18): the Seedance Omni pair
     # and Omni Flash 1.0 publish the same 5,000 character
     # prompt room as their sibling lanes; Wan 3.0 Omni
@@ -5773,6 +5799,16 @@ MODELS = [
     # FLUX 3 Video (2026-12-18, YouArt gap fill): the prior
     # FLUX generation's video model on fal, its own lane.
     {"id": "flux3_video", "label": "FLUX 3 Video", "paid_only": True},
+    # LTX 2.3 (2026-12-22, registry integration): fal's LTX
+    # 2.3 text and image endpoints as one lane under its own
+    # name, priced per second by resolution from fal's docs.
+    {"id": "ltx23", "label": "LTX 2.3", "paid_only": True},
+    # FramePack (2026-12-22, registry integration): fal's
+    # image-to-video only lane; a start frame is required.
+    {"id": "framepack", "label": "FramePack", "paid_only": True},
+    # Mischief 1 (2026-12-22, registry integration): TBC's
+    # image-to-video model on fal, 3 and 5 second clips.
+    {"id": "mischief1", "label": "Mischief 1", "paid_only": True},
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the reference endpoint sold as its own lane, the one
     # surface that takes reference videos for Wan 3.0.
@@ -6036,6 +6072,10 @@ START_IMAGE_REQUIRED_MODELS = (
     # requires a start frame; Seedance 1.0 Pro requires at
     # least one of a first / last frame.
     "kling21", "seedance10_pro",
+    # Registry integration lanes (2026-12-22): FramePack and
+    # Mischief 1 publish image-to-video endpoints only on fal,
+    # so a job without a start image cannot be sent.
+    "framepack", "mischief1",
 )
 # House video models: served by our own worker on the per-job
 # price table rather than the per-second shelf. Each maps to the
@@ -6804,7 +6844,7 @@ def image_lane_name(lane_id: str) -> str:
 PRICE_TIER_BANDS_CENTS_PER_SECOND = (5.0, 12.0, 25.0)
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
-    "flux3_video", "wan3_omni_ref",
+    "flux3_video", "wan3_omni_ref", "ltx23", "framepack", "mischief1",
     "seedance", "veo3", "veo3_fast", "kling3",
     "kling4", "kling4_flash", "kling45_preview", "kling3_omni", "seedance2", "seedance2_fast",
     "seedance2_mini", "seedance26", "seedance26_flash", "veo3_lite", "omni12", "omni11", "hailuo23",
@@ -6894,6 +6934,12 @@ MODEL_PROVIDER = {
     # ride WaveSpeed; Vidu 2.0 rides Vidu's own API (the
     # spare client below, priced at last in pricing.py).
     "flux3_video": "fal",
+    # Registry integration lanes (2026-12-22): all three ride
+    # fal endpoints (Mischief 1 is TBC's model, fal is the
+    # route), stated outright like every wired lane.
+    "ltx23": "fal",
+    "framepack": "fal",
+    "mischief1": "fal",
     "wan3_omni_ref": "fal",
     "seedance25_omni": "youart",
     "seedance25_flash_omni": "youart",
@@ -7286,6 +7332,17 @@ LANE_AUDIO = {
                               "note": "Seedance native audio incl. dialogue; the wired route publishes no audio switch, so the model's own audio applies"},
     "flux3_video": {"native_speech": True, "native_audio": True,
                     "note": "FLUX 3 Video generates video with sound in the same pass on its fal endpoints (fal's own model file, read 2026-12-18); the sound switch rides the wired route"},
+    # Registry integration lanes (2026-12-22): LTX 2.3 makes
+    # synchronized sound in the same pass on fal (fal's docs
+    # name sound effects, ambience and music; no dialogue
+    # claim, so speech stays false). FramePack and Mischief 1
+    # publish no audio on their fal schemas: silent lanes.
+    "ltx23": {"native_speech": False, "native_audio": True,
+              "note": "LTX 2.3 generates synchronized audio in the same pass on its fal endpoints (fal's own docs, read 2026-12-22); the sound switch rides the wired route"},
+    "framepack": {"native_speech": False, "native_audio": False,
+                  "note": "FramePack publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
+    "mischief1": {"native_speech": False, "native_audio": False,
+                  "note": "Mischief 1 publishes no audio on its fal schema (read 2026-12-22): a silent lane"},
     "wan3_omni_ref": {"native_speech": True, "native_audio": True,
                       "note": "Wan 3.0 generates native dialogue, music and sound effects in the same pass (maker documentation read 2026-12-02); the fal reference endpoint carries the model's own audio"},
     "kling_o3_vref": {"native_speech": False, "native_audio": True,
@@ -10866,6 +10923,14 @@ MODEL_DURATION_BOUNDS = {
     "happywan_prime": (2, 45),
     "flux31_video": (5, 20),
     "flux31_video_fast": (5, 20),
+    # Registry integration lanes (2026-12-22): LTX 2.3 sells
+    # its stepped lengths (MODEL_DURATION_STEPS below);
+    # FramePack's schema counts frames (30 to 900 at an
+    # implied 30 frames per second), sold here as 1 to 30
+    # whole seconds; Mischief 1 sells its two stepped lengths.
+    "ltx23": (6, 10),
+    "framepack": (1, 30),
+    "mischief1": (3, 5),
     "grok": (1, 15),
     # Grok Imagine Video 1.5 and 1.5 Lite take 1 to 15 seconds
     # (xAI's docs and both wired routes' pages, read 2026-11-17).
@@ -10975,6 +11040,12 @@ MODEL_DURATION_STEPS = {
     # Vidu 2.0 (2026-12-18): Vidu's own pricing sells the
     # model only as 4 and 8 second bundles.
     "vidu_20": (4, 8),
+    # Registry integration lanes (2026-12-22): LTX 2.3's fal
+    # schema enumerates duration as whole seconds and the
+    # lane sells the short end of that menu (6, 8, 10);
+    # Mischief 1's schema takes exactly 3 or 5.
+    "ltx23": (6, 8, 10),
+    "mischief1": (3, 5),
     "luma_ray32": (5, 10),
     "pika22": (5, 10),
     # LTX takes only the even lengths: fal's LTX API schema
@@ -11163,6 +11234,11 @@ MODEL_REF_CAPS = {
     "seedance25_flash_omni": (9, 3, 3),
     "omni10": (0, 1, 0),
     "flux3_video": (0, 0, 0),
+    # Registry integration lanes (2026-12-22): none of the
+    # three fal schemas takes reference media.
+    "ltx23": (0, 0, 0),
+    "framepack": (0, 0, 0),
+    "mischief1": (0, 0, 0),
     "wan3_omni_ref": (10, 5, 5),
     "kling_o3_vref": (4, 1, 0),
     "happyhorse_ref": (9, 0, 0),
@@ -11641,6 +11717,10 @@ TEXT_IMAGE_ONLY_MODELS = (
     "kling21_master", "kling25_turbo", "kling3_turbo",
     "seedance10", "hailuo20", "h3_max_turbo",
     "kling45_preview",
+    # Registry integration lanes (2026-12-22): FramePack and
+    # Mischief 1 publish no reference inputs on fal, a prompt
+    # and a start image only.
+    "framepack", "mischief1",
 )
 # Models that take a prompt and nothing else on their wired
 # route: any image, video or audio input is refused at
@@ -12068,6 +12148,13 @@ FAL_ENDPOINTS = {
     # not sold).
     ("flux3_video", "text"): "blackforestlabs/flux-3/text-to-video",
     ("flux3_video", "image"): "blackforestlabs/flux-3/image-to-video",
+    # Registry integration lanes (2026-12-22): fal's own
+    # endpoint ids from its docs, read 2026-12-22. FramePack
+    # and Mischief 1 publish image endpoints only.
+    ("ltx23", "text"): "fal-ai/ltx-2.3/text-to-video",
+    ("ltx23", "image"): "fal-ai/ltx-2.3/image-to-video",
+    ("framepack", "image"): "fal-ai/framepack",
+    ("mischief1", "image"): "tbc/mischief-1/image-to-video",
     # Wan 3.0 Omni Reference (2026-12-18, YouArt gap fill):
     # the same fal endpoint the wan3 lane keeps as its
     # spare, sold here as its own lane because the wired
@@ -13951,6 +14038,19 @@ def api():
                 MODELS,
                 lambda mid: model_lowest_sell_rate(mid, tier_table))
         ]
+        # Provider registry integration (Dec 22, 2026): every
+        # picker entry also carries the permanent provider
+        # registry's own record for its lane (the product, the
+        # per-mode dispatch endpoints the registry derived from
+        # this revision's code, and the owner rules that bind
+        # the lane), read through registry_bridge. The bridge is
+        # failure-tolerant: when the registry data cannot load,
+        # the entries serve exactly as they did before.
+        _picker = registry_bridge.picker_entries(
+            [e["id"] for e in model_entries])
+        for _entry in model_entries:
+            if _entry["id"] in _picker:
+                _entry["registry"] = _picker[_entry["id"]]
         return _startup_store("config", {
             "turnstile_site_key": os.environ.get("TURNSTILE_SITE_KEY") or None,
             # Social sign in (2026-11-25): the studio renders a
@@ -14108,6 +14208,12 @@ def api():
             # In menus all read the same source the backend
             # validates against.
             "studio": registry.config_section(),
+            # The permanent provider registry behind the picker
+            # (Dec 22, 2026): totals and the routing posture.
+            # Routing runs in shadow mode in this build: the
+            # registry informs quotes, validation and job
+            # records, and live dispatch is unchanged.
+            "provider_registry": registry_bridge.catalog_summary(),
             # The prompt improvement models (2026-12-19): the
             # exact composer's enhance picker reads the same
             # public projection the Shorts and Drama configs
@@ -14189,6 +14295,16 @@ def api():
             "picking_mode": "ai" if os.environ.get("GEMINI_API_KEY") else "loudness",
         }
         data["api_lanes"] = lanes
+        # Provider registry integration (Dec 22, 2026): each
+        # per-second lane's pricing entry carries the permanent
+        # registry's record for the lane beside the live rates,
+        # so the pricing surface and the picker read the same
+        # registry the quotes and job records consult.
+        _picker = registry_bridge.picker_entries(list(lanes))
+        for _mid, _lane_entry in lanes.items():
+            if _mid in _picker:
+                _lane_entry["registry"] = _picker[_mid]
+        data["provider_registry"] = registry_bridge.catalog_summary()
         data["models"] = [
             {"id": m["id"], "label": m["label"], "paid_only": m["paid_only"]}
             for m in grouped_model_order(
@@ -19109,6 +19225,16 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model in ("framepack", "mischief1") and end_image:
+            # Registry integration lanes (2026-12-22): neither
+            # fal schema carries an end frame field; refused
+            # rather than silently dropped, like the FLUX
+            # lanes above. LTX 2.3's image endpoint does take
+            # one, so it is not in this refusal.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no end frame",
+            )
         _total_cap = MODEL_REF_TOTAL_CAPS.get(model)
         if _total_cap is not None and (
                 len(ref_images) + len(ref_videos) + len(ref_audios)
@@ -19800,9 +19926,26 @@ document.getElementById('go').onclick = async () => {{
         if model in PER_SECOND_MODELS:
             if not is_paid(user):
                 raise HTTPException(status_code=403, detail="model switching is a paid feature")
-            return _quote_for(
-                user, model, _api_job_params(body, model, for_quote=True),
+            _params = _api_job_params(body, model, for_quote=True)
+            _quote = _quote_for(
+                user, model, _params,
                 voice_clone=(body.get("speech_voice") or "") == CLONE_VOICE_ID)
+            # Provider registry integration (Dec 22, 2026): the
+            # quote carries the router's shadow decision for this
+            # exact composition (cheapest compatible route under
+            # the registry's strict rules, owner rules first,
+            # public leads named as leads) plus any registry
+            # compatibility warnings. Shadow posture: the
+            # decision's selected route is the current dispatch
+            # route by construction, and the price above is
+            # unchanged.
+            _routing = registry_bridge.shadow_decision(model, _params)
+            if _routing is not None:
+                _quote["routing"] = _routing
+            _warnings = registry_bridge.lane_warnings(model, _params)
+            if _warnings:
+                _quote["registry_warnings"] = _warnings
+            return _quote
         _house_video_guard(body, model)
         return {
             "model": model,
@@ -19948,6 +20091,68 @@ document.getElementById('go').onclick = async () => {{
             }
             if params["mode"] == "image":
                 payload["image_url"] = f"data:image/png;base64,{params['start_image']}"
+        elif model == "ltx23":
+            # LTX 2.3 on fal (2026-12-22, registry
+            # integration), fal's own schema for the
+            # fal-ai/ltx-2.3 endpoints (fal's docs, read
+            # 2026-12-22): prompt, duration, resolution,
+            # aspect_ratio, the start frame as image_url and
+            # an end frame as end_image_url on the image
+            # endpoint, sound riding the shared controls pass
+            # (generate_audio). 2K and 4K map to fal's 1440p
+            # and 2160p like the FLUX lanes.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "prompt": prompt,
+                "duration": params["duration"],
+                "resolution": {"2K": "1440p", "4K": "2160p"}.get(
+                    params["resolution"], params["resolution"]),
+                "aspect_ratio": params["aspect_ratio"],
+            }
+            if start_url:
+                payload["image_url"] = start_url
+            if end_url:
+                payload["end_image_url"] = end_url
+            if negative:
+                payload["negative_prompt"] = negative
+        elif model == "framepack":
+            # FramePack on fal (2026-12-22, registry
+            # integration), fal's own schema for
+            # fal-ai/framepack (fal's docs, read 2026-12-22):
+            # the start frame as image_url, the prompt, and
+            # num_frames in place of a duration field (the
+            # schema counts 30 to 900 frames at an implied
+            # 30 frames per second, so the ordered seconds
+            # convert at 30 frames per second; that frame
+            # rate is the schema's own arithmetic, recorded
+            # here because the docs name no fps field). The
+            # seed rides the shared controls pass.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "image_url": start_url,
+                "prompt": prompt,
+                "num_frames": int(params["duration"]) * 30,
+            }
+            if negative:
+                payload["negative_prompt"] = negative
+        elif model == "mischief1":
+            # Mischief 1 on fal (2026-12-22, registry
+            # integration), TBC's schema for
+            # tbc/mischief-1/image-to-video (fal's docs, read
+            # 2026-12-22): the start frame as image_url, the
+            # prompt, and the duration (3 or 5 seconds, from
+            # MODEL_DURATION_STEPS). The schema carries no
+            # aspect field; the output follows the start
+            # frame. The seed rides the shared controls pass.
+            # PAYLOAD-UNVERIFIED until a proof job runs
+            # (MODAL SPEND: NONE AUTHORIZED).
+            payload = {
+                "image_url": start_url,
+                "prompt": prompt,
+                "duration": params["duration"],
+            }
         elif model == "flux31_video":
             # FLUX 3.1 Video on fal (2026-12-10), exactly fal's
             # own schema: prompt/aspect_ratio/resolution/
@@ -20478,6 +20683,13 @@ document.getElementById('go').onclick = async () => {{
                 job["provider"] = "vidlab"
             job["chain_index"] = idx + 1
             job["chain_segment_started_at"] = _now()
+            # Chain segments carry the router's shadow decision
+            # for the segment's own composition (Dec 22, 2026),
+            # same posture as the create path.
+            _seg_routing = registry_bridge.shadow_decision(
+                job["model"], params)
+            if _seg_routing is not None:
+                job["routing"] = _seg_routing
             jobs[job["id"]] = job
             submit_api_job(
                 job, {"seed": job.get("chain_seed"),
@@ -24692,6 +24904,17 @@ document.getElementById('go').onclick = async () => {{
         if not _trusted_already_counted:
             count_generation(user)
         save_user(user)
+        # Provider registry integration (Dec 22, 2026): the job
+        # record carries the router's shadow decision for this
+        # exact composition, stamped before dispatch. The
+        # decision's selected route is the route provider_for
+        # already put on this record (shadow posture: fallback
+        # parity is structural), and the alternatives, leads and
+        # owner-rule notes ride along for the record.
+        _routing = registry_bridge.shadow_decision(model, params)
+        if _routing is not None:
+            job["routing"] = _routing
+            jobs[job["id"]] = job
         submit_api_job(job, body, params, prompt, base)
         return JSONResponse(public_job(job), status_code=202)
 
@@ -27771,7 +27994,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         bill = _audio_bill(user, lane_id, prompt, refs,
                            picked_controls)
         lane = pricing.AUDIO_LANES[lane_id]
-        return {
+        result = {
             "price_cents": bill["charge_cents"],
             "hold": bill["hold"],
             "unit": lane["unit"],
@@ -27784,6 +28007,32 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "balance_ok": pricing.balance_total_cents(user)
             >= bill["charge_cents"],
         }
+        # Provider registry integration (Dec 22, 2026): audio
+        # lane quotes carry the router's shadow decision too
+        # (character-billed lanes price by the prompt's length),
+        # same posture as video and image.
+        _params = {
+            "mode": "text",
+            "resolution": "",
+            "generated_seconds": 0.0,
+            "reference_video_seconds":
+                float(body.get("reference_audio_seconds") or 0),
+            "reference_image_urls":
+                body.get("reference_image_urls") or [],
+            "reference_video_urls":
+                body.get("reference_video_urls") or [],
+            "reference_audio_urls":
+                body.get("reference_audio_urls") or [],
+            "start_image": None,
+            "end_image": None,
+            "controls": picked_controls or {},
+            "speech_script": "",
+            "chars": len(prompt or ""),
+        }
+        _routing = registry_bridge.shadow_decision(lane_id, _params)
+        if _routing is not None:
+            result["routing"] = _routing
+        return result
 
     @web.post("/api/audio/quote")
     async def quote_audio(request: Request, mf_session: str = Cookie(default="")):
@@ -29200,6 +29449,41 @@ document.getElementById('login').addEventListener('submit', async event => {{
             ),
         }
 
+    _quote_image_core_base = quote_image_core
+
+    def quote_image_core(user: dict, body: dict) -> dict:
+        """quote_image_core with the provider registry's shadow
+        decision attached (Dec 22, 2026). Lane quotes carry the
+        router's decision for the composition (mode from the
+        inputs the body carries, size as the resolution), in the
+        same shadow posture as the video path: the price is the
+        base core's price, unchanged. The house lane is not a
+        registry lane and its quote is untouched."""
+        result = _quote_image_core_base(user, body)
+        _lane = body.get("image_model")
+        if _lane:
+            _refs = body.get("reference_images") or []
+            _params = {
+                "mode": ("reference" if _refs else
+                         "image" if body.get("source_image")
+                         else "text"),
+                "resolution": str(body.get("image_size") or ""),
+                "generated_seconds": 0.0,
+                "reference_video_seconds": 0.0,
+                "reference_image_urls": _refs,
+                "reference_video_urls": [],
+                "reference_audio_urls": [],
+                "start_image": body.get("source_image"),
+                "end_image": None,
+                "controls": body.get("controls") or {},
+                "speech_script": "",
+            }
+            _routing = registry_bridge.shadow_decision(
+                str(_lane), _params)
+            if _routing is not None:
+                result["routing"] = _routing
+        return result
+
 
     @web.post("/api/images")
     async def create_image(request: Request, mf_session: str = Cookie(default="")):
@@ -29630,6 +29914,29 @@ document.getElementById('login').addEventListener('submit', async event => {{
                    and image_character else {}),
             }
             stamp_input_verdict(job, input_verdict)
+            # Provider registry integration (Dec 22, 2026): the
+            # image job record carries the router's shadow
+            # decision for its composition, same posture as the
+            # video path (selected is the dispatch route the
+            # lane already names).
+            _img_params = {
+                "mode": ("reference" if reference_images else
+                         "image" if source_image else "text"),
+                "resolution": size,
+                "generated_seconds": 0.0,
+                "reference_video_seconds": 0.0,
+                "reference_image_urls": reference_images or [],
+                "reference_video_urls": [],
+                "reference_audio_urls": [],
+                "start_image": source_image,
+                "end_image": None,
+                "controls": picked_controls or {},
+                "speech_script": "",
+            }
+            _routing = registry_bridge.shadow_decision(
+                lane_id, _img_params)
+            if _routing is not None:
+                job["routing"] = _routing
             pricing.debit_balance_exact(user, charge)
             save_user(user)
             jobs[job_id] = job

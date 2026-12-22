@@ -189,6 +189,126 @@ def build_lanes(fixture, tag, endpoint_overrides, branch_restored):
 # main build
 # ------------------------------------------------------------------
 
+# ------------------------------------------------------------------
+# integration lanes (Dec 22, 2026)
+# ------------------------------------------------------------------
+# Lanes wired into the application by the registry integration
+# pass, after the audit froze. Their dispatch facts live in the
+# application's own code (platform/app.py FAL_ENDPOINTS and
+# submit branches, platform/pricing.py rate rows), read from
+# fal's published docs on 2026-12-22. They join the main
+# revision's lane table with endpoint_source "dispatch_code"
+# (the endpoints are literally in the dispatch code now) and
+# code-cost rows on the audit's own convention: the cost of a
+# 10 second job at the base rate, except Mischief 1, whose
+# schema caps clips at 5 seconds, so its rows price its real
+# maximum shape. Product states in products.json stay exactly
+# as the audit classified them; this overlay is recorded in
+# meta.json as integration_lanes.
+
+INTEGRATION_LANES = {
+    "ltx23": {
+        "display_name": "LTX 2.3",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "fal-ai-ltx-2-3",
+        "modes": {
+            "text": "fal-ai/ltx-2.3/text-to-video",
+            "image": "fal-ai/ltx-2.3/image-to-video",
+        },
+        "duration_bounds": [6, 10],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "LTX 2.3 generates synchronized audio "
+                          "in the same pass on its fal endpoints "
+                          "(fal's own docs, read 2026-12-22)"},
+        # resolution -> cents per second (pricing.py rows)
+        "rates_cents": {"1080p": 8.0, "2K": 16.0, "4K": 32.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "framepack": {
+        "display_name": "FramePack",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "fal-ai-framepack",
+        "modes": {"image": "fal-ai/framepack"},
+        "duration_bounds": [1, 30],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "FramePack publishes no audio on its "
+                          "fal schema (read 2026-12-22)"},
+        "rates_cents": {"480p": 3.33, "720p": 5.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "mischief1": {
+        "display_name": "Mischief 1",
+        "category": "video",
+        "base_provider": "fal",
+        "product": "tbc-mischief-1",
+        "modes": {"image": "tbc/mischief-1/image-to-video"},
+        "duration_bounds": [3, 5],
+        "ref_caps": [0, 0, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "Mischief 1 publishes no audio on its "
+                          "fal schema (read 2026-12-22)"},
+        "rates_cents": {"480p": 0.5, "720p": 1.0},
+        "cost_shape_seconds": 5.0,
+    },
+}
+
+
+def add_integration_lanes(lanes):
+    """Merge INTEGRATION_LANES into the main revision's lane
+    table and code-cost rows. Returns the overlay record for
+    meta.json."""
+    overlay = []
+    for lane_id, spec in INTEGRATION_LANES.items():
+        lanes["main"][lane_id] = {
+            "display_name": spec["display_name"],
+            "category": "video",
+            "base_provider": spec["base_provider"],
+            "modes": {
+                mode: {"provider": spec["base_provider"],
+                       "endpoint": endpoint,
+                       "endpoint_source": "dispatch_code"}
+                for mode, endpoint in spec["modes"].items()},
+            "resolution_providers": {},
+            "duration_bounds": spec["duration_bounds"],
+            "ref_caps": spec["ref_caps"],
+            "audio": spec["audio"],
+            "fixture_override": None,
+            "integration_lane": "2026-12-22",
+        }
+        seconds = spec["cost_shape_seconds"]
+        for mode, endpoint in spec["modes"].items():
+            for resolution, cents in spec["rates_cents"].items():
+                for audio in ("on", "off"):
+                    key = "|".join(["main", lane_id, mode,
+                                    resolution, audio])
+                    lanes["_code_costs"][key] = {
+                        "cost_usd": round(cents * seconds / 100.0, 6),
+                        "basis": "PROVIDER_RATES base rate "
+                                 "(integration lane, wired "
+                                 "2026-12-22)",
+                        "product": spec["product"],
+                        "dispatch_route":
+                            f"{spec['base_provider']}::{endpoint}",
+                        "output_seconds": seconds,
+                        "input_seconds": None,
+                        "corrections_applied": True,
+                    }
+        overlay.append({
+            "lane_id": lane_id,
+            "product": spec["product"],
+            "provider": spec["base_provider"],
+            "modes": sorted(spec["modes"]),
+            "source": "platform/app.py + platform/pricing.py "
+                      "as wired 2026-12-22; fal docs read "
+                      "2026-12-22",
+        })
+    return overlay
+
+
 def main(argv):
     audit = Path(argv[1]) if len(argv) > 1 else DEFAULT_AUDIT
     handoff = Path(argv[2]) if len(argv) > 2 else DEFAULT_HANDOFF
@@ -402,6 +522,7 @@ def main(argv):
                     mode["endpoint_source"] = "code_cost_record"
                 else:
                     mode["endpoint_source"] = "unresolved"
+    integration_overlay = add_integration_lanes(lanes)
     (OUT / "lanes.json").write_text(json.dumps(lanes))
 
     # ---- FrameHush channels -----------------------------------------
@@ -501,6 +622,15 @@ def main(argv):
         },
         "ranking": ranking,
         "main_candidates": main_candidates,
+        "integration_lanes": {
+            "note": "Lanes wired into the application by the "
+                    "registry integration pass (Dec 22, 2026), "
+                    "after the audit froze. Dispatch facts from "
+                    "the application's own code and fal's "
+                    "published docs; product states in "
+                    "products.json remain the audit's.",
+            "lanes": integration_overlay,
+        },
         "openrouter_reconciliation": {
             "count": len(reconciliation),
             "note": "Routes present in the audit inventory "

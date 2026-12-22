@@ -712,6 +712,22 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # above fal at 720p and 1080p.
     "flux3_video": {"720p": 17.0, "1080p": 29.0, "2K": 32.0,
                     "4K": 47.0},
+    # LTX 2.3 via fal (2026-12-22, registry integration; fal's
+    # own docs for fal-ai/ltx-2.3, read 2026-12-22): per second
+    # by tier, 1080p $0.08, 1440p $0.16, 2160p $0.32; the 2K
+    # and 4K customer labels map to fal's 1440p and 2160p in
+    # the submit payload, like the FLUX lanes.
+    "ltx23": {"1080p": 8.0, "2K": 16.0, "4K": 32.0},
+    # FramePack via fal (2026-12-22, registry integration;
+    # fal's own docs for fal-ai/framepack, read 2026-12-22):
+    # $0.0333 per second at 480p, 720p at 1.5 times that; the
+    # row carries the exact 720p figure, never below raw.
+    "framepack": {"480p": 3.33, "720p": 5.0},
+    # Mischief 1 via fal (2026-12-22, registry integration;
+    # fal's own docs for tbc/mischief-1/image-to-video, read
+    # 2026-12-22): per second by tier, 480p $0.005, 720p $0.01,
+    # 3 and 5 second clips only.
+    "mischief1": {"480p": 0.5, "720p": 1.0},
     # Wan 3.0 Omni Reference via fal (fal's own model file
     # for alibaba/wan-3.0/reference-to-video, read
     # 2026-12-18): per second by tier; reference video
@@ -1526,6 +1542,11 @@ MODEL_RESOLUTIONS = {
     "seedance25_flash_omni": ("480p", "720p"),
     "omni10": ("720p",),
     "flux3_video": ("720p", "1080p", "2K", "4K"),
+    # Registry integration lanes (2026-12-22): the sizes each
+    # model really makes on its fal route.
+    "ltx23": ("1080p", "2K", "4K"),
+    "framepack": ("480p", "720p"),
+    "mischief1": ("480p", "720p"),
     "wan3_omni_ref": ("480p", "720p", "1080p"),
     "kling_o3_vref": ("720p",),
     "happyhorse_ref": ("720p", "1080p"),

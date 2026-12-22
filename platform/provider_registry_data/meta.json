@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 204,
+  "lanes_main": 207,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2557,6 +2557,39 @@
    "implementation_note": "Public lead only. Confirm exact build, operation, controls and account price."
   }
  ],
+ "integration_lanes": {
+  "note": "Lanes wired into the application by the registry integration pass (Dec 22, 2026), after the audit froze. Dispatch facts from the application's own code and fal's published docs; product states in products.json remain the audit's.",
+  "lanes": [
+   {
+    "lane_id": "ltx23",
+    "product": "fal-ai-ltx-2-3",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "framepack",
+    "product": "fal-ai-framepack",
+    "provider": "fal",
+    "modes": [
+     "image"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "mischief1",
+    "product": "tbc-mischief-1",
+    "provider": "fal",
+    "modes": [
+     "image"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   }
+  ]
+ },
  "openrouter_reconciliation": {
   "count": 33,
   "note": "Routes present in the audit inventory (inputs/inventory.jsonl, 15,054 route keys) but absent from route_status.csv, restored Dec 22, 2026 so the registry matches the final inventory exactly. All 33 are OpenRouter video-catalog routes. Endpoints preserved verbatim; priced_rows counted from outputs/quotes.csv; no aliases exist for these endpoints in inputs/aliases.csv.",
