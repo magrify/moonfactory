@@ -3,14 +3,25 @@ fixes (Jack, 2026-12-22).
 
 Rules pinned here:
 - Every page carries the SAME header, from the one
-  _HEADER_HTML: language switcher, Pricing with its badge,
-  Get started, and the profile icon signed out; the
-  balance and the account menu signed in. No page keeps a
-  private header copy.
-- The signed out profile icon is purple (var(--accent)),
-  Get started is a rectangle (border-radius 12px, not a
-  pill), the outline border sits on Pricing, and the
-  language button carries no border.
+  _HEADER_HTML. The right side reads, in order: the
+  language switcher, the account icon, Pricing, and Get
+  started (Jack's reorder, 2026-12-22, which supersedes
+  the earlier pass that put the account icon last and
+  the badge on Pricing). Signed out the account icon is
+  the sign in button; signed in it is the avatar, with
+  the balance after it. No page keeps a private header
+  copy.
+- The account icon, signed out and signed in alike,
+  wears the language button's own treatment: a 38px
+  rounded square (border-radius 12px, no border) on the
+  dark translucent fill rgba(255,255,255,.03) — never
+  the purple filled circle it shipped with. Pricing is
+  plain text: no border, no fill, resting or hovered.
+  The 5 FREE CLIPS badge rides on Get started (which is
+  position:relative to anchor it and stays a rectangle,
+  border-radius 12px, not a pill), and the button's
+  label lives in its own span so the language swap
+  cannot wipe the badge.
 - Pages outside the studio shell load the one
   _HEADER_JS, which mirrors the shell's two states from
   /api/me and sends its sign in buttons to the studio
@@ -112,14 +123,58 @@ def css_rule(selector):
     return SRC[at:SRC.find("}", at)]
 
 
-check("background:var(--accent)" in css_rule(".profile-icon-btn"),
-      "the signed out profile icon is not purple")
+check("background:var(--accent)" not in css_rule(".profile-icon-btn")
+      and "background:rgba(255,255,255,.03)"
+      in css_rule(".profile-icon-btn")
+      and "border-radius:12px" in css_rule(".profile-icon-btn")
+      and "border:0" in css_rule(".profile-icon-btn"),
+      "the signed out account icon does not match the language button")
+check("background:rgba(255,255,255,.03)" in css_rule(".lang-btn")
+      and "border-radius:12px" in css_rule(".lang-btn")
+      and "border:0" in css_rule(".lang-btn"),
+      "the language button lost the treatment the account icon matches")
+check("background:var(--accent)" not in css_rule(".avatar")
+      and "background:rgba(255,255,255,.03)" in css_rule(".avatar")
+      and "border-radius:12px" in css_rule(".avatar")
+      and "width:38px" in css_rule(".avatar"),
+      "the signed in account icon does not match the language button")
 check("border-radius:12px" in css_rule(".get-started-btn"),
       "Get started is not a rectangle")
+check("position:relative" in css_rule(".get-started-btn"),
+      "Get started does not anchor the free clips badge")
 check("border:0" in css_rule(".lang-btn"),
       "the language button still carries a border")
-check("border:1px solid var(--line-strong)" in css_rule("#nav-pricing"),
-      "Pricing does not carry the outline border")
+_pricing_rule = css_rule("#nav-pricing")
+check("border:1px" not in _pricing_rule
+      and "border:0" in _pricing_rule
+      and "background:transparent" in _pricing_rule,
+      "Pricing still carries a border or a fill")
+
+# ---------------------------------------------------------------
+# The reorder itself (Jack, 2026-12-22): language, then
+# the account icon (the sign in button and the signed in
+# profile, side by side in the markup), then Pricing,
+# then Get started — and the badge inside Get started,
+# never inside Pricing.
+# ---------------------------------------------------------------
+_h = app._HEADER_HTML
+_order = [_h.find('id="lang-btn"'), _h.find('id="nav-signin"'),
+          _h.find('id="profile"'), _h.find('id="nav-pricing"'),
+          _h.find('id="nav-get-started"')]
+check(all(x >= 0 for x in _order) and _order == sorted(_order),
+      "the header order is not language, account, Pricing, Get started")
+_gs_at = _h.find('id="nav-get-started"')
+_gs = _h[_gs_at:_h.find('</button>', _gs_at)]
+check('id="nav-pricing-badge"' in _gs and '5 FREE CLIPS' in _gs
+      and 'id="nav-get-started-text"' in _gs,
+      "the free clips badge does not ride on Get started")
+_pr_at = _h.find('id="nav-pricing"')
+_pr = _h[_pr_at:_h.find('</a>', _pr_at)]
+check('price-badge' not in _pr,
+      "the free clips badge still rides on Pricing")
+check("set('nav-get-started-text', 'getStarted');" in SRC
+      and "set('nav-get-started', 'getStarted');" not in SRC,
+      "the language swap would wipe the badge off Get started")
 
 # ---------------------------------------------------------------
 # The Generate cloud. The mechanism is pinned, not just a
