@@ -44856,10 +44856,26 @@ _CSS = """
   .ec-step.done .ec-step-num{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:var(--glow)}
   .ec-step-head h3{margin:0;font-size:17.5px;letter-spacing:-.01em}
   .ec-step .helper{color:var(--faint);font-size:14px;line-height:1.55;margin:6px 0 12px}
-  /* Footer (layout fix, 2026-11-24): brand on its own line,
-     links in a wrapping flex row with even gaps and real tap
-     targets, instead of two spans squeezed onto one row. */
-  footer{max-width:960px;margin:0 auto;padding:36px 24px 48px;border-top:1px solid var(--line);color:var(--faint);font-size:14px;display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+  /* Footer (Higgsfield-pattern rebuild, 2026-12-22, Jack:
+     "improve our footer to be like theirs too ours is messy
+     looking. dont forget or leave out any of the nonduplicate
+     footer links"): a contained band of tidy link columns
+     grouped by kind (Product, Resources, Legal) beside the
+     brand lockup, a bottom row inside the band with the
+     address on the left and the socials on the right, then a
+     separate darker utility bar carrying the centered
+     copyright line and the utility links. Every link the old
+     stacked footer carried survives; the columns replace the
+     two flat wrapping rows that overflowed small viewports. */
+  footer{border-top:1px solid var(--line);color:var(--faint);font-size:14px}
+  .foot-band{max-width:1280px;margin:0 auto;padding:42px 24px 30px;display:flex;flex-direction:column;gap:34px}
+  .foot-cols{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:26px 34px}
+  .foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+  .foot-head{color:var(--gray);font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+  .foot-col a{color:var(--faint);text-decoration:none;padding:2px 0}
+  .foot-col a:hover{color:var(--ink)}
+  .foot-base{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px}
+  .foot-bar{background:rgba(255,255,255,.025);border-top:1px solid var(--line);padding:20px 24px 26px;display:flex;flex-direction:column;align-items:center;gap:14px}
   /* Fix batch 3 (2026-12-19): the footer lockup IS the
      header lockup — same mark size, same wordmark size,
      weight, spacing and colors (Jack: the footer one was
@@ -44871,7 +44887,7 @@ _CSS = """
   .foot-brand{font-weight:800;font-size:19px;color:var(--ink);letter-spacing:-.02em;display:inline-flex;align-items:center;gap:9px}
   .foot-brand em{font-style:normal;color:var(--accent-bright)}
   .foot-brand svg{flex:none;display:block}
-  .foot-links{display:flex;flex-wrap:wrap;gap:12px 28px}
+  .foot-links{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:center}
   .foot-links a{color:var(--faint);text-decoration:none;padding:6px 0}
   .foot-links a:hover{color:var(--ink)}
   /* Fix batch 2 (2026-12-18) put the copyright line at the
@@ -44888,7 +44904,7 @@ _CSS = """
   .foot-social{display:flex;gap:10px}
   .foot-social a{width:36px;height:36px;border:1px solid var(--line);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--gray);text-decoration:none}
   .foot-social a:hover{color:var(--ink)}
-  .foot-row2{border-top:1px solid var(--line);padding-top:16px;width:100%;align-items:center}
+  .foot-row2{align-items:center;justify-content:center;max-width:1280px}
   .foot-lang,.foot-linkbtn{font:inherit;font-size:14px;color:var(--faint);background:none;border:0;padding:6px 0;cursor:pointer;display:inline-flex;align-items:center;gap:7px}
   .foot-lang:hover,.foot-linkbtn:hover{color:var(--ink)}
   .cookie-row{display:flex;gap:10px;align-items:flex-start;font-size:15px;color:var(--ink)}
@@ -45327,7 +45343,9 @@ _CSS = """
     /* The copyright line never wraps (Jack, 2026-12-18):
        it shrinks to fit the phone footer on one line. */
     .foot-copy{font-size:10.5px}
-    footer{padding-left:16px;padding-right:16px}
+    .foot-band{padding:32px 16px 24px;gap:26px}
+    .foot-cols{grid-template-columns:1fr 1fr}
+    .foot-bar{padding:16px 16px 20px}
     :root{--sky-h:clamp(365px,101vw,505px)}
     .mf-sky{background:linear-gradient(transparent 65%,var(--page)),url(/cinematic/sky-square.webp) center top/100% 100% no-repeat}
     .mf-sky.mf-sky-dim{background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
@@ -45850,7 +45868,7 @@ def _with_shared_header(html_text: str) -> str:
 
 _INFO_HEADER = _HEADER_HTML
 
-_INFO_FOOTER = """<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a><a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></footer><script>
+_INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs">API docs</a><a href="/support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer><script>
 (function () {
   var names = { en: 'English', es: 'Español', fr: 'Français',
     de: 'Deutsch', pt: 'Português' };
@@ -47945,7 +47963,7 @@ APP_HTML = (
   </div>
 </section>
 <nav class="mf-bottomnav" aria-label="Studio"><button type="button" data-mfnav="tab-create" aria-current="page"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15.5l.8 2.2 2.2.8-2.2.8L19 21.5l-.8-2.2-2.2-.8 2.2-.8z"/></svg><span>Create</span></button><button type="button" data-mfnav="tab-clip"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.6"/><circle cx="6" cy="18" r="2.6"/><path d="M8.3 7.8L20 19M8.3 16.2L20 5"/></svg><span>Clip</span></button><button type="button" data-mfnav="tab-clone"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Clone</span></button><a href="/gallery"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg><span>Gallery</span></a><a href="/library"><svg class="ic" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16"/><path d="M4 5h13l-2.5 4L17 13H4"/><path d="M4 13h10"/></svg><span>Library</span></a></nav>
-<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing" id="foot-pricing">Pricing</a><a href="/library#characters" id="foot-characters">Characters</a><a href="/gallery" id="foot-explore">Explore</a><a href="/gallery" id="foot-gallery">Gallery</a><a href="/api-docs" id="foot-api">API docs</a><a href="/acceptable-use" id="foot-aup">Acceptable use</a><a href="/support" id="foot-support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span id="foot-rights">All rights reserved.</span><span id="foot-company-pre"> A </span><a href="https://magrify.com">Magrify</a><span id="foot-company-post"> company</span></span><nav class="foot-links foot-row2"><button type="button" class="foot-lang" id="foot-lang"><span id="foot-lang-flag">🇺🇸</span> <span id="foot-lang-name">English</span></button><a href="/help" id="foot-help">Help center</a><a href="/cookie-notice" id="foot-cookie-notice">Cookie Notice</a><button type="button" class="foot-linkbtn" id="foot-cookie-settings">Cookie Settings</button><a href="/terms" id="foot-terms">Terms</a><a href="/privacy" id="foot-privacy">Privacy</a><a href="/affiliate-terms" id="foot-affiliate">Affiliate Terms</a><a href="/security" id="foot-report">Report a vulnerability</a></nav></footer>
+<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing" id="foot-pricing">Pricing</a><a href="/library#characters" id="foot-characters">Characters</a><a href="/gallery" id="foot-explore">Explore</a><a href="/gallery" id="foot-gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs" id="foot-api">API docs</a><a href="/support" id="foot-support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use" id="foot-aup">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span id="foot-rights">All rights reserved.</span><span id="foot-company-pre"> A </span><a href="https://magrify.com">Magrify</a><span id="foot-company-post"> company</span></span><nav class="foot-links foot-row2"><button type="button" class="foot-lang" id="foot-lang"><span id="foot-lang-flag">🇺🇸</span> <span id="foot-lang-name">English</span></button><a href="/help" id="foot-help">Help center</a><a href="/cookie-notice" id="foot-cookie-notice">Cookie Notice</a><button type="button" class="foot-linkbtn" id="foot-cookie-settings">Cookie Settings</button><a href="/terms" id="foot-terms">Terms</a><a href="/privacy" id="foot-privacy">Privacy</a><a href="/affiliate-terms" id="foot-affiliate">Affiliate Terms</a><a href="/security" id="foot-report">Report a vulnerability</a></nav></div></footer>
 <script>
 const $ = id => document.getElementById(id) || _mfGoneEl(id);
 // The exact composer (2026-12-19) replaced the stacked form
@@ -63696,7 +63714,7 @@ GALLERY_HTML = (
 </div>
 <div class="grid" id="items"><p class="muted">Loading...</p></div>
 </main>
-<footer><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div><nav class="foot-links"><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a><a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a><a href="/support">Support</a></nav><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></footer>
+<footer><div class="foot-band"><div class="foot-cols"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span></div><nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span><a href="/pricing">Pricing</a><a href="/library#characters">Characters</a><a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/api-docs">API docs</a><a href="/support">Support</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer>
 <script>
 // Poster guarantee (2026-11-27): a tile picture that fails
 // to load never stays black. The poster frame is tried
@@ -64371,23 +64389,29 @@ async function loadJobs(keepPages) {
         '<div id="botcheck6" style="max-width:640px;'
         'margin:18px auto 0"></div>\n'
         "</main>\n"
-        '<footer><span class="foot-brand">'
+        '<footer><div class="foot-band"><div class="foot-cols">'
+        '<div class="foot-brandcol"><span class="foot-brand">'
         + logo
-        + '<span>Moon<em>factory</em></span></span>'
+        + '<span>Moon<em>factory</em></span></span></div>'
+        '<nav class="foot-col" aria-label="Product"><span class="foot-head">Product</span>'
+        '<a href="/pricing">Pricing</a><a href="/library#characters">Characters</a>'
+        '<a href="/gallery">Explore</a><a href="/gallery">Gallery</a></nav>'
+        '<nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span>'
+        '<a href="/api-docs">API docs</a><a href="/support">Support</a></nav>'
+        '<nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span>'
+        '<a href="/acceptable-use">Acceptable use</a></nav></div>'
+        '<div class="foot-base">'
         '<p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p>'
         '<div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div>'
-        '<nav class="foot-links">'
-        '<a href="/pricing">Pricing</a><a href="/library#characters">Characters</a>'
-        '<a href="/gallery">Explore</a><a href="/gallery">Gallery</a>'
-        '<a href="/api-docs">API docs</a><a href="/acceptable-use">Acceptable use</a>'
-        '<a href="/support">Support</a></nav>'
+        '</div></div>'
+        '<div class="foot-bar">'
         '<span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span>'
         '<nav class="foot-links foot-row2">'
         '<button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button>'
         '<a href="/help">Help center</a><a href="/cookie-notice">Cookie Notice</a>'
         '<a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a>'
         '<a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a>'
-        '<a href="/security">Report a vulnerability</a></nav></footer>\n'
+        '<a href="/security">Report a vulnerability</a></nav></div></footer>\n'
         "<script>\n" + script + "</script>\n"
         + _FOOT_LANG_SCRIPT + "\n"
         + _I18N_CLIENT_SCRIPT.replace("__LEGAL__", "0")
