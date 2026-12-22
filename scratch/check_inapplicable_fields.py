@@ -839,8 +839,13 @@ native_audio = [model["id"] for model in app.MODELS
 # Pin updated Dec 22, 2026 (defect-fix expansion): Grok
 # Imagine Video, LTX 2.3 Fast, FLUX 3 Max and Gemini Omni
 # Flash joined the native-audio lanes in MODELS order.
-check(native_audio == ["ltx23", "grok_imagine", "ltx23_fast",
-                       "flux3_max", "gemini_omni_flash",
+# Pin updated Dec 22, 2026 (second defect-fix pass): the
+# duplicate-label resolution removed grok_imagine and
+# gemini_omni_flash as lanes (their fal routes compete
+# inside the grok and omni12 lanes), so they leave this
+# list; the surviving lanes' audio records are unchanged.
+check(native_audio == ["ltx23", "ltx23_fast",
+                       "flux3_max",
                        "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",

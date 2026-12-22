@@ -52,7 +52,8 @@ for res in rates_exp:
     check(lane["can_undercut"] is None, f"{res} invented Higgsfield")
     check(pricing.frontier_lane(mid, res, rates, owner=True)["sell_cents_per_second"] == costs[res], f"{res} owner")
 # Shelf pin updated Dec 22, 2026: three registry integration lanes (LTX 2.3, FramePack, Mischief 1) joined; was 109.
-check(len(app.MODELS) == 120, "shelf 120 (eight defect-fix expansion lanes added 2026-12-22; was 112)")
+# Shelf pin updated Dec 22, 2026 (second defect-fix pass): duplicate-label resolution removed grok_imagine and gemini_omni_flash as lanes; was 120.
+check(len(app.MODELS) == 118, "shelf 118 (duplicate-label resolution removed two lanes 2026-12-22; was 120)")
 est = pricing.per_second_estimate(mid, "720p", 10, 0.0)
 check(round(est["raw_cost_cents"],2) == 110.1 and est["balance_debit_cents"] == 139, f"estimate {est}")
 for mode, ep in (("text","blackforestlabs/flux-3.1/fast/text-to-video"),
