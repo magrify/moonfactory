@@ -59048,6 +59048,10 @@ if ('serviceWorker' in navigator) {
   color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
 }
 .mfx-hero #strip .mini svg { color: #c8bfdc; }
+.mfx-hero #strip .mini.note {
+  background: transparent; border-color: transparent; color: #a9a7b7;
+  cursor: default; display: inline-flex; align-items: center;
+}
 .mfx-hero .mini .ic { width: 17px; height: 17px; }
 .mfx-hero .thumb { width: 26px; height: 26px; object-fit: cover; border-radius: 7px; }
 .mfx-hero #toolbar {
@@ -60082,6 +60086,14 @@ function roles() {
     return out;
   }
   if (mode === 1) {
+    // An edit lane works from one source picture and its
+    // create refuses without one: the picture rides the
+    // Start slot, the same slot a video start frame uses,
+    // and imageBody sends it as the source image. This
+    // role was never offered in Image mode, so the edit
+    // lane could not be used from this composer at all
+    // (Jack, 2026-12-22).
+    if (x.edit) out.push({ name: 'Start', kind: 'image', max: 1 });
     const cap = imageRefCap(x);
     if (cap > 0) out.push({ name: 'Reference', kind: 'image', max: cap });
     return out;
@@ -60183,7 +60195,8 @@ function strip() {
   // is an "Audio guide", references are "Refs". The role
   // itself (the data-action and the item key) is unchanged.
   const roleLabel = n => n === 'Audio' ? 'Audio guide'
-    : n === 'Reference' ? 'Refs' : n;
+    : n === 'Reference' ? 'Refs'
+    : n === 'Start' && mode === 1 ? 'Source' : n;
   const segs = cur.map(e => ({ role: e.role,
     html: btn('item:' + e.key,
       token(e.item) + esc(roleLabel(e.role)) + (cur.length > 1 ? ' ' + (cur.indexOf(e) + 1) : ''),
@@ -60201,8 +60214,16 @@ function strip() {
   }
   const chips = segs.map(e2 => e2.html).join('');
   const parked = allItems().length - cur.length;
+  // An image lane that takes no added pictures says so
+  // plainly (Jack, 2026-12-22): the strip used to just
+  // omit the control, so the missing attach looked like
+  // a bug. The note rides only in Image mode, only when
+  // the lane offers no slot and no character rides it.
+  const noInput = mode === 1 && !rs.length && !charChip
+    ? '<span class="mini note">Prompt only. This model takes no added pictures.</span>'
+    : '';
   const el = $('#strip');
-  el.innerHTML = head + chips + tools
+  el.innerHTML = head + chips + tools + noInput
     + (parked > 0 ? btn('parked', parked + ' on hold', 'mini') : '')
     + (mode === 0 && s.scenes && s.scenes.length
       ? btn('movie', 'Scene ' + (s.index + 1) + ' of ' + s.scenes.length, 'mini') : '');
@@ -61339,7 +61360,8 @@ function source(role = '') {
   const isPic = !role || (def && def.kind === 'image') || role === 'Video';
   const visual = rs.some(r => r.kind === 'image' || r.kind === 'video');
   openSheet(role
-    ? 'Add ' + ({ Start: 'start frame', End: 'end frame', Reference: 'reference' }[role] || role.toLowerCase())
+    ? 'Add ' + (role === 'Start' && mode === 1 ? 'source image'
+      : ({ Start: 'start frame', End: 'end frame', Reference: 'reference' }[role] || role.toLowerCase()))
     : 'Add media',
     `<div class="stack">
     ${!role ? `<div class="pills">${rs.map(r => btn('source:' + r.name, esc(r.name), 'mini')).join('')}</div>` : ''}

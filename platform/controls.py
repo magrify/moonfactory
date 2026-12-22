@@ -791,7 +791,16 @@ IMAGE_CONTROLS = {
                    "inputs": {"references": 14}, "prompt_max": 6000},
     "seedream40": {"controls": (_format("unifically", ("jpeg", "jpg")),),
                    "inputs": {"references": 14}, "prompt_max": 6000},
-    "gpt_image2": {"controls": (), "inputs": {"references": 16},
+    # GPT Image 2 rides the ToAPIs generations route,
+    # which takes a prompt only: its submit branch sends
+    # no pictures and the image submit refuses reference
+    # pictures for the route rather than drop them. The
+    # entry used to declare 16 references anyway, so the
+    # composer offered pictures the create accepted and
+    # the submit then refused (2026-12-22). Reference
+    # support for the GPT Image family rides the VidLab
+    # 2.5 lanes, which declare theirs below.
+    "gpt_image2": {"controls": (), "inputs": {},
                    "prompt_max": 20000},
     # Catalog expansion wave 2 (2026-12-22): controls from
     # each model's captured schema (fal's captured endpoint

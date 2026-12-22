@@ -97,8 +97,12 @@ check(bad(lambda:ctl({"controls":{"mode":"edit"}},"ugc_image1","square")),"ugc e
 check(bad(lambda:ctl({"controls":{"negative_prompt":"x","guidance":1}},
                      "flux3_klein_base","1MP")),"guidance conflict")
 check(ctl({"seed":999999999},"house","9:16")=={"seed":999999999},"house seed")
+# The character count example rides gpt_image25_flare
+# since 2026-12-22: gpt_image2's wired ToAPIs route
+# takes no pictures, so its registry entry declares no
+# references and the count read refuses there by design.
 check(ns["_image_reference_count"]({"character_id":"c","reference_images":["x"]},
-                                   "gpt_image2",{"id":"u"})==3,"character count")
+                                   "gpt_image25_flare",{"id":"u"})==3,"character count")
 # Exact money. Customer at least 25 percent over raw, owner raw
 # figure before the whole cent balance rounding already in use.
 for lane,size,refs in (("seedream55","2K-auto",10),("flux3_klein","4MP-16:9",4),
