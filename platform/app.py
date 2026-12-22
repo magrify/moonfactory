@@ -62802,6 +62802,21 @@ function studioLibrary() {
     <p class="hint">Loading your library…</p></div>`);
   loadStudioJobs(seq);
 }
+function studioRoleFor(kind, name) {
+  // The slot a library or session pick lands in when the
+  // sheet was opened without a preset role: the first role
+  // that takes the kind and still has room, the same rule
+  // addFiles applies to files picked from this device.
+  // (Fix, 2026-12-22: pickStudioJob used to search for a
+  // role whose kind equalled the job's kind, so on a lane
+  // with no video role every video in the library — the
+  // bulk of a real one — was a dead pick that only toasted,
+  // and the sheet listed it anyway. The list and the pick
+  // now share this one compatibility rule.)
+  return (roles().find(r => matchesKind(r, kind, name)
+    && currentItems().filter(e => e.role === r.name).length < r.max)
+    || {}).name;
+}
 async function loadStudioJobs(seq) {
   let jobs = [], failed = false;
   try {
@@ -62811,6 +62826,9 @@ async function loadStudioJobs(seq) {
     if (pickRole) {
       const want = roleKind(pickRole);
       jobs = jobs.filter(j => studioJobKind(j) === want);
+    } else {
+      jobs = jobs.filter(j => studioRoleFor(studioJobKind(j),
+        studioJobName(j)));
     }
   } catch (e) { failed = true; }
   if (seq !== studioSheetSeq || !$('#sheet').open
@@ -62832,9 +62850,9 @@ async function loadStudioJobs(seq) {
 }
 async function pickStudioJob(j) {
   const kind = studioJobKind(j);
-  const role = pickRole
-    || (roles().find(r => r.kind === kind) || {}).name;
-  if (!role || roleKind(role) !== kind) {
+  const role = pickRole || studioRoleFor(kind, studioJobName(j));
+  if (!role || !matchesKind(roles().find(r => r.name === role),
+      kind, studioJobName(j))) {
     toast('Choose a compatible file and role.');
     return;
   }
@@ -62964,9 +62982,10 @@ function mfxAction(a, b, d) {
     case 'reuse': {
       const f = libraryFiles[i];
       if (!f) break;
-      const role = pickRole || (roles().find(r => r.kind === f.kind) || {}).name;
+      const role = pickRole || studioRoleFor(f.kind, f.name);
       closeSheet();
-      if (role && roleKind(role) === f.kind
+      if (role && matchesKind(roles().find(r => r.name === role),
+            f.kind, f.name)
           && addItem({ ...f, role })) draw();
       else toast('Choose a compatible file and role.');
       break;

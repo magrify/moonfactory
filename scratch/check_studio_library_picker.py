@@ -49,6 +49,21 @@ check("case 'assets': studioLibrary(); break;" in SRC,
       "the Studio library row no longer opens the sheet")
 check("case 'libjob':" in SRC and "pickStudioJob(j)" in SRC,
       "the libjob pick action is not wired in mfxAction")
+check("mfxAction(...t.action.split(':'))" in SRC,
+      "the delegated click dispatch into mfxAction is gone")
+# The 2026-12-22 real-browser regression pins: the pick's
+# role resolution and the generic sheet's filter must be
+# the one compatibility rule (studioRoleFor, built on
+# matchesKind), never a kind-equality search that leaves
+# listed rows unpickable on lanes without a matching role.
+check("function studioRoleFor(kind, name)" in SRC,
+      "studioRoleFor (the shared pick compatibility rule) is gone")
+check("const role = pickRole || studioRoleFor(kind, studioJobName(j));"
+      in SRC,
+      "pickStudioJob no longer resolves its role via studioRoleFor")
+check("jobs = jobs.filter(j => studioRoleFor(studioJobKind(j),"
+      in SRC,
+      "the generic sheet no longer filters its list via studioRoleFor")
 check("await api('/api/jobs')" in SRC,
       "studioLibrary does not read the user's jobs from /api/jobs")
 check('@web.get("/api/jobs")' in SRC and "def list_jobs_core" in SRC,
@@ -88,9 +103,9 @@ def extract_line(marker):
 
 
 FNS = ["token", "roleKind", "allItems", "currentItems",
-       "addItem", "studioJobKind", "studioJobName",
-       "studioLibrary", "loadStudioJobs", "pickStudioJob",
-       "b64Of"]
+       "addItem", "matchesKind", "studioJobKind", "studioJobName",
+       "studioRoleFor", "studioLibrary", "loadStudioJobs",
+       "pickStudioJob", "b64Of"]
 def extract_stmt(marker):
     at = SRC.find(marker)
     if at < 0:
@@ -128,19 +143,27 @@ let libraryFiles = [];
 let studioJobs = [];
 let studioSheetSeq = 0;
 function roles() {
+  // The default lane's real role shape (Seedance 2.5 in
+  // the served config: Start/End/Reference are image
+  // roles, Audio is an audio role, and there is NO video
+  // role — ref_caps.videos is 0). The 2026-12-22 browser
+  // failure lived exactly here: a stub with a Video role
+  // hid it.
   return [
     { name: 'Start', kind: 'image', max: 1 },
     { name: 'End', kind: 'image', max: 1 },
     { name: 'Reference', kind: 'image', max: 4, plural: 'images' },
-    { name: 'Video', kind: 'video', max: 1, plural: 'videos' },
+    { name: 'Audio', kind: 'audio', max: 10, plural: 'audios' },
   ];
 }
 function entry() { return {}; }
 const FIXTURE = { jobs: [
-  { id: 'jobimg1', kind: 'image', status: 'done',
-    model: 'First frame', prompt: 'a red barn at dawn' },
   { id: 'jobvid1', kind: 'seedance', status: 'done',
     model: 'Seedance 2.5', prompt: 'waves on a beach' },
+  { id: 'jobimg1', kind: 'image', status: 'done',
+    model: 'First frame', prompt: 'a red barn at dawn' },
+  { id: 'jobaud1', kind: 'audio', status: 'done',
+    model: 'ElevenLabs v3', prompt: 'a calm narrator' },
   { id: 'jobrun1', kind: 'image', status: 'running',
     model: 'First frame', prompt: 'not ready yet' },
 ], total_videos: 1, total_images: 2 };
@@ -204,6 +227,52 @@ const flush = async () => {
   await flush();
   ok(s.end && s.end.role === 'End' && !s.start,
      'the pick did not land as the End frame');
+  // Journey B — the generic Add media entry (no preset
+  // role), the path the real browser click-through took
+  // on 2026-12-22. On the default lane's role shape the
+  // finished video fits no slot: it must not be listed as
+  // a pickable row at all (on the old code it was listed,
+  // and its pick only toasted and died). The image and
+  // audio jobs are listed, and picking each through the
+  // rendered row's own data-action index lands it in its
+  // slot.
+  s = { start: null, end: null, files: [], values: {}, raw: {} };
+  pickRole = '';
+  studioLibrary();
+  await flush();
+  ok(!sheet.html.includes('waves on a beach'),
+     'generic sheet lists a video no slot on this lane can take');
+  ok(sheet.html.includes('a red barn at dawn')
+     && sheet.html.includes('a calm narrator'),
+     'generic sheet lost a pickable image or audio job');
+  ok(studioJobs.length === 2
+     && studioJobs.every(j => j.kind !== 'seedance'),
+     'studioJobs holds an unpickable job in the generic sheet');
+  const rowFor = txt => {
+    const m = sheet.html.match(
+      new RegExp('data-action="libjob:(\\d+)"[^>]*>(?:(?!</button>).)*'
+        + txt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    return m ? Number(m[1]) : -1;
+  };
+  const imgK = rowFor('a red barn at dawn');
+  ok(imgK >= 0 && studioJobs[imgK] && studioJobs[imgK].id === 'jobimg1',
+     'the rendered image row does not map to the image job');
+  await pickStudioJob(studioJobs[imgK]);
+  await flush();
+  ok(s.start && s.start.role === 'Start',
+     'generic pick of the image job did not land as Start');
+  ok(!sheet.open, 'the sheet stayed open after the generic image pick');
+  s = { start: null, end: null, files: [], values: {}, raw: {} };
+  studioLibrary();
+  await flush();
+  const audK = rowFor('a calm narrator');
+  ok(audK >= 0 && studioJobs[audK] && studioJobs[audK].id === 'jobaud1',
+     'the rendered audio row does not map to the audio job');
+  await pickStudioJob(studioJobs[audK]);
+  await flush();
+  ok(s.files.length === 1 && s.files[0].role === 'Audio',
+     'generic pick of the audio job did not land in the Audio role');
+  ok(!sheet.open, 'the sheet stayed open after the generic audio pick');
   if (fails.length) {
     console.log('JOURNEY FAIL\n' + fails.join('\n'));
     process.exit(1);
