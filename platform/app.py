@@ -20960,12 +20960,15 @@ document.getElementById('go').onclick = async () => {{
                     params["resolution"], params["resolution"]),
                 "aspect_ratio": params["aspect_ratio"],
             }
-            if start_url:
-                payload["image_url"] = start_url
-            if end_url:
-                payload["end_image_url"] = end_url
-            if negative:
-                payload["negative_prompt"] = negative
+            if params["mode"] == "image":
+                payload["image_url"] = (
+                    f"data:image/png;base64,{params['start_image']}")
+                if params["end_image"]:
+                    payload["end_image_url"] = (
+                        f"data:image/png;base64,"
+                        f"{params['end_image']}")
+            if str(body.get("negative_prompt") or "").strip():
+                payload["negative_prompt"] = body["negative_prompt"]
         elif model == "framepack":
             # FramePack on fal (2026-12-22, registry
             # integration), fal's own schema for
@@ -20981,12 +20984,13 @@ document.getElementById('go').onclick = async () => {{
             # PAYLOAD-UNVERIFIED until a proof job runs
             # (MODAL SPEND: NONE AUTHORIZED).
             payload = {
-                "image_url": start_url,
+                "image_url": (
+                    f"data:image/png;base64,{params['start_image']}"),
                 "prompt": prompt,
                 "num_frames": int(params["duration"]) * 30,
             }
-            if negative:
-                payload["negative_prompt"] = negative
+            if str(body.get("negative_prompt") or "").strip():
+                payload["negative_prompt"] = body["negative_prompt"]
         elif model == "mischief1":
             # Mischief 1 on fal (2026-12-22, registry
             # integration), TBC's schema for
@@ -20999,7 +21003,8 @@ document.getElementById('go').onclick = async () => {{
             # PAYLOAD-UNVERIFIED until a proof job runs
             # (MODAL SPEND: NONE AUTHORIZED).
             payload = {
-                "image_url": start_url,
+                "image_url": (
+                    f"data:image/png;base64,{params['start_image']}"),
                 "prompt": prompt,
                 "duration": params["duration"],
             }
@@ -30278,7 +30283,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         body = await request.json()
         return quote_image_core(user, body)
 
-    def quote_image_core(user: dict, body: dict) -> dict:
+    def _quote_image_core_base(user: dict, body: dict) -> dict:
         """The one image quote behind both quote surfaces (the
         website's /api/images/quote and the customer API's
         /api/v1/images/quote): same account, same inputs, same
@@ -30356,8 +30361,6 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 else ceiling_allows(user, pricing.IMAGE_MEASURED_COST_CENTS)
             ),
         }
-
-    _quote_image_core_base = quote_image_core
 
     def quote_image_core(user: dict, body: dict) -> dict:
         """quote_image_core with the provider registry's shadow

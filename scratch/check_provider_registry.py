@@ -68,6 +68,30 @@ check("reconciled routes carry priced quote rows",
       all(r["priced_rows"] > 0 for r in _recon["routes"]))
 check("reconciled routes document aliases (none exist)",
       all(r["aliases"] == [] for r in _recon["routes"]))
+# Integration lanes (Dec 22, 2026): the three lanes the
+# integration pass wired into the application join the main
+# revision's lane table with endpoints resolved from the
+# dispatch code itself.
+check("main lanes 207 after integration overlay",
+      len(REG.lanes["main"]) == 207)
+for _lane, _mode, _endpoint in (
+        ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
+        ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
+        ("framepack", "image", "fal-ai/framepack"),
+        ("mischief1", "image", "tbc/mischief-1/image-to-video")):
+    _route = REG.current_route("main", _lane, _mode)
+    check(f"integration lane {_lane} {_mode} resolves",
+          _route is not None
+          and _route["endpoint"] == _endpoint
+          and _route["endpoint_source"] == "dispatch_code")
+check("integration overlay recorded in meta",
+      len(REG.meta["integration_lanes"]["lanes"]) == 3)
+_dec = pr.route_request(REG, pr.Request(
+    lane_id="ltx23", mode="text", resolution="1080p",
+    audio="on", output_seconds=10.0))
+check("ltx23 shadow decision selects its fal route",
+      _dec.selected["provider"] == "fal"
+      and _dec.selected["price_usd"] == 0.8)
 check("quotes 5437, classes separate",
       len(REG.quotes) == 5437 and
       REG.meta["counts"]["quotes_by_class"] ==

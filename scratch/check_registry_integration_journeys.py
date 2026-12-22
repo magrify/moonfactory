@@ -1,0 +1,384 @@
+"""Simulated customer journeys through the registry-integrated
+application (Dec 22, 2026).
+
+The registry integration brief requires complete simulated
+journeys through the ACTUAL application: sign-in state, picker
+load from the registry, composer configuration, pricing quote,
+validation, simulated submission, fallback. Zero spend, zero
+provider calls: the provider boundary (requests.post) is
+stubbed, and the application's own cores run extracted from
+platform/app.py into a namespace, the same harness pattern as
+check_controls_final and check_flux31_video_lane.
+
+Journeys:
+  A. Seedance 2.6 Flash (an existing lane): the picker entry
+     carries the registry's served record and its card tagline;
+     the quote carries the customer-safe routing summary with
+     FrameHush #58 counted as a considered candidate and never
+     a recommendation; the simulated submission dispatches to
+     BeatAPI exactly as before the registry existed (fallback
+     parity), and the job record carries the full shadow
+     decision whose selected route is the dispatched route.
+  B. LTX 2.3 (a lane the integration added): picker, quote and
+     a simulated fal submission with the payload the wired
+     branch builds (endpoint, duration, resolution mapping,
+     sound through the controls pass).
+  C. FramePack validation: a create with no start image is
+     refused in plain words; with a start image it submits to
+     fal-ai/framepack with num_frames at 30 per second.
+  D. Wan 2.6 Flash validation: a text quote carries the
+     registry's dispatch-conflict warning.
+  E. Image and audio quotes carry the routing summary too
+     (Seedream 5.0 Pro stays pinned: its full decision, read
+     server-side through the bridge, names the pin).
+
+Run:  modal-venv/bin/python scratch/check_registry_integration_journeys.py
+"""
+import ast
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT / "platform"))
+
+import os  # noqa: E402
+
+# Dummy provider keys: the create path refuses to dispatch a
+# lane whose supplier key is absent. The values are inert (the
+# provider boundary below is stubbed), they only satisfy the
+# presence checks, exactly as the repo's other submit harnesses
+# do.
+import app as _app_pre  # noqa: E402
+
+for _env in set(_app_pre.PROVIDER_KEY_ENV.values()):
+    os.environ.setdefault(_env, "journey-stub")
+os.environ.setdefault("SESSION_SECRET", "journey-stub-secret")
+
+import app  # noqa: E402
+import controls  # noqa: E402
+import pricing  # noqa: E402
+import registry_bridge  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+failures = []
+
+
+def check(cond, msg):
+    if not cond:
+        failures.append(msg)
+    return cond
+
+
+SRC = (ROOT / "platform" / "app.py").read_text()
+TREE = ast.parse(SRC)
+
+
+def fn(name):
+    for node in ast.walk(TREE):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                and node.name == name:
+            out = ast.get_source_segment(SRC, node)
+            lines = [x for x in out.splitlines()
+                     if not x.strip().startswith("@")]
+            return "\n".join(lines)
+    raise AssertionError(name)
+
+
+# ------------------------------------------------------------------
+# the application namespace: module globals from the real app,
+# the api() cores extracted, Modal stores as plain dicts, and
+# the provider boundary stubbed.
+# ------------------------------------------------------------------
+
+JOBS = {}
+USERS = {}
+SUBMITS = []
+
+
+class _Resp:
+    status_code = 202
+
+    def json(self):
+        # A superset of the id fields the wired submit functions
+        # read (fal's request_id, BeatAPI's task id, and the
+        # generic id/data shapes): the boundary answer every
+        # adapter accepts.
+        return {"request_id": "req-1", "id": "task-1",
+                "task_id": "task-1",
+                "status_url": "https://queue/status",
+                "response_url": "https://queue/response",
+                "data": {"id": "task-1", "task_id": "task-1",
+                         "taskId": "task-1"}}
+
+
+def _fake_post(url, headers=None, json=None, timeout=None):
+    SUBMITS.append({"url": url, "payload": json})
+    return _Resp()
+
+
+ns = dict(vars(app))
+ns.update({
+    "HTTPException": HTTPException,
+    "JSONResponse": JSONResponse,
+    "jobs": JOBS,
+    "users": USERS,
+    "meta": {},
+    "_rate_table_cache": {"table": None, "at": 0.0},
+    "RATE_TABLE_CACHE_SECONDS": 60,
+    "_AUDIO_REF_FIELDS": (
+        ("images", "reference_image_urls", "image"),
+        ("videos", "reference_video_urls", "video"),
+        ("audios", "reference_audio_urls", "audio"),
+        ("midis", "reference_midi_urls", "midi"),
+        ("files", "reference_file_urls", "file")),
+    "requests": SimpleNamespace(post=_fake_post, get=None),
+    "_fal_headers": lambda: {},
+    "save_user": lambda u: USERS.__setitem__(u["id"], u),
+    "count_generation": lambda u: None,
+    "_index_job": lambda job: None,
+    "_store_clone_reference": lambda *a: None,
+    "enforce_prompt_gate": lambda *a: None,
+    # The upload image classifier needs onnxruntime and its
+    # model files (present in the production image, absent in
+    # this VM): the journeys stub the verdict clean. The gate
+    # itself has its own checks; it is not what is under test
+    # here.
+    "classify_input_images": lambda **kw: {"score": 0.0,
+                                           "flagged": False},
+    "_google_oauth_configured": lambda: False,
+    "_apple_configured": lambda: False,
+    "_oidc_provider": lambda name: None,
+    "_sso_label": lambda: "",
+    "_x_oauth_configured": lambda: False,
+    "_telegram_configured": lambda: False,
+    "_telegram_bot_username": lambda: "",
+    "stripe_mode": lambda: "off",
+    "nowpayments_configured": lambda: False,
+    "nowpayments_custody_configured": lambda: False,
+})
+
+for name in (
+        "config", "rate_table", "_startup_cached", "_startup_store",
+        "model_lowest_sell_rate", "model_price_tier",
+        "model_picker_class", "lane_audio", "offered_resolutions",
+        "offered_lengths", "ref_caps_for", "model_controls",
+        "prompt_max_chars", "character_references_allowed",
+        "editclone_clone_adaptation",
+        "api_lane_state", "included_budget_remaining",
+        "is_paid", "is_owner", "free_jobs_total",
+        "included_cost_used", "included_seconds_used", "usage",
+        "reload_fail_detail", "lip_sync_applies",
+        "attempt_auto_reload",
+        "_included_epoch", "ceiling_allows", "_refuse_unknown_fields",
+        "_inapplicable_video_detail", "_house_video_guard",
+        "_api_job_params", "_quote_for", "quote_job_core",
+        "create_api_job", "submit_api_job", "submit_fal_job",
+        "submit_beatapi_job", "_beatapi_headers", "_fal_token",
+        "_submit_failed", "fail_fal_job", "release_hold",
+        "public_job", "stamp_input_verdict",
+        "_image_params", "_image_reference_cap", "_image_character",
+        "_extra_characters", "_image_character_prompt",
+        "_image_reference_count", "_image_controls",
+        "_image_payment", "quote_image_core",
+        "_quote_image_core_base",
+        "_audio_params", "_audio_controls", "_audio_references",
+        "_audio_lane_requirements", "_audio_bill", "quote_audio_core",
+):
+    try:
+        exec(fn(name), ns)
+    except AssertionError:
+        pass  # a name the app does not define is simply absent
+
+# _startup_cached/_startup_store in the real app memoize across
+# calls; the harness wants fresh reads of the real builders.
+ns["_startup_cached"] = lambda key: None
+ns["_startup_store"] = lambda key, value: value
+
+
+def paid_user():
+    return {"id": "u-journey", "plan": "creator", "verified": True,
+            "balance_cents": 100000, "free_jobs_total": 0,
+            "net_paid_cents": 100000.0, "cost_settled_cents": 0.0,
+            "usage": {}, "email": "journey@example.com"}
+
+
+PNG_B64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4"
+    "2mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+# ------------------------------------------------------------------
+# Journey A: Seedance 2.6 Flash, picker -> quote -> submission
+# ------------------------------------------------------------------
+
+config = ns["config"]()
+entries = {m["id"]: m for m in config["models"]}
+entry = entries["seedance26_flash"]
+check(entry.get("tagline"), "A: picker entry carries its tagline")
+check(entry.get("registry", {}).get("source") == "provider_registry"
+      and entry["registry"]["modes"] == ["image", "reference",
+                                         "text", "video"],
+      "A: picker entry carries the registry served record")
+check(config.get("provider_registry", {}).get("routes") == 15054
+      and config["provider_registry"]["routing_posture"] == "shadow",
+      "A: config carries the registry summary at full parity")
+flat = str(entry).lower()
+check(not any(w in flat for w in ("beatapi", "fal-ai", "supplier")),
+      "A: picker entry names no supplier")
+
+user = paid_user()
+body = {"model": "seedance26_flash", "prompt": "a river at dawn",
+        "duration_seconds": 10, "resolution": "720p"}
+quote = ns["quote_job_core"](user, dict(body))
+routing = quote.get("routing") or {}
+check(routing.get("posture") == "shadow",
+      "A: quote carries the shadow routing summary")
+check(routing.get("cheaper_route_available") is False,
+      "A: the disabled FrameHush channel is never a recommendation")
+check(routing.get("candidates_considered", 0) >= 1,
+      "A: the router considered the registered candidates")
+check(quote["payment"]["method"] in ("balance", "included"),
+      "A: the quote prices the job")
+
+SUBMITS.clear()
+resp = ns["create_api_job"](user, dict(body), "seedance26_flash",
+                            "https://moonfactory.app",
+                            "a river at dawn", "")
+import json as _json
+_pub = _json.loads(resp.body)
+job = JOBS[_pub["id"]]
+check(job["provider"] == "beatapi",
+      "A: dispatch stayed on today's route (fallback parity)")
+dec = job.get("routing") or {}
+check(dec.get("posture") == "shadow"
+      and dec.get("selected", {}).get("provider") == "beatapi",
+      "A: the job record's shadow decision selects the "
+      "dispatched route")
+alts = {(a.get("provider"), a.get("endpoint"), a.get("status"))
+        for a in dec.get("alternatives", [])}
+check(("FrameHush", "#58", "disabled_candidate") in alts,
+      "A: FrameHush #58 rides the record as a disabled candidate")
+pub = ns["public_job"](job)
+check("routing" not in pub and "provider" not in pub,
+      "A: the public job shape stays an allowlist")
+
+# ------------------------------------------------------------------
+# Journey B: LTX 2.3, the integration lane, fal submission
+# ------------------------------------------------------------------
+
+entry = entries["ltx23"]
+check(entry.get("tagline") == app.MODEL_TAGLINES["ltx23"],
+      "B: LTX 2.3 picker entry carries its tagline")
+check(entry["registry"]["modes"] == ["image", "text"],
+      "B: LTX 2.3 picker entry carries its registry modes")
+body = {"model": "ltx23", "prompt": "city rain, neon signs",
+        "duration_seconds": 10, "resolution": "1080p",
+        "controls": {"audio": True}}
+quote = ns["quote_job_core"](paid_user(), dict(body))
+check(quote.get("routing", {}).get("posture") == "shadow",
+      "B: LTX 2.3 quote carries the routing summary")
+check(quote["payment"]["method"] in ("balance", "included"),
+      "B: LTX 2.3 quote prices the job")
+
+SUBMITS.clear()
+JOBS.clear()
+resp = ns["create_api_job"](paid_user(), dict(body), "ltx23",
+                            "https://moonfactory.app",
+                            "city rain, neon signs", "")
+job = next(iter(JOBS.values()))
+check(job["provider"] == "fal", "B: LTX 2.3 dispatches to fal")
+check(len(SUBMITS) == 1
+      and "fal-ai/ltx-2.3/text-to-video" in SUBMITS[0]["url"],
+      "B: the submission went to the LTX 2.3 text endpoint")
+payload = SUBMITS[0]["payload"]
+check(payload.get("duration") == 10
+      and payload.get("resolution") == "1080p"
+      and payload.get("generate_audio") is True,
+      "B: the payload carries duration, resolution and sound")
+check((job.get("routing") or {}).get("selected", {})
+      .get("endpoint") == "fal-ai/ltx-2.3/text-to-video",
+      "B: the job record's decision names the dispatched endpoint")
+
+# ------------------------------------------------------------------
+# Journey C: FramePack validation and submission shape
+# ------------------------------------------------------------------
+
+try:
+    ns["create_api_job"](paid_user(),
+                          {"model": "framepack", "prompt": "waves",
+                           "duration_seconds": 5,
+                           "resolution": "720p"},
+                          "framepack", "https://moonfactory.app",
+                          "waves", "")
+    check(False, "C: a FramePack create with no start image "
+                 "must refuse")
+except HTTPException as exc:
+    check(exc.status_code == 422
+          and "start image" in str(exc.detail),
+          "C: FramePack refuses a job with no start image")
+
+SUBMITS.clear()
+JOBS.clear()
+body = {"model": "framepack", "prompt": "waves rolling in",
+        "duration_seconds": 5, "resolution": "720p",
+        "start_image_png_b64": PNG_B64}
+resp = ns["create_api_job"](paid_user(), dict(body), "framepack",
+                            "https://moonfactory.app",
+                            "waves rolling in", "")
+check(len(SUBMITS) == 1
+      and "fal-ai/framepack" in SUBMITS[0]["url"],
+      "C: the submission went to the FramePack endpoint")
+check(SUBMITS[0]["payload"].get("num_frames") == 150,
+      "C: five seconds ride as 150 frames")
+
+# ------------------------------------------------------------------
+# Journey D: Wan 2.6 Flash registry warning on the quote
+# ------------------------------------------------------------------
+
+quote = ns["quote_job_core"](
+    paid_user(),
+    {"model": "wan26_flash", "prompt": "a fox in snow",
+     "duration_seconds": 5, "resolution": "720p"})
+warnings = quote.get("registry_warnings") or []
+check(any("requires an image" in w for w in warnings),
+      "D: the Wan 2.6 Flash text quote carries the registry "
+      "dispatch-conflict warning")
+
+# ------------------------------------------------------------------
+# Journey E: image and audio quotes; the Seedream pin server-side
+# ------------------------------------------------------------------
+
+iq = ns["quote_image_core"](
+    paid_user(),
+    {"image_model": "seedream5pro", "image_size": "1K",
+     "prompt": "a lighthouse at dusk"})
+check((iq.get("routing") or {}).get("posture") == "shadow",
+      "E: the Seedream 5.0 Pro image quote carries the summary")
+dec = registry_bridge.shadow_decision(
+    "seedream5pro",
+    {"mode": "text", "resolution": "1K", "generated_seconds": 0.0,
+     "reference_video_seconds": 0.0, "reference_image_urls": [],
+     "reference_video_urls": [], "reference_audio_urls": [],
+     "start_image": None, "end_image": None, "controls": {},
+     "speech_script": ""})
+check(dec is not None
+      and any("pinned" in n for n in dec.get("notes", [])),
+      "E: the full decision names the Seedream lane pin")
+
+aq = ns["quote_audio_core"](
+    paid_user(),
+    {"audio_model": "elevenlabs_v3", "prompt": "Welcome to the river."})
+check((aq.get("routing") or {}).get("posture") == "shadow",
+      "E: the ElevenLabs v3 audio quote carries the summary")
+
+# ------------------------------------------------------------------
+
+if failures:
+    print(f"FAIL ({len(failures)})")
+    for f in failures:
+        print(" -", f)
+    sys.exit(1)
+print("PASS check_registry_integration_journeys: journeys A-E "
+      "complete (picker, quote, validation, simulated "
+      "submission, fallback parity), zero spend")

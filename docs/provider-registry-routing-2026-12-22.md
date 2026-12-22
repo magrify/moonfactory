@@ -192,25 +192,221 @@ chars) and returns a decision:
     snapshots with evidence dates. The engine does not yet drop
     expired snapshots from ranking; the re-capture is scheduled
     (WI-2), and expiry enforcement belongs with it.
-12. **Repo app test environment** — the repo's app-level
-    scratch checks import FastAPI/Modal, which are not installed
-    in this VM, so they cannot run here (true on main as well;
-    this branch modifies no existing file). The registry suite
-    is stdlib-only and runs anywhere.
+12. **Repo app test environment** — RESOLVED by the
+    integration pass (below): a pinned modal-venv inside the
+    worktree runs the app-level checks; the environment gap no
+    longer blocks verification.
+
+## Application integration (Dec 22, 2026, second pass)
+
+Jack's verdict on the first pass: the foundation was built but
+nothing in the application used it. This pass wires the
+registry into the application itself, on this branch, with
+production activation still disabled.
+
+### OpenRouter 33 reconciliation
+
+The audit's final inventory holds 15,054 route keys; the first
+registry build held 15,021 because it built routes from
+route_status.csv, which descends from
+expansion/final_inventory.csv — a file that never carried the
+33 OpenRouter video-catalog routes. They exist only in
+inputs/inventory.jsonl (with the status text "listed in
+OpenRouter video catalog; priced in pricing_formulas.csv;
+route row absent from expansion/final_inventory.csv") and in
+the quote table (157 public-lead rows across 35 OpenRouter
+video endpoints; 155 of them belong to these 33 routes). The
+builder now reconciles from the inventory itself: every
+inventory route key missing from route_status.csv is restored
+with its endpoint verbatim, its priced_rows counted from the
+quote table, and its provenance recorded. The registry ends at
+15,054 routes, full parity. meta.json carries the
+reconciliation route by route (openrouter_reconciliation):
+alibaba/happyhorse-1.0, alibaba/happyhorse-1.1,
+alibaba/happywan, alibaba/happywan-prime, alibaba/wan-3.0,
+alibaba/wan-3.0-prime, black-forest-labs/flux-3-1-video,
+black-forest-labs/flux-3-video,
+black-forest-labs/flux-video-edit,
+black-forest-labs/flux-video-upscale, bytedance/seedance-2.0,
+bytedance/seedance-2.0-fast, bytedance/seedance-2.0-mini,
+bytedance/seedance-2.5, bytedance/seedance-2.5-flash,
+bytedance/seedance-2.6, google/veo-3.1, google/veo-3.1-fast,
+google/veo-3.1-lite, heygen/avatar-iv, heygen/heygen-avatar-6,
+heygen/heygen-avatar-6-turbo, heygen/heygen-video-1,
+meta/muse-video-2, minimax/hailuo-2.3, minimax/hailuo-3,
+minimax/hailuo-3-max, runway/aleph-2, runway/gen-4.5,
+tbc/mischief-1, x-ai/grok-imagine-video,
+x-ai/grok-imagine-video-1.5, x-ai/grok-imagine-video-1.5-lite.
+Aliases: inputs/aliases.csv carries no OpenRouter rows, so
+these endpoints have no documented alias forms; the same
+products' routes on other providers are recorded per route as
+sibling routes, never merged — identities stay separate. One
+data quirk preserved as found: the inventory's canonical name
+for runway/gen-4.5 is "runway-gen 4-5" (with a space).
+
+### The bridge: platform/registry_bridge.py
+
+A failure-tolerant bridge between the application and the
+engine. If the registry data cannot load, every bridge call
+returns None/empty and the application behaves exactly as it
+did without it; problems are recorded on the module, never
+raised into a customer request. It exposes shadow_decision
+(the router's decision for one validated request, built from
+the application's own _api_job_params output so the router
+judges the exact composition the job will run), picker_entry
+(the full registry record, server-side), picker_entry_served
+and customer_summary (the customer-safe projections below),
+lane_warnings (registry compatibility warnings), and
+catalog_summary. Activation is never requested:
+provider_registry raises on activation=True in this build.
+
+### What is wired where (platform/app.py unless named)
+
+- Imports and packaging: app.py imports registry_bridge; both
+  Modal images (the app image and the clip image) package
+  provider_registry.py, registry_bridge.py and
+  provider_registry_data/.
+- Picker (GET /api/config): every model entry carries the
+  registry's served record for its lane (category, state, the
+  mode names it carries, the owner rule that binds it), and
+  the payload carries a provider_registry summary (11,320
+  products, 15,054 routes, 5,437 quotes, posture shadow).
+- Pricing (GET /api/pricing): every per-second lane entry
+  carries the same served registry record; the payload
+  carries the same summary.
+- Quotes: the per-second quote (quote_job_core, behind both
+  /api/jobs/quote and /api/v1/quote), the image quote
+  (quote_image_core, wrapping _quote_image_core_base) and the
+  audio quote (quote_audio_core) each carry the router's
+  decision as a customer-safe summary (posture, whether a
+  cheaper compatible route exists, the saving, how many
+  candidates were considered, conflict count). The video quote
+  also carries registry_warnings when the registry knows a
+  conflict for the composition (the Wan 2.6 Flash text
+  dispatch is the live example).
+- Submission: create_api_job stamps the full shadow decision
+  on the job record before submit_api_job runs; chain segments
+  stamp their own decision in _chain_segment_done; image lane
+  creates stamp theirs in create_image_core. The stamp is
+  data: dispatch reads job["provider"] exactly as before, and
+  the decision's selected route is that route by construction
+  (fallback parity is structural, and the journeys check
+  asserts it).
+- Validation: _api_job_params stays authoritative; the
+  registry adds warnings alongside it, never instead of it.
+  New-lane validation uses the same machinery as every lane
+  (duration steps and bounds, start-image-required,
+  text/image-only, end-frame refusals).
+
+Customer-surface rule (enforced by check_controls_final's
+PRIVATE scan): served payloads never carry supplier names,
+endpoints, route keys or money internals. That is why quotes
+and picker entries carry projections, while full decisions
+live only on internal job records (public_job is an allowlist
+and does not pass them through).
+
+### Lanes added by this pass
+
+Three fal lanes the registry catalog held but the application
+did not sell, wired end to end (picker entry, pricing rows,
+controls entries, duration/resolution/aspect tables,
+validation sets, FAL_ENDPOINTS, submit branches marked
+PAYLOAD-UNVERIFIED, card taglines). Funding never gated them:
+fal's balance is a runtime fact, not an implementation one.
+
+- LTX 2.3 (ltx23): fal-ai/ltx-2.3 text and image endpoints;
+  $0.08/$0.16/$0.32 per second at 1080p/1440p/2160p (sold as
+  1080p/2K/4K); 6/8/10 second steps; native synchronized
+  audio through the sound toggle; end frame accepted;
+  prompt cap 5,000.
+- FramePack (framepack): fal-ai/framepack, image only;
+  $0.0333 per second at 480p, 720p at 1.5x; the schema counts
+  frames (30–900 at an implied 30 per second), sold as 1–30
+  whole seconds and submitted as num_frames = seconds x 30 —
+  the frame-rate arithmetic is the schema's own and is
+  recorded as an assumption in the submit branch; start image
+  required; prompt cap 500; silent.
+- Mischief 1 (mischief1): tbc/mischief-1/image-to-video;
+  $0.005/$0.01 per second at 480p/720p; 3 and 5 second steps
+  only; start image required; no aspect field (output follows
+  the frame); silent.
+
+The builder records the three in lanes.json as an integration
+overlay (207 main lanes) with endpoint_source "dispatch_code"
+and code-cost rows, and in meta.json under integration_lanes.
+Product states in products.json remain the audit's.
+
+### The parity merge
+
+Main moved while this branch was being built: the parity
+finishing pass merged at 4726891 (OAuth for Apple, ChatGPT,
+Microsoft and SSO gated on credentials, five-language
+coverage including settings labels and info pages, 184 model
+taglines, the Top Models arena, the Higgsfield-pattern
+footer, Characters). This branch merged main in (merge commit
+ac52db4, no conflicts) and keeps all of it: the three new
+lanes gained taglines to satisfy the finishing pass's rule
+that every lane carries one, and the registry projections
+were shaped so the finishing pass's customer-facing behavior
+is unchanged. Overlap for the eventual merge of this branch
+back to main: none outstanding — this branch already contains
+main.
+
+### Testing environment and simulated journeys
+
+modal-venv (inside the worktree, git-ignored by the repo's
+own rules) carries the production image's pinned set (Modal,
+fastapi[standard]==0.165.0, requests==2.34.2, stripe==17.1.0,
+pynacl==1.6.2, pillow==13.0.0, numpy==2.5.5); `import app`
+and every app-level check now run in this VM. Two stale pins
+that predated this work were repaired (the composer's
+dedupePickerList wrapper in check_draft_models and
+check_gemini_neon_lane). Two harness gaps the parity merge
+shipped were repaired the same way (OAuth helper stubs in
+check_controls_final; _extra_characters extraction in
+check_controls_images_a) — both failed identically on main
+4726891 itself.
+
+scratch/check_registry_integration_journeys.py drives the
+actual application cores (extracted from app.py, the repo's
+own harness pattern) through five journeys with the provider
+boundary stubbed: A) Seedance 2.6 Flash picker, quote and
+simulated BeatAPI submission with fallback parity and the
+disabled #58 candidate on the record; B) LTX 2.3 picker,
+quote and simulated fal submission with the wired payload;
+C) FramePack's start-image refusal and its num_frames
+submission; D) the Wan 2.6 Flash registry warning on a text
+quote; E) image and audio quotes carrying the summary, with
+the Seedream pin verified on the full server-side decision.
 
 ## Tests
 
-`python3 scratch/check_provider_registry.py` — 46 checks, all
+`python3 scratch/check_provider_registry.py` — 55 checks, all
 passing, simulated submissions only: registry integrity and
-classification counts; fallback parity across every lane/mode
-on both revisions; BeatAPI preservation with FrameHush #58/#60
-as disabled candidates at the captured prices; channel 60
-exclusions and quarantine; channel 58 with-video pricing; the
-audio-unverified rule; the Seedream pin and the uncensored
-lane's independence; MAGI-2 no-chase; the missing-endpoint and
-Wan-conflict rules; same-endpoint parity and the 44-row branch
-reproduction; zero-balance ineligibility and top-up restoration
-against the same registry; the input-billing shapes including
-the VidLab formula and its floor; missing-metadata and
-required-image discipline; public leads never becoming
-recommendations.
+classification counts; the OpenRouter 33 reconciliation
+(15,054 routes, endpoints verbatim, priced rows present, no
+aliases documented); the integration-lane overlay (207 main
+lanes, LTX 2.3 / FramePack / Mischief 1 endpoints resolved
+from dispatch code, the LTX shadow decision selecting its fal
+route at the code price); fallback parity across every
+lane/mode on both revisions; BeatAPI preservation with
+FrameHush #58/#60 as disabled candidates at the captured
+prices; channel 60 exclusions and quarantine; channel 58
+with-video pricing; the audio-unverified rule; the Seedream
+pin and the uncensored lane's independence; MAGI-2 no-chase;
+the missing-endpoint and Wan-conflict rules; same-endpoint
+parity and the 44-row branch reproduction; zero-balance
+ineligibility and top-up restoration against the same
+registry; the input-billing shapes including the VidLab
+formula and its floor; missing-metadata and required-image
+discipline; public leads never becoming recommendations.
+
+`modal-venv/bin/python scratch/check_registry_integration_journeys.py`
+— the five simulated customer journeys described above, all
+passing, zero spend.
+
+The repo's full scratch suite (218 check files) runs in
+modal-venv; the integration pass's final numbers are recorded
+in the delivery report for this branch. The two verify_*
+scripts the parity pass added are live-proof scripts against
+moonfactory.app and are not part of the offline suite.

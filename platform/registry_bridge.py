@@ -99,8 +99,14 @@ def request_from_params(lane_id: str, params: dict,
     same inputs."""
     controls = params.get("controls") or {}
     audio = "unspecified"
-    if isinstance(controls, dict) and "generate_audio" in controls:
-        audio = "on" if controls.get("generate_audio") else "off"
+    if isinstance(controls, dict):
+        # The application's picked controls key the sound
+        # toggle by its control id ("audio"); the provider
+        # field name is "generate_audio". Read either.
+        for key in ("generate_audio", "audio"):
+            if key in controls:
+                audio = "on" if controls.get(key) else "off"
+                break
     if (params.get("speech_script") or "").strip():
         audio = "on"
     start = bool(params.get("start_image"))

@@ -137,7 +137,11 @@ for name in ("_refuse_unknown_fields",
              "_quote_for", "_image_params", "_image_reference_cap",
              "_image_character", "_image_character_prompt",
              "_image_reference_count", "_image_controls",
-             "_image_payment", "quote_image_core", "_clip_quote_for"):
+             "_image_payment", "quote_image_core",
+             # Dec 22, 2026: quote_image_core wraps the base core
+             # to attach the registry routing summary; the
+             # extracted wrapper needs the base beside it.
+             "_quote_image_core_base", "_clip_quote_for"):
     exec(fn(name), ns)
 
 config = ns["config"]()
