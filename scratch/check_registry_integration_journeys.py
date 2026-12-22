@@ -684,14 +684,96 @@ check(abs(_dec["selected"]["price_usd"] - 0.25) < 1e-9,
       "rate table cost with no audio toggle present")
 
 # ------------------------------------------------------------------
+# Journey K: the catalog expansion lanes (Dec 22, 2026)
+# ------------------------------------------------------------------
+# Six VidLab lanes wired from the captured VidLab catalog
+# (GET /v1/models, audit capture of 2026-12-21). Each: picker
+# entry with tagline and registry record, a priced quote
+# carrying the shadow routing summary whose decision names
+# the VidLab endpoint, and -- with the unproven gate closed --
+# a real submission refused in plain words before any hold
+# or submit, exactly like the eleven lanes before them.
+
+_K_LANES = (
+    ("wan4_preview",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "wan-4-preview"),
+    ("wan4_prime",
+     {"duration_seconds": 10, "resolution": "1080p"},
+     "wan-4-prime"),
+    ("seedance25_priority",
+     {"duration_seconds": 10, "resolution": "720p"},
+     "seedance-2.5-priority"),
+    ("wan27_r2v",
+     {"duration_seconds": 5, "resolution": "720p"},
+     "wan-2.7-r2v"),
+    ("gemini_omni",
+     {"duration_seconds": 6, "resolution": "1080p"},
+     "gemini-omni"),
+    ("vidu_q4_preview",
+     {"duration_seconds": 5, "resolution": "720p",
+      "start_image_png_b64": PNG_B64},
+     "vidu-q4-preview"),
+)
+ns["UNPROVEN_LANES_OPEN"] = False
+for _lane_id, _extra, _endpoint in _K_LANES:
+    _entry = entries[_lane_id]
+    check(_entry.get("tagline") == app.MODEL_TAGLINES[_lane_id]
+          and _entry.get("registry", {}).get("source")
+          == "provider_registry",
+          f"K: {_lane_id} picker entry carries its tagline "
+          "and registry record")
+    _body = {"model": _lane_id,
+             "prompt": "a lighthouse beam over night water"}
+    _body.update(_extra)
+    _quote = ns["quote_job_core"](paid_user(), dict(_body))
+    check(_quote.get("routing", {}).get("posture") == "shadow"
+          and _quote["payment"]["method"]
+          in ("balance", "included"),
+          f"K: {_lane_id} quote prices and carries the summary")
+    _params = ns["_api_job_params"](dict(_body), _lane_id,
+                                     for_quote=True)
+    _dec = registry_bridge.shadow_decision(_lane_id, _params)
+    check(_dec["selected"]["endpoint"] == _endpoint
+          and _dec["selected"]["provider"] == "vidlab",
+          f"K: {_lane_id} shadow decision names its VidLab "
+          "endpoint")
+    SUBMITS.clear()
+    JOBS.clear()
+    _refused = None
+    try:
+        ns["create_api_job"](paid_user(), dict(_body), _lane_id,
+                              "https://moonfactory.app",
+                              "a lighthouse beam over night water",
+                              "")
+    except HTTPException as exc:
+        _refused = exc
+    check(_refused is not None and _refused.status_code == 503
+          and _refused.detail
+          == "This model is not open for jobs yet."
+          and not SUBMITS and not JOBS,
+          f"K: {_lane_id} real submission is refused while "
+          "the gate is closed")
+ns["UNPROVEN_LANES_OPEN"] = True
+_params = ns["_api_job_params"](
+    {"model": "wan4_preview", "prompt": "a flower",
+     "duration_seconds": 10, "resolution": "720p"},
+    "wan4_preview", for_quote=True)
+_dec = registry_bridge.shadow_decision("wan4_preview", _params)
+check(abs(_dec["selected"]["price_usd"] - 0.50) < 1e-9,
+      "K: wan4_preview 720p ten seconds prices at its $0.50 "
+      "catalog cost through the bridge")
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-J "
+print("PASS check_registry_integration_journeys: journeys A-K "
       "complete (picker, quote, validation, simulated "
       "submission, fallback parity, audio create stamp, "
       "expansion lanes, submission gate, identity resolution, "
+      "catalog expansion lanes, "
       "application pricing), zero spend")

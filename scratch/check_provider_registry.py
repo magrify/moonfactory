@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 213 after integration overlays",
-      len(REG.lanes["main"]) == 213)
+check("main lanes 219 after integration overlays",
+      len(REG.lanes["main"]) == 219)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -85,7 +85,31 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
-      len(REG.meta["integration_lanes"]["lanes"]) == 11)
+      len(REG.meta["integration_lanes"]["lanes"]) == 17)
+# Catalog expansion lanes (Dec 22, 2026): six VidLab lanes
+# wired into the application from the captured VidLab
+# catalog join the main revision's lane table with their
+# dispatch endpoints resolved.
+for _lane, _mode, _endpoint in (
+        ("wan4_preview", "text", "wan-4-preview"),
+        ("wan4_prime", "reference", "wan-4-prime"),
+        ("seedance25_priority", "image",
+         "seedance-2.5-priority"),
+        ("wan27_r2v", "reference", "wan-2.7-r2v"),
+        ("gemini_omni", "text", "gemini-omni"),
+        ("vidu_q4_preview", "image", "vidu-q4-preview")):
+    _route = REG.current_route("main", _lane, _mode)
+    check(f"expansion lane {_lane} {_mode} resolves",
+          _route is not None
+          and _route["endpoint"] == _endpoint
+          and _route["endpoint_source"] == "dispatch_code")
+_dec = pr.route_request(REG, pr.Request(
+    lane_id="wan4_prime", mode="text", resolution="720p",
+    audio="on", output_seconds=10.0))
+check("wan4_prime shadow decision selects its vidlab route",
+      _dec.selected["provider"] == "vidlab"
+      and _dec.selected["endpoint"] == "wan-4-prime"
+      and abs(_dec.selected["price_usd"] - 1.16) < 1e-9)
 # Identity resolutions (Jack's review of 79f1448, Dec 22,
 # 2026): two of the eleven integration lanes were duplicate
 # customer labels for builds other lanes already sell --

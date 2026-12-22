@@ -542,3 +542,41 @@ modal-venv; the integration pass's final numbers are recorded
 in the delivery report for this branch. The two verify_*
 scripts the parity pass added are live-proof scripts against
 moonfactory.app and are not part of the offline suite.
+
+## Registry ship and catalog expansion wave (Dec 22, 2026, fourth pass)
+
+The registry integration merged to main (178c829) and
+deployed to production the same day. Live proof, fetched
+with a real owner session from inside Modal's network plus
+direct live fetches: /api/config serves 118 video / 75
+image / 19 audio models (212 picker entries) and the
+registry summary (11,320 products, 15,054 routes, 5,437
+quotes, shadow posture, activation off, 33 OpenRouter
+routes reconciled). All nine integration/expansion lanes
+are listed with rates and registry records; a quote on LTX
+2.3 returns the shadow routing summary, and a create on it
+returns 503 "This model is not open for jobs yet." The
+finishing-pass surfaces (Get Started, language switcher,
+Top Models, footer, Characters) verified live unchanged.
+
+The expansion wave then added six VidLab video lanes on
+branch catalog-expansion-2026-12-22, all wired end to end
+from VidLab's captured catalog (GET /v1/models, audit
+capture of 2026-12-21): Wan 4 Preview, Wan 4 Prime,
+Seedance 2.5 Priority, Wan 2.7 R2V, Gemini Omni, and Vidu
+Q4 Preview. Each carries its base per-second rates, its
++video_input reference rates where the catalog publishes
+them, its published durations, aspect sets, reference
+caps, prompt limits, controls, and audio posture. All six
+sit in UNPROVEN_LANES: listed and quotable, real
+submissions disabled until Jack authorizes them. Payloads
+are PAYLOAD-UNVERIFIED. Registry lanes 213 -> 219 through
+the builder overlay; video shelf 118 -> 124.
+
+Deliberately not lanes in this wave: Gemini Omni 1.2
+Flash on VidLab (the build is already sold as omni12; the
+VidLab route competes as a registry candidate), Wan 2.7
+Video Edit (its catalog entry requires a video input, a
+mode shape the picker does not carry yet), Muse Video 2
+(legal restriction stands), and the Seed Audio translation
+and lip-sync kinds (no standalone lane shape for them yet).

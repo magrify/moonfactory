@@ -672,6 +672,145 @@ INTEGRATION_LANES = {
                         "4K": 24.57},
         "cost_shape_seconds": 10.0,
     },
+    # Catalog expansion (2026-12-22): six VidLab lanes wired
+    # into the application from VidLab's captured catalog
+    # (GET /v1/models, audit capture of 2026-12-21). Rates
+    # are the catalog's base per-second prices in cents;
+    # the +video_input variants live in pricing.py's
+    # reference table. Payloads are PAYLOAD-UNVERIFIED and
+    # the lanes sit in the application's UNPROVEN_LANES, so
+    # real submissions stay disabled until Jack authorizes
+    # them. Gemini Omni 1.2 Flash is NOT here: the
+    # application already carries that build (omni12 on
+    # UnificAlly), so its VidLab route competes as a
+    # registry candidate instead of a duplicate lane. Wan
+    # 2.7 Video Edit is not here either: its catalog entry
+    # requires a video input, a mode shape the picker does
+    # not carry yet.
+    "wan4_preview": {
+        "display_name": "Wan 4 Preview",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "wan-4-preview",
+        "modes": {
+            "text": "wan-4-preview",
+            "image": "wan-4-preview",
+            "reference": "wan-4-preview",
+        },
+        "duration_bounds": [2, 45],
+        "ref_caps": [50, 10, 10],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "generate_audio published on the "
+                          "VidLab route; dialogue is not "
+                          "documented in the captured catalog "
+                          "(read 2026-12-21)"},
+        "rates_cents": {"480p": 2.5, "720p": 5.0,
+                        "1080p": 10.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "wan4_prime": {
+        "display_name": "Wan 4 Prime",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "wan-4-prime",
+        "modes": {
+            "text": "wan-4-prime",
+            "image": "wan-4-prime",
+            "reference": "wan-4-prime",
+        },
+        "duration_bounds": [2, 45],
+        "ref_caps": [50, 10, 10],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "generate_audio published on the "
+                          "VidLab route; dialogue is not "
+                          "documented in the captured catalog "
+                          "(read 2026-12-21)"},
+        "rates_cents": {"480p": 5.8, "720p": 11.6,
+                        "1080p": 23.1},
+        "cost_shape_seconds": 10.0,
+    },
+    "seedance25_priority": {
+        "display_name": "Seedance 2.5 Priority",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "seedance-2-5-priority",
+        "modes": {
+            "text": "seedance-2.5-priority",
+            "image": "seedance-2.5-priority",
+            "reference": "seedance-2.5-priority",
+        },
+        "duration_bounds": [4, 30],
+        "ref_caps": [30, 10, 10],
+        "audio": {"native_speech": True, "native_audio": True,
+                  "note": "Seedance native audio incl. "
+                          "dialogue; generate_audio on; "
+                          "priority processing tier "
+                          "(captured catalog, read 2026-12-21)"},
+        "rates_cents": {"480p": 9.9, "720p": 23.1,
+                        "1080p": 57.2},
+        "cost_shape_seconds": 10.0,
+    },
+    "wan27_r2v": {
+        "display_name": "Wan 2.7 R2V",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "wan-2-7-r2v",
+        "modes": {
+            "text": "wan-2.7-r2v",
+            "image": "wan-2.7-r2v",
+            "reference": "wan-2.7-r2v",
+        },
+        "duration_bounds": [2, 15],
+        "ref_caps": [5, 5, 0],
+        "audio": {"native_speech": False, "native_audio": False,
+                  "note": "the captured VidLab catalog "
+                          "publishes no audio parameter for "
+                          "this model (read 2026-12-21)"},
+        "rates_cents": {"720p": 9.0, "1080p": 14.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "gemini_omni": {
+        "display_name": "Gemini Omni",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "gemini-omni",
+        "modes": {
+            "text": "gemini-omni",
+            "image": "gemini-omni",
+            "reference": "gemini-omni",
+        },
+        "duration_bounds": [4, 10],
+        "ref_caps": [7, 0, 0],
+        "audio": {"native_speech": True, "native_audio": True,
+                  "note": "native synchronized speech, "
+                          "dialogue, and sound effects "
+                          "(Google's description in the "
+                          "captured VidLab catalog, read "
+                          "2026-12-21)"},
+        "rates_cents": {"720p": 10.0, "1080p": 10.0,
+                        "4K": 23.0},
+        "cost_shape_seconds": 10.0,
+    },
+    "vidu_q4_preview": {
+        "display_name": "Vidu Q4 Preview",
+        "category": "video",
+        "base_provider": "vidlab",
+        "product": "vidu-q4-preview",
+        "modes": {
+            "image": "vidu-q4-preview",
+            "reference": "vidu-q4-preview",
+        },
+        "duration_bounds": [3, 15],
+        "ref_caps": [15, 0, 0],
+        "audio": {"native_speech": False, "native_audio": True,
+                  "note": "sold with sound in the captured "
+                          "VidLab catalog; dialogue is not "
+                          "documented (read 2026-12-21)"},
+        "rates_cents": {"480p": 6.0, "720p": 12.0,
+                        "1080p": 13.0, "2K": 21.0,
+                        "4K": 42.0},
+        "cost_shape_seconds": 10.0,
+    },
 }
 
 
@@ -729,7 +868,6 @@ IDENTITY_RESOLUTIONS = {
                     "read 2026-12-22)",
     },
 }
-
 
 def add_integration_lanes(lanes):
     """Merge INTEGRATION_LANES into the main revision's lane

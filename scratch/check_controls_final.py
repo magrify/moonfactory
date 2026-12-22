@@ -62,8 +62,10 @@ house = set(app.HOUSE_MODEL_PRICING_LANE)
 # duplicate-label resolution removed grok_imagine and
 # gemini_omni_flash as lanes (identity links on grok and
 # omni12 instead), 120 -> 118 and 114 -> 112.
-check(len(models) == 118 and len(set(models)) == 118, "video lane count")
-check(len(strict) == 112 and len(hard) == 2 and len(house) == 4,
+# Pin updated Dec 22, 2026 (catalog expansion): six VidLab
+# lanes joined the shelf, 118 -> 124 and 112 -> 118.
+check(len(models) == 124 and len(set(models)) == 124, "video lane count")
+check(len(strict) == 118 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
@@ -74,7 +76,9 @@ check(set(models) == strict | hard | house
 # expansion lanes joined the per-second shelf too (108 -> 116).
 # Pin updated Dec 22, 2026 (second defect-fix pass): the two
 # duplicate-label lanes left the per-second shelf (116 -> 114).
-check(len(app.PER_SECOND_MODELS) == 114
+# Pin updated Dec 22, 2026 (catalog expansion): the six
+# VidLab lanes are per-second lanes too (114 -> 120).
+check(len(app.PER_SECOND_MODELS) == 120
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 74
@@ -158,7 +162,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 118 and len(config["image_models"]) == 75,
+check(len(config["models"]) == 124 and len(config["image_models"]) == 75,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}
