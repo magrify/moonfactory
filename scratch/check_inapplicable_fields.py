@@ -844,11 +844,18 @@ native_audio = [model["id"] for model in app.MODELS
 # gemini_omni_flash as lanes (their fal routes compete
 # inside the grok and omni12 lanes), so they leave this
 # list; the surviving lanes' audio records are unchanged.
+# Pin updated Dec 22, 2026 (catalog expansion): Wan 4
+# Preview, Wan 4 Prime and Vidu Q4 Preview joined the
+# native-audio lanes in MODELS order (native audio with
+# no speech claim); the other three expansion lanes make
+# no such claim or claim speech instead.
 check(native_audio == ["ltx23", "ltx23_fast",
                        "flux3_max",
                        "kling26_motion", "kling3_motion",
                        "kling_o3_vref", "happyhorse_edit",
                        "vidu_q2", "vidlab2", "vidra3",
+                       "wan4_preview", "wan4_prime",
+                       "vidu_q4_preview",
                        "kling_o3", "kling_o3_pro",
                        "minimax_h3_max"],
       f"the native audio lanes moved: {native_audio}")

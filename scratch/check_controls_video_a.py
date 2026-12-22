@@ -68,7 +68,9 @@ check(controls.validate_schema() is True, "schema")
 # Pin updated Dec 22, 2026 (second defect-fix pass): the
 # duplicate-label resolution removed the grok_imagine and
 # gemini_omni_flash entries (114 -> 112).
-check(len(controls.VIDEO_CONTROLS) == 112, "migrated count")
+# Pin updated Dec 22, 2026 (catalog expansion): six
+# VidLab lanes joined VIDEO_CONTROLS (112 -> 118).
+check(len(controls.VIDEO_CONTROLS) == 118, "migrated count")
 for lane in controls.VIDEO_CONTROLS:
     flat = repr(controls.public_video(lane))
     check(not any(x in flat for x in (

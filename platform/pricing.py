@@ -1118,6 +1118,24 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
                "2K": 140.0, "4K": 154.0},
     # Seedance 2.5 Boost: 1080p only at $0.27/s.
     "seedance25_boost": {"1080p": 27.0},
+    # Catalog expansion (2026-12-22): six more VidLab lanes
+    # from the same captured catalog (GET /v1/models, audit
+    # capture of 2026-12-21), converted to cents per second.
+    # Wan 4 Preview $0.025 / $0.05 / $0.10 and Wan 4 Prime
+    # $0.058 / $0.116 / $0.231 at 480p / 720p / 1080p.
+    # Seedance 2.5 Priority $0.099 / $0.231 / $0.572 at the
+    # same tiers. Wan 2.7 R2V $0.09 / $0.14 at 720p / 1080p.
+    # Gemini Omni $0.10 / $0.10 / $0.23 at 720p / 1080p / 4K.
+    # Vidu Q4 Preview $0.06 / $0.12 / $0.13 / $0.21 / $0.42
+    # at 540p / 720p / 1080p / 2K / 4K (540p sold as 480p).
+    "wan4_preview": {"480p": 2.5, "720p": 5.0, "1080p": 10.0},
+    "wan4_prime": {"480p": 5.8, "720p": 11.6, "1080p": 23.1},
+    "seedance25_priority": {"480p": 9.9, "720p": 23.1,
+                            "1080p": 57.2},
+    "wan27_r2v": {"720p": 9.0, "1080p": 14.0},
+    "gemini_omni": {"720p": 10.0, "1080p": 10.0, "4K": 23.0},
+    "vidu_q4_preview": {"480p": 6.0, "720p": 12.0,
+                        "1080p": 13.0, "2K": 21.0, "4K": 42.0},
     # Seedance 2.5 Flash via VidLab: $0.085/s at 480p,
     # $0.185/s at 720p. This UNPAUSES the lane: it was wired
     # via WaveSpeed with no published per-second rate (see the
@@ -1638,6 +1656,12 @@ MODEL_RESOLUTIONS = {
     "vidlab2": ("720p", "1080p"),
     "vidra3": ("480p", "720p", "1080p", "2K", "4K"),
     "seedance25_boost": ("1080p",),
+    "wan4_preview": ("480p", "720p", "1080p"),
+    "wan4_prime": ("480p", "720p", "1080p"),
+    "seedance25_priority": ("480p", "720p", "1080p"),
+    "wan27_r2v": ("720p", "1080p"),
+    "gemini_omni": ("720p", "1080p", "4K"),
+    "vidu_q4_preview": ("480p", "720p", "1080p", "2K", "4K"),
     "seedance25_flash": ("480p", "720p"),
     "pixverse_v6": ("360p", "480p", "720p", "1080p"),
     "pixverse_v6_max": ("360p", "480p", "720p", "1080p"),
@@ -2666,6 +2690,15 @@ _REFERENCE_VIDEO_CENTS_PER_SECOND = {
     # govern settlement.
     "vidra3": {"480p": 7.0, "720p": 14.0, "1080p": 34.0,
                "2K": 82.0, "4K": 91.0},
+    # Catalog expansion (2026-12-22): the +video_input
+    # variants of the new VidLab lanes, from the same
+    # captured catalog. Wan 4 Preview bills video input at
+    # its base rates; Prime and Priority publish lower
+    # with-video rates.
+    "wan4_preview": {"480p": 2.5, "720p": 5.0, "1080p": 10.0},
+    "wan4_prime": {"480p": 4.6, "720p": 9.3, "1080p": 18.5},
+    "seedance25_priority": {"480p": 6.49, "720p": 16.5,
+                            "1080p": 37.4},
 }
 _WAN26_FLASH_SILENT_CENTS_PER_SECOND = {"720p": 3.0, "1080p": 4.0}
 # Wan 2.6 Flash on ToAPIs (cheapest-anywhere pass,

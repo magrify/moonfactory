@@ -219,9 +219,9 @@ check('"happywan": "happywan-wan4",' in SRC,
 # Shelf pin updated Dec 22, 2026: three registry integration lanes joined; was 109.
 # Shelf pin updated Dec 22, 2026 (defect-fix expansion): eight more lanes joined; was 112.
 # Shelf pin updated Dec 22, 2026 (second defect-fix pass): duplicate-label resolution removed grok_imagine and gemini_omni_flash as lanes; was 120.
-check(len(app.MODELS) == 118,
-      "the picker shelf holds 118 video models (duplicate-label "
-      "resolution removed two lanes 2026-12-22; was 120)")
+check(len(app.MODELS) == 124,
+      "the picker shelf holds 124 video models (catalog "
+      "expansion added six VidLab lanes 2026-12-22; was 118)")
 
 est = pricing.per_second_estimate("happywan", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 60.1

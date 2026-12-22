@@ -306,6 +306,29 @@ VIDEO_CONTROLS = {
         "controls": (_sound("vidlab"),),
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios")}},
+    # Catalog expansion (2026-12-22): six VidLab lanes from
+    # the captured VidLab catalog (GET /v1/models, audit
+    # capture of 2026-12-21). Control and input sets mirror
+    # each model's published parameter set exactly.
+    "wan4_preview": {
+        "controls": (_sound("vidlab"),),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "wan4_prime": {
+        "controls": (_sound("vidlab"),),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "seedance25_priority": {
+        "controls": (_sound("vidlab"),),
+        "inputs": {"end_frame": True,
+                   "references": ("images", "videos", "audios")}},
+    "wan27_r2v": {"controls": (_negative("vidlab", 500),
+                               _seed("vidlab")),
+                  "inputs": {"references": ("images", "videos")}},
+    "gemini_omni": {"controls": (_seed("vidlab"),),
+                    "inputs": {"references": ("images",)}},
+    "vidu_q4_preview": {"controls": (_seed("vidlab"),),
+                        "inputs": {"references": ("images",)}},
     "seedance15pro": {"controls": (_seed("vidlab"),), "inputs": {}},
     "seedance10pro_fast": {
         "controls": (_camera_fixed(), _seed("unifically")),

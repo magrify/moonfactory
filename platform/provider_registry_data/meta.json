@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 213,
+  "lanes_main": 219,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2677,6 +2677,71 @@
     ],
     "evidence": "fal endpoint google/gemini-omni-flash/v1.2 is the Gemini Omni Flash v1.2 build; the omni12 lane dispatches the same build as BeatAPI gemini-omni-1.2-flash and UnificAlly google/gemini-omni-flash-1.2-video; omni10 is the separate v1.0 build on YouArt (platform/app.py dispatch ids, read 2026-12-22)",
     "source": "identity resolution, Dec 22, 2026 (finding 5): alternative provider for an existing lane's build, kept as competing routes, never a duplicate customer lane"
+   },
+   {
+    "lane_id": "wan4_preview",
+    "product": "wan-4-preview",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "wan4_prime",
+    "product": "wan-4-prime",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "seedance25_priority",
+    "product": "seedance-2-5-priority",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "wan27_r2v",
+    "product": "wan-2-7-r2v",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "gemini_omni",
+    "product": "gemini-omni",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "vidu_q4_preview",
+    "product": "vidu-q4-preview",
+    "provider": "vidlab",
+    "modes": [
+     "image",
+     "reference"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
    }
   ]
  },

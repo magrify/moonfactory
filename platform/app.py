@@ -5272,6 +5272,24 @@ VIDEO_ASPECTS = {
     "seedance25_boost": {m: HOUSE_ASPECTS + (
         "4:3", "3:4", "adaptive")
         for m in ("text", "image", "reference")},
+    # Catalog expansion (2026-12-22): VidLab catalog aspect
+    # sets, read from the captured GET /v1/models params.
+    "wan4_preview": {m: HOUSE_ASPECTS + (
+        "4:3", "3:4", "21:9", "adaptive")
+        for m in ("text", "image", "reference")},
+    "wan4_prime": {m: HOUSE_ASPECTS + (
+        "4:3", "3:4", "21:9", "adaptive")
+        for m in ("text", "image", "reference")},
+    "seedance25_priority": {m: HOUSE_ASPECTS + (
+        "4:3", "3:4", "21:9", "adaptive")
+        for m in ("text", "image", "reference")},
+    "wan27_r2v": {m: HOUSE_ASPECTS + ("4:3", "3:4")
+                  for m in ("text", "image", "reference")},
+    "gemini_omni": {m: ("9:16", "16:9")
+                    for m in ("text", "image", "reference")},
+    "vidu_q4_preview": {"text": (),
+                        "image": HOUSE_ASPECTS,
+                        "reference": HOUSE_ASPECTS},
     "seedance10pro_fast": {
         "text": HOUSE_ASPECTS + ("21:9", "4:3", "3:4"),
         "image": (), "reference": HOUSE_ASPECTS},
@@ -5640,6 +5658,11 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     "wan26_flash": 20000,
     "seedance15pro": 20000,
     "seedance25_boost": 20000,
+    "wan4_preview": 20000,
+    "wan4_prime": 20000,
+    "seedance25_priority": 20000,
+    "wan27_r2v": 5000,
+    "gemini_omni": 5000,
     "vidra3": 20000,
     "vidlab2": 20000,
     "skyreels_v4_fast": 20000,
@@ -6048,6 +6071,12 @@ MODELS = [
     {"id": "vidlab2", "label": "VidLab 2", "paid_only": True},
     {"id": "vidra3", "label": "Vidra 3.0", "paid_only": True},
     {"id": "seedance25_boost", "label": "Seedance 2.5 Boost", "paid_only": True},
+    {"id": "wan4_preview", "label": "Wan 4 Preview", "paid_only": True},
+    {"id": "wan4_prime", "label": "Wan 4 Prime", "paid_only": True},
+    {"id": "seedance25_priority", "label": "Seedance 2.5 Priority", "paid_only": True},
+    {"id": "wan27_r2v", "label": "Wan 2.7 R2V", "paid_only": True},
+    {"id": "gemini_omni", "label": "Gemini Omni", "paid_only": True},
+    {"id": "vidu_q4_preview", "label": "Vidu Q4 Preview", "paid_only": True},
     {"id": "wan25", "label": "Wan 2.5", "paid_only": True},
     {"id": "wan26", "label": "Wan 2.6", "paid_only": True},
     {"id": "wan26_flash", "label": "Wan 2.6 Flash", "paid_only": True},
@@ -6190,6 +6219,12 @@ MODEL_TAGLINES = {
     "vidlab2": "VidLab 2 for text and image to video.",
     "vidra3": "Vidra 3.0 for clean, simple clips.",
     "seedance25_boost": "Seedance 2.5 Boost. Extra push on the 2.5 flagship.",
+    "wan4_preview": "Wan 4 Preview. Alibaba's newest video model, in preview, with sound.",
+    "wan4_prime": "Wan 4 Prime. The faster tier of Alibaba's Wan 4, with sound.",
+    "seedance25_priority": "Seedance 2.5 Priority. The flagship with priority processing.",
+    "wan27_r2v": "Wan 2.7 R2V. Builds a clip from your reference images and videos.",
+    "gemini_omni": "Gemini Omni. Google's full omni model with native speech and sound.",
+    "vidu_q4_preview": "Vidu Q4 Preview. Image to video up to 4K, with sound.",
     "wan25": "Wan 2.5. A steady all round video lane.",
     "wan26": "Wan 2.6 for image and text to video.",
     "wan26_flash": "Wan 2.6 Flash. Fast clips from a start image.",
@@ -6355,6 +6390,10 @@ START_IMAGE_REQUIRED_MODELS = (
     # Mischief 1 publish image-to-video endpoints only on fal,
     # so a job without a start image cannot be sent.
     "framepack", "mischief1",
+    # Catalog expansion (2026-12-22): Vidu Q4 Preview's
+    # captured catalog entry requires at least one image;
+    # it publishes no text-to-video mode.
+    "vidu_q4_preview",
 )
 # House video models: served by our own worker on the per-job
 # price table rather than the per-second shelf. Each maps to the
@@ -7143,6 +7182,11 @@ UNPROVEN_LANES = frozenset({
     "ltx23", "framepack", "mischief1",
     "longcat_video", "longcat_video_distilled", "ltx23_fast",
     "flux3_max", "hailuo02", "hailuo02_pro",
+    # Catalog expansion (2026-12-22): listed and quotable,
+    # submissions disabled until Jack authorizes them, same
+    # as the lanes above.
+    "wan4_preview", "wan4_prime", "seedance25_priority",
+    "wan27_r2v", "gemini_omni", "vidu_q4_preview",
 })
 UNPROVEN_LANES_OPEN = False
 
@@ -7168,6 +7212,8 @@ PER_SECOND_MODELS = (
     "wan_motion", "kling26_motion", "kling3_motion",
     # VidLab lanes (2026-11-23).
     "vidlab15", "vidlab2", "vidra3", "seedance25_boost", "wan25",
+    "wan4_preview", "wan4_prime", "seedance25_priority",
+    "wan27_r2v", "gemini_omni", "vidu_q4_preview",
     "wan26", "wan26_flash", "wan27", "kling26_std", "kling26_pro",
     "kling_o1", "kling_o3", "kling_o3_pro",
     "hailuo23_fast", "minimax_h3_max", "vidu_q3_pro",
@@ -7347,6 +7393,12 @@ MODEL_PROVIDER = {
     "vidlab2": "vidlab",
     "vidra3": "vidlab",
     "seedance25_boost": "vidlab",
+    "wan4_preview": "vidlab",
+    "wan4_prime": "vidlab",
+    "seedance25_priority": "vidlab",
+    "wan27_r2v": "vidlab",
+    "gemini_omni": "vidlab",
+    "vidu_q4_preview": "vidlab",
     "wan25": "vidlab",
     "wan26": "toapis",
     "wan26_flash": "vidlab",
@@ -7731,6 +7783,24 @@ LANE_AUDIO = {
                "note": "generate_audio on; native audio is music/SFX-led; speech unconfirmed"},
     "seedance25_boost": {"native_speech": True, "native_audio": True,
                          "note": "Seedance native audio incl. dialogue; generate_audio on"},
+    # Catalog expansion (2026-12-22): audio posture from
+    # each model's captured VidLab catalog entry. Wan 4
+    # publishes sound (generate_audio) but the captured
+    # catalog does not document dialogue, so speech stays
+    # unclaimed there and talking content rides the
+    # voiceover path.
+    "wan4_preview": {"native_speech": False, "native_audio": True,
+                     "note": "generate_audio published on the wired VidLab route; dialogue is not documented in the captured catalog, so talking content rides the voiceover path"},
+    "wan4_prime": {"native_speech": False, "native_audio": True,
+                   "note": "generate_audio published on the wired VidLab route; dialogue is not documented in the captured catalog, so talking content rides the voiceover path"},
+    "seedance25_priority": {"native_speech": True, "native_audio": True,
+                            "note": "Seedance native audio incl. dialogue; generate_audio on; priority processing tier"},
+    "wan27_r2v": {"native_speech": False, "native_audio": False,
+                  "note": "the captured VidLab catalog publishes no audio parameter for this model"},
+    "gemini_omni": {"native_speech": True, "native_audio": True,
+                    "note": "native synchronized speech, dialogue, and sound effects (Google's description in the captured VidLab catalog)"},
+    "vidu_q4_preview": {"native_speech": False, "native_audio": True,
+                        "note": "sold with sound in the captured VidLab catalog; dialogue is not documented, so talking content rides the voiceover path"},
     "wan25": {"native_speech": True, "native_audio": True,
               "note": "Wan 2.5 generates native dialogue with automatic dubbing and lip sync (Alibaba's documentation read 2026-12-02); the wired VidLab route publishes no audio switch, so the model's own audio applies; the lane tops out at 10 seconds"},
     "wan26": {"native_speech": True, "native_audio": True,
@@ -11308,6 +11378,12 @@ MODEL_DURATION_BOUNDS = {
     "vidlab2": (5, 15),
     "vidra3": (4, 30),
     "seedance25_boost": (4, 30),
+    "wan4_preview": (2, 45),
+    "wan4_prime": (2, 45),
+    "seedance25_priority": (4, 30),
+    "wan27_r2v": (2, 15),
+    "gemini_omni": (4, 10),
+    "vidu_q4_preview": (3, 15),
     "wan27": (2, 15),
     "minimax_h3_max": (5, 15),
     "vidu_q3_pro": (3, 15),
@@ -11396,6 +11472,9 @@ MODEL_DURATION_STEPS = {
     # lane sells the short end of that menu (6, 8, 10);
     # Mischief 1's schema takes exactly 3 or 5.
     "ltx23": (6, 8, 10),
+    # Gemini Omni (2026-12-22): the captured VidLab
+    # catalog enumerates exactly these lengths.
+    "gemini_omni": (4, 6, 8, 10),
     "mischief1": (3, 5),
     # Defect-fix expansion lanes (2026-12-22): LTX 2.3
     # Fast's schema enumerates 6, 8, 10 at the lengths this
@@ -11615,6 +11694,14 @@ MODEL_REF_CAPS = {
     # input caps on the route.
     "seedance25_boost": (30, 10, 10),
     "vidra3": (30, 10, 10),
+    # Catalog expansion (2026-12-22): published input
+    # caps from the captured VidLab catalog.
+    "wan4_preview": (50, 10, 10),
+    "wan4_prime": (50, 10, 10),
+    "seedance25_priority": (30, 10, 10),
+    "wan27_r2v": (5, 5, 0),
+    "gemini_omni": (7, 0, 0),
+    "vidu_q4_preview": (15, 0, 0),
     # Reference billing is not exact, so references are
     # not sold. Frames and the basic settings stay.
     "wan27": (0, 0, 0),
@@ -11696,6 +11783,9 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     "seedance26_flash": 30.0,
     "seedance25_flash": 30.0,
     "seedance25_boost": 30.0,
+    "wan4_preview": 45.0,
+    "wan4_prime": 45.0,
+    "seedance25_priority": 30.0,
     "vidra3": 30.0,
     # Motion transfer's reference video is the product: up to
     # the model's own 30 second driving limit.
@@ -12418,6 +12508,46 @@ VIDLAB_VIDEO_MODELS = {
     "wan27": {"slug": "wan-2.7", "end_image": True,
               "video_input": "video", "seed": True,
               "rate_variants": {"720p": "720p", "1080p": "1080p"}},
+    # Catalog expansion (2026-12-22): six lanes from the
+    # captured VidLab catalog (GET /v1/models, audit
+    # capture of 2026-12-21). Payloads PAYLOAD-UNVERIFIED;
+    # the lanes sit in UNPROVEN_LANES, so real submissions
+    # stay disabled until Jack authorizes them.
+    "wan4_preview": {"slug": "wan-4-preview", "audio": True,
+                     "end_image": True, "video_input": "videos",
+                     "audio_inputs": True,
+                     "rate_variants": {"480p": "480p",
+                                       "720p": "720p",
+                                       "1080p": "1080p"}},
+    "wan4_prime": {"slug": "wan-4-prime", "audio": True,
+                   "end_image": True, "video_input": "videos",
+                   "audio_inputs": True,
+                   "rate_variants": {"480p": "480p",
+                                     "720p": "720p",
+                                     "1080p": "1080p"}},
+    "seedance25_priority": {"slug": "seedance-2.5-priority",
+                            "audio": True, "end_image": True,
+                            "video_input": "videos",
+                            "audio_inputs": True,
+                            "rate_variants": {"480p": "480p",
+                                              "720p": "720p",
+                                              "1080p": "1080p"}},
+    "wan27_r2v": {"slug": "wan-2.7-r2v",
+                  "video_input": "videos", "seed": True,
+                  "rate_variants": {"720p": "720p",
+                                    "1080p": "1080p"}},
+    "gemini_omni": {"slug": "gemini-omni", "seed": True,
+                    "rate_variants": {"720p": "720p",
+                                      "1080p": "1080p",
+                                      "4K": "4k"}},
+    "vidu_q4_preview": {"slug": "vidu-q4-preview",
+                        "seed": True,
+                        "res_map": {"480p": "540p"},
+                        "rate_variants": {"480p": "540p",
+                                          "720p": "720p",
+                                          "1080p": "1080p",
+                                          "2K": "2k",
+                                          "4K": "4k"}},
     "kling26_std": {"slug": "kling-2.6-std",
                     "no_resolution": True, "seed": True,
                     "rate_variants": {"720p": "default"}},
@@ -25491,12 +25621,15 @@ document.getElementById('go').onclick = async () => {{
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
         if model in ("seedance25_flash", "seedance25_boost",
-                     "vidra3", "vidlab15"):
+                     "vidra3", "vidlab15", "wan4_preview",
+                     "wan4_prime", "seedance25_priority"):
             if mode == "image" and model != "vidlab15":
                 inp["image_mode"] = "first_frame"
             elif mode == "reference":
                 inp["image_mode"] = "reference"
-        if model in ("seedance25_boost", "vidra3") \
+        if model in ("seedance25_boost", "vidra3",
+                     "wan4_preview", "wan4_prime",
+                     "seedance25_priority") \
                 and params.get("reference_video_urls"):
             inp["extra"] = {"video_seconds": float(
                 params.get("reference_video_seconds") or 0)}
