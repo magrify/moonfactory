@@ -39756,6 +39756,35 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                  r["label"]))
         return rows
 
+    @web.get("/api/i18n-info")
+    def i18n_info(lang: str = ""):
+        """The standalone pages' strings for one language,
+        for the browser pass those pages carry (the edge
+        serves one cached copy to every reader, so the
+        reader's browser applies the language it picked)."""
+        if lang not in INFO_I18N:
+            return JSONResponse({"lang": "en", "dict": {}})
+        pre_post = {
+            "es": (" Una empresa de ", ""),
+            "fr": (" Une société ", ""),
+            "de": (" Ein Unternehmen von ", ""),
+            "pt": (" Uma empresa da ", ""),
+        }
+        pricing = []
+        for idx, pat in enumerate(_PRICING_SRC_PATTERNS):
+            repl = _PRICING_TPL[lang][idx]
+            for n in (1, 2, 3, 4):
+                repl = repl.replace("\\" + str(n), "$" + str(n))
+            pricing.append([pat, repl])
+        return JSONResponse({
+            "lang": lang,
+            "dict": INFO_I18N[lang],
+            "note": INFO_GOVERNING_NOTE.get(lang, ""),
+            "company_pre": pre_post[lang][0],
+            "company_post": pre_post[lang][1],
+            "pricing": pricing,
+        }, headers={"Cache-Control": "public, max-age=300"})
+
     @web.get("/api/star-chart")
     def star_chart():
         """The Top Models boards: overall, text to video
@@ -44421,8 +44450,14 @@ def _info_patterns(lang):
 
 def _localize_info(html_text: str, lang: str,
                    legal: bool = False) -> str:
+    script = _I18N_CLIENT_SCRIPT.replace(
+        "__LEGAL__", "1" if legal else "0")
     if lang not in INFO_I18N:
-        return html_text
+        out = html_text
+        if "</body>" in out:
+            out = out.replace(
+                "</body>", script + "</body>", 1)
+        return out
     out = html_text.replace(
         '<html lang="en">', f'<html lang="{lang}">', 1)
     out = out.replace(
@@ -44434,20 +44469,110 @@ def _localize_info(html_text: str, lang: str,
         note = INFO_GOVERNING_NOTE[lang]
         out = re.sub(
             r"(</h1>)",
-            r"\1" + '<p class="muted">' + note + "</p>",
+            r"\1" + '<p class="muted mf-gov-note">' + note + "</p>",
             out, count=1)
+    if "</body>" in out:
+        out = out.replace(
+            "</body>", script + "</body>", 1)
     return out
 
 
-def _localize_pricing(html_text: str, lang: str) -> str:
-    """The pricing page with its live numbers carried
-    across: the count, packs and plan sentences are
-    patterns, not fixed strings, so the figures the page
-    computed stay the figures the translation shows."""
-    if lang not in INFO_I18N:
-        return html_text
-    out = _localize_info(html_text, lang)
-    tpl = {
+# The browser pass for the standalone pages. The edge in
+# front of the app serves one cached copy of each page to
+# every reader and does not forward the language cookie
+# on bare page paths, so a page cannot be localized by
+# the cookie alone. This script rides on every info page:
+# it reads the language the reader picked (the studio
+# switcher stores it in localStorage and in mf_lang),
+# pulls that language's strings from /api/i18n-info, and
+# applies them to the page's text nodes in the browser,
+# the same strings the server pass uses. English readers
+# never fetch anything.
+_I18N_CLIENT_SCRIPT = r"""<script data-mf-i18n data-legal="__LEGAL__">
+(function () {
+  var lang = null;
+  try { lang = window.localStorage.getItem('mf-lang'); }
+  catch (e) {}
+  if (!lang) {
+    var m = document.cookie.match(/(?:^|; )mf_lang=([a-z]{2})/);
+    lang = m ? m[1] : null;
+  }
+  if (!lang || lang === 'en') return;
+  fetch('/api/i18n-info?lang=' + lang)
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d || !d.dict) return;
+      document.documentElement.lang = lang;
+      var dict = d.dict;
+      var keys = Object.keys(dict).sort(function (a, b) {
+        return b.length - a.length;
+      });
+      var walker = document.createTreeWalker(
+        document.body, NodeFilter.SHOW_TEXT);
+      var nodes = [];
+      while (walker.nextNode()) {
+        var n = walker.currentNode;
+        if (n.parentElement && /^(SCRIPT|STYLE)$/
+            .test(n.parentElement.tagName)) continue;
+        nodes.push(n);
+      }
+      nodes.forEach(function (n) {
+        var t = n.nodeValue;
+        if (!t || !t.trim()) return;
+        var norm = t.replace(/\s+/g, ' ').trim();
+        if (dict[norm]) {
+          var lead = (t.match(/^\s*/) || [''])[0];
+          var tail = (t.match(/\s*$/) || [''])[0];
+          n.nodeValue = lead + dict[norm] + tail;
+          return;
+        }
+        var out = t;
+        keys.forEach(function (k) {
+          if (k.length > 3 && out.indexOf(k) !== -1) {
+            out = out.split(k).join(dict[k]);
+          }
+        });
+        if (out !== t) n.nodeValue = out;
+      });
+      (d.pricing || []).forEach(function (pair) {
+        var re = new RegExp(pair[0]);
+        nodes.forEach(function (n) {
+          if (!n.nodeValue) return;
+          var next = n.nodeValue.replace(re, pair[1]);
+          if (next !== n.nodeValue) n.nodeValue = next;
+        });
+      });
+      var copy = document.querySelector('.foot-copy');
+      if (copy && d.company_pre !== undefined) {
+        var a = copy.querySelector(
+          'a[href="https://magrify.com"]');
+        if (a) {
+          if (a.previousSibling) {
+            a.previousSibling.nodeValue = d.company_pre;
+          }
+          if (a.nextSibling) {
+            a.nextSibling.nodeValue = d.company_post;
+          }
+        }
+      }
+      var tag = document.querySelector('script[data-mf-i18n]');
+      if (d.note && tag
+          && tag.getAttribute('data-legal') === '1'
+          && !document.querySelector('.mf-gov-note')) {
+        var h1 = document.querySelector('h1');
+        if (h1) {
+          var p = document.createElement('p');
+          p.className = 'muted mf-gov-note';
+          p.textContent = d.note;
+          h1.after(p);
+        }
+      }
+    })
+    .catch(function () {});
+})();
+</script>"""
+
+_PRICING_TPL = {
         "es": (
             r"\1 modelos y variantes de video, foto y audio. "
             r"\2 hacen video. \3 hacen fotos. \4 hacen "
@@ -44496,7 +44621,33 @@ def _localize_pricing(html_text: str, lang: str) -> str:
             r"estúdio completo com um orçamento mensal. "
             r"Recargas também servem.",
             r"\1 em \2, \3 segundos"),
-    }[lang]
+    }
+
+
+_PRICING_SRC_PATTERNS = [
+    r"(\d+) video, photo, and audio models and "
+    r"variants\. (\d+) make video\. (\d+) make "
+    r"photos\. (\d+) make music, voices, and sound\. "
+    r"Pay per video, per photo, and per audio piece, "
+    r"or subscribe and top up\.",
+    r"Add (.+?), or \$5 or more\. Balance never "
+    r"expires\. Exact prices show first\.",
+    r"Creator is \$(\d+) a month\. It opens the "
+    r"full studio with a monthly budget\. Top ups "
+    r"also work\.",
+    r"(.+?) at (\d+p), (\d+) seconds",
+]
+
+
+def _localize_pricing(html_text: str, lang: str) -> str:
+    """The pricing page with its live numbers carried
+    across: the count, packs and plan sentences are
+    patterns, not fixed strings, so the figures the page
+    computed stay the figures the translation shows."""
+    if lang not in INFO_I18N:
+        return html_text
+    out = _localize_info(html_text, lang)
+    tpl = _PRICING_TPL[lang]
     out = re.sub(
         r"(\d+) video, photo, and audio models and "
         r"variants\. (\d+) make video\. (\d+) make "
@@ -62395,8 +62546,8 @@ async function loadJobs(keepPages) {
         '<a href="/security">Report a vulnerability</a></nav></footer>\n'
         "<script>\n" + script + "</script>\n"
         + _FOOT_LANG_SCRIPT + "\n"
-        
-        "</body></html>")
+        + _I18N_CLIENT_SCRIPT.replace("__LEGAL__", "0")
+        + "</body></html>")
 
 
 LIBRARY_HTML = _library_html()

@@ -190,6 +190,12 @@ for label in ("Length", "Camera move", "Seed", "Characters",
 check("INFO_I18N = " in SRC and "_localize_info(" in SRC
       and "_localize_pricing(" in SRC,
       "the info page localizer exists")
+check("_I18N_CLIENT_SCRIPT = " in SRC
+      and "data-mf-i18n" in SRC
+      and '@web.get("/api/i18n-info")' in SRC,
+      "the browser pass and its strings endpoint exist")
+check("_PRICING_TPL = " in SRC and "_PRICING_SRC_PATTERNS = [" in SRC,
+      "pricing templates are shared by server and browser")
 check(SRC.count("legal=True") == 3,
       "the three legal pages localize as legal")
 check("INFO_GOVERNING_NOTE = " in SRC,
