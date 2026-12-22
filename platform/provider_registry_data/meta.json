@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 219,
+  "lanes_main": 235,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2742,6 +2742,182 @@
      "reference"
     ],
     "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "ideogram_v3",
+    "product": "ideogram-v3",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "ideogram_v2",
+    "product": "ideogram-v2",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "ideogram_v2a",
+    "product": "ideogram-v2a",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "recraft_v3",
+    "product": "recraft-v3",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "recraft_v41",
+    "product": "recraft-v4-1",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "minimax_image01",
+    "product": "minimax-image-01",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "fibo2",
+    "product": "fibo-2-generate",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "qwen_image1",
+    "product": "fal-ai-qwen-image",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "qwen_image_2512",
+    "product": "fal-ai-qwen-image-2512",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "hidream_i1_full",
+    "product": "fal-ai-hidream-i1-full",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "hidream_i1_fast",
+    "product": "fal-ai-hidream-i1-fast",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "hidream_o1",
+    "product": "fal-ai-hidream-o1-image",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "ernie_image",
+    "product": "fal-ai-ernie-image",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "ernie_image_turbo",
+    "product": "ernie-image-turbo",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "sd35_large",
+    "product": "fal-ai-stable-diffusion-v35-large",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
+   },
+   {
+    "lane_id": "zimage_base",
+    "product": "z-image-base",
+    "provider": "fal",
+    "modes": [
+     "image",
+     "reference",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal catalog capture read 2026-12-21"
    }
   ]
  },

@@ -166,8 +166,9 @@ check(len(app.MODELS) == 124,
       "duplicate-label resolution)")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 74,
-      "image shelf has 74 lanes (MiniMax H3 Image and H3 "
+check(len(pricing.IMAGE_LANES) == 90,
+      "image shelf has 90 lanes (sixteen fal image lanes "
+      "added 2026-12-22 in catalog expansion wave 2; MiniMax H3 Image and H3 "
       "Edit added 2026-12-18 in the YouArt gap fill; Soul ID added 2026-12-18 as "
       "the character consumption lane on WaveSpeed; FLUX LoRA added "
       "2026-12-18 before it; 33 VidLab lanes added 2026-11-23, "

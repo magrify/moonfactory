@@ -580,3 +580,52 @@ Video Edit (its catalog entry requires a video input, a
 mode shape the picker does not carry yet), Muse Video 2
 (legal restriction stands), and the Seed Audio translation
 and lip-sync kinds (no standalone lane shape for them yet).
+
+## Catalog expansion wave 2: images (Dec 22, 2026, fifth pass)
+
+Sixteen image lanes on branch
+catalog-expansion-images-2026-12-22, wired end to end
+from fal's captured endpoint schemas and prices (audit
+expansion harvest of 2026-12-21): Ideogram V3, V2 and
+V2A, Recraft V3 and V4.1, MiniMax Image 01, Bria FIBO 2,
+Qwen Image and Qwen Image 2512, HiDream I1 Full, I1 Fast
+and O1, Baidu ERNIE Image and ERNIE Image Turbo, Stable
+Diffusion 3.5 Large, and Z-Image Base. Each carries a
+picker entry with tagline and lab logo, per-image pricing
+from the captured rates (flat rates stay flat; the nine
+per-megapixel lanes sell 1024x1024 priced at the captured
+per-megapixel rate times the size's exact 1.048576
+megapixels, the native formula preserved at the sold
+shape), controls taken from the captured schemas, and
+registry overlay records on the audit's image code-cost
+convention (keyed by sold size, no per-second rate). The
+four aspect-ratio lanes (Ideogram V2, V2A, MiniMax Image
+01, FIBO 2) sell their documented ratios as size keys and
+the fal submit sends the pick as its aspect_ratio. All
+sixteen sit in UNPROVEN_LANES: listed and quotable, real
+submissions disabled until Jack authorizes them;
+create_image_core now applies the same 503 gate the video
+path applies. Payloads are PAYLOAD-UNVERIFIED. Registry
+lanes 219 -> 235 through the builder overlay; image shelf
+75 -> 91 in /api/config (90 lanes in pricing).
+
+The VidLab image catalog needed no new lanes: every
+VidLab image build with captured per-image pricing was
+already sold as a lane through another route, with the
+VidLab routes registered as competing candidates.
+Deliberately not lanes in this wave: GPT Image 1 (VidLab
+still lists it, but Jack ordered the lane removed on
+2026-11-25 because OpenAI shut the model down on
+2026-10-23; the removal stays pinned in
+check_gpt_image1_retired.py), the fal Gemini image
+endpoints (the same builds the nano_banana lanes already
+sell; their routes compete as registry candidates),
+Meta Muse image products (legal restriction stands),
+Nano Banana 3 SVG (an SVG-layer output shape the image
+picker does not carry), Higgsfield Soul on VidLab (its
+identity against the soul2 lane is unresolved), Sana
+(sub-cent per-image cost at the sold sizes), FLUX 1 Dev
+(overlaps the FLUX LoRA lane's build), and the
+utility, upscale, eraser, LoRA-training and
+endpoint-variant records, which stay in the register as
+unintegrated catalog.
