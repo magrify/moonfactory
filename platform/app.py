@@ -14860,6 +14860,7 @@ def api():
                  "cloud-guest-v2.svg": "image/svg+xml",
                  "cloud-guest-v3.svg": "image/svg+xml",
                  "cloud-guest-v4.svg": "image/svg+xml",
+                 "cloud-guest-v5.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -61310,7 +61311,7 @@ if ('serviceWorker' in navigator) {
    correction to the reference's glossy pale pink
    lavender: "do white cloud not glossy pale but this
    exact shape", the white cloud of his earlier mockup
-   pair), cloud-guest-v4.svg at card width with its own
+   pair), cloud-guest-v5.svg at card width with its own
    proportions (the versioned file name exists only to
    defeat stale edge and browser caches of the
    earlier artwork at the old URLs, Jack 2026-12-22).
@@ -61338,7 +61339,24 @@ if ('serviceWorker' in navigator) {
    0.992 against the reference mask in a real
    render; the small delta against v3's figure is
    the pixel noise being rounded away, which is
-   the point of the pass. The navy backing is
+   the point of the pass.
+   The v5 artwork replaces the reference-derived
+   outline with a shape Jack supplied himself as a
+   sprite (2026-12-22: "here is that cloud shape to
+   use instead. make it white tho"): the silhouette
+   is fitted with smooth Bezier curves from the
+   sprite's own alpha channel at its native
+   resolution (1825 by 339, silhouette IoU 0.999
+   against the sprite's mask), filled flat white,
+   with the v4 letterforms re-placed at the same
+   relative spot and scale and the lavender sparkle
+   moved to the sprite's own sparkle spot. The
+   letters are a true transparent knockout again:
+   the navy backing the v4 artwork carries is
+   dropped at Jack's explicit word (2026-12-22:
+   "transparent not navy"), so the letter holes
+   show whatever page backdrop sits behind the
+   button, exactly as a real cut out does. The navy backing is
    regenerated from the new outline by the same
    R=8 erosion. The original artwork was traced from
    the reference's own pixels (Jack, 2026-12-22: "you havent
@@ -61426,12 +61444,12 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 763 / 136; margin: 0; z-index: 5;
-    background: url(/cinematic/cloud-guest-v4.svg) center / 100% 100% no-repeat;
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
+    background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 136 / 763 + 26px); }
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 339 / 1825 + 26px); }
   body.mf-guest .mfx-hero .extras button { background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }

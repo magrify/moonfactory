@@ -721,15 +721,16 @@ check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
 check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 0; right: 0;" in SRC
       and "top: calc(100% + 18px)" in SRC
-      and "aspect-ratio: 763 / 136" in SRC
-      and "url(/cinematic/cloud-guest-v4.svg)" in SRC,
-      "the Generate cloud is not the reference's shape "
-      "in flat white at card width with its artwork "
-      "proportions kept in the guest phone scope")
-check('"cloud-guest-v4.svg": "image/svg+xml"' in SRC
-      and (ROOT / "platform" / "cinematic" / "cloud-guest-v4.svg").exists()
+      and "aspect-ratio: 1825 / 339" in SRC
+      and "url(/cinematic/cloud-guest-v5.svg)" in SRC,
+      "the Generate cloud is not the sprite's shape "
+      "Jack supplied, in flat white at card width with "
+      "its artwork proportions kept in the guest "
+      "phone scope")
+check('"cloud-guest-v5.svg": "image/svg+xml"' in SRC
+      and (ROOT / "platform" / "cinematic" / "cloud-guest-v5.svg").exists()
       and 'fill="#ffffff"' in (ROOT / "platform" / "cinematic"
-      / "cloud-guest-v4.svg").read_text(),
+      / "cloud-guest-v5.svg").read_text(),
       "the white guest cloud artwork is not served by "
       "the cinematic route, the file is missing, or the "
       "cloud is not flat white")
