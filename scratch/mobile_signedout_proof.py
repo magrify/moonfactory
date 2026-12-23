@@ -41,6 +41,10 @@ only Cloudflare's own servers are stood in for.
   (Jack, 2026-12-22: "daytime mobile view is standard
   for all mobile view"), the Clip tab keeping the photo
   undimmed, and the current composer look unchanged.
+- signed in phone, Latest models grid: the cards fit
+  their two tracks, no overlap, no card off the screen,
+  no badge clipped (Jack, 2026-12-23: the signed in
+  grid overlapped and ran off the right edge).
 - prompt only image lane, guest and signed in: the
   strip's lone group chip at the content inset at
   natural width, the no input note on its own line
@@ -680,6 +684,42 @@ const vis = async (page, sel) => {
   });
   if (/rgb\(238, 207, 252\)/.test(pressed.bg))
     fail('signed in phone: active mode tab took the guest pale lavender fill: ' + JSON.stringify(pressed));
+  // Latest models grid (Jack, 2026-12-23: "these r
+  // cluttered/overlapping"): at phone width the cards
+  // must fit their two tracks: no page overflow, no
+  // card outside the screen, no two cards overlapping,
+  // no badge clipped by its card or the screen edge.
+  await page.waitForFunction(
+    () => document.querySelectorAll('.models .showcase-rail .mcard2').length >= 4,
+    { timeout: 30000 });
+  const grid = await page.evaluate(() => {
+    const vw = window.innerWidth;
+    const cards = [...document.querySelectorAll('.models .showcase-rail .mcard2')];
+    const rect = el => { const b = el.getBoundingClientRect();
+      return { x: b.x, y: b.y + scrollY, w: b.width, h: b.height, right: b.right, bottom: b.bottom + scrollY }; };
+    return { vw, docW: document.documentElement.scrollWidth,
+      cards: cards.map(c => ({ name: (c.querySelector('.mcard2-name') || {}).textContent || '',
+        r: rect(c),
+        badges: [...c.querySelectorAll('.mbadge')].map(b => ({ t: b.textContent, r: rect(b) })) })) };
+  });
+  const gridBad = [];
+  if (grid.docW > grid.vw + 1) gridBad.push('page overflows to ' + grid.docW + 'px');
+  for (const c of grid.cards) {
+    if (c.r.x < -1 || c.r.right > grid.vw + 1) gridBad.push(c.name + ' outside the screen');
+    for (const b of c.badges) {
+      if (b.r.x < c.r.x - 1 || b.r.right > c.r.right + 1 || b.r.right > grid.vw + 1)
+        gridBad.push('badge ' + b.t + ' on ' + c.name + ' clipped');
+    }
+  }
+  for (let i = 0; i < grid.cards.length; i++)
+    for (let j = i + 1; j < grid.cards.length; j++) {
+      const a = grid.cards[i].r, b = grid.cards[j].r;
+      if (Math.min(a.right, b.right) - Math.max(a.x, b.x) > 1
+          && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 1)
+        gridBad.push(grid.cards[i].name + ' overlaps ' + grid.cards[j].name);
+    }
+  if (gridBad.length) fail('signed in phone: Latest models grid broken: ' + gridBad.join(' ; '));
+  ok('signed in phone: Latest models grid fits the phone, ' + grid.cards.length + ' cards in their tracks, no overlap, no clipped badges');
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
   ok('signed in phone: no guest class, no hamburger, daytime meadow backdrop over the whole hero, current composer look');
   // The Clip tab keeps the photo, undimmed (Jack,

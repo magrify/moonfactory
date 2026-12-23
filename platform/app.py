@@ -46601,6 +46601,18 @@ _CSS = """
   .models-head a{font-size:.93rem;color:#c6c3cc;font-weight:400}
   .models .showcase-rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
     gap:20px 16px;overflow:visible;padding:14px 0 0;scroll-snap-type:none}
+  /* The model card's fixed width is its horizontal rail
+     width; inside this grid a card must never run wider
+     than its track. Where the track narrows below the
+     fixed width (phones, narrow windows) the card used
+     to spill over the next card and off the right edge
+     of the screen, its badges clipped (Jack, 2026-12-23:
+     "these r cluttered/overlapping", on the signed in
+     phone view; the guest phone already carried its own
+     width:auto for the same reason). Capping the card
+     at its track leaves the clean widths at the
+     designed 248px exactly and fits the narrow ones. */
+  .models .showcase-rail .mcard2{max-width:100%}
   .models .scard{flex:none;width:auto;aspect-ratio:1.39;border-radius:18px;border:0;
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
   .models .scard:hover{transform:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
