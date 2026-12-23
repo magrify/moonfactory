@@ -61181,15 +61181,18 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
   .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
   .mfx-hero #toolbar .primary.generate { grid-column: 1 / -1; grid-row: 6; justify-self: center; margin-left: 0; margin-top: 2px; }
-  /* Desktop bot check spacing (Jack, 2026-12-22: "Put
-     15% space between composer and bot checker on
-     desktop too"): the widget rode directly under the
-     card; it now sits 15 percent of the viewport
-     height below the card, the same air the phone
-     block gives it. Placement only: the widget still
-     renders and works, and the extras row and the
-     fine print keep their order below it. */
-  .mfx-hero .mfx-botchecks { margin-top: 15svh; }
+  /* Desktop bot check spacing (Jack, 2026-12-22,
+     correcting his own 15 percent ask the same night:
+     "dint need this much spacing where it's black"):
+     a 15 percent of viewport height margin left a
+     giant empty black stretch under the card, so the
+     under composer stack stays a compact group on
+     desktop instead, a modest 16px of air above the
+     widget, even with the gaps around the extras row
+     and the fine print below it. Placement only: the
+     widget still renders and works, and the extras
+     row and the fine print keep their order. */
+  .mfx-hero .mfx-botchecks { margin-top: 16px; }
 }
 
 /* Reference responsive rules for the composer and sheet. */

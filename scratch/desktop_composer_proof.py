@@ -28,8 +28,9 @@ the Characters panel instead. A dedicated pass pins the
 prompt only image lane's strip row (the lone group chip
 at the content inset with the no input note beside it,
 never starved to its padding) and the desktop bot
-check spacing (15 percent of the viewport height of
-air between the card and the widget).
+check spacing (the under composer stack stays compact,
+a modest gap between the card and the widget, never a
+giant empty black stretch).
 
 Run:  python3 scratch/desktop_composer_proof.py --label before
       python3 scratch/desktop_composer_proof.py --label after --expect new
@@ -379,8 +380,11 @@ for (const [tag, w, signedIn] of [
 // with the note beside it, never starved to its own
 // padding with its label spilling off the card edge.
 // The same pass pins the desktop bot check spacing:
-// 15 percent of the viewport height of air between
-// the card's bottom edge and the widget container.
+// the under composer stack stays compact, a modest
+// gap between the card's bottom edge and the widget
+// container, never a giant empty black stretch (a 15
+// percent of viewport height margin shipped first and
+// Jack struck it the same night).
 {
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
   const errs = await wire(page, false);
@@ -408,8 +412,8 @@ for (const [tag, w, signedIn] of [
   }
   if (M.note.x < M.chip.x + M.chip.w) fail('prompt-only image lane: note is not beside the chip');
   const gap = M.bot.y - (M.card.y + M.card.h);
-  if (gap < M.vh * 0.13) fail('desktop bot check gap too small: ' + Math.round(gap) + 'px of ' + M.vh + ' viewport height');
-  ok('prompt-only image row aligned; desktop bot check gap ' + Math.round(gap) + 'px');
+  if (gap < 0 || gap > 40) fail('desktop bot check stack not compact: gap ' + Math.round(gap) + 'px between card and widget');
+  ok('prompt-only image row aligned; desktop bot check gap ' + Math.round(gap) + 'px (compact)');
   await shot(page, 'desktop-image-prompt-only.png');
   await page.evaluate(() => {
     try { window.turnstile.render('#botcheck2', { sitekey: 'x', callback: () => {} }); } catch (e) {}
