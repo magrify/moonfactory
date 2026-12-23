@@ -11,7 +11,9 @@ rows (mode track, prompt, the plain Add media and
 Enhance text actions, the five icon over label tool
 columns with More holding the rest of the rail, the
 full width model bar, the three segment settings bar),
-and the glossy pale pink lavender cloud artwork.
+and the reference's cloud shape rendered flat white
+(Jack's correction: white, not the glossy pale pink
+lavender, this exact shape).
 
 Builds the served studio shell from this tree, feeds it
 the live /api/config shape (saved at scratch/live-config.json,
@@ -268,8 +270,14 @@ const vis = async (page, sel) => {
   const cloudBg = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#toolbar .primary.generate')).backgroundImage);
   if (!/cloud-guest\.svg/.test(cloudBg))
-    fail('guest phone: cloud is not the glossy reference artwork: ' + cloudBg);
-  ok('guest phone: glossy pale pink lavender cloud sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
+    fail('guest phone: cloud is not the white reference artwork: ' + cloudBg);
+  const cloudFill = await page.evaluate(async () => {
+    const t = await (await fetch('/cinematic/cloud-guest.svg')).text();
+    return t.includes('fill="#ffffff"') && !/linearGradient|radialGradient/.test(t);
+  });
+  if (!cloudFill)
+    fail('guest phone: cloud artwork is not flat white');
+  ok('guest phone: white cloud in the reference shape sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
 
   // The reference's own rows inside the card: the plain
   // Add media and Enhance text actions under the prompt,
@@ -353,11 +361,18 @@ const vis = async (page, sel) => {
 
   // The bot check: rendered, below the extras row, and
   // out of the first screenful.
+  // The widget render races the harness in this
+  // environment (the app renders on config resolve and on
+  // window load; both can beat the stub api script), the
+  // same flake the earlier fit pass recorded on pristine
+  // code, so the wait polls for the token AND the rendered
+  // box together instead of checking once.
   let token = '';
-  for (let i = 0; i < 40 && !token; i++) {
+  for (let i = 0; i < 60 && !token; i++) {
     token = await page.evaluate(() => {
       const el = document.querySelector('#botcheck2 input[name="cf-turnstile-response"]');
-      return el ? el.value : '';
+      const box = document.querySelector('#botcheck2 [data-ts-stub]');
+      return (el && el.value && box) ? el.value : '';
     }).catch(() => '');
     if (!token) await page.waitForTimeout(750);
   }

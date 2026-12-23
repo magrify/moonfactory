@@ -60731,9 +60731,13 @@ if ('serviceWorker' in navigator) {
    sky above the heading, the Get started button takes
    the reference's pale lavender pill (its rule rides in
    the header block above), and the Generate cloud is
-   the reference's glossy pale pink lavender artwork
-   (cloud-guest.svg) at card width with its own
-   proportions. The 5 FREE CLIPS badge stays on Get
+   the reference's cloud shape in flat white (his
+   correction to the reference's glossy pale pink
+   lavender: "do white cloud not glossy pale but this
+   exact shape", the white cloud of his earlier mockup
+   pair), cloud-guest.svg at card width with its own
+   proportions, the sparkle marks and the dark navy
+   Generate text as the reference shows them. The 5 FREE CLIPS badge stays on Get
    started, the bot check stays below the Surprise me
    row, and the bottom tab bar is untouched. */
 @media (max-width: 740px) {

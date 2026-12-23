@@ -721,13 +721,16 @@ check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       and "top: calc(100% + 18px)" in SRC
       and "aspect-ratio: 560 / 112" in SRC
       and "url(/cinematic/cloud-guest.svg)" in SRC,
-      "the Generate cloud is not the reference's glossy "
-      "cloud at card width with its artwork proportions "
-      "kept in the guest phone scope")
+      "the Generate cloud is not the reference's shape "
+      "in flat white at card width with its artwork "
+      "proportions kept in the guest phone scope")
 check('"cloud-guest.svg": "image/svg+xml"' in SRC
-      and (ROOT / "platform" / "cinematic" / "cloud-guest.svg").exists(),
-      "the glossy guest cloud artwork is not served by "
-      "the cinematic route or the file is missing")
+      and (ROOT / "platform" / "cinematic" / "cloud-guest.svg").exists()
+      and 'fill="#ffffff"' in (ROOT / "platform" / "cinematic"
+      / "cloud-guest.svg").read_text(),
+      "the white guest cloud artwork is not served by "
+      "the cinematic route, the file is missing, or the "
+      "cloud is not flat white")
 # The reference restyle (Jack, 2026-12-22, second
 # reference: "use it exactly as this is") supersedes the
 # first redesign's composer pins above and the fit pass
