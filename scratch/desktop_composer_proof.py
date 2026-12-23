@@ -206,6 +206,10 @@ async function geom(page) {
       .map(s => s.textContent.trim());
     const segClip = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(s => s.scrollWidth > s.clientWidth + 1);
+    const segDiv = [...document.querySelectorAll('#strip .pill.settings .seg')]
+      .map(s => { const ps = getComputedStyle(s, '::before');
+        return { bl: getComputedStyle(s).borderLeftWidth,
+          divH: ps.content === 'none' ? 0 : parseFloat(ps.height) || 0 }; });
     const modelSpan = document.querySelector('#toolbar .pill.model > span');
     const gen = document.querySelector('#toolbar .primary.generate');
     const genCs = gen ? getComputedStyle(gen) : null;
@@ -218,7 +222,7 @@ async function geom(page) {
       value: g('#value-strip'),
       addLabel: (document.querySelector('#toolbar .pill.add .add-label') || {}).textContent || '',
       addBg: (() => { const el = document.querySelector('#toolbar .pill.add'); return el ? getComputedStyle(el).backgroundColor : ''; })(),
-      minis, segs, segClip,
+      minis, segs, segClip, segDiv,
       modelText: modelSpan ? modelSpan.textContent.trim() : '',
       modelClipped: modelSpan ? modelSpan.scrollWidth > modelSpan.clientWidth + 1 : null,
       genBg: genCs ? genCs.backgroundImage : '',
@@ -264,6 +268,15 @@ function checkNew(tag, G) {
   if (G.modelClipped) fail(tag + ': model name is clipped: ' + G.modelText);
   if (G.segs.length < 2) fail(tag + ': settings pill has no divided segments: ' + JSON.stringify(G.segs));
   if (G.segClip && G.segClip.some(c => c)) fail(tag + ': a settings segment is clipped: ' + JSON.stringify(G.segs));
+  // The dividers between the segments are short inset
+  // strokes, not full height borders (Jack, 2026-12-23:
+  // "the lines | on the 9:16 | 5s | 720p button dont
+  // need to touch and make complete borders from
+  // eachother"): no border-left on the segments, and
+  // the floating stroke stands clear of both edges.
+  if (G.segDiv && G.segDiv.slice(1).some(d => d.bl !== '0px'
+      || !(d.divH > 6 && d.divH <= G.settings.h * 0.6)))
+    fail(tag + ': segment dividers are not short inset strokes: ' + JSON.stringify(G.segDiv));
   if (!G.generate) fail(tag + ': Generate missing');
   if (G.generate.x < G.model.x + G.model.w + 4) fail(tag + ': Generate is not to the right of the model bar');
   const genCenter = G.generate.y + G.generate.h / 2;

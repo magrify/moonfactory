@@ -61380,7 +61380,7 @@ if ('serviceWorker' in navigator) {
     justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
     border-top: 1px solid #ffffff0e; padding-top: 10px;
     mask-image: none; -webkit-mask-image: none; }
-  .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
+  .mfx-hero #strip .mini { flex: .8 1 0; flex-direction: column; justify-content: flex-start;
     align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
     border: 0; border-radius: 12px; color: #dad7e7; font-size: .85rem; white-space: normal;
     text-align: center; line-height: 1.15; }
@@ -61416,15 +61416,26 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
   /* The settings pill's desktop home is the tool row
      now (the guestRef pass moves it into the strip):
-     it takes the visual's share of the row, a little
-     over two of the rail's column shares, at the bars'
-     own height, its three segments dividing it evenly. */
-  .mfx-hero #strip .pill.settings { flex: 2.2 1 0; height: 52px;
+     it takes the row's largest share, at the bars' own
+     height, its three segments dividing it evenly.
+     The rail's columns ride on a tightened share so
+     the pill keeps the room its longest values need
+     (Jack, 2026-12-23: "closing some space between
+     Characters, Refs, and More would create more
+     space for this"). */
+  .mfx-hero #strip .pill.settings { flex: 2.9 1 0; height: 52px;
     justify-content: flex-start; padding: 0 8px; border-radius: 15px;
     font-size: .98rem; }
   .mfx-hero #strip .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
-  .mfx-hero #strip .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
-  .mfx-hero #strip .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
+  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
+  /* The dividers between the segments are short
+     strokes floating at the segments' middle, not
+     full height borders (Jack, 2026-12-23: "the lines
+     on the 9:16 | 5s | 720p button dont need to touch
+     and make complete borders from each other"): each
+     one stands clear of the pill's top and bottom
+     edges, about the height of the icons beside it. */
+  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 20px; background: #ffffff14; }
   .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
   /* The Generate button sits in the bottom block's
      right column (Jack, 2026-12-23, the arrangement
@@ -61742,11 +61753,18 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
   .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
   .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
-    justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
+    justify-content: space-between; align-items: stretch; gap: 7px; overflow: visible;
     border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
     mask-image: none; -webkit-mask-image: none; }
-  .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
-    align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
+  /* The rail's columns hug their own labels (Jack,
+     2026-12-23: "closing some space between
+     Characters, Refs, and More would create more
+     space for this"): each column takes the width its
+     icon and word actually need, and the settings
+     pill at the row's left grows into the room that
+     frees up. */
+  .mfx-hero #strip .mini { flex: 0 1 auto; flex-direction: column; justify-content: flex-start;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 6px 3px; background: transparent;
     border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
     text-align: center; line-height: 1.15; }
   .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
@@ -61786,16 +61804,26 @@ if ('serviceWorker' in navigator) {
      segmented pill at the row's left, where Start's
      column was, ahead of Characters, Refs and More;
      the guestRef pass moves it into the strip). It
-     takes a little over two of the rail's column
-     shares and centers against the columns. Its old
-     full width row under the model bar is gone from
-     the grid above. */
-  .mfx-hero #strip .pill.settings { flex: 2.45 1 0; align-self: center; height: 44px;
-    justify-content: flex-start; padding: 0 4px; gap: 0; border-radius: 15px;
+     grows into whatever room the rail's tightened
+     columns leave it and centers against them, with
+     real padding at its edges so its longest values
+     (9:16 | 120s | 1080p) read whole instead of
+     crammed (Jack, 2026-12-23: "these look a little
+     too crammed"). Its old full width row under the
+     model bar is gone from the grid above. */
+  .mfx-hero #strip .pill.settings { flex: 1 1 0; align-self: center; height: 44px;
+    justify-content: flex-start; padding: 0 8px; gap: 0; border-radius: 15px;
     background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
     color: #fff; font-size: .98rem; }
-  .mfx-hero #strip .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 100%; min-width: 0; font-size: .8rem; }
-  .mfx-hero #strip .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
+  /* The segments size to their contents first and
+     split what is left evenly, so the widest value
+     (1080p) is never the one squeezed, and the
+     dividers between them float at the segments'
+     middle like the desktop ones (Jack, 2026-12-23:
+     the full height lines "dont need to touch and
+     make complete borders from each other"). */
+  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; min-width: 0; font-size: .8rem; }
+  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 18px; background: rgba(255, 255, 255, .13); }
   .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 14px; height: 14px; color: #e6d9ff; }
   /* The cloud moves down 4 percent of the composer
      card's width and stays centered under the card
@@ -61876,6 +61904,18 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #modes button svg { width: 15px; height: 15px; }
   .mfx-hero #strip .mini { font-size: .74rem; }
   .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
+}
+@media (max-width: 370px) {
+  /* The smallest phones tighten the tool row one
+     step further (Jack, 2026-12-23, the crammed
+     pill): slightly smaller type in the columns and
+     the pill's segments, so the longest values still
+     read whole with air around them at 360px. */
+  .mfx-hero #strip { gap: 6px; }
+  .mfx-hero #strip .mini { padding: 5px 5px 3px; font-size: .7rem; }
+  .mfx-hero #strip .pill.settings { padding: 0 7px; }
+  .mfx-hero #strip .pill.settings .seg { gap: 3px; font-size: .76rem; }
+  .mfx-hero #strip .pill.settings .seg svg.ic { width: 13px; height: 13px; }
 }
 
 </style>

@@ -45,6 +45,14 @@ only Cloudflare's own servers are stood in for.
   their two tracks, no overlap, no card off the screen,
   no badge clipped (Jack, 2026-12-23: the signed in
   grid overlapped and ran off the right edge).
+- the settings pill's segment dividers are short inset
+  strokes that never touch the pill's borders, and at
+  360 the pill's longest values (9:16 | 120s | 1080p)
+  read whole with real air before the Characters
+  column (Jack, 2026-12-23: the full height lines
+  "dont need to touch and make complete borders from
+  eachother", and the live pill looked "a little too
+  crammed").
 - prompt only image lane, guest and signed in: the
   strip's lone group chip at the content inset at
   natural width, the no input note on its own line
@@ -363,6 +371,10 @@ const vis = async (page, sel) => {
       .map(sg => sg.textContent.trim());
     const segClip = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(sg => sg.scrollWidth > sg.clientWidth + 1);
+    const segDiv = [...document.querySelectorAll('#strip .pill.settings .seg')]
+      .map(sg => { const ps = getComputedStyle(sg, '::before');
+        return { bl: getComputedStyle(sg).borderLeftWidth,
+          divH: ps.content === 'none' ? 0 : parseFloat(ps.height) || 0 }; });
     return {
       prompt: r('#prompt'), strip: r('#strip'),
       add: add ? r('#toolbar .pill.add') : null,
@@ -373,7 +385,7 @@ const vis = async (page, sel) => {
       nameWhole: mspan ? mspan.scrollWidth <= mspan.clientWidth + 1 : false,
       name: mspan ? mspan.textContent : '',
       chevVis: chev ? chev.getClientRects().length > 0 : false,
-      set: r('#strip .pill.settings'), segs, segClip,
+      set: r('#strip .pill.settings'), segs, segClip, segDiv,
     };
   });
   if (!crows.add || crows.addText !== 'Add media')
@@ -402,6 +414,15 @@ const vis = async (page, sel) => {
     fail('guest phone: settings pill is not at the tool row\'s left in the visual\'s share: ' + JSON.stringify(crows.set));
   if (crows.segClip.some(c => c))
     fail('guest phone: a settings segment is clipped inside the pill: ' + JSON.stringify(crows.segs));
+  // The dividers between the segments are short inset
+  // strokes, not full height borders (Jack, 2026-12-23:
+  // "the lines | on the 9:16 | 5s | 720p button dont
+  // need to touch and make complete borders from
+  // eachother"): no border-left on the segments, and
+  // the floating stroke stands clear of both edges.
+  if (crows.segDiv.slice(1).some(d => d.bl !== '0px'
+      || !(d.divH > 6 && d.divH <= crows.set.h * 0.6)))
+    fail('guest phone: segment dividers are not short inset strokes: ' + JSON.stringify(crows.segDiv));
   if (!(crows.set.y >= crows.strip.y - 2 && crows.set.bottom <= crows.strip.bottom + 8))
     fail('guest phone: settings pill does not ride in the tool row band: ' + JSON.stringify(crows));
   ok('guest phone: Add media and Enhance ride under the prompt, the tool row is the settings pill ('
@@ -957,6 +978,59 @@ for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
   await page.screenshot({ path: SHOTS + '/desktop-guest.png' });
   ok('guest desktop: bar unchanged, badge hangs under Get started, night sky');
   if (errs.length) fail('guest desktop page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// ---------- Guest phone at 360 with the pill's longest
+// values: 9:16 | 120s | 1080p reads whole, with air
+// before Characters (Jack, 2026-12-23: the live pill
+// "look[s] a little too crammed", its last value
+// clipped at the pill's edge and the pill crowding
+// the Characters column; the room came from closing
+// space between the rail's columns) ----
+{
+  const page = await browser.newPage({ viewport: { width: 360, height: 844 }, hasTouch: true });
+  const errs = await wire(page, false);
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.locator('#strip .pill.settings .seg').first().click();
+  await page.waitForTimeout(900);
+  await page.selectOption('#values [data-field="Length"]', '120s');
+  await page.selectOption('#values [data-field="Size"]', '1080p');
+  await page.waitForTimeout(300);
+  await page.locator('#editor [data-action="done"]').first().click();
+  await page.waitForTimeout(800);
+  const m = await page.evaluate(() => {
+    const pill = document.querySelector('#strip .pill.settings');
+    const pr = pill.getBoundingClientRect();
+    const segs = [...pill.querySelectorAll('.seg')].map(sg => {
+      const span = sg.querySelector('span');
+      const ps = getComputedStyle(sg, '::before');
+      return { text: sg.textContent.trim(),
+        clip: sg.scrollWidth > sg.clientWidth + 1,
+        spanClip: span ? span.scrollWidth > span.clientWidth + 1 : true,
+        bl: getComputedStyle(sg).borderLeftWidth,
+        divH: ps.content === 'none' ? 0 : parseFloat(ps.height) || 0 };
+    });
+    const chars = [...document.querySelectorAll('#strip > button.mini')]
+      .find(x => x.textContent.includes('Characters'));
+    const cr = chars ? chars.getBoundingClientRect() : null;
+    return { segs, pillH: pr.height, gap: cr ? cr.left - pr.right : 0 };
+  });
+  if (JSON.stringify(m.segs.map(s => s.text)) !== JSON.stringify(['9:16', '120s', '1080p']))
+    fail('guest 360 longest: the pill does not hold the longest values: ' + JSON.stringify(m.segs));
+  if (m.segs.some(s => s.clip || s.spanClip))
+    fail('guest 360 longest: a settings segment is clipped: ' + JSON.stringify(m.segs));
+  if (m.gap < 6)
+    fail('guest 360 longest: the pill crowds the Characters column, gap ' + m.gap.toFixed(1) + 'px');
+  if (m.segs.slice(1).some(s => s.bl !== '0px' || !(s.divH > 6 && s.divH <= m.pillH * 0.6)))
+    fail('guest 360 longest: segment dividers are not short inset strokes: ' + JSON.stringify(m.segs));
+  await page.screenshot({ path: SHOTS + '/mobile-guest-360-pill-longest.png' });
+  ok('guest 360: the longest pill (9:16 | 120s | 1080p) reads whole, ' + m.gap.toFixed(1)
+     + 'px of air before Characters, dividers floating at ' + m.segs[1].divH + 'px of the '
+     + Math.round(m.pillH) + 'px pill');
+  if (errs.length) fail('guest 360 longest page errors: ' + errs.join(' ; '));
   await page.close();
 }
 
