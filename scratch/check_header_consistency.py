@@ -725,7 +725,7 @@ check("body.mf-guest #nav-pricing-badge{top:-7px;left:auto;"
       "the badge does not sit straight on the Get started "
       "button's top corner in the guest phone scope")
 check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh"
-      in SRC and "url(/cinematic/day-sky-v2.webp)" in SRC
+      in SRC and "url(/cinematic/day-sky-v3.webp)" in SRC
       and "function sizeGuestSky()" in SRC
       and "sky.style.height = Math.ceil(bottom - top) + 'px'" in SRC,
       "the guest phone backdrop is not the daytime sky scene, "
@@ -733,10 +733,49 @@ check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh"
       "layer height after the 4 percent move down), or the "
       "layer is not stretched over the whole hero flow "
       "(Jack, 2026-12-22: no empty black space)")
-check('"day-sky-v2.webp": "image/webp"' in SRC
-      and (ROOT / "platform" / "cinematic" / "day-sky-v2.webp").exists(),
+check('"day-sky-v3.webp": "image/webp"' in SRC
+      and (ROOT / "platform" / "cinematic" / "day-sky-v3.webp").exists()
+      and (ROOT / "platform" / "cinematic" / "day-sky-v3.webp").read_bytes()
+      == (ROOT / "platform" / "cinematic" / "day-sky-v2.webp").read_bytes(),
       "the daytime sky artwork is not served by the "
-      "cinematic route or the file is missing")
+      "cinematic route under its fresh v3 name, the file "
+      "is missing, or it is not the same photo as v2 "
+      "(Jack, 2026-12-22: an older photo showed on the "
+      "guest Image view under a reused name)")
+# ---------------------------------------------------------------
+# The daytime standard for all mobile views (Jack,
+# 2026-12-22: "daytime mobile view is standard for all
+# mobile view", plus his sweep report the same night:
+# "some mobile views show older photo"). At phone
+# width the general sky rule and the tab dim override
+# both carry the meadow photo, the old night square
+# artwork paints nowhere on mobile, the phone preload
+# fetches the photo the page actually paints, and the
+# sizing script's scope is every phone view rather
+# than the guest scope alone. Desktop rules are not
+# touched by any of this.
+# ---------------------------------------------------------------
+check(".mf-sky{height:118svh;top:-12.98svh;background:"
+      "linear-gradient(transparent 86%,var(--page) 99.5%),"
+      "url(/cinematic/day-sky-v3.webp) center top/cover no-repeat}"
+      in SRC,
+      "the phone sky rule is not the daytime meadow photo "
+      "for every mobile view (Jack, 2026-12-22: daytime "
+      "mobile view is standard for all mobile view)")
+check(".mf-sky.mf-sky-dim{opacity:1;height:118svh;top:-12.98svh"
+      in SRC,
+      "the tab dim still darkens the photo at phone width")
+check("url(/cinematic/sky-square.webp)" not in SRC,
+      "the old night square artwork still paints or "
+      "preloads somewhere on mobile")
+check('href="/cinematic/day-sky-v3.webp" media="(max-width:740px)"'
+      in SRC,
+      "the phone preload does not fetch the daytime photo")
+check("var phoneDay = window.matchMedia('(max-width: 740px)').matches;"
+      in SRC
+      and "!sky.classList.contains('mf-sky-dim');" not in SRC,
+      "the sky sizing script still scopes itself to the "
+      "guest phone view instead of every phone view")
 check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
       '{ background: linear-gradient(120deg, #eecffc, '
       '#dbb1f7); color: #231448;' in SRC,

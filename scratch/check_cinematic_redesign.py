@@ -99,8 +99,11 @@ check("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
 check('<div class="mf-sky" aria-hidden="true"></div>' in HTML,
       "sky layer in the shell")
 check("url(/cinematic/sky.webp)" in CSS, "wide sky artwork wired")
-check("url(/cinematic/sky-square.webp)" in CSS,
-      "square sky artwork wired at phone widths")
+check("url(/cinematic/day-sky-v3.webp)" in CSS,
+      "daytime meadow photo wired at phone widths "
+      "(Jack, 2026-12-22: the daytime standard for all "
+      "mobile views; the night square artwork no longer "
+      "paints on mobile)")
 check(".mf-sky.mf-sky-dim" in CSS, "sky dims off the Create view")
 check('<nav class="mast-nav" aria-label="Studio">' in HTML,
       "mast center navigation present")

@@ -40,9 +40,12 @@ check('<link rel="preload" as="image" href="/cinematic/sky.webp" '
       'media="(min-width:741px)" fetchpriority="high">' in SRC,
       "the shell preloads the wide sky above the phone breakpoint")
 check('<link rel="preload" as="image" '
-      'href="/cinematic/sky-square.webp" '
+      'href="/cinematic/day-sky-v3.webp" '
       'media="(max-width:740px)" fetchpriority="high">' in SRC,
-      "the shell preloads the square sky at phone widths")
+      "the shell preloads the daytime photo at phone widths "
+      "(Jack, 2026-12-22: daytime standard for all mobile "
+      "views, under the fresh v3 name so no edge or browser "
+      "cache can serve an older photo)")
 check(SRC.count('rel="preload" as="image"') == 2,
       "exactly the two sky preloads exist, no more")
 check('"Cache-Control":\n                                     '

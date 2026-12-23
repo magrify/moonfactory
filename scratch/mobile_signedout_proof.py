@@ -37,7 +37,10 @@ only Cloudflare's own servers are stood in for.
   language and Pricing, and every bottom tab landing
   where its name says.
 - signed in phone: no guest class, no hamburger, the
-  night sky and the current composer look unchanged.
+  daytime meadow photo as the standard mobile backdrop
+  (Jack, 2026-12-22: "daytime mobile view is standard
+  for all mobile view"), the Clip tab keeping the photo
+  undimmed, and the current composer look unchanged.
 - prompt only image lane, guest and signed in: the
   strip's lone group chip at the content inset at
   natural width, the no input note on its own line
@@ -290,7 +293,7 @@ const vis = async (page, sel) => {
 
   const sky = await page.evaluate(() =>
     getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
-  if (!/day-sky-v2\.webp/.test(sky)) fail('guest phone: backdrop is not the day sky: ' + sky);
+  if (!/day-sky-v3\.webp/.test(sky)) fail('guest phone: backdrop is not the day sky: ' + sky);
   ok('guest phone: daytime sky backdrop is live');
 
   const cloud = await box(page, '#toolbar .primary.generate');
@@ -652,9 +655,24 @@ const vis = async (page, sel) => {
   if (await page.evaluate(() => document.body.classList.contains('mf-guest')))
     fail('signed in phone: guest class leaked onto a signed in view');
   if (await vis(page, '#nav-burger')) fail('signed in phone: hamburger shows for a signed in visitor');
-  const sky = await page.evaluate(() =>
-    getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
-  if (!/sky-square\.webp/.test(sky)) fail('signed in phone: backdrop changed: ' + sky);
+  const skyState = await page.evaluate(() => {
+    const el = document.querySelector('.mf-sky');
+    const cs = getComputedStyle(el);
+    const r = s => { const e = document.querySelector(s); if (!e) return null;
+      const b = e.getBoundingClientRect();
+      return { top: b.top + scrollY, bottom: b.bottom + scrollY }; };
+    return { bg: cs.backgroundImage, opacity: cs.opacity,
+             sky: r('.mf-sky'), hero: r('.mfx-hero') };
+  });
+  if (!/day-sky-v3\.webp/.test(skyState.bg))
+    fail('signed in phone: backdrop is not the daytime meadow photo: ' + skyState.bg);
+  if (skyState.opacity !== '1')
+    fail('signed in phone: sky layer is dimmed: ' + skyState.opacity);
+  if (!skyState.sky || !skyState.hero
+      || !(skyState.sky.bottom >= skyState.hero.bottom - 2
+           && skyState.sky.bottom <= skyState.hero.bottom + 8))
+    fail('signed in phone: backdrop photo does not cover the whole hero flow: '
+         + JSON.stringify(skyState));
   const pressed = await page.evaluate(() => {
     const b = document.querySelector('#modes button[aria-pressed="true"]');
     const cs = getComputedStyle(b);
@@ -663,7 +681,22 @@ const vis = async (page, sel) => {
   if (/rgb\(238, 207, 252\)/.test(pressed.bg))
     fail('signed in phone: active mode tab took the guest pale lavender fill: ' + JSON.stringify(pressed));
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
-  ok('signed in phone: no guest class, no hamburger, night sky, current composer look');
+  ok('signed in phone: no guest class, no hamburger, daytime meadow backdrop over the whole hero, current composer look');
+  // The Clip tab keeps the photo, undimmed (Jack,
+  // 2026-12-22: the daytime standard covers Clip and
+  // Clone too, and the tab dim no longer darkens it).
+  await page.locator('.mf-bottomnav [data-mfnav="tab-clip"]').click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#clip-pane')) fail('signed in phone: Clip bottom tab did not open the clip pane');
+  const clipSky = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('.mf-sky'));
+    return { bg: cs.backgroundImage, opacity: cs.opacity };
+  });
+  if (!/day-sky-v3\.webp/.test(clipSky.bg) || clipSky.opacity !== '1')
+    fail('signed in phone: Clip tab lost or dimmed the daytime photo: ' + JSON.stringify(clipSky));
+  await page.locator('.mf-bottomnav [data-mfnav="tab-create"]').click();
+  await page.waitForTimeout(700);
+  ok('signed in phone: Clip tab keeps the daytime photo undimmed');
   if (errs.length) fail('signed in phone page errors: ' + errs.join(' ; '));
   await page.close();
 }

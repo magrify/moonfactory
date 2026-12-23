@@ -14872,6 +14872,7 @@ def api():
                  "sky-square.webp": "image/webp",
                  "day-sky.webp": "image/webp",
                  "day-sky-v2.webp": "image/webp",
+                 "day-sky-v3.webp": "image/webp",
                  "cloud-guest.svg": "image/svg+xml",
                  "cloud-guest-v2.svg": "image/svg+xml",
                  "cloud-guest-v3.svg": "image/svg+xml",
@@ -46475,9 +46476,11 @@ _CSS = """
   :focus-visible{outline:2px solid #d3beff;outline-offset:3px}
   main{max-width:1180px;padding:6px clamp(18px,4vw,64px) 90px;position:relative;z-index:1}
 
-  /* The moonlit sky: supplied wide artwork, square artwork
-     at phone widths, dimmed off the Create view exactly as
-     the reference dims it on its other pages. */
+  /* The moonlit sky: supplied wide artwork on desktop,
+     dimmed off the Create view exactly as the reference
+     dims it on its other pages. At phone widths Jack's
+     daytime meadow photo is the standard on every view
+     instead (see the max-width:740px block below). */
   .mf-sky{position:absolute;inset:0 0 auto;height:var(--sky-h);z-index:0;pointer-events:none;
     background:linear-gradient(to bottom,rgba(5,5,14,.59) 0%,transparent 24%,transparent 67%,var(--page) 100%),url(/cinematic/sky.webp) center/100% 100% no-repeat}
   .mf-sky.mf-sky-dim{opacity:.23;height:330px;background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
@@ -46638,8 +46641,26 @@ _CSS = """
     .foot-col a{white-space:normal;font-size:14px}
     .foot-bar{padding:16px 16px 20px}
     :root{--sky-h:clamp(365px,101vw,505px)}
-    .mf-sky{background:linear-gradient(transparent 65%,var(--page)),url(/cinematic/sky-square.webp) center top/100% 100% no-repeat}
-    .mf-sky.mf-sky-dim{background:radial-gradient(ellipse at top,#4f4274,transparent 72%)}
+    /* Daytime standard (Jack, 2026-12-22: "daytime mobile
+       view is standard for all mobile view"): at phone
+       width every view, signed in and signed out, on the
+       Create, Clip and Clone tabs alike, gets Jack's
+       daytime meadow photo with the guest hero's own
+       treatment (118svh layer raised 12.98svh, center top
+       cover, the fade to the page color painted on the
+       layer, and the shell script stretching the layer
+       over the full hero flow). The night square artwork
+       no longer paints on mobile, and the tab dim no
+       longer darkens the photo: the dim class keeps the
+       same photo at full opacity. The photo ships under
+       a fresh name, day-sky-v3.webp, byte identical to
+       day-sky-v2.webp, because Jack saw an older photo
+       on the guest Image view (a cache held copy under a
+       reused name); no cache can serve an old copy under
+       the new name. Desktop keeps the night sky exactly
+       as it was. */
+    .mf-sky{height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v3.webp) center top/cover no-repeat}
+    .mf-sky.mf-sky-dim{opacity:1;height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v3.webp) center top/cover no-repeat}
     body{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
     header{height:62px}
     .logo,.foot-brand{font-size:1.22rem}
@@ -46712,8 +46733,18 @@ _CSS = """
        space"). The faint moon watermark that rode on
        top of the photo is gone (same order): the only
        moon left is the crescent inside the photo
-       itself. */
-    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
+       itself. Later the same night Jack made the
+       daytime view the standard for every mobile view
+       and pointed at this guest Image view still
+       showing him an older photo, so the photo now
+       ships as day-sky-v3.webp (byte identical, fresh
+       name, so no cache can serve an old copy) and the
+       general phone rule in the max-width:740px block
+       above carries the same photo for signed in views
+       and the Clip and Clone tabs; this guest rule
+       stays as the guest scope's own statement of the
+       same treatment, on the same v3 file. */
+    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v3.webp) center top/cover no-repeat}
     body.mf-guest header{padding-right:52px}
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
@@ -49049,7 +49080,7 @@ APP_HTML = (
 <meta name="apple-mobile-web-app-title" content="Moonfactory">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <link rel="preload" as="image" href="/cinematic/sky.webp" media="(min-width:741px)" fetchpriority="high">
-<link rel="preload" as="image" href="/cinematic/sky-square.webp" media="(max-width:740px)" fetchpriority="high">
+<link rel="preload" as="image" href="/cinematic/day-sky-v3.webp" media="(max-width:740px)" fetchpriority="high">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 </head><body><div class="mf-sky" aria-hidden="true"></div><main>
 """ + _HEADER_HTML + """
@@ -58619,28 +58650,34 @@ if ('serviceWorker' in navigator) {
     if (sky) sky.classList.toggle('mf-sky-dim', id !== 'tab-create');
     sizeGuestSky();
   }
-  /* Guest phone backdrop coverage (Jack, 2026-12-22:
+  /* Phone backdrop coverage (Jack, 2026-12-22:
      "dont want this much empty black space"): the
      daytime photo layer is 118svh tall in CSS, but
      the hero flow (card, cloud, pills, bot check,
      fine print) renders taller than that, so the
      photo ended early and the lower rows sat on the
-     page's black. In the guest phone scope the layer
-     is stretched to the hero's full rendered height,
+     page's black. On phone views the layer is
+     stretched to the hero's full rendered height,
      so the photo covers the whole flow and fades
-     only at the very bottom of the hero. The CSS
-     height stays as the fallback before this runs;
-     the dimmed sky on the other tabs, signed in
-     views and desktop keep the CSS height, so the
-     inline size is cleared whenever the scope does
-     not apply. */
+     only at the very bottom of the hero. The scope
+     was the guest phone view when this was written;
+     later the same night Jack made the daytime view
+     the standard for all mobile views, so the scope
+     is now every phone view, signed in and signed
+     out, on the Create, Clip and Clone tabs alike
+     (the dim class no longer darkens the photo at
+     phone width). The CSS height stays as the
+     fallback before this runs and whenever the hero
+     is not on screen (the Clip and Clone panes);
+     desktop keeps the CSS height, so the inline
+     size is cleared whenever the scope does not
+     apply. The function keeps its original name:
+     the header checks pin it. */
   var heroEl = document.querySelector('.mfx-hero');
   function sizeGuestSky() {
     if (!sky || !heroEl) return;
-    var guestPhone = document.body.classList.contains('mf-guest')
-      && window.matchMedia('(max-width: 740px)').matches
-      && !sky.classList.contains('mf-sky-dim');
-    if (!guestPhone || !heroEl.getBoundingClientRect().height) {
+    var phoneDay = window.matchMedia('(max-width: 740px)').matches;
+    if (!phoneDay || !heroEl.getBoundingClientRect().height) {
       sky.style.removeProperty('height');
       return;
     }
