@@ -52508,9 +52508,51 @@ $('gallery-optout').addEventListener('change', async () => {
     msg('profile-msg', r.gallery_opt_out ? 'Your clips are hidden from the gallery.' : 'Your clips show in the gallery.', 'ok');
   } catch (e) { msg('profile-msg', errText(e), 'err'); $('gallery-optout').checked = false; }
 });
+// The boot asks the server who is signed in, and the
+// answer decides the studio. Only a 401 is an answer: it
+// means this browser carries no live session, and the
+// guest studio is the right render. Every other failure
+// is weather, not an answer (2026-12-22): the app cold
+// starts after a few idle minutes, a deploy swaps the
+// container mid load, a connection drops — and the old
+// boot took any of those for a sign out, so a refresh
+// that met one left a signed in owner looking at the
+// guest studio until the next load (Jack: "it keeps
+// signing me out when i refresh"). The session cookie
+// rides the browser the whole time, so the boot keeps
+// asking with backoff until the server gives a real
+// answer. A render that stumbles after a good answer
+// retries the same way: the boot races the config and
+// catalog fetches, and an afterSignIn throw landed a
+// signed in visitor in the guest render on 2026-12-19.
+// Only the 401 below may sign anyone out.
+let meAskInFlight = false;
+let meAskMisses = 0;
 async function refreshMe() {
-  try { const u = await api('/api/me'); await afterSignIn(u); }
-  catch (e) { showGuestStudio(); }
+  if (meAskInFlight) return;
+  meAskInFlight = true;
+  let u = null;
+  let status = 0;
+  try { u = await api('/api/me'); }
+  catch (e) { status = (e && e.status) || 0; }
+  meAskInFlight = false;
+  if (u) {
+    try {
+      await afterSignIn(u);
+      meAskMisses = 0;
+    } catch (e) {
+      if (meAskMisses < 5) { meAskMisses++; meAskAgain(); }
+    }
+    return;
+  }
+  if (status === 401) { meAskMisses = 0; showGuestStudio(); return; }
+  meAskMisses++;
+  meAskAgain();
+}
+function meAskAgain() {
+  const waits = [1500, 3000, 6000, 12000, 20000, 30000];
+  const wait = waits[Math.min(meAskMisses, waits.length - 1)];
+  setTimeout(refreshMe, wait);
 }
 // -- billing: one amount, one method, one Continue
 // (rebuild, 2026-11-27). The panel used to carry every
