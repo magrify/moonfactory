@@ -47235,7 +47235,7 @@ _HEADER_JS = """<script>
       bal.hidden = false;
       var v = byId('mast-balance-v');
       if (v && typeof u.balance_cents === 'number')
-        v.textContent = '$' + (u.balance_cents / 100).toFixed(2);
+        v.textContent = (u.balance_cents / 100).toFixed(2);
     }
     if (avatar) {
       if (u.avatar_url) {
@@ -51044,7 +51044,7 @@ function showStudio(u) {
   const mastBal = $('mast-balance');
   if (mastBal) {
     mastBal.hidden = false;
-    $('mast-balance-v').textContent = '$' + (u.balance_cents / 100).toFixed(2);
+    $('mast-balance-v').textContent = (u.balance_cents / 100).toFixed(2);
     mastBal.setAttribute('aria-label', 'Your balance, $' + (u.balance_cents / 100).toFixed(2) + '. Open billing');
   }
   $('pw-current-row').style.display = u.has_password ? '' : 'none';

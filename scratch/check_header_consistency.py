@@ -432,7 +432,7 @@ const ok = (c, m) => { if (!c) fails.push(m); };
      'signed in does not show the account menu');
   ok(ELS['mast-balance'].hidden === false,
      'signed in does not show the balance');
-  ok(ELS['mast-balance-v'].textContent === '$12.34',
+  ok(ELS['mast-balance-v'].textContent === '12.34',
      'the balance value is wrong: '
      + ELS['mast-balance-v'].textContent);
   ok(ELS['menu-email'].textContent === 'owner@example.com',
