@@ -46639,8 +46639,17 @@ _CSS = """
        daylight crescent over the meadow replaces the
        painted scene, served as day-sky-v2.webp under a
        fresh URL so no edge or browser cache can serve
-       the old photo. Same center top cover fit. */
-    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
+       the old photo. Same center top cover fit. The
+       layer itself is offset up by 17.7svh, 15 percent
+       of its 118svh height (Jack, 2026-12-22: move the
+       photo up by 15 percent), so the meadow rises
+       higher behind the composer; the fade to the page
+       color is painted on the same layer, so it moves
+       with the photo and no gap or seam opens. The
+       faint moon watermark that rode on top of the
+       photo is gone (same order): the only moon left
+       is the crescent inside the photo itself. */
+    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-17.7svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
     body.mf-guest header{padding-right:52px}
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
@@ -49005,7 +49014,6 @@ APP_HTML = (
 
   <div id="create-pane">
   <div class="mfx-hero">
-    <div class="mf-moon" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#ffffff" opacity=".36" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#ffffff" opacity=".18" d="M24 18.5L24 27.5L31.5 23Z"/></svg></div>
     <h1>What will you <em>create?</em></h1>
     <section class="composer" id="composer" data-testid="composer" aria-label="Create">
       <div id="mainCard">
@@ -61271,7 +61279,6 @@ if ('serviceWorker' in navigator) {
    Generate only; the widget itself is untouched, only
    its place in the order changes. Every rule scopes to
    body.mf-guest at phone width. */
-.mf-moon { display: none; }
 /* Reference restyle (Jack, 2026-12-22, second reference):
    "this looks better than that. use it exactly as this
    is." The card goes deeper navy with a thin pale
@@ -61335,8 +61342,6 @@ if ('serviceWorker' in navigator) {
    row, and the bottom tab bar is untouched. */
 @media (max-width: 740px) {
   body.mf-guest .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
-  body.mf-guest .mf-moon { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 104px; height: 104px; z-index: 0; pointer-events: none; filter: drop-shadow(0 0 16px rgba(255, 255, 255, .35)); }
-  body.mf-guest .mf-moon svg { display: block; width: 100%; height: 100%; }
   body.mf-guest .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
   body.mf-guest .mfx-hero h1 em { color: #e9ccff; }
   body.mf-guest .mfx-hero .composer { order: 2; position: relative; z-index: 1;

@@ -704,9 +704,10 @@ check("body.mf-guest #nav-pricing-badge{top:-7px;left:auto;"
       "right:10px;transform:none" in SRC,
       "the badge does not sit straight on the Get started "
       "button's top corner in the guest phone scope")
-check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh"
+check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-17.7svh"
       in SRC and "url(/cinematic/day-sky-v2.webp)" in SRC,
-      "the guest phone backdrop is not the daytime sky scene")
+      "the guest phone backdrop is not the daytime sky scene, "
+      "or lost its 15 percent upward shift")
 check('"day-sky-v2.webp": "image/webp"' in SRC
       and (ROOT / "platform" / "cinematic" / "day-sky-v2.webp").exists(),
       "the daytime sky artwork is not served by the "
@@ -805,13 +806,10 @@ check("body.mf-guest .mfx-hero #toolbar .pill.model "
       "the model and settings bars are not full width "
       "rows, or the settings bar lost its divided "
       "segments, in the guest phone scope")
-check('<div class="mf-moon" aria-hidden="true">' in SRC
-      and ".mf-moon { display: none; }" in SRC
-      and "body.mf-guest .mf-moon { display: block; "
-      "position: absolute;" in SRC,
-      "the brand moon watermark is missing from the "
-      "hero, shows outside the guest phone scope, or "
-      "lost its scoped placement above the heading")
+check("mf-moon" not in SRC,
+      "the moon watermark overlay is still in the page "
+      "(Jack, 2026-12-22: removed; the only moon left "
+      "is the crescent inside his backdrop photo)")
 check("body.mf-guest #nav-get-started{background:"
       "linear-gradient(120deg,#eecffc,#ddb6f8);"
       "color:#241545;" in SRC,

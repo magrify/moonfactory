@@ -238,12 +238,15 @@ const vis = async (page, sel) => {
     fail('guest phone: Get started is not the pale lavender pill with dark navy text: ' + JSON.stringify(gs));
   ok('guest phone: Get started is the pale lavender pill with dark navy text');
 
-  const moon = await box(page, '.mf-moon');
-  const h1 = await box(page, '.mfx-hero h1');
-  if (!moon || !h1) fail('guest phone: moon watermark or heading has no box');
-  if (!(moon.y < h1.y + 12 && Math.abs((moon.x + moon.width / 2) - 195) < 34))
-    fail('guest phone: moon watermark is not centered above the heading: ' + JSON.stringify({ moon, h1 }));
-  ok('guest phone: brand moon watermark rides in the sky above the heading ' + JSON.stringify(moon));
+  const moonEl = await page.evaluate(() => document.querySelector('.mf-moon'));
+  if (moonEl) fail('guest phone: moon watermark overlay is still in the page');
+  ok('guest phone: moon watermark overlay is gone, only the crescent inside the photo remains');
+
+  const skyBox = await box(page, '.mf-sky');
+  if (!skyBox) fail('guest phone: sky layer has no box');
+  if (!(skyBox.y < -0.15 * 844 && skyBox.y > -0.20 * 844))
+    fail('guest phone: backdrop is not shifted up by 15 percent of its height: ' + JSON.stringify(skyBox));
+  ok('guest phone: backdrop layer sits 15 percent higher ' + JSON.stringify(skyBox));
 
   const cardCs = await page.evaluate(() => {
     const cs = getComputedStyle(document.querySelector('.mfx-hero .composer'));
