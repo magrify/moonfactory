@@ -451,3 +451,266 @@ def lane_warnings(lane_id: str, params: dict,
 
 def data_dir() -> Path:
     return Path(_engine.DATA_DIR)
+
+
+# ------------------------------------------------------------------
+# route dispatch wiring (Dec 22, 2026, seventh pass)
+# ------------------------------------------------------------------
+# The registry reconciled 33 OpenRouter video-catalog routes
+# into the inventory (meta.json's openrouter_reconciliation),
+# but only one of them -- alibaba/happyhorse-1.1, the
+# HappyHorse lane's own route -- had an application dispatch
+# path behind it; the other 32 were inventory only. This
+# section wires every one of the 33 to the application's
+# OpenRouter videos adapter (app.py's submit_openrouter_job /
+# mirror_openrouter_status): a route dispatch binding names
+# the adapter and the route's own catalog model id (its
+# endpoint, verbatim), and the create path stamps that model
+# id on the job (provider_model) so the submit posts the
+# route's own model through the one adapter.
+#
+# Wiring is not opening. route_dispatch_status evaluates the
+# standing gates for a route -- registered in the inventory,
+# not legal-restricted, enabled, proven (an account quote or
+# better behind it; a public lead never proves a route),
+# priceable by the engine's own price shapes, and funded on
+# an established funding picture -- and a route is
+# dispatch_ready only when every gate passes. Today every
+# one of the 32 carries public-lead evidence only, so all 32
+# stay gated: they resolve to the dispatch path, and no
+# create can reach them until a proof job (owner-approved
+# spend) promotes their evidence. The HappyHorse route is
+# separately live as its lane's current dispatch route,
+# which the status reports as current_route_of.
+
+_OPENROUTER_ADAPTER = {
+    "provider": "openrouter",
+    "adapter": "openrouter_videos",
+    "submit": "submit_openrouter_job",
+    "poll": "mirror_openrouter_status",
+    "base": "https://openrouter.ai",
+}
+
+# Source statuses that mean a route is not enabled; the same
+# set the engine's recommendation gate applies
+# (provider_registry._DISABLED_SOURCE_STATUSES).
+_ROUTE_DISABLED_STATUSES = {"paused", "disabled", "suspended",
+                            "retired", "inactive", "off"}
+
+# Evidence classes that prove a route. Anything weaker (a
+# public lead, a code estimate) is a lead, never proof: the
+# engine's evidence discipline, applied at route level.
+_PROVING_EVIDENCE = ("account_quote", "actual_charge")
+
+
+def _route_by_key(route_key):
+    """The registry's route inventory record for a route key
+    (provider segment matched case-insensitively, as the
+    inventory records it in mixed case), or None."""
+    reg = registry()
+    if reg is None or not route_key:
+        return None
+    folded = route_key.casefold()
+    for route in reg.routes:
+        if route["key"].casefold() == folded:
+            return route
+    return None
+
+
+def _reconciliation_entry(route_key):
+    """The OpenRouter reconciliation record for a route key,
+    or None when the key is not one of the 33 reconciled
+    OpenRouter video routes."""
+    reg = registry()
+    if reg is None or not route_key:
+        return None
+    folded = route_key.casefold()
+    for entry in (reg.meta.get("openrouter_reconciliation", {})
+                  .get("routes") or []):
+        if entry["route_key"].casefold() == folded:
+            return entry
+    return None
+
+
+def route_dispatch(route_key):
+    """The application dispatch binding for a registered
+    route: the adapter that would submit it and the model id
+    it would post. Only the 33 reconciled OpenRouter video
+    routes have a wired adapter in this pass; every other
+    route returns None (its dispatch, if any, is a lane's own
+    recorded route, not a route-level binding)."""
+    route = _route_by_key(route_key)
+    if route is None:
+        return None
+    entry = _reconciliation_entry(route_key)
+    if entry is None:
+        return None
+    binding = dict(_OPENROUTER_ADAPTER)
+    binding.update({
+        "route_key": route["key"],
+        "endpoint": route["endpoint"],
+        "model": route["endpoint"],
+        "product": entry.get("product_id"),
+    })
+    return binding
+
+
+def openrouter_route_bindings() -> dict:
+    """Every reconciled OpenRouter video route's dispatch
+    binding, keyed by route key (33 entries)."""
+    reg = registry()
+    if reg is None:
+        return {}
+    out = {}
+    for entry in (reg.meta.get("openrouter_reconciliation", {})
+                  .get("routes") or []):
+        binding = route_dispatch(entry["route_key"])
+        if binding is not None:
+            out[binding["route_key"]] = binding
+    return out
+
+
+def _route_quotes(route) -> list:
+    """The registry's quote records for one route (provider
+    and endpoint matched exactly, the inventory's own keys)."""
+    reg = registry()
+    if reg is None:
+        return []
+    return [q for q in reg.quotes
+            if q["provider"].casefold()
+            == route["provider"].casefold()
+            and q["endpoint"] == route["endpoint"]]
+
+
+def _canonical_route_request(quote):
+    """A minimal request in the quote's own recorded shape,
+    for pricing the quote through the engine's price shapes:
+    one second / one output / a thousand characters, no input
+    seconds (an unknown input-billing shape with input
+    seconds attached is unresolved by rule, and a route gate
+    must not rest on it either way)."""
+    return _engine.Request(
+        lane_id="(route)", mode="text",
+        resolution=quote.get("resolution") or "",
+        output_seconds=1.0, input_seconds=0.0,
+        output_count=1, chars=1000)
+
+
+def route_dispatch_status(route_key, balances=None):
+    """The standing gates for one route, evaluated from the
+    registry's own records: registered, dispatch-wired,
+    legal-restricted, enabled, proven (evidence), priceable,
+    funded -- plus the lanes, if any, whose CURRENT dispatch
+    route this is. dispatch_ready only when every gate
+    passes. None when the registry is unavailable."""
+    reg = registry()
+    if reg is None:
+        return None
+    route = _route_by_key(route_key)
+    status = {
+        "route_key": route_key,
+        "registered": route is not None,
+        "dispatch": None,
+        "product": None,
+        "restricted": False,
+        "enabled": False,
+        "evidence_classes": [],
+        "proven": False,
+        "priceable": False,
+        "price_usd": None,
+        "funded": False,
+        "funding_note": "",
+        "current_route_of": [],
+        "dispatch_ready": False,
+        "reasons": [],
+    }
+    if route is None:
+        status["reasons"].append(
+            "route is not in the registry's route inventory")
+        return status
+    binding = route_dispatch(route_key)
+    status["dispatch"] = binding
+    if binding is None:
+        status["reasons"].append(
+            "no application dispatch adapter is wired for "
+            "this route")
+    entry = _reconciliation_entry(route_key)
+    product = entry.get("product_id") if entry else None
+    status["product"] = product
+    if product in reg.restricted_products:
+        status["restricted"] = True
+        status["reasons"].append(
+            "product is legal-restricted (owner rule); it is "
+            "never routed and never a dispatch candidate")
+    # The lanes whose current dispatch route this is (main
+    # revision lane modes and resolution routes).
+    target = f"{route['provider']}::{route['endpoint']}".casefold()
+    for lane_id, lane in (reg.lanes.get("main") or {}).items():
+        hit = False
+        for mode_rec in (lane.get("modes") or {}).values():
+            rk = (f"{mode_rec.get('provider') or ''}::"
+                  f"{mode_rec.get('endpoint') or ''}").casefold()
+            if rk == target:
+                hit = True
+                break
+        if not hit:
+            for mode_routes in (lane.get("resolution_routes")
+                                or {}).values():
+                for rr in (mode_routes or {}).values():
+                    rk = (f"{rr.get('provider') or ''}::"
+                          f"{rr.get('endpoint') or ''}").casefold()
+                    if rk == target:
+                        hit = True
+                        break
+                if hit:
+                    break
+        if hit:
+            status["current_route_of"].append(lane_id)
+    quotes = _route_quotes(route)
+    disabled_src = [q for q in quotes
+                    if (q.get("source_status") or "")
+                    .strip().casefold()
+                    in _ROUTE_DISABLED_STATUSES]
+    status["enabled"] = (
+        (route.get("status") or "").strip().casefold()
+        not in _ROUTE_DISABLED_STATUSES and not disabled_src)
+    if not status["enabled"]:
+        status["reasons"].append(
+            "route or its quote sources carry a disabled "
+            "status; a route that is not enabled cannot "
+            "dispatch")
+    classes = sorted({q["evidence_class"] for q in quotes})
+    status["evidence_classes"] = classes
+    status["proven"] = any(c in _PROVING_EVIDENCE
+                            for c in classes)
+    if not status["proven"]:
+        status["reasons"].append(
+            "evidence is public-lead only; a route is proven "
+            "by an account quote or a real charge, never by a "
+            "lead")
+    best = None
+    for q in quotes:
+        price, _why = _engine.price_quote(
+            q, _canonical_route_request(q))
+        if price is not None and (best is None or price < best):
+            best = price
+    status["priceable"] = best is not None
+    status["price_usd"] = best
+    if not status["priceable"]:
+        status["reasons"].append(
+            "no quote for this route prices through the "
+            "engine's price shapes (its charge unit has no "
+            "estimator in this build), so no price can be "
+            "established for it")
+    ok, why, established = _engine.runtime_eligible(
+        route["provider"], best, reg.funding(balances))
+    status["funded"] = bool(ok and established)
+    status["funding_note"] = why
+    if not status["funded"]:
+        status["reasons"].append(f"funding: {why}")
+    status["dispatch_ready"] = bool(
+        status["registered"] and binding is not None
+        and not status["restricted"] and status["enabled"]
+        and status["proven"] and status["priceable"]
+        and status["funded"])
+    return status

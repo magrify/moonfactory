@@ -756,3 +756,92 @@ endpoints, Bria, Topaz, sync.so, Descript, LatentSync,
 VEED utilities, ffmpeg-api), which have no standalone
 lane shape and stay in the register as unintegrated
 catalog, per the wave 1 precedent.
+
+## OpenRouter dispatch wiring (Dec 22, 2026, seventh pass)
+
+Jack approved wiring real OpenRouter dispatch for the 32
+reconciled OpenRouter video routes that had no dispatch path
+("APPROVE" -> "Wire the 32 OpenRouter routes"). Before this
+pass, exactly one of the 33 reconciled routes could dispatch:
+alibaba/happyhorse-1.1, the HappyHorse lane's own route, and
+even it posted a model id hardcoded inside
+submit_openrouter_job. The other 32 were inventory and leads
+only.
+
+What is wired now:
+
+- **Route dispatch bindings (registry_bridge).**
+  `route_dispatch(route_key)` resolves any of the 33
+  reconciled routes to the application's OpenRouter videos
+  adapter (submit_openrouter_job / mirror_openrouter_status
+  against openrouter.ai), with the model id taken from the
+  route's own registry record (its endpoint, verbatim).
+  `openrouter_route_bindings()` returns all 33.
+  Non-reconciled routes (the OpenRouter LLM catalog, every
+  other provider) have no route-level binding; their
+  dispatch stays the lanes' own recorded routes.
+- **Route-driven submit (app.py).** A module-level
+  OPENROUTER_MODEL_IDS table names the model for each lane
+  dispatched through OpenRouter (happyhorse today), in the
+  BEATAPI_MODEL_IDS / YOUART_MODEL_IDS pattern.
+  submit_openrouter_job now posts the job's own route model:
+  the provider_model stamped on the job first, then the lane
+  table, then the HappyHorse 1.1 id the first pass hardcoded.
+  create_api_job stamps provider_model from the bridge
+  binding for the shadow decision's selected route whenever
+  the job's provider is OpenRouter, so the wired path is
+  generic: any job dispatched on a wired OpenRouter route
+  posts that route's model id. For HappyHorse the stamp is
+  alibaba/happyhorse-1.1 and the payload is byte-identical
+  to before (Journey N proves it at the stubbed boundary,
+  and proves a job stamped with bytedance/seedance-2.5's
+  binding posts that model id through the same adapter).
+- **The gate, evaluated per route (registry_bridge.**
+  `route_dispatch_status`**)**. Registered, dispatch-wired,
+  legal-restricted, enabled, proven, priceable, funded --
+  the registry's standing rules at route level. A route is
+  dispatch_ready only when every gate passes. Today's
+  verdicts: **0 of the 32 are dispatch-ready, and the wiring
+  opens none of them.** Every one of the 32 is gated first
+  by evidence: all 149 quote rows behind the 33 routes are
+  public leads, and a lead never proves a route (an account
+  quote or a real charge does; that takes a proof job, which
+  takes the owner's spend approval). On top of the evidence
+  gate: the six ByteDance Seedance routes (2.0, 2.0 Fast,
+  2.0 Mini, 2.5, 2.5 Flash, 2.6) and the converted-SKU
+  routes (the Black Forest Labs FLUX video family, the
+  x-ai Grok Imagine family, Runway Aleph 2 and Gen 4.5,
+  Mischief 1) carry charge units the engine's price shapes
+  cannot price (video_token; "USD (converted from cents
+  sku)"; image_input; generation_minimum), so no price can
+  be established for them either. The per-second routes
+  (HappyHorse 1.0, HappyWan and HappyWan Prime, Wan 3.0 and
+  3.0 Prime, the Veo 3.1 trio, the HeyGen four, the MiniMax
+  trio) price and are funded (the OpenRouter snapshot holds
+  $8.30 spendable with billing set up) but remain
+  evidence-gated. meta/muse-video-2 is legal-restricted
+  outright: registered and wired on the record, never a
+  dispatch candidate. The HappyHorse 1.1 route itself is
+  live as its lane's current dispatch route
+  (current_route_of: happyhorse); its own gate record reads
+  the same public-lead evidence as its siblings, which is
+  why no NEW route can claim readiness from it.
+- **Creates still refuse.** Nothing about the create path's
+  gates changed: unproven lanes refuse before any charge
+  (Journey N re-proves it on mischief1, whose product
+  carries a wired OpenRouter route), shadow posture is
+  untouched, and activation still raises. The
+  OPENROUTER_API_KEY the HappyHorse lane uses was verified
+  present in the moonfactory-providers secret store (names
+  only, via the repo's key-names probe); the bindings reuse
+  that same key reference through PROVIDER_KEY_ENV.
+
+Tests: the registry suite gains the binding and gate
+assertions (33 bindings, each posting its own route's model
+id; the 32 gated with public-lead evidence; Muse Video 2
+restricted; HappyHorse current-route), and the journeys gain
+Journey N (bindings, the HappyHorse create with the stamped
+model and the unchanged payload, the alternate-route submit,
+the refused create). MODAL SPEND: NONE AUTHORIZED -- no
+provider call of any kind was made; verification is quotes,
+code paths, and refused creates only.

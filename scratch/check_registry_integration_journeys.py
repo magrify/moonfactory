@@ -58,6 +58,15 @@ Journeys:
      entry, a priced quote with the shadow routing summary,
      a bridge decision naming its endpoint, and a 503
      refusal from create_image_core at the closed gate.
+  N. OpenRouter dispatch wiring: all 33 reconciled
+     OpenRouter video routes resolve through the bridge to
+     the one videos adapter with their own model ids;
+     HappyHorse creates end to end with the route's model
+     id stamped from the registry binding and the payload
+     unchanged; a job stamped with another route's binding
+     posts that route's model id; the other 32 stay gated
+     (public-lead evidence only, Muse Video 2 restricted),
+     and an unproven lane still refuses creates.
 
 Run:  modal-venv/bin/python scratch/check_registry_integration_journeys.py
 """
@@ -202,7 +211,9 @@ for name in (
         "_inapplicable_video_detail", "_house_video_guard",
         "_api_job_params", "_quote_for", "quote_job_core",
         "create_api_job", "submit_api_job", "submit_fal_job",
-        "submit_beatapi_job", "_beatapi_headers", "_fal_token",
+        "submit_beatapi_job", "submit_openrouter_job",
+        "_api_headers", "_submit_post", "_data_uri",
+        "_submit_failed", "_beatapi_headers", "_fal_token",
         "_submit_failed", "fail_fal_job", "release_hold",
         "public_job", "stamp_input_verdict",
         "_image_params", "_image_reference_cap", "_image_character",
@@ -225,6 +236,12 @@ for name in (
 # calls; the harness wants fresh reads of the real builders.
 ns["_startup_cached"] = lambda key: None
 ns["_startup_store"] = lambda key, value: value
+
+# OPENROUTER_BASE lives in the application's api() closure
+# next to the submit functions, not at module level, so the
+# extracted OpenRouter submit cannot read it from vars(app);
+# the harness supplies the same literal the closure defines.
+ns["OPENROUTER_BASE"] = "https://openrouter.ai"
 
 # The unproven-lane submission gate (Dec 22, 2026) refuses
 # real customer submissions on the eleven doc-wired lanes.
@@ -1032,16 +1049,122 @@ check(abs(_dec["selected"]["price_usd"] - 1.4005) < 1e-9,
       "figure, evidence class application_pricing)")
 
 # ------------------------------------------------------------------
+# Journey N: OpenRouter dispatch wiring (Dec 22, 2026)
+# ------------------------------------------------------------------
+# All 33 reconciled OpenRouter video routes resolve through
+# the bridge to the one OpenRouter videos adapter, each with
+# its own catalog model id. HappyHorse -- the one lane on the
+# adapter -- creates end to end at the stubbed boundary: the
+# create stamps provider_model from the registry binding and
+# the submit posts exactly the payload the hardcoded first
+# pass sent. A job stamped with another route's binding posts
+# that route's model id instead, proving the other 32 ride
+# the same path. The gate keeps them gated: every one of the
+# 32 is public-lead evidence only, none is dispatch-ready,
+# Muse Video 2 is legal-restricted, and a create on an
+# unproven lane whose product carries a wired OpenRouter
+# route (Mischief 1) still refuses before any charge.
+
+_bindings = registry_bridge.openrouter_route_bindings()
+check(len(_bindings) == 33,
+      "N: all 33 reconciled OpenRouter routes resolve to a "
+      "dispatch binding")
+check(all(b["model"] == b["endpoint"]
+          and b["adapter"] == "openrouter_videos"
+          for b in _bindings.values()),
+      "N: every binding carries its own route's model id")
+_gated_keys = [k for k in _bindings
+               if not k.endswith("alibaba/happyhorse-1.1")]
+check(len(_gated_keys) == 32
+      and all(not registry_bridge.route_dispatch_status(k)
+              ["dispatch_ready"]
+              for k in _gated_keys),
+      "N: the other 32 routes stay gated under the standing "
+      "rules (public-lead evidence only)")
+check(registry_bridge.route_dispatch_status(
+        "OpenRouter::meta/muse-video-2")["restricted"],
+      "N: the Muse Video 2 route is legal-restricted")
+
+SUBMITS.clear()
+JOBS.clear()
+resp = ns["create_api_job"](
+    paid_user(),
+    {"model": "happyhorse", "prompt": "a horse in a field",
+     "duration_seconds": 5, "resolution": "720p"},
+    "happyhorse", "https://moonfactory.app",
+    "a horse in a field", "")
+_pub = _json.loads(resp.body)
+job = JOBS[_pub["id"]]
+check(job["provider"] == "openrouter",
+      "N: HappyHorse dispatches through OpenRouter as before")
+check(job.get("provider_model") == "alibaba/happyhorse-1.1",
+      "N: the create stamps the route's model id from the "
+      "registry binding")
+check(len(SUBMITS) == 1
+      and SUBMITS[0]["url"]
+      == "https://openrouter.ai/api/v1/videos"
+      and SUBMITS[0]["payload"].get("model")
+      == "alibaba/happyhorse-1.1"
+      and SUBMITS[0]["payload"].get("duration") == 5
+      and SUBMITS[0]["payload"].get("aspect_ratio"),
+      "N: the submit posts the HappyHorse payload to the "
+      "OpenRouter videos endpoint, unchanged")
+check(job.get("provider_task_id") == "task-1",
+      "N: the submit records the adapter's task id")
+
+_alt = _bindings["OpenRouter::bytedance/seedance-2.5"]
+_alt_job = {"id": "n-alt", "provider": "openrouter",
+            "lane": "seedance25", "model": "seedance25",
+            "provider_model": _alt["model"],
+            "status": "queued"}
+_alt_params = {"duration": 5, "aspect_ratio": "16:9",
+               "mode": "text", "start_image": None,
+               "reference_image_urls": []}
+SUBMITS.clear()
+ns["submit_api_job"](_alt_job, {}, _alt_params,
+                     "a city at night",
+                     "https://moonfactory.app")
+check(len(SUBMITS) == 1
+      and SUBMITS[0]["payload"].get("model")
+      == "bytedance/seedance-2.5"
+      and _alt_job.get("provider_task_id") == "task-1",
+      "N: a job stamped with another route's binding posts "
+      "that route's own model id through the same adapter")
+
+ns["UNPROVEN_LANES_OPEN"] = False
+SUBMITS.clear()
+JOBS.clear()
+_refused = None
+try:
+    ns["create_api_job"](
+        paid_user(),
+        {"model": "mischief1", "prompt": "a gate test",
+         "duration_seconds": 5, "resolution": "720p"},
+        "mischief1", "https://moonfactory.app",
+        "a gate test", "")
+except HTTPException as exc:
+    _refused = exc
+check(_refused is not None and _refused.status_code == 503
+      and _refused.detail
+      == "This model is not open for jobs yet."
+      and not SUBMITS and not JOBS,
+      "N: an unproven lane whose product carries a wired "
+      "OpenRouter route still refuses creates before any "
+      "charge")
+ns["UNPROVEN_LANES_OPEN"] = True
+
+# ------------------------------------------------------------------
 
 if failures:
     print(f"FAIL ({len(failures)})")
     for f in failures:
         print(" -", f)
     sys.exit(1)
-print("PASS check_registry_integration_journeys: journeys A-M "
+print("PASS check_registry_integration_journeys: journeys A-N "
       "complete (picker, quote, validation, simulated "
       "submission, fallback parity, audio create stamp, "
       "expansion lanes, submission gate, identity resolution, "
       "catalog expansion lanes, image catalog expansion lanes, "
       "wave 3 video catalog expansion lanes, "
-      "application pricing), zero spend")
+      "application pricing, OpenRouter dispatch wiring), "
+      "zero spend")

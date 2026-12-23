@@ -13251,6 +13251,22 @@ YOUART_MODEL_IDS = {
     "seedance25_omni": "Seedance25ProOmniGenerate",
     "seedance25_flash_omni": "Seedance25FlashOmniGenerate",
 }
+# OpenRouter (dispatch wiring, 2026-12-22): the videos API
+# takes the catalog model id in the submit body. This table
+# names the model for each lane dispatched through OpenRouter
+# (one lane today). A job whose dispatch route is one of the
+# registry's 33 reconciled OpenRouter video routes carries
+# that route's own model id on the job record instead
+# (provider_model, stamped at creation from the bridge's
+# route dispatch binding in registry_bridge.route_dispatch),
+# and submit_openrouter_job reads the job's stamp first, so
+# every wired route posts its own model id through the one
+# adapter. The other 32 routes stay gated by the registry's
+# standing rules (public-lead evidence only today): the
+# wiring resolves them, it does not open them.
+OPENROUTER_MODEL_IDS = {
+    "happyhorse": "alibaba/happyhorse-1.1",
+}
 BEATAPI_MODEL_IDS = {
     "seedance": "seedance-2.5",
     "wan3": "wan-3.0",
@@ -24265,9 +24281,21 @@ document.getElementById('go').onclick = async () => {{
                               prompt: str):
         """OpenRouter videos API: POST /api/v1/videos -> 202 {id,
         polling_url}; poll GET /api/v1/videos/{id}. Documented
-        contract; payload details PAYLOAD-UNVERIFIED. HappyHorse
-        1.1 only in this pass."""
-        payload = {"model": "alibaba/happyhorse-1.1", "prompt": prompt,
+        contract; payload details PAYLOAD-UNVERIFIED. The model
+        id posted is the job's own dispatch route's: the
+        provider_model stamped at creation from the registry's
+        route dispatch binding (any of the 33 reconciled
+        OpenRouter video routes), else the lane's recorded
+        model in OPENROUTER_MODEL_IDS, else the HappyHorse 1.1
+        id the first pass hardcoded -- so the one wired lane's
+        payload is byte-identical to before, and every other
+        wired route would post its own model id through this
+        same adapter."""
+        model_id = job.get("provider_model") \
+            or OPENROUTER_MODEL_IDS.get(job.get("lane")
+                                        or job.get("model")) \
+            or "alibaba/happyhorse-1.1"
+        payload = {"model": model_id, "prompt": prompt,
                    "duration": params["duration"],
                    "aspect_ratio": params["aspect_ratio"]}
         if params["mode"] == "image":
@@ -27297,6 +27325,26 @@ document.getElementById('go').onclick = async () => {{
         if _routing is not None:
             job["routing"] = _routing
             jobs[job["id"]] = job
+        if job.get("provider") == "openrouter":
+            # OpenRouter dispatch wiring (Dec 22, 2026): the
+            # submit posts the model id of the route this job
+            # dispatches on, resolved through the registry's
+            # route dispatch binding for the decision's
+            # selected route, so the wired path carries the
+            # route's own model id rather than a hardcoded
+            # one. The lane table is the fallback when the
+            # registry cannot answer. For the one lane on this
+            # adapter today (HappyHorse 1.1) the stamp is the
+            # id the submit always posted.
+            _binding = registry_bridge.route_dispatch(
+                ((_routing or {}).get("selected") or {}).get(
+                    "route_key") or "")
+            if _binding and _binding.get("model"):
+                job["provider_model"] = _binding["model"]
+            elif OPENROUTER_MODEL_IDS.get(model):
+                job["provider_model"] = OPENROUTER_MODEL_IDS[model]
+            if job.get("provider_model"):
+                jobs[job["id"]] = job
         submit_api_job(job, body, params, prompt, base)
         return JSONResponse(public_job(job), status_code=202)
 

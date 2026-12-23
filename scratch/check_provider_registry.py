@@ -852,6 +852,71 @@ check("pixverse_v6 is not duplicated (stays on vidlab)",
       REG.current_route("main", "pixverse_v6", "text")["provider"]
       == "vidlab")
 
+# ------------------------------------------------------------------
+# OpenRouter dispatch wiring (Dec 22, 2026, seventh pass): every
+# one of the 33 reconciled OpenRouter video routes resolves
+# through the bridge to the application's OpenRouter videos
+# adapter with its own catalog model id (the route's endpoint,
+# verbatim). Wiring is not opening: the gate evaluation keeps
+# the other 32 gated on the standing rules -- public-lead
+# evidence only proves nothing, and Muse Video 2 is
+# legal-restricted outright -- while the HappyHorse route is
+# reported as what it is, the happyhorse lane's live current
+# route.
+# ------------------------------------------------------------------
+import registry_bridge as _bridge
+
+_bindings = _bridge.openrouter_route_bindings()
+check("openrouter dispatch bindings cover all 33 routes",
+      len(_bindings) == 33, str(len(_bindings)))
+_route_by_key = {r["key"]: r for r in REG.routes}
+check("every binding posts its own route's model id",
+      all(b["model"] == b["endpoint"]
+          == _route_by_key[k]["endpoint"]
+          and b["adapter"] == "openrouter_videos"
+          and b["provider"] == "openrouter"
+          and b["submit"] == "submit_openrouter_job"
+          and b["poll"] == "mirror_openrouter_status"
+          for k, b in _bindings.items()))
+check("non-video OpenRouter routes have no dispatch binding",
+      _bridge.route_dispatch("OpenRouter::openrouter/auto")
+      is None
+      and _bridge.route_dispatch("fal::fal-ai/veo3") is None
+      and _bridge.route_dispatch("OpenRouter::nope/nope")
+      is None)
+_hh_route = REG.current_route("main", "happyhorse", "text")
+_hh_binding = _bridge.route_dispatch(
+    "OpenRouter::alibaba/happyhorse-1.1")
+check("the happyhorse route binding is the lane's live route",
+      _hh_binding is not None
+      and _hh_binding["model"] == _hh_route["endpoint"]
+      == "alibaba/happyhorse-1.1")
+_hh_status = _bridge.route_dispatch_status(
+    "OpenRouter::alibaba/happyhorse-1.1")
+check("happyhorse route status names its lane as current",
+      _hh_status["current_route_of"] == ["happyhorse"]
+      and _hh_status["registered"] and _hh_status["enabled"])
+_gated = {k: _bridge.route_dispatch_status(k)
+          for k in _bindings
+          if not k.endswith("alibaba/happyhorse-1.1")}
+check("the other 32 routes are wired but gated",
+      len(_gated) == 32
+      and all(s["dispatch"] is not None
+              and not s["dispatch_ready"]
+              and not s["proven"]
+              and s["evidence_classes"] == ["public_lead"]
+              and s["current_route_of"] == []
+              for s in _gated.values()),
+      str([k for k, s in _gated.items() if s["dispatch_ready"]]))
+_muse_status = _bridge.route_dispatch_status(
+    "OpenRouter::meta/muse-video-2")
+check("muse video 2 route is legal-restricted, never ready",
+      _muse_status["restricted"]
+      and not _muse_status["dispatch_ready"])
+check("an unregistered route reports not registered",
+      _bridge.route_dispatch_status(
+          "OpenRouter::nope/nope")["registered"] is False)
+
 print()
 if FAIL:
     print(f"{len(FAIL)} FAILING: {FAIL}")
