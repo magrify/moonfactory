@@ -14858,6 +14858,7 @@ def api():
                  "day-sky-v2.webp": "image/webp",
                  "cloud-guest.svg": "image/svg+xml",
                  "cloud-guest-v2.svg": "image/svg+xml",
+                 "cloud-guest-v3.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -60985,10 +60986,19 @@ if ('serviceWorker' in navigator) {
    correction to the reference's glossy pale pink
    lavender: "do white cloud not glossy pale but this
    exact shape", the white cloud of his earlier mockup
-   pair), cloud-guest-v2.svg at card width with its own
-   proportions (the v2 file name exists only to
+   pair), cloud-guest-v3.svg at card width with its own
+   proportions (the versioned file name exists only to
    defeat stale edge and browser caches of the
-   earlier artwork at the old URL, Jack 2026-12-22). The cloud artwork is traced from the
+   earlier artwork at the old URLs, Jack 2026-12-22).
+   The v3 artwork is the same traced silhouette and
+   letterforms re-fitted as smooth potrace Bezier
+   curves: the v2 crack-following trace kept the
+   raster's staircase steps and read choppy at
+   display size (Jack, 2026-12-22: "why so choppy
+   looking fix it"), so v3 fits curves to the same
+   pixels (silhouette IoU 0.996 against the
+   reference mask) and regenerates the navy backing
+   from the smoothed outline. The cloud artwork is traced from the
    reference's own pixels (Jack, 2026-12-22: "you havent
    acheived this cloud buttons exact shape. required."):
    the silhouette is the reference cloud's outline and
@@ -61077,7 +61087,7 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
   body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 763 / 136; margin: 0; z-index: 5;
-    background: url(/cinematic/cloud-guest-v2.svg) center / 100% 100% no-repeat;
+    background: url(/cinematic/cloud-guest-v3.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }

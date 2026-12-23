@@ -269,10 +269,10 @@ const vis = async (page, sel) => {
     fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
   const cloudBg = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#toolbar .primary.generate')).backgroundImage);
-  if (!/cloud-guest-v2\.svg/.test(cloudBg))
+  if (!/cloud-guest-v3\.svg/.test(cloudBg))
     fail('guest phone: cloud is not the white reference artwork: ' + cloudBg);
   const cloudFill = await page.evaluate(async () => {
-    const t = await (await fetch('/cinematic/cloud-guest-v2.svg')).text();
+    const t = await (await fetch('/cinematic/cloud-guest-v3.svg')).text();
     return t.includes('fill="#ffffff"') && !/linearGradient|radialGradient/.test(t);
   });
   if (!cloudFill)
