@@ -415,6 +415,22 @@ const vis = async (page, sel) => {
   await page.waitForTimeout(700);
   await page.screenshot({ path: SHOTS + '/mobile-guest-botcheck.png' });
 
+  // The Surprise me and Make a movie pills carry the
+  // composer card's navy, not a black fill (Jack,
+  // 2026-12-22): their computed background is the card
+  // gradient (39, 44, 86 into 23, 27, 57), never the old
+  // near black 12, 12, 22.
+  const pillFill = await page.evaluate(() =>
+    [...document.querySelectorAll('#extras button')]
+      .map(b => getComputedStyle(b).backgroundImage));
+  if (pillFill.length < 2)
+    fail('guest phone: extras row holds fewer than two pills: ' + pillFill.length);
+  for (const f of pillFill) {
+    if (!/39, 44, 86/.test(f) || !/23, 27, 57/.test(f) || /12, 12, 22/.test(f))
+      fail('guest phone: extras pill fill is not the composer navy: ' + f);
+  }
+  ok('guest phone: Surprise me and Make a movie pills wear the composer navy, not black');
+
   // Mode tabs switch and the composer stays alive.
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.locator('[data-action="mode:1"]').first().click();
@@ -441,6 +457,48 @@ const vis = async (page, sel) => {
   await page.locator('#sheet [data-action="close"]').first().click();
   await page.waitForTimeout(500);
   ok('guest phone: model picker opens with ' + rows + ' rows');
+
+  // Settings routing (Jack, 2026-12-22): the settings
+  // bar opens the editor on Output, never on Characters;
+  // the Characters column opens the Characters panel.
+  // The two routes stay separate.
+  const edState = () => page.evaluate(() => {
+    const e = document.querySelector('#editor');
+    const tab = document.querySelector('#tooltabs button[aria-pressed="true"]');
+    return {
+      open: !!(e && !e.hidden),
+      tab: tab ? tab.textContent.trim() : '',
+      fields: [...document.querySelectorAll('#values [data-field]')]
+        .map(x => x.dataset.field),
+      charpanel: !!document.querySelector('#editor .charpanel'),
+    };
+  });
+  await page.locator('#toolbar .pill.settings .seg').first().click();
+  await page.waitForTimeout(900);
+  const ost = await edState();
+  if (!ost.open) fail('guest phone: settings bar did not open the editor');
+  if (ost.tab !== 'Output')
+    fail('guest phone: settings bar opens the editor on ' + JSON.stringify(ost.tab) + ', not Output');
+  if (!ost.fields.includes('Shape') || !ost.fields.includes('Size'))
+    fail('guest phone: Output page lacks the output fields: ' + JSON.stringify(ost.fields));
+  if (ost.charpanel) fail('guest phone: settings bar opened the Characters panel');
+  await page.screenshot({ path: SHOTS + '/mobile-guest-settings-output.png' });
+  await page.locator('#editor [data-action="cancel"]').first().click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#mainCard'))
+    fail('guest phone: Cancel did not bring the card back after Output');
+  await page.locator('#strip > button.mini[data-action="edit:Characters"]').first().click();
+  await page.waitForTimeout(900);
+  const cst = await edState();
+  if (!cst.open) fail('guest phone: Characters column did not open the editor');
+  if (cst.tab !== 'Characters')
+    fail('guest phone: Characters column opens the editor on ' + JSON.stringify(cst.tab) + ', not Characters');
+  if (!cst.charpanel) fail('guest phone: Characters column opened no Characters panel');
+  await page.screenshot({ path: SHOTS + '/mobile-guest-characters.png' });
+  await page.locator('#editor [data-action="cancel"]').first().click();
+  await page.waitForTimeout(700);
+  ok('guest phone: settings bar opens Output (' + ost.fields.join(', ')
+     + '), Characters column opens the Characters panel');
 
   // More opens the rest of the rail, and a row in it
   // still fires its own control: the Look row opens the

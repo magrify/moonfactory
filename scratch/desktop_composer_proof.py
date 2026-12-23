@@ -20,7 +20,11 @@ cloud Generate (Jack's silhouette, lavender gradient) at
 the bottom of the card. Desktop
 colors are asserted unchanged: the card gradient, the
 cloud gradient colors, and no guest treatments (no flat
-white cloud, no moon, no day sky) at desktop width.
+white cloud, no moon, no day sky) at desktop width. The
+interaction pass also asserts the settings routing
+(Jack, 2026-12-22): every settings pill segment opens
+the editor on Output, and the Characters column opens
+the Characters panel instead.
 
 Run:  python3 scratch/desktop_composer_proof.py --label before
       python3 scratch/desktop_composer_proof.py --label after --expect new
@@ -291,15 +295,49 @@ for (const [tag, w, signedIn] of [
     if (!sheetOpen) fail('model bar does not open the picker sheet');
     ok('model bar opens the picker');
     await page.keyboard.press('Escape');
-    await page.click('#toolbar .pill.settings');
-    await page.waitForTimeout(700);
-    await shot(page, 'desktop-settings-editor.png');
-    const ed = await page.evaluate(() => {
+    // Settings routing (Jack, 2026-12-22): every segment
+    // of the settings pill opens the editor on Output,
+    // never on Characters; the Characters column opens
+    // the Characters panel. The two routes stay separate.
+    const edState = () => page.evaluate(() => {
       const e = document.querySelector('#editor');
-      return e && !e.hidden;
+      const tab = document.querySelector('#tooltabs button[aria-pressed="true"]');
+      return {
+        open: !!(e && !e.hidden),
+        tab: tab ? tab.textContent.trim() : '',
+        fields: [...document.querySelectorAll('#values [data-field]')]
+          .map(x => x.dataset.field),
+        charpanel: !!document.querySelector('#editor .charpanel'),
+      };
     });
-    if (!ed) fail('settings bar does not open the editor');
-    ok('settings bar opens the editor');
+    for (const segIdx of [0, 2]) {
+      await page.click('#toolbar .pill.settings .seg >> nth=' + segIdx);
+      await page.waitForTimeout(700);
+      const st = await edState();
+      if (!st.open) fail('settings segment ' + segIdx + ' does not open the editor');
+      if (st.tab !== 'Output') fail('settings segment ' + segIdx
+        + ' opens the editor on ' + JSON.stringify(st.tab) + ', not Output');
+      if (!st.fields.includes('Shape') || !st.fields.includes('Size'))
+        fail('settings segment ' + segIdx + ' Output page lacks the output fields: '
+          + JSON.stringify(st.fields));
+      if (st.charpanel) fail('settings segment ' + segIdx + ' opened the Characters panel');
+      await shot(page, 'desktop-settings-editor.png');
+      ok('settings segment ' + segIdx + ' opens the editor on Output with '
+        + st.fields.join(', '));
+      await page.click('#editor [data-action="cancel"]');
+      await page.waitForTimeout(500);
+    }
+    await page.click('#strip > button.mini[data-action="edit:Characters"]');
+    await page.waitForTimeout(700);
+    const cst = await edState();
+    if (!cst.open) fail('Characters column does not open the editor');
+    if (cst.tab !== 'Characters') fail('Characters column opens the editor on '
+      + JSON.stringify(cst.tab) + ', not Characters');
+    if (!cst.charpanel) fail('Characters column opened no Characters panel');
+    await shot(page, 'desktop-characters-panel.png');
+    ok('Characters column opens the Characters panel, not Output');
+    await page.click('#editor [data-action="cancel"]');
+    await page.waitForTimeout(500);
   }
   if (errs.length) fail('interactions page errors: ' + errs.join(' ; '));
   await page.close();

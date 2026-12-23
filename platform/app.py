@@ -61450,7 +61450,12 @@ if ('serviceWorker' in navigator) {
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
   body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 339 / 1825 + 26px); }
-  body.mf-guest .mfx-hero .extras button { background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
+  /* The Surprise me and Make a movie pills carry the
+     composer card's own navy, not a black fill (Jack,
+     2026-12-22): the same gradient as the guest card
+     above them, so they read as part of the composer.
+     Border, size and placement are unchanged. */
+  body.mf-guest .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
   body.mf-guest .mfx-hero #job-msg { order: 6; }
@@ -65564,7 +65569,21 @@ function mfxAction(a, b, d) {
   const i = Number(b);
   switch (a) {
     case 'mode': chooseMode(i); break;
-    case 'edit': edit(b || undefined, editorOpen); break;
+    // The bare edit action is the toolbar settings pill,
+    // and it names its landing group: Output, the group
+    // that holds the aspect, length and size the pill
+    // itself shows (Jack, 2026-12-22: "when i click these
+    // should take me to Output not Characters"). It used
+    // to pass no tab, and edit() fell back to the first
+    // group name; once the groups began sorting
+    // alphabetically that first name became Characters on
+    // every lane that carries one, so the pill opened the
+    // Characters panel instead. edit() still validates
+    // the name against the lane's groups and falls back
+    // to the first group on lanes with no Output group,
+    // and the edit:<name> tabs (the Characters chip among
+    // them) pass their own name and are untouched.
+    case 'edit': edit(b || 'Output', editorOpen); break;
     case 'reset': {
       for (const f of spec(entry(), s.tab)) {
         delete s.values[f.label];
