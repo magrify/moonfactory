@@ -14856,6 +14856,7 @@ def api():
                  "sky-square.webp": "image/webp",
                  "day-sky.webp": "image/webp",
                  "cloud-guest.svg": "image/svg+xml",
+                 "cloud-guest-v2.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -60978,8 +60979,10 @@ if ('serviceWorker' in navigator) {
    correction to the reference's glossy pale pink
    lavender: "do white cloud not glossy pale but this
    exact shape", the white cloud of his earlier mockup
-   pair), cloud-guest.svg at card width with its own
-   proportions. The cloud artwork is traced from the
+   pair), cloud-guest-v2.svg at card width with its own
+   proportions (the v2 file name exists only to
+   defeat stale edge and browser caches of the
+   earlier artwork at the old URL, Jack 2026-12-22). The cloud artwork is traced from the
    reference's own pixels (Jack, 2026-12-22: "you havent
    acheived this cloud buttons exact shape. required."):
    the silhouette is the reference cloud's outline and
@@ -61068,7 +61071,7 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
   body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 763 / 136; margin: 0; z-index: 5;
-    background: url(/cinematic/cloud-guest.svg) center / 100% 100% no-repeat;
+    background: url(/cinematic/cloud-guest-v2.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
