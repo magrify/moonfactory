@@ -16,8 +16,12 @@ the segmented settings pill side by side on one shared
 row (Jack's follow up: "lets make these side by side
 rather than 2 different bars/pills"), the model name in
 full with the larger share of the row, and the desktop
-cloud Generate (Jack's silhouette, lavender gradient) at
-the bottom of the card. Desktop
+cloud Generate (Jack's silhouette, lavender gradient)
+hanging beneath the card, centered under it (Jack's
+next follow up: "on desktop, generate button moves
+beneath composer not inside composer"), with the under
+card order card, cloud, bot check, extras row and fine
+print as one compact group of fixed gaps. Desktop
 colors are asserted unchanged: the card gradient, the
 cloud gradient colors, and no guest treatments (no flat
 white cloud, no moon, no day sky) at desktop width. The
@@ -207,6 +211,8 @@ async function geom(page) {
       add: g('#toolbar .pill.add'), improve: g('#improve'),
       strip: g('#strip'), model: g('#toolbar .pill.model'),
       settings: g('#toolbar .pill.settings'), generate: g('#toolbar .primary.generate'),
+      bot: g('.mfx-botchecks'), extras: g('.mfx-hero .extras'),
+      value: g('#value-strip'),
       addLabel: (document.querySelector('#toolbar .pill.add .add-label') || {}).textContent || '',
       addBg: (() => { const el = document.querySelector('#toolbar .pill.add'); return el ? getComputedStyle(el).backgroundColor : ''; })(),
       minis, segs, segClip,
@@ -246,7 +252,22 @@ function checkNew(tag, G) {
   if (G.segClip && G.segClip.some(c => c)) fail(tag + ': a settings segment is clipped: ' + JSON.stringify(G.segs));
   if (!rel(G.generate, G.settings)) fail(tag + ': Generate is not below the settings pill');
   if (!rel(G.generate, G.model)) fail(tag + ': Generate is not below the model bar');
-  if (G.generate.y + G.generate.h > G.card.y + G.card.h + 2) fail(tag + ': Generate spills out of the card');
+  // Beneath the card (Jack, 2026-12-22): the cloud's
+  // whole box sits below the card's bottom edge with a
+  // small fixed gap, centered on the card, and the bot
+  // check stack starts below the cloud, never under it.
+  const cardBottom = G.card.y + G.card.h;
+  const gapCardGen = G.generate.y - cardBottom;
+  if (gapCardGen < 8 || gapCardGen > 24) {
+    fail(tag + ': Generate does not hang beneath the card with a small fixed gap: gap '
+      + Math.round(gapCardGen) + 'px');
+  }
+  if (Math.abs((G.generate.x + G.generate.w / 2) - (G.card.x + G.card.w / 2)) > 2) {
+    fail(tag + ': Generate is not centered under the card');
+  }
+  if (G.bot && G.generate.y + G.generate.h > G.bot.y + 2) {
+    fail(tag + ': Generate overlaps the bot check stack');
+  }
   if (!/d6c6ff/i.test(G.genBg) || !/b89dff/i.test(G.genBg)) {
     fail(tag + ': Generate lost the desktop lavender gradient cloud: ' + G.genBg.slice(0, 120));
   }
@@ -366,8 +387,8 @@ for (const [tag, w, signedIn] of [
     await page.waitForTimeout(800);
     const G = await geom(page);
     if (!G.generate) fail('mode ' + name + ': Generate missing');
-    if (G.generate.y + G.generate.h > G.card.y + G.card.h + 2) {
-      fail('mode ' + name + ': Generate spills out of the card');
+    if (G.generate.y < G.card.y + G.card.h + 8) {
+      fail('mode ' + name + ': Generate is not beneath the card');
     }
     console.log('mode ' + name + ' minis ' + JSON.stringify(G.minis.map(m => m.label))
       + ' segs ' + JSON.stringify(G.segs) + ' model ' + JSON.stringify(G.modelText));
@@ -383,12 +404,13 @@ for (const [tag, w, signedIn] of [
 // chip must sit at the content inset at natural width
 // with the note beside it, never starved to its own
 // padding with its label spilling off the card edge.
-// The same pass pins the desktop bot check spacing:
-// the under composer stack stays compact, a modest
-// gap between the card's bottom edge and the widget
-// container, never a giant empty black stretch (a 15
-// percent of viewport height margin shipped first and
-// Jack struck it the same night).
+// The same pass pins the desktop under card spacing:
+// the stack stays compact, a small fixed gap between
+// the card's bottom edge and the Generate cloud
+// hanging beneath it, and another between the cloud
+// and the widget container, never a giant empty black
+// stretch (a 15 percent of viewport height margin
+// shipped first and Jack struck it the same night).
 {
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
   const errs = await wire(page, false);
@@ -404,9 +426,11 @@ for (const [tag, w, signedIn] of [
     const note = document.querySelector('#strip > .mini.note');
     const model = document.querySelector('#toolbar .pill.model');
     const card = document.querySelector('.composer');
+    const gen = document.querySelector('#toolbar .primary.generate');
     const bot = document.querySelector('.mfx-botchecks');
     return { chip: chip && R(chip), note: note && R(note),
       model: model && R(model), card: card && R(card),
+      gen: gen && R(gen),
       bot: bot && R(bot), vh: window.innerHeight };
   });
   if (!M.chip || !M.note) fail('prompt-only image lane: group chip or note missing');
@@ -415,9 +439,15 @@ for (const [tag, w, signedIn] of [
     fail('prompt-only image lane: chip not at the content inset: chip x=' + M.chip.x + ' model x=' + M.model.x);
   }
   if (M.note.x < M.chip.x + M.chip.w) fail('prompt-only image lane: note is not beside the chip');
-  const gap = M.bot.y - (M.card.y + M.card.h);
-  if (gap < 0 || gap > 40) fail('desktop bot check stack not compact: gap ' + Math.round(gap) + 'px between card and widget');
-  ok('prompt-only image row aligned; desktop bot check gap ' + Math.round(gap) + 'px (compact)');
+  if (!M.gen) fail('prompt-only image lane: Generate cloud missing');
+  const gapCardGen = M.gen.y - (M.card.y + M.card.h);
+  if (gapCardGen < 8 || gapCardGen > 24) {
+    fail('desktop Generate cloud not beneath the card: gap ' + Math.round(gapCardGen) + 'px between card and cloud');
+  }
+  const gap = M.bot.y - (M.gen.y + M.gen.h);
+  if (gap < 0 || gap > 40) fail('desktop bot check stack not compact: gap ' + Math.round(gap) + 'px between cloud and widget');
+  ok('prompt-only image row aligned; Generate hangs ' + Math.round(gapCardGen)
+    + 'px beneath the card; bot check gap ' + Math.round(gap) + 'px (compact)');
   await shot(page, 'desktop-image-prompt-only.png');
   await page.evaluate(() => {
     try { window.turnstile.render('#botcheck2', { sitekey: 'x', callback: () => {} }); } catch (e) {}
@@ -433,15 +463,16 @@ for (const [tag, w, signedIn] of [
 // screenshot: "remove these big spaces"): at desktop
 // widths the under composer stack must stay a compact
 // group at ANY window height. Each gap between the
-// card, the bot check container, the extras row and
-// the fine print is measured at a 900px and a 1450px
-// tall window, at 960 and 1440 wide, signed in and
-// signed out: every gap must sit in the compact
-// 0 to 40px range and must not grow with the height.
-// (The stretch his screenshot caught lived in the
-// narrow guest scope's viewport height margins; this
-// pass keeps the desktop stack pinned against the
-// same failure.)
+// card, the Generate cloud hanging beneath it, the
+// bot check container, the extras row and the fine
+// print is measured at a 900px and a 1450px tall
+// window, at 960 and 1440 wide, signed in and signed
+// out: every gap must sit in the compact 0 to 40px
+// range and must not grow with the height. (The
+// stretch his screenshot caught lived in the narrow
+// guest scope's viewport height margins; this pass
+// keeps the desktop stack pinned against the same
+// failure.)
 {
   const stackGaps = async (w, h, signedIn) => {
     const page = await browser.newPage({ viewport: { width: w, height: h } });
@@ -453,15 +484,17 @@ for (const [tag, w, signedIn] of [
       const R = sel => { const el = document.querySelector(sel);
         if (!el) return null; const r = el.getBoundingClientRect();
         return { y: r.y + window.scrollY, h: r.height }; };
-      return { card: R('.mfx-hero .composer'), bot: R('.mfx-botchecks'),
+      return { card: R('.mfx-hero .composer'), gen: R('#toolbar .primary.generate'),
+        bot: R('.mfx-botchecks'),
         extras: R('.mfx-hero .extras'), value: R('#value-strip') };
     });
     if (errs.length) fail('tall ' + w + 'x' + h + ' page errors: ' + errs.join(' ; '));
     await page.close();
-    if (!M.card || !M.bot || !M.extras || !M.value)
+    if (!M.card || !M.gen || !M.bot || !M.extras || !M.value)
       fail('tall ' + w + 'x' + h + ': stack row missing: ' + JSON.stringify(M));
     return {
-      cardToBot: M.bot.y - (M.card.y + M.card.h),
+      cardToGen: M.gen.y - (M.card.y + M.card.h),
+      genToBot: M.bot.y - (M.gen.y + M.gen.h),
       botToExtras: M.extras.y - (M.bot.y + M.bot.h),
       extrasToValue: M.value.y - (M.extras.y + M.extras.h),
     };
@@ -477,8 +510,9 @@ for (const [tag, w, signedIn] of [
         fail(tag + ': ' + k + ' gap grows with window height: ' + Math.round(short[k])
           + 'px at 900 tall, ' + Math.round(tall[k]) + 'px at 1450 tall');
     }
-    ok(tag + ': stack gaps compact and height proof (card to bot '
-      + Math.round(tall.cardToBot) + 'px, bot to extras ' + Math.round(tall.botToExtras)
+    ok(tag + ': stack gaps compact and height proof (card to cloud '
+      + Math.round(tall.cardToGen) + 'px, cloud to bot ' + Math.round(tall.genToBot)
+      + 'px, bot to extras ' + Math.round(tall.botToExtras)
       + 'px, extras to fine print ' + Math.round(tall.extrasToValue) + 'px at 1450 tall)');
   }
 }
