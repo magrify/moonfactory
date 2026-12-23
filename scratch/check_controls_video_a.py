@@ -72,7 +72,9 @@ check(controls.validate_schema() is True, "schema")
 # VidLab lanes joined VIDEO_CONTROLS (112 -> 118).
 # Pin updated Dec 22, 2026 (catalog expansion wave 3):
 # nine fal video lanes joined VIDEO_CONTROLS (118 -> 127).
-check(len(controls.VIDEO_CONTROLS) == 127, "migrated count")
+# Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
+# lane joined VIDEO_CONTROLS (127 -> 128).
+check(len(controls.VIDEO_CONTROLS) == 128, "migrated count")
 for lane in controls.VIDEO_CONTROLS:
     flat = repr(controls.public_video(lane))
     check(not any(x in flat for x in (

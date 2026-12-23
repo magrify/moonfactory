@@ -247,6 +247,20 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # video length plus output, exactly this basis. Shelf
     # frozen on the BeatAPI row below.
     "happywan": {"480p": 3.0, "720p": 6.0, "1080p": 9.0},
+    # HappyWan Spicy via SpicyAPI (2026-12-22): the
+    # unrestricted HappyWan variant on the supplier's own
+    # task API. Verified from the supplier's model page and
+    # its per mode API pages, read 2026-12-22: $0.0663 /
+    # $0.1325 / $0.265 a second at 480p / 720p / 1080p,
+    # identical across the text, image and reference modes;
+    # reference video seconds bill at the output rate on
+    # the supplier's own terms, which is exactly this
+    # table's basis, and failed or rejected tasks refund
+    # automatically. No Higgsfield figure for HappyWan
+    # exists in the recorded tables, so the lane sells at
+    # the x1.25 minimum like the standard lane; the owner
+    # pays the raw cost.
+    "happywan_spicy": {"480p": 6.63, "720p": 13.25, "1080p": 26.5},
     # HappyWan Prime via fal (2026-12-08, frontier
     # auto-wire): the Prime edition (faster, same
     # capabilities) on fal's alibaba/happy-wan/prime
@@ -1756,6 +1770,10 @@ MODEL_RESOLUTIONS = {
     # (BeatAPI for HappyWan, fal for Prime).
     "happywan": ("480p", "720p", "1080p"),
     "happywan_prime": ("480p", "720p", "1080p"),
+    # HappyWan Spicy (2026-12-22): the SpicyAPI route sells
+    # all three tiers in every mode (its API pages, read
+    # 2026-12-22).
+    "happywan_spicy": ("480p", "720p", "1080p"),
     # FLUX 3.1 Video (2026-12-10): fal's 720p/1080p/1440p/
     # 2160p enum, sold under the platform's 2K/4K names.
     "flux31_video": ("720p", "1080p", "2K", "4K"),

@@ -72,8 +72,8 @@ check("reconciled routes document aliases (none exist)",
 # integration pass wired into the application join the main
 # revision's lane table with endpoints resolved from the
 # dispatch code itself.
-check("main lanes 244 after integration overlays",
-      len(REG.lanes["main"]) == 244)
+check("main lanes 245 after integration overlays",
+      len(REG.lanes["main"]) == 245)
 for _lane, _mode, _endpoint in (
         ("ltx23", "text", "fal-ai/ltx-2.3/text-to-video"),
         ("ltx23", "image", "fal-ai/ltx-2.3/image-to-video"),
@@ -85,7 +85,7 @@ for _lane, _mode, _endpoint in (
           and _route["endpoint"] == _endpoint
           and _route["endpoint_source"] == "dispatch_code")
 check("integration overlay recorded in meta",
-      len(REG.meta["integration_lanes"]["lanes"]) == 42)
+      len(REG.meta["integration_lanes"]["lanes"]) == 43)
 # Catalog expansion lanes (Dec 22, 2026): six VidLab lanes
 # wired into the application from the captured VidLab
 # catalog join the main revision's lane table with their

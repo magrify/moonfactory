@@ -201,10 +201,12 @@ for mid, exp in EXPECT.items():
               f"{mid} {res} owner rate is not the raw cost")
 
 # Shelf pin updated Dec 22, 2026: three registry integration lanes joined; was 109.
-check(len(app.MODELS) == 133,
-      "the picker shelf holds 133 video models (catalog "
-      "expansion wave 3 added nine fal video lanes "
-      "2026-12-22; was 124)")
+# Shelf pin updated Dec 22, 2026 (HappyWan Spicy): the
+# SpicyAPI lane joined the shelf; was 133.
+check(len(app.MODELS) == 134,
+      "the picker shelf holds 134 video models (HappyWan "
+      "Spicy added 2026-12-22; was 133 after catalog "
+      "expansion wave 3 added nine fal video lanes)")
 
 est = pricing.per_second_estimate("seedance26", "720p", 10, 0.0)
 check(round(est["raw_cost_cents"], 2) == 196.4

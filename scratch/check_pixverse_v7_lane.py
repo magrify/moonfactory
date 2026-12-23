@@ -53,7 +53,7 @@ check(entry == {"id": MID, "label": "PixVerse V7",
 # Shelf pin updated Dec 22, 2026 (second defect-fix pass):
 # duplicate-label resolution removed grok_imagine and
 # gemini_omni_flash as lanes; was 120.
-check(len(app.MODELS) == 133, "shelf 133")
+check(len(app.MODELS) == 134, "shelf 134")
 check(MID in app.PER_SECOND_MODELS
       and MID in app.CHAIN_CONTINUATION_MODELS
       and MID not in app.TEXT_IMAGE_ONLY_MODELS

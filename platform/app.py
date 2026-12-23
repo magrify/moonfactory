@@ -5350,6 +5350,11 @@ _ADAPTIVE_ASPECTS = HOUSE_ASPECTS + (
 _SIX_ASPECTS = HOUSE_ASPECTS + ("21:9", "4:3", "3:4")
 _FIVE_ASPECTS = HOUSE_ASPECTS + ("4:3", "3:4")
 VIDEO_ASPECTS = {
+    # HappyWan Spicy (2026-12-22): the SpicyAPI schemas
+    # publish auto plus 21:9, 16:9, 4:3, 1:1, 3:4 and 9:16
+    # in all three modes (its API pages, read 2026-12-22).
+    "happywan_spicy": {m: _SIX_ASPECTS + ("auto",)
+                       for m in ("text", "image", "reference")},
     "happywan_prime": {m: _ADAPTIVE_ASPECTS
                        for m in ("text", "image", "reference")},
     "flux31_video": {m: HOUSE_ASPECTS + (
@@ -5810,6 +5815,10 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     # the model is 20,000 characters, both editions.
     "happywan": 20000,
     "happywan_prime": 20000,
+    # HappyWan Spicy (2026-12-22): SpicyAPI's own schema
+    # publishes a 25,000 character prompt limit for this
+    # family (its API pages, read 2026-12-22).
+    "happywan_spicy": 25000,
     "wan3_unc": 20000,
     "wan3prime_unc": 20000,
     "wan3pro_unc": 20000,
@@ -6037,6 +6046,13 @@ MODELS = [
     # under its own name.
     {"id": "happywan", "label": "HappyWan", "paid_only": True},
     {"id": "happywan_prime", "label": "HappyWan Prime", "paid_only": True},
+    # HappyWan Spicy (2026-12-22): the unrestricted HappyWan
+    # variant on SpicyAPI, its own lane under its own name
+    # (the standard HappyWan row above is untouched). It
+    # groups with the Uncensored lanes through
+    # UNCENSORED_VIDEO_MODELS below; takes run 2 to 15
+    # seconds on the supplier's own schema.
+    {"id": "happywan_spicy", "label": "HappyWan Spicy", "paid_only": True},
     # FLUX 3.1 Video (2026-12-10, frontier auto-wire):
     # quality mode on fal; fal lists no fast video endpoint.
     {"id": "flux31_video", "label": "FLUX 3.1 Video", "paid_only": True},
@@ -6314,6 +6330,7 @@ MODEL_TAGLINES = {
     "wan3_prime": "The faster Wan 3.0, with speech and sound built in.",
     "happywan": "Long clips with dialogue, music and sound in one pass.",
     "happywan_prime": "The faster HappyWan for long clips with sound.",
+    "happywan_spicy": "HappyWan Spicy without the content filter. Adults only.",
     "flux31_video": "Black Forest Labs video with strong detail and steady motion.",
     "flux31_video_fast": "The fast FLUX 3.1 lane for quick drafts and finals.",
     "flux3_video": "The earlier FLUX video generation, sharp for short clips.",
@@ -6555,6 +6572,10 @@ UNCENSORED_VIDEO_MODELS = (
     "wan3prime_unc", "wan22_lora_unc", "seedance2_unc",
     "seedance2fast_unc", "seedance2mini_unc", "seedance15pro_unc",
     "ltx23_unc", "ltx23_lora_unc",
+    # HappyWan Spicy (2026-12-22): the unrestricted
+    # HappyWan variant on SpicyAPI, sold as its own lane;
+    # the picker groups it under Uncensored like the rest.
+    "happywan_spicy",
     # Grok Imagine's spicy mode (2026-11-27): the maker's own
     # less-restrictive content mode on the wired Kie route,
     # carried in the submit input; same treatment.
@@ -7413,6 +7434,11 @@ UNPROVEN_LANES = frozenset({
     "heygen_video", "veo3_fal", "veo3_fast_fal",
     "pixverse_c1", "hailuo02_fast", "framepack_f1",
     "vidu_q1", "kandinsky6_pro", "ltxv13b_distilled",
+    # HappyWan Spicy (2026-12-22): wired from SpicyAPI's
+    # published schemas, listed and quotable, submissions
+    # disabled until a funded proof job verifies the
+    # payloads, the same posture as the lanes above.
+    "happywan_spicy",
 })
 UNPROVEN_LANES_OPEN = False
 
@@ -7431,7 +7457,7 @@ UNPROVEN_3D_LANES = frozenset({
 })
 
 PER_SECOND_MODELS = (
-    "wan3", "wan3_prime", "happywan", "happywan_prime", "flux31_video", "flux31_video_fast",
+    "wan3", "wan3_prime", "happywan", "happywan_prime", "happywan_spicy", "flux31_video", "flux31_video_fast",
     "flux3_video", "wan3_omni_ref", "ltx23", "framepack", "mischief1",
     "longcat_video", "longcat_video_distilled",
     "ltx23_fast", "flux3_max", "hailuo02", "hailuo02_pro",
@@ -7524,6 +7550,9 @@ MODEL_PROVIDER = {
     # fal, whose endpoints are the verified Prime route.
     "happywan": "framehush",  # 2026-12-10, see pricing.py
     "happywan_prime": "fal",
+    # HappyWan Spicy (2026-12-22): SpicyAPI is the only
+    # route for the unrestricted variant.
+    "happywan_spicy": "spicyapi",
     "flux31_video": "fal",
     "flux31_video_fast": "fal",
     # YouArt gap fill (2026-12-18): FLUX 3 Video and the
@@ -7903,6 +7932,8 @@ LANE_AUDIO = {
                    "note": "Wan 3.0 Prime generates native dialogue, music and sound effects in the same pass, audio on by default, and quoted dialogue is lip-synced (maker documentation read 2026-12-02); the wired CometAPI route publishes no audio switch, so the model's own audio applies"},
     "happywan": {"native_speech": True, "native_audio": True,
                  "note": "HappyWan generates native dialogue, music and sound effects in the same pass (Alibaba's documentation and BeatAPI's HappyWan page, read 2026-12-08); the wired BeatAPI submit sends generate_audio on every job, the field BeatAPI documents for this model"},
+    "happywan_spicy": {"native_speech": True, "native_audio": True,
+                 "note": "HappyWan Spicy generates native dialogue, music and sound effects in the same pass (SpicyAPI's model page, read 2026-12-22); its schema carries a generate_audio switch, on by default, and the wired submit sends the customer's sound pick"},
     "happywan_prime": {"native_speech": True, "native_audio": True,
                        "note": "HappyWan Prime generates native dialogue, music and sound effects in the same pass, the Prime edition carrying the Standard edition's capabilities (Alibaba's documentation and fal's HappyWan API reference, read 2026-12-08); the wired fal submit sends audio on every job"},
     "flux31_video": {"native_speech": True, "native_audio": True,
@@ -11620,6 +11651,13 @@ MODEL_DURATION_BOUNDS = {
     # them); the fal route for Prime exposes 2 to 45.
     "happywan": (4, 45),
     "happywan_prime": (2, 45),
+    # HappyWan Spicy (2026-12-22): SpicyAPI's schema takes
+    # whole seconds from 2 to 15 in every mode (its API
+    # pages, read 2026-12-22); the 15 second cap is the
+    # model's own, and the lane stays out of
+    # CHAIN_CONTINUATION_MODELS below so no chained length
+    # is ever offered past it.
+    "happywan_spicy": (2, 15),
     "flux31_video": (5, 20),
     "flux31_video_fast": (5, 20),
     # Registry integration lanes (2026-12-22): LTX 2.3 sells
@@ -11894,9 +11932,14 @@ UNIVERSAL_LONG_LENGTHS = (30, 45, 60, 90, 120)
 # Grok 1.5 Lite is also single clip only. Its wired route adds
 # an unpublished start picture charge, and every continuation
 # would send that picture.
+# HappyWan Spicy is single clip only too (2026-12-22): the
+# model's own takes cap at 15 seconds on its SpicyAPI
+# schema, so the lane offers its native 2 to 15 second
+# lengths and nothing chained past them.
 CHAIN_CONTINUATION_MODELS = tuple(
     m for m in PER_SECOND_MODELS
-    if m not in ("magi2", "grok_unc", "grok15_lite"))
+    if m not in ("magi2", "grok_unc", "grok15_lite",
+                 "happywan_spicy"))
 
 # Per-lane reference caps (images, videos, audios), raised from
 # the old flat platform cap to what each model actually supports
@@ -11930,6 +11973,11 @@ MODEL_REF_CAPS = {
     # documented caps are the sold caps.
     "happywan": (50, 10, 10),
     "happywan_prime": (50, 10, 10),
+    # HappyWan Spicy (2026-12-22): SpicyAPI's reference
+    # schema publishes at most 7 reference images, 10
+    # reference videos and 10 reference audios (its API
+    # page, read 2026-12-22).
+    "happywan_spicy": (7, 10, 10),
     # FLUX 3.1 Video: 1-8 references TOTAL across kinds
     # (fal schema); per-kind 8 plus the total cap below.
     "flux31_video": (8, 8, 8),
@@ -12142,6 +12190,10 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # FLUX uses the first 20 seconds of each of at most
     # eight references and bills no reference seconds.
     "happywan_prime": 45.0,
+    # HappyWan Spicy (2026-12-22): the same 45 second
+    # combined reference video cap as its family's wired
+    # lanes; the supplier publishes no tighter figure.
+    "happywan_spicy": 45.0,
     "flux31_video": 160.0,
     "flux31_video_fast": 160.0,
     "minimax_h3_unc": 600.0,
@@ -25735,6 +25787,18 @@ document.getElementById('go').onclick = async () => {{
         # Kie and this dict is never asked for that mode.
         "kling3": {"text": "kling/3.0/text-to-video",
                    "image": "kling/3.0/image-to-video"},
+        # HappyWan Spicy (2026-12-22): the unrestricted
+        # HappyWan variant's own per-mode endpoints, ids
+        # from the supplier's per mode API pages, read
+        # 2026-12-22. The family's video-edit and
+        # video-extend endpoints exist on the supplier and
+        # are not sold, the same posture as the standard
+        # HappyWan wiring.
+        "happywan_spicy": {
+            "text": "alibaba/happywan-spicy/text-to-video",
+            "image": "alibaba/happywan-spicy/image-to-video",
+            "reference":
+                "alibaba/happywan-spicy/reference-to-video"},
     }
     # SpicyAPI lanes whose published schema carries a
     # generate_audio field (selected on: the platform ships
@@ -25756,6 +25820,11 @@ document.getElementById('go').onclick = async () => {{
         # with-audio prices are the lane basis) and its family
         # page documents the field, so it is selected on.
         "kling3",
+        # HappyWan Spicy (2026-12-22): its schemas carry
+        # generate_audio, default true, the price the same
+        # either way; the customer's sound pick governs it
+        # through the exclusion in the submit below.
+        "happywan_spicy",
     )
     # SpicyAPI lanes whose schema carries aspect_ratio: the
     # two Wan 3.0 builds and the Seedance 2.0/1.5 builds
@@ -25769,6 +25838,9 @@ document.getElementById('go').onclick = async () => {{
         # endpoint takes aspect_ratio; image mode inherits the
         # opening frame's shape, where the field is inert.
         "kling3",
+        # HappyWan Spicy (2026-12-22): every mode's schema
+        # carries aspect_ratio on this family.
+        "happywan_spicy",
     )
     # SpicyAPI lanes whose schema carries a closing-frame
     # field (last_image_url). Vidu Q3, Wan 2.6, Wan 2.7 and
@@ -25782,6 +25854,9 @@ document.getElementById('go').onclick = async () => {{
         # Kling 3.0 family page documents last_image_url as the
         # closing-frame field on image-to-video.
         "kling3",
+        # HappyWan Spicy (2026-12-22): its image schema
+        # publishes last_image_url as the closing frame.
+        "happywan_spicy",
     )
 
     def submit_spicyapi_job(job: dict, body: dict, params: dict,
@@ -25824,7 +25899,11 @@ document.getElementById('go').onclick = async () => {{
                 "kling3", "wan3_unc", "wan3prime_unc", "wan27_unc",
                 "seedance25_unc", "seedance2_unc",
                 "seedance2fast_unc", "seedance2mini_unc",
-                "seedance15pro_unc", "vidu_q3_unc"):
+                "seedance15pro_unc", "vidu_q3_unc",
+                # HappyWan Spicy (2026-12-22): its sound pick
+                # is a priced controls field, so the shared
+                # snapshot below sends it, not this default.
+                "happywan_spicy"):
             inp["generate_audio"] = True
         if model == "ltx25" and params["mode"] == "text":
             inp["aspect_ratio"] = params["aspect_ratio"]
@@ -25850,6 +25929,25 @@ document.getElementById('go').onclick = async () => {{
                     or model == "ltx25"):
                 inp["last_image_url"] = _beatapi_media_url(
                     params["end_image"], "last-frame")
+            if (model == "happywan_spicy"
+                    and params["mode"] == "reference"):
+                # HappyWan Spicy reference mode (2026-12-22):
+                # the only lane on this supplier whose
+                # reference arrays ride the submit; its schema
+                # names them reference_image_urls,
+                # reference_video_urls and reference_audio_urls
+                # (the supplier's API page, read 2026-12-22),
+                # each hosted like the frames above. No other
+                # lane's payload changes.
+                for field in ("reference_image_urls",
+                              "reference_video_urls",
+                              "reference_audio_urls"):
+                    hosted = [
+                        _beatapi_media_url(value, field)
+                        for value in (params.get(field) or [])
+                        if value]
+                    if hosted:
+                        inp[field] = hosted
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
         apply_video_controls(inp, job, params, "spicyapi")

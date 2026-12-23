@@ -251,6 +251,16 @@ VIDEO_CONTROLS = {
                  "inputs": {"end_frame": True,
                             "references": ("images", "videos",
                                            "audios")}},
+    # HappyWan Spicy (2026-12-22): SpicyAPI's schemas for
+    # this family carry generate_audio (default true) and a
+    # seed from 0 to 2,147,483,647 (its API pages, read
+    # 2026-12-22); the sound pick and the seed ride the
+    # supplier's own fields through the spicyapi builder.
+    "happywan_spicy": {"controls": (_sound("spicyapi"),
+                                    _seed("spicyapi", 2147483647)),
+                       "inputs": {"end_frame": True,
+                                  "references": ("images", "videos",
+                                                 "audios")}},
     "happywan_prime": {
         "controls": (_sound("fal", "audio"),),
         "inputs": {"end_frame": True,

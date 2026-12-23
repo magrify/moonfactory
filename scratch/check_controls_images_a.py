@@ -63,7 +63,9 @@ check(controls.validate_schema() and len(LANES)==34
 # lanes added six more (112 -> 118).
 # Pin updated Dec 22, 2026 (catalog expansion wave 3):
 # nine fal video lanes added nine more (118 -> 127).
-check(len(controls.VIDEO_CONTROLS)==127,"video lanes preserved")
+# Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
+# lane added one more (127 -> 128).
+check(len(controls.VIDEO_CONTROLS)==128,"video lanes preserved")
 for lane in LANES:
     flat=repr(controls.public_image(lane))
     check(not any(x in flat for x in ("submit","builder","beatapi","vidlab",

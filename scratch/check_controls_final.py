@@ -67,8 +67,11 @@ house = set(app.HOUSE_MODEL_PRICING_LANE)
 # Pin updated Dec 22, 2026 (catalog expansion wave 3):
 # nine fal video lanes joined the shelf the same way,
 # 124 -> 133 and 118 -> 127.
-check(len(models) == 133 and len(set(models)) == 133, "video lane count")
-check(len(strict) == 127 and len(hard) == 2 and len(house) == 4,
+# Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
+# lane joined the shelf with a controls entry the same
+# way, 133 -> 134 and 127 -> 128.
+check(len(models) == 134 and len(set(models)) == 134, "video lane count")
+check(len(strict) == 128 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
@@ -85,7 +88,9 @@ check(set(models) == strict | hard | house
 # the nine fal lanes joined the per-second shelf too
 # (120 -> 129); Vidu Q1 and Kandinsky 6 Pro ride it with
 # their flat costs governing, like Vidu Q2.
-check(len(app.PER_SECOND_MODELS) == 129
+# Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
+# lane is a per-second lane too (129 -> 130).
+check(len(app.PER_SECOND_MODELS) == 130
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 90
@@ -169,7 +174,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 133 and len(config["image_models"]) == 91,
+check(len(config["models"]) == 134 and len(config["image_models"]) == 91,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

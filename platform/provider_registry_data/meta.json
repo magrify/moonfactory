@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 244,
+  "lanes_main": 245,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2832,6 +2832,17 @@
     "provider": "fal",
     "modes": [
      "image",
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "happywan_spicy",
+    "product": "happywan-spicy",
+    "provider": "spicyapi",
+    "modes": [
+     "image",
+     "reference",
      "text"
     ],
     "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"

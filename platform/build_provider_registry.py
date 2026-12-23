@@ -1021,6 +1021,40 @@ INTEGRATION_LANES = {
         "rates_cents": {"480p": 2.0, "720p": 2.0},
         "cost_shape_seconds": 10.0,
     },
+    # HappyWan Spicy (2026-12-22): the unrestricted
+    # HappyWan variant wired into the application on
+    # SpicyAPI from the supplier's own model page and per
+    # mode API pages, read 2026-12-22: $0.0663 / $0.1325 /
+    # $0.265 a second at 480p / 720p / 1080p in every mode,
+    # takes from 2 to 15 seconds, reference caps 7 images /
+    # 10 videos / 10 audios, native audio with a
+    # generate_audio switch. Payloads are
+    # PAYLOAD-UNVERIFIED and the lane sits in the
+    # application's UNPROVEN_LANES, so real submissions
+    # stay disabled until Jack authorizes them.
+    "happywan_spicy": {
+        "display_name": "HappyWan Spicy",
+        "category": "video",
+        "base_provider": "spicyapi",
+        "product": "happywan-spicy",
+        "modes": {
+            "text": "alibaba/happywan-spicy/text-to-video",
+            "image": "alibaba/happywan-spicy/image-to-video",
+            "reference": "alibaba/happywan-spicy/reference-to-video",
+        },
+        "duration_bounds": [2, 15],
+        "ref_caps": [7, 10, 10],
+        "audio": {"native_speech": True, "native_audio": True,
+                  "note": "HappyWan Spicy generates native "
+                          "dialogue, music and sound effects "
+                          "in the same pass (SpicyAPI's model "
+                          "page, read 2026-12-22); its schema "
+                          "carries a generate_audio switch, "
+                          "on by default"},
+        "rates_cents": {"480p": 6.63, "720p": 13.25,
+                        "1080p": 26.5},
+        "cost_shape_seconds": 10.0,
+    },
     # Catalog expansion wave 2 (2026-12-22): sixteen image
     # lanes wired into the application from fal's captured
     # endpoint schemas and prices (audit expansion harvest
