@@ -305,9 +305,20 @@ check(".mfx-hero .primary.generate { padding: 0 17px; }" not in SRC
       and ".mfx-hero .primary.generate { padding: 22px 17px 7px; }" not in SRC
       and ".mfx-hero .primary.generate { padding: 9px 15px; }" in SRC,
       "the narrow viewport padding strips the mfx cloud's label room")
-check("background-size: contain" in SRC
-      and ".mfx-hero .primary.generate { grid-column: 1 / -1; width: 100%; aspect-ratio: auto; height: 84px; min-height: 84px; background-size: contain; font-size: 1.025rem; }" in SRC,
-      "the phone width cloud is not sized by height (it would smear)")
+check("body:not(.mf-guest) .mfx-hero #toolbar .primary.generate { grid-column: 3;" in SRC
+      and "width: 128px; height: 84px; min-height: 84px;" in SRC
+      and "min-width: 0;" in SRC,
+      "the signed in phone cloud is not in the toolbar row's right column, "
+      "or its rule lost the guest exclusion that keeps its grid placement "
+      "off the guest cloud (Jack, 2026-12-23: centered to the right of "
+      "the model bar)")
+check("function phoneSwap()" in SRC
+      and "phoneSwap();" in SRC
+      and "case 'phonemore': phoneMoreSheet(); break;" in SRC
+      and "'source:Start', 'source:End', 'item:start', 'item:end'" in SRC,
+      "the signed in phone swap is not wired (Jack, 2026-12-23: the "
+      "settings bar takes Start and End's spot in the chips row and "
+      "Start and End move under More)")
 check(".mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }" in SRC
       and "padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;" in SRC,
       "the toolbar row cannot grow for the taller cloud button")

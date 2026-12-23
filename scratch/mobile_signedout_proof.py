@@ -720,8 +720,108 @@ const vis = async (page, sel) => {
     }
   if (gridBad.length) fail('signed in phone: Latest models grid broken: ' + gridBad.join(' ; '));
   ok('signed in phone: Latest models grid fits the phone, ' + grid.cards.length + ' cards in their tracks, no overlap, no clipped badges');
+  // The correction (Jack, 2026-12-23): the settings
+  // bar sits in the chips row, first in the row where
+  // Start and End sat, directly beside Characters;
+  // Start and End live under the row's More button; the
+  // bottom row keeps the + and the model bar with the
+  // Generate cloud centered to their right, no longer
+  // alone in empty card space under the bars.
+  const tb = await page.evaluate(() => {
+    const R = sel => { const el = document.querySelector(sel);
+      if (!el) return null; const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    const stripKids = [...document.querySelectorAll('#strip > button.mini')]
+      .map(b => b.dataset.action);
+    const held = [...document.querySelectorAll('#strip .mf-held-frames > button.mini')]
+      .map(b => b.dataset.action);
+    return { add: R('#toolbar .pill.add'), model: R('#toolbar .pill.model'),
+      toolbarSettings: R('#toolbar .pill.settings'),
+      stripSettings: R('#strip .pill.settings'),
+      chars: R('#strip > button.mini[data-action="edit:Characters"]'),
+      more: R('#strip > button.mini.more'),
+      gen: R('#toolbar .primary.generate'),
+      card: R('.mfx-hero .composer'), stripKids, held };
+  });
+  if (!tb.add || !tb.model || !tb.gen || !tb.card)
+    fail('signed in phone: toolbar piece missing: ' + JSON.stringify(tb));
+  if (tb.toolbarSettings)
+    fail('signed in phone: settings bar is still in the toolbar: ' + JSON.stringify(tb));
+  if (!tb.stripSettings || !tb.chars)
+    fail('signed in phone: settings bar or Characters chip missing from the chips row: ' + JSON.stringify(tb));
+  if (tb.stripSettings.x > tb.chars.x)
+    fail('signed in phone: settings bar is not beside Characters in Start and End\'s old spot: ' + JSON.stringify(tb));
+  if (tb.stripKids.includes('source:Start') || tb.stripKids.includes('source:End'))
+    fail('signed in phone: Start or End still sits in the chips row: ' + JSON.stringify(tb.stripKids));
+  if (!tb.more)
+    fail('signed in phone: the chips row has no More button: ' + JSON.stringify(tb));
+  if (!tb.held.includes('source:Start') || !tb.held.includes('source:End'))
+    fail('signed in phone: Start and End are not held under More: ' + JSON.stringify(tb.held));
+  if (tb.add.x >= tb.model.x)
+    fail('signed in phone: the + is not at the left of the model bar: ' + JSON.stringify(tb));
+  if (tb.gen.x < tb.model.x + tb.model.w + 3)
+    fail('signed in phone: Generate is not to the right of the model bar: ' + JSON.stringify(tb));
+  if (Math.abs((tb.gen.y + tb.gen.h / 2) - (tb.model.y + tb.model.h / 2)) > 5)
+    fail('signed in phone: Generate is not centered against the model bar: ' + JSON.stringify(tb));
+  if (tb.gen.x + tb.gen.w > tb.card.x + tb.card.w - 5
+      || tb.gen.y + tb.gen.h > tb.card.y + tb.card.h - 5
+      || tb.gen.w > tb.card.w * 0.6)
+    fail('signed in phone: Generate is not inside the card beside the model bar: ' + JSON.stringify(tb));
+  ok('signed in phone: settings bar in the chips row beside Characters, Start and End held under More, model bar '
+     + Math.round(tb.model.w) + 'x' + Math.round(tb.model.h) + ' with Generate '
+     + Math.round(tb.gen.w) + 'x' + Math.round(tb.gen.h) + ' centered to its right inside the card');
+  // The settings bar opens the editor on Output from
+  // its new home in the row (the same routing the
+  // guest phone pins above).
+  const edState2 = () => page.evaluate(() => {
+    const e = document.querySelector('#editor');
+    const tab = document.querySelector('#tooltabs button[aria-pressed="true"]');
+    return { open: !!(e && !e.hidden),
+      tab: tab ? tab.textContent.trim() : '',
+      fields: [...document.querySelectorAll('#values [data-field]')]
+        .map(x => x.dataset.field) };
+  });
+  await page.locator('#strip .pill.settings').first().click();
+  await page.waitForTimeout(900);
+  const ost2 = await edState2();
+  if (!ost2.open) fail('signed in phone: settings bar in the row did not open the editor');
+  if (ost2.tab !== 'Output')
+    fail('signed in phone: settings bar in the row opens the editor on ' + JSON.stringify(ost2.tab) + ', not Output');
+  if (!ost2.fields.includes('Shape') || !ost2.fields.includes('Size'))
+    fail('signed in phone: Output page lacks the output fields: ' + JSON.stringify(ost2.fields));
+  await page.locator('#editor [data-action="cancel"]').first().click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#mainCard'))
+    fail('signed in phone: Cancel did not bring the card back after Output');
+  ok('signed in phone: settings bar in the row opens the editor on Output (' + ost2.fields.join(', ') + ')');
+  // More opens Start and End, and each row fires its
+  // own control: the Start row opens the Add start
+  // frame sheet and the End row the Add end frame one.
+  for (const [label, title] of [['Start', 'Add start frame'], ['End', 'Add end frame']]) {
+    await page.locator('#strip > button.mini.more').first().click();
+    await page.waitForTimeout(700);
+    const rowCount = await page.locator('#sheetBody .guestrow').count();
+    if (rowCount < 2) fail('signed in phone: More sheet holds too few rows: ' + rowCount);
+    const row = page.locator('#sheetBody .guestrow', { hasText: label }).first();
+    await row.click();
+    await page.waitForTimeout(900);
+    const sheetText = await page.evaluate(() =>
+      document.querySelector('#sheet').textContent);
+    if (!sheetText.includes(title))
+      fail('signed in phone: the ' + label + ' row under More did not open "' + title + '": '
+        + sheetText.slice(0, 120));
+    if (!await page.locator('#sheetBody [data-action="browse"]').count())
+      fail('signed in phone: the ' + label + ' sheet has no Choose files row');
+    await page.screenshot({ path: SHOTS + '/mobile-signedin-more-' + label.toLowerCase() + '.png' });
+    await page.locator('#sheet [data-action="close"]').first().click();
+    await page.waitForTimeout(500);
+    ok('signed in phone: More holds Start and End; the ' + label + ' row opens "' + title + '"');
+  }
+  // The comparison shot shows the row from its head:
+  // the clicks above scrolled the strip to its tail.
+  await page.evaluate(() => { document.querySelector('#strip').scrollLeft = 0; });
+  await page.waitForTimeout(400);
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
-  ok('signed in phone: no guest class, no hamburger, daytime meadow backdrop over the whole hero, current composer look');
   // The Clip tab keeps the photo, undimmed (Jack,
   // 2026-12-22: the daytime standard covers Clip and
   // Clone too, and the tab dim no longer darkens it).
@@ -764,13 +864,20 @@ for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
     return { chip: R(document.querySelector('#strip > button.mini')),
       note: R(document.querySelector('#strip > .mini.note')),
       model: R(document.querySelector('#toolbar .pill.model')),
+      setpill: R(document.querySelector('#strip .pill.settings')),
       strip: R(document.querySelector('#strip')),
       card: R(document.querySelector('.mfx-hero .composer')) };
   });
   if (!M.chip || !M.note) fail(name + ' phone prompt-only: group chip or note missing: ' + JSON.stringify(M));
   if (M.chip.w < 40)
     fail(name + ' phone prompt-only: group chip starved to ' + M.chip.w + 'px wide');
-  const inset = signedIn ? M.strip.x : M.model.x;
+  // Signed in, the settings bar heads the row since
+  // Jack's 2026-12-23 correction, so the chip's inset
+  // is the spot right after it; the guest row keeps
+  // the model bar's inset.
+  const inset = signedIn
+    ? (M.setpill ? M.setpill.x + M.setpill.w + 5 : M.strip.x)
+    : M.model.x;
   if (Math.abs(M.chip.x - inset) > 2)
     fail(name + ' phone prompt-only: chip not at the content inset: chip x=' + M.chip.x + ' inset x=' + inset);
   if (M.note.x < M.card.x - 1 || M.note.right > M.card.right + 1)
