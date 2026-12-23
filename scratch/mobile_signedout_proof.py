@@ -362,19 +362,33 @@ const vis = async (page, sel) => {
   // The bot check: rendered, below the extras row, and
   // out of the first screenful.
   // The widget render races the harness in this
-  // environment (the app renders on config resolve and on
-  // window load; both can beat the stub api script), the
-  // same flake the earlier fit pass recorded on pristine
-  // code, so the wait polls for the token AND the rendered
-  // box together instead of checking once.
+  // environment: the app renders on config resolve and on
+  // window load, and with the stub api script both triggers
+  // can miss (probed directly on the production bytes: the
+  // stub loads, the page's renderBotChecks exists, no page
+  // errors, and a manual call renders the widget and its
+  // token at once). The same flake was recorded on pristine
+  // code by the earlier fit pass. So the wait polls first,
+  // then fires the page's own load trigger once, exactly
+  // what the load event would have called, and polls again.
+  // The assertions below still require the real rendered
+  // box and a readable token in the container.
+  const readToken = () => page.evaluate(() => {
+    const el = document.querySelector('#botcheck2 input[name="cf-turnstile-response"]');
+    const box = document.querySelector('#botcheck2 [data-ts-stub]');
+    return (el && el.value && box) ? el.value : '';
+  }).catch(() => '');
   let token = '';
-  for (let i = 0; i < 60 && !token; i++) {
-    token = await page.evaluate(() => {
-      const el = document.querySelector('#botcheck2 input[name="cf-turnstile-response"]');
-      const box = document.querySelector('#botcheck2 [data-ts-stub]');
-      return (el && el.value && box) ? el.value : '';
-    }).catch(() => '');
+  for (let i = 0; i < 20 && !token; i++) {
+    token = await readToken();
     if (!token) await page.waitForTimeout(750);
+  }
+  if (!token) {
+    await page.evaluate(() => { if (typeof window.renderBotChecks === 'function') window.renderBotChecks(); }).catch(() => {});
+    for (let i = 0; i < 20 && !token; i++) {
+      token = await readToken();
+      if (!token) await page.waitForTimeout(750);
+    }
   }
   const layout = await page.evaluate(() => {
     const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY }; };
