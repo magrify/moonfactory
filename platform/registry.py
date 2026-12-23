@@ -29,7 +29,8 @@ import controls
 import pricing
 
 ADAPTERS = {"fal": "fal_queue", "kie": "kie_tasks",
-            "runway": "runway_tasks"}
+            "runway": "runway_tasks",
+            "mistral": "mistral_speech"}
 
 # The attachment kinds the studio moves around, in the
 # plural spelling controls.py declares, with the singular
@@ -45,6 +46,7 @@ KIND_SINGULAR = {"images": "image", "videos": "video",
 # price, and translation returns four files at one price.
 _OUTPUTS = {
     "elevenlabs_v3": [{"kind": "audio"}],
+    "voxtral_mini_tts_31": [{"kind": "audio"}],
     "seed_audio_15": [{"kind": "audio"}],
     "seed_audio_10": [{"kind": "audio"}],
     "open_suno": [{"kind": "audio"}],
@@ -88,6 +90,8 @@ _OUTPUTS = {
 _META = {
     "elevenlabs_v3": {"lab": "ElevenLabs", "modes": ["audio"],
                       "categories": ["voice"]},
+    "voxtral_mini_tts_31": {"lab": "Mistral", "modes": ["audio"],
+                            "categories": ["voice"]},
     "seed_audio_15": {"lab": "ByteDance", "modes": ["audio"],
                       "categories": ["music", "voice",
                                      "sound_effects"]},
@@ -182,6 +186,12 @@ _LIMITS = {
 # not wired, named so a missing feature is never mistaken
 # for a provider limit.
 _KNOWN_GAPS = {
+    "voxtral_mini_tts_31": [
+        "Voice cloning from a short recording rides the "
+        "endpoint but needs a recording picker the speech "
+        "composer does not have yet",
+        "Custom pronunciation and watermarking ride the "
+        "endpoint and stay unwired this pass"],
     "seed_translation": [
         "Glossaries ride the endpoint but need a term list "
         "editor the studio does not have yet"],
@@ -283,7 +293,8 @@ WORKFLOWS = [
     {"id": "speak_text", "title": "Speak text",
      "modes": ["audio"], "category": "voice",
      "output_kind": "audio",
-     "models": ["elevenlabs_v3"], "suggest_when": []},
+     "models": ["elevenlabs_v3", "voxtral_mini_tts_31"],
+     "suggest_when": []},
     {"id": "voice_scene", "title": "Voice a scene",
      "modes": ["audio"], "category": "voice",
      "output_kind": "audio",

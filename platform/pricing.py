@@ -5368,6 +5368,21 @@ AUDIO_LANES = {
         "kind": "speech",
         "unit": "1000_characters", "raw_cents": 10.0,
     },
+    # Voxtral Mini TTS 3.1 (2026-12-22): Mistral direct is
+    # the only route (fal carries no Mistral models, checked
+    # 2026-12-22). Mistral's own pricing and release note
+    # price it at $13 per million characters, which is 1.3
+    # cents per thousand characters in this table's unit.
+    # The account holds no API key or subscription yet and
+    # funding never gates wiring, so the lane lists and
+    # quotes now and creates stay refused as unproven until
+    # a proof job Jack approves.
+    "voxtral_mini_tts_31": {
+        "label": "Voxtral Mini TTS 3.1", "provider": "mistral",
+        "endpoint": "voxtral-mini-tts-3-1",
+        "kind": "speech",
+        "unit": "1000_characters", "raw_cents": 1.3,
+    },
     "seed_audio_15": {
         "label": "Seed Audio 1.5", "provider": "fal",
         "endpoint": "bytedance/seed-audio-1.5/text-to-audio",

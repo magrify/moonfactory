@@ -1055,6 +1055,28 @@ INTEGRATION_LANES = {
                         "1080p": 26.5},
         "cost_shape_seconds": 10.0,
     },
+    # Voxtral Mini TTS 3.1 (2026-12-22): Mistral direct
+    # speech wired from Mistral's own docs and pricing page
+    # that day, $13 per million characters. The account
+    # holds no API subscription or key yet and funding never
+    # gates wiring, so the lane lists and quotes with
+    # creates refused as unproven until a proof job Jack
+    # approves. Payload is PAYLOAD-UNVERIFIED.
+    "voxtral_mini_tts_31": {
+        "display_name": "Voxtral Mini TTS 3.1",
+        "category": "audio",
+        "base_provider": "mistral",
+        "product": "voxtral-mini-tts-3-1",
+        "endpoint": "voxtral-mini-tts-3-1",
+        "modes": {"text": "voxtral-mini-tts-3-1"},
+        "duration_bounds": None,
+        "ref_caps": None,
+        "audio": None,
+        "unit_raw": ("1000_characters", 1.3),
+        "source": "platform/app.py + platform/pricing.py as "
+                  "wired 2026-12-22; Mistral docs and pricing "
+                  "read 2026-12-22",
+    },
     # Catalog expansion wave 2 (2026-12-22): sixteen image
     # lanes wired into the application from fal's captured
     # endpoint schemas and prices (audit expansion harvest
@@ -1474,7 +1496,26 @@ def add_integration_lanes(lanes):
             "fixture_override": None,
             "integration_lane": "2026-12-22",
         }
-        if spec.get("sizes"):
+        if spec.get("unit_raw"):
+            # Audio character lanes (2026-12-22): one code
+            # cost row on the audit's own audio convention,
+            # the raw price of one billing unit with the
+            # native per character formula preserved exactly,
+            # the same shape the frozen build carries for
+            # ElevenLabs v3.
+            unit, raw_cents = spec["unit_raw"]
+            key = "|".join(["main", lane_id, "", "", ""])
+            lanes["_code_costs"][key] = {
+                "cost_usd": round(raw_cents / 100.0, 6),
+                "basis": f"lane entry raw_cents ({unit})",
+                "product": spec["product"],
+                "dispatch_route":
+                    f"{spec['base_provider']}::{spec['endpoint']}",
+                "output_seconds": None,
+                "input_seconds": None,
+                "corrections_applied": True,
+            }
+        elif spec.get("sizes"):
             # Image lanes (catalog expansion wave 2,
             # 2026-12-22): per-image costs keyed by the sold
             # size, on the audit's own image convention (the

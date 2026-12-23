@@ -1235,6 +1235,61 @@ _SUNO_STEM_NAMES = tuple(
         "Koto", "Djembe", "Taiko", "Didgeridoo"))
 
 
+# The 43 preset voices on Mistral's own voices page (read
+# 2026-12-22). The value is the exact voice_id the speech
+# endpoint takes and the label names the voice, its
+# language and its gender in plain words.
+_VOXTRAL_VOICES = (
+    ("voice_478", "Sheila English US Female"), ("voice_447", "Margaret English US Female"),
+    ("voice_485", "Rob English US Male"), ("voice_3150", "James English US Male"),
+    ("voice_1787", "Mary English UK Female"), ("voice_1786", "Sky English UK Female"),
+    ("voice_1788", "David English UK Male"), ("voice_590", "Harriet English UK Female"),
+    ("voice_591", "Fred English UK Male"), ("voice_3149", "Hugo English UK Male"),
+    ("voice_3147", "Howard English UK Male"), ("voice_592", "Marie French Female"),
+    ("voice_3137", "Manon French Female"), ("voice_589", "Lea French Female"),
+    ("voice_3141", "Camille French Female"), ("voice_3159", "Julien French Male"),
+    ("voice_3161", "Baptiste French Male"), ("voice_483", "Elena Spanish Female"),
+    ("voice_481", "Heidi German Female"), ("voice_3158", "Jonas German Male"),
+    ("voice_482", "Lorenzo Italian Male"), ("voice_480", "Gabriela Portuguese Female"),
+    ("voice_479", "Maryam Arabic Female"), ("voice_3143", "Jordi Catalan Male"),
+    ("voice_3139", "Ananya Hindi Female"), ("voice_3153", "Himanshu Hindi Male"),
+    ("voice_3146", "Olivia Hungarian Female"), ("voice_3133", "Haruto Japanese Male"),
+    ("voice_3136", "Sung Korean Male"), ("voice_3135", "Jin Korean Male"),
+    ("voice_3145", "Lotte Dutch Female"), ("voice_3160", "Willem Dutch Male"),
+    ("voice_3157", "Wouter Dutch Flemish Male"), ("voice_3134", "Lars Norwegian Male"),
+    ("voice_3154", "Leon Polish Male"), ("voice_3155", "Irina Romanian Female"),
+    ("voice_3132", "Tatiana Russian Female"), ("voice_3156", "Dmitri Russian Male"),
+    ("voice_3138", "Oran Turkish Male"), ("voice_3140", "Taras Ukrainian Male"),
+    ("voice_3144", "Huong Vietnamese Female"), ("voice_3142", "Mei Chinese Female"),
+    ("voice_3162", "Ka Yan Cantonese Female"),
+)
+# The base language codes Mistral documents for forcing
+# the spoken language (its languages page, read
+# 2026-12-22). Regional codes are refused by the endpoint
+# in this field, and Luxembourgish and Urdu cannot be
+# forced, so neither rides here.
+_VOXTRAL_LANGUAGES = (
+    ("ar", "Arabic"), ("bg", "Bulgarian"),
+    ("yue", "Cantonese"), ("ca", "Catalan"),
+    ("zh", "Chinese"), ("hr", "Croatian"),
+    ("cs", "Czech"), ("da", "Danish"),
+    ("nl", "Dutch"), ("en", "English"),
+    ("fil", "Filipino"), ("fi", "Finnish"),
+    ("fr", "French"), ("de", "German"),
+    ("el", "Greek"), ("hi", "Hindi"),
+    ("hu", "Hungarian"), ("is", "Icelandic"),
+    ("id", "Indonesian"), ("it", "Italian"),
+    ("ja", "Japanese"), ("ko", "Korean"),
+    ("lv", "Latvian"), ("no", "Norwegian"),
+    ("pl", "Polish"), ("pt", "Portuguese"),
+    ("ro", "Romanian"), ("ru", "Russian"),
+    ("sk", "Slovak"), ("sl", "Slovenian"),
+    ("es", "Spanish"), ("sv", "Swedish"),
+    ("ta", "Tamil"), ("th", "Thai"),
+    ("tr", "Turkish"), ("uk", "Ukrainian"),
+    ("vi", "Vietnamese"),
+)
+
 AUDIO_CONTROLS = {
     "elevenlabs_v3": {"controls": (
         {"id": "voice", "type": "select", "label": "Voice",
@@ -1267,6 +1322,42 @@ AUDIO_CONTROLS = {
                      ("mp3_22050_32", "MP3 smallest")),
          "billing": {"kind": "included"},
          "submit": {"builder": "fal", "field": "output_format"}}),
+        "inputs": {}, "prompt_max": 5000},
+    # Voxtral Mini TTS 3.1 (2026-12-22): Mistral's speech
+    # endpoint fields from its own docs that day. Every
+    # request needs a voice, so the voice pick carries a
+    # default and always sends. Settings sit in alphabetical
+    # label order. Voice cloning from a recording, custom
+    # pronunciation and watermarking ride the endpoint too
+    # and stay unwired this pass, named as registry gaps.
+    "voxtral_mini_tts_31": {"controls": (
+        {"id": "expressiveness", "type": "number",
+         "label": "Expressiveness",
+         "help": "Higher follows your words and tags harder.",
+         "optional": True, "min": 1, "max": 4, "step": 0.1,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "mistral",
+                    "field": "expressiveness"}},
+        {"id": "response_format", "type": "select",
+         "label": "File type", "default": "mp3",
+         "send_default": True,
+         "options": (("mp3", "MP3"), ("wav", "WAV"),
+                     ("flac", "FLAC"), ("opus", "Opus"),
+                     ("pcm", "PCM")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "mistral",
+                    "field": "response_format"}},
+        {"id": "language", "type": "select",
+         "label": "Language", "optional": True,
+         "help": "Leave it open and the words decide.",
+         "options": _VOXTRAL_LANGUAGES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "mistral", "field": "language"}},
+        {"id": "voice", "type": "select", "label": "Voice",
+         "default": "voice_478", "send_default": True,
+         "options": _VOXTRAL_VOICES,
+         "billing": {"kind": "included"},
+         "submit": {"builder": "mistral", "field": "voice_id"}}),
         "inputs": {}, "prompt_max": 5000},
     # Seed Audio references (2026-12-19): fal's own schemas
     # for both endpoints take reference audio clips and one

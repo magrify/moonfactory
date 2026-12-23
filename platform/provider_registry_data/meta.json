@@ -29,7 +29,7 @@
    "account_quote": 46,
    "public_lead": 5391
   },
-  "lanes_main": 245,
+  "lanes_main": 246,
   "lanes_branch": 233,
   "framehush_channels": 14,
   "supplemental_routes": 5,
@@ -2846,6 +2846,15 @@
      "text"
     ],
     "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; fal docs read 2026-12-22"
+   },
+   {
+    "lane_id": "voxtral_mini_tts_31",
+    "product": "voxtral-mini-tts-3-1",
+    "provider": "mistral",
+    "modes": [
+     "text"
+    ],
+    "source": "platform/app.py + platform/pricing.py as wired 2026-12-22; Mistral docs and pricing read 2026-12-22"
    },
    {
     "lane_id": "ideogram_v3",

@@ -6331,6 +6331,7 @@ MODEL_TAGLINES = {
     "happywan": "Long clips with dialogue, music and sound in one pass.",
     "happywan_prime": "The faster HappyWan for long clips with sound.",
     "happywan_spicy": "HappyWan Spicy without the content filter. Adults only.",
+    "voxtral_mini_tts_31": "Mistral speech in 39 languages with 43 preset voices.",
     "flux31_video": "Black Forest Labs video with strong detail and steady motion.",
     "flux31_video_fast": "The fast FLUX 3.1 lane for quick drafts and finals.",
     "flux3_video": "The earlier FLUX video generation, sharp for short clips.",
@@ -7456,6 +7457,21 @@ UNPROVEN_3D_LANES = frozenset({
     "rodin25_text", "rodin25_image", "rodin25_fast",
 })
 
+# Unproven audio lanes (2026-12-22): Voxtral Mini TTS 3.1
+# is wired from Mistral's own docs and priced from its own
+# pricing page, listed and quotable, but no funded proof
+# job has verified the submit yet and the Mistral account
+# holds no API subscription or key. Funding never gates
+# wiring, so the lane ships now and create_audio_core
+# refuses it 503 before any charge while it stands here.
+# Emptying this set after a proof job Jack approves is the
+# one line authorization that opens it, and the dispatch
+# already reads MISTRAL_API_KEY from the secret store at
+# runtime, so the key landing needs no redeploy.
+UNPROVEN_AUDIO_LANES = frozenset({
+    "voxtral_mini_tts_31",
+})
+
 PER_SECOND_MODELS = (
     "wan3", "wan3_prime", "happywan", "happywan_prime", "happywan_spicy", "flux31_video", "flux31_video_fast",
     "flux3_video", "wan3_omni_ref", "ltx23", "framepack", "mischief1",
@@ -7797,6 +7813,7 @@ PROVIDER_KEY_ENV = {
     "framehush": "FRAMEHUSH_API_KEY",
     "unifically": "UNIFICALLY_API_KEY",
     "youart": "YOUART_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
 }
 # Per-resolution route overrides: a lane whose cheapest route
 # is a different supplier at some resolutions than at others
@@ -30545,6 +30562,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
         prompt, lyrics, refs = _audio_params(body, lane_id)
         _audio_require_refs(lane_id, refs)
         lane = pricing.AUDIO_LANES[lane_id]
+        if lane_id in UNPROVEN_AUDIO_LANES:
+            raise HTTPException(
+                status_code=503,
+                detail="This model is not open for jobs yet.")
+        if lane["provider"] == "mistral" and not os.environ.get(
+                PROVIDER_KEY_ENV["mistral"]):
+            # The key lands in the secret store when Jack
+            # activates the Mistral API subscription. Until
+            # then a create refuses cleanly before any
+            # charge, and the same check at dispatch covers
+            # a key removed mid flight.
+            raise HTTPException(
+                status_code=503,
+                detail="This model is not open for jobs yet.")
         if prompt:
             enforce_prompt_gate(user, lane_id, ip, prompt)
         if lyrics:
@@ -31273,6 +31304,42 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if not task_id:
                 raise RuntimeError("audio submit returned no task id")
             job["provider_task_id"] = task_id
+        elif provider == "mistral":
+            # Mistral speech (its own docs, read 2026-12-22):
+            # one synchronous POST to /v1/audio/speech with
+            # model, input and voice_id, and the finished
+            # audio comes back base64 in audio_data in the
+            # same answer. There is no poll, so the settle
+            # runs here from the decoded bytes. The key is
+            # read from the secret store bindings at runtime
+            # and a missing key refuses before any call. The
+            # shape stays PAYLOAD-UNVERIFIED until a funded
+            # proof job runs it.
+            if not os.environ.get(PROVIDER_KEY_ENV["mistral"]):
+                raise RuntimeError("mistral key is not configured")
+            payload = {"model": endpoint, "input": prompt}
+            controls.apply_controls(
+                payload, "audio", job["audio_model"], picked,
+                "mistral")
+            resp = requests.post(
+                "https://api.mistral.ai/v1/audio/speech",
+                headers=_api_headers("mistral"),
+                json=payload,
+                timeout=180)
+            if resp.status_code != 200:
+                raise RuntimeError(
+                    f"audio submit http {resp.status_code}")
+            audio_data = (resp.json() or {}).get("audio_data")
+            if not audio_data:
+                raise RuntimeError("audio submit returned no audio")
+            try:
+                blob = base64.b64decode(audio_data, validate=True)
+            except Exception:
+                raise RuntimeError("audio submit returned bad audio")
+            if not blob:
+                raise RuntimeError("audio submit returned no audio")
+            _settle_provider_audio(job, "", audio_bytes=blob)
+            return
         else:
             raise RuntimeError("audio route is not configured")
         jobs[job["id"]] = job
@@ -31284,10 +31351,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         else MP3."""
         picked = job.get("controls") or {}
         fmt = picked.get("output_format") or picked.get("format") \
-            or picked.get("audio_format") or ""
+            or picked.get("audio_format") \
+            or picked.get("response_format") or ""
         if fmt.startswith("mp3"):
             return "mp3"
-        if fmt in ("wav", "flac", "ogg_opus", "pcm", "aac"):
+        if fmt in ("wav", "flac", "ogg_opus", "pcm", "aac", "opus"):
             return {"ogg_opus": "ogg"}.get(fmt, fmt)
         tail = (url or "").split("?", 1)[0].rsplit(".", 1)
         if len(tail) == 2 and tail[1].lower() in (
@@ -31313,7 +31381,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return 0.0
 
     def _settle_provider_audio(job: dict, audio_url: str,
-                               headers=None, extra_files=None):
+                               headers=None, extra_files=None,
+                               audio_bytes=None):
         """Download a finished audio job onto the Volume and
         settle it. The balance moved at submit: a fixed price
         lane only books its raw cost, and an output second lane
@@ -31333,8 +31402,11 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # The provider address of the main file stays on the
         # job: a chain step that builds on this job binds to
         # it, so the next step starts from the delivered
-        # result with no re upload.
-        job["provider_result_url"] = audio_url
+        # result with no re upload. A synchronous provider
+        # (Mistral speech) hands the bytes over directly and
+        # has no address to keep.
+        if audio_url:
+            job["provider_result_url"] = audio_url
         extra_blobs = []
         for extra in extra_files or []:
             got = requests.get(extra["url"], timeout=120,
@@ -31352,6 +31424,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 if got.status_code != 200:
                     raise RuntimeError("finished audio download failed")
                 parts.append((one_url, got.content))
+        elif audio_bytes is not None:
+            resp = None
         else:
             resp = requests.get(audio_url, timeout=120,
                                 headers=headers)
@@ -31391,8 +31465,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
             else:
                 ext = _audio_ext(job, audio_url)
                 out_path = FILES_DIR / f"{job['id']}.{ext}"
-                out_path.write_bytes(resp.content)
-                delivered = len(resp.content)
+                blob = audio_bytes if audio_bytes is not None \
+                    else resp.content
+                out_path.write_bytes(blob)
+                delivered = len(blob)
             if extra_blobs:
                 landed = []
                 for extra, blob in extra_blobs:
@@ -42347,6 +42423,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return "happyhorse"
         if mid.startswith("happywan"):
             return "happywan"
+        if mid.startswith("voxtral"):
+            return "mistral"
         if mid.startswith("vidra"):
             return "vidra"
         if mid.startswith("magi"):
@@ -58951,6 +59029,7 @@ if ('serviceWorker' in navigator) {
     if (p('krea')) return 'krea';
     if (p('sdxl')) return 'stability';
     if (p('elevenlabs')) return 'elevenlabs';
+    if (p('voxtral')) return 'mistral';
     if (p('open_suno') || p('suno_')) return 'suno';
     if (p('sonilo')) return 'sonilo';
     if (p('vidlab') || id === 'ugc_image1') return 'vidlab';
@@ -61051,7 +61130,8 @@ const TASK_ORDER = ['make_song', 'score_scene', 'chain_song_cover',
   'add_vocals', 'add_instrumental', 'mashup_songs', 'split_stems',
   'chain_split_extend'];
 const AUDIO_ORDER = ['seed_audio_15', 'seed_audio_10', 'open_suno',
-  'minimax_music2', 'elevenlabs_v3', 'runway_sts', 'seed_dubbing',
+  'minimax_music2', 'elevenlabs_v3', 'voxtral_mini_tts_31',
+  'runway_sts', 'seed_dubbing',
   'seed_translation', 'sonilo_sfx', 'sonilo_sfx_video',
   'sonilo_music_video', 'sonilo_text_sfx', 'suno_cover',
   'suno_extend_upload', 'suno_add_vocals', 'suno_add_instrumental',
@@ -61062,6 +61142,7 @@ const AUDIO_ORDER = ['seed_audio_15', 'seed_audio_10', 'open_suno',
 // so no production setting is ever dropped.
 const AUDIO_GROUPS = {
   elevenlabs_v3: { Voice: ['voice', 'language_code', 'stability', 'apply_text_normalization'] },
+  voxtral_mini_tts_31: { Voice: ['voice', 'language', 'expressiveness'] },
   runway_sts: { Voice: ['voice', 'remove_background_noise'] },
   seed_audio_15: { Voice: ['speed', 'volume', 'pitch'] },
   seed_audio_10: { Voice: ['speed', 'volume', 'pitch'] },

@@ -87,7 +87,10 @@ LANES = pricing.AUDIO_LANES
 # Audio dubbing, translation and stem separation, and the
 # WAV conversion utility. The thirteen original lanes are
 # unchanged in name, route and price.
-check(set(LANES) == {"elevenlabs_v3", "seed_audio_15",
+# Voxtral supersession (2026-12-22): Mistral direct speech
+# joins the shelf as its own lane, quotable and unproven.
+check(set(LANES) == {"elevenlabs_v3", "voxtral_mini_tts_31",
+                     "seed_audio_15",
                      "seed_audio_10", "open_suno",
                      "minimax_music2", "suno_cover",
                      "suno_extend_upload", "suno_add_vocals",
@@ -103,6 +106,9 @@ EXPECTED = {
     "elevenlabs_v3": ("ElevenLabs v3", "fal",
                       "fal-ai/elevenlabs/tts/eleven-v3",
                       "1000_characters", 10.0),
+    "voxtral_mini_tts_31": ("Voxtral Mini TTS 3.1", "mistral",
+                      "voxtral-mini-tts-3-1",
+                      "1000_characters", 1.3),
     "seed_audio_15": ("Seed Audio 1.5", "fal",
                       "bytedance/seed-audio-1.5/text-to-audio",
                       "output_second", 0.25),
@@ -507,6 +513,7 @@ ns = {
         "files": ("data:text/", "data:application/"),
     },
     "KIE_BASE": "https://api.kie.ai",
+    "PROVIDER_KEY_ENV": {"mistral": "MISTRAL_API_KEY"},
     "FILES_DIR": TMP,
     "_fal_headers": lambda: {"Authorization": "Key test"},
     "_api_headers": lambda provider: {"Authorization": "Bearer test"},
