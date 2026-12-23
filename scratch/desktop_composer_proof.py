@@ -236,7 +236,7 @@ function checkNew(tag, G) {
   if (!/d6c6ff/i.test(G.genBg) || !/b89dff/i.test(G.genBg)) {
     fail(tag + ': Generate lost the desktop lavender gradient cloud: ' + G.genBg.slice(0, 120));
   }
-  if (/cloud-guest-v3\.svg/.test(G.genBg)) {
+  if (/cloud-guest-v4\.svg/.test(G.genBg)) {
     fail(tag + ': Generate took the guest flat white cloud on desktop');
   }
   if (G.moonVisible) fail(tag + ': guest moon watermark leaked onto desktop');
@@ -343,7 +343,7 @@ for (const [tag, w, signedIn] of [
     const cs = getComputedStyle(el);
     return cs.backgroundImage;
   });
-  if (!/cloud-guest-v3\.svg/.test(cloud)) fail('guest phone cloud changed: ' + cloud.slice(0, 100));
+  if (!/cloud-guest-v4\.svg/.test(cloud)) fail('guest phone cloud changed: ' + cloud.slice(0, 100));
   if (errs.length) fail('phone page errors: ' + errs.join(' ; '));
   await page.close();
   ok('guest phone unchanged');

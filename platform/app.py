@@ -14859,6 +14859,7 @@ def api():
                  "cloud-guest.svg": "image/svg+xml",
                  "cloud-guest-v2.svg": "image/svg+xml",
                  "cloud-guest-v3.svg": "image/svg+xml",
+                 "cloud-guest-v4.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -46643,13 +46644,17 @@ _CSS = """
        layer itself is offset up by 17.7svh, 15 percent
        of its 118svh height (Jack, 2026-12-22: move the
        photo up by 15 percent), so the meadow rises
-       higher behind the composer; the fade to the page
+       higher behind the composer; the photo then moved
+       back down by 4 percent of the layer height
+       (Jack, 2026-12-22: move mobile background photo
+       down 4 percent), landing at top:-12.98svh, an
+       11 percent upward offset; the fade to the page
        color is painted on the same layer, so it moves
        with the photo and no gap or seam opens. The
        faint moon watermark that rode on top of the
        photo is gone (same order): the only moon left
        is the crescent inside the photo itself. */
-    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-17.7svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
+    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
     body.mf-guest header{padding-right:52px}
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
@@ -61305,7 +61310,7 @@ if ('serviceWorker' in navigator) {
    correction to the reference's glossy pale pink
    lavender: "do white cloud not glossy pale but this
    exact shape", the white cloud of his earlier mockup
-   pair), cloud-guest-v3.svg at card width with its own
+   pair), cloud-guest-v4.svg at card width with its own
    proportions (the versioned file name exists only to
    defeat stale edge and browser caches of the
    earlier artwork at the old URLs, Jack 2026-12-22).
@@ -61317,8 +61322,26 @@ if ('serviceWorker' in navigator) {
    looking fix it"), so v3 fits curves to the same
    pixels (silhouette IoU 0.996 against the
    reference mask) and regenerates the navy backing
-   from the smoothed outline. The cloud artwork is traced from the
-   reference's own pixels (Jack, 2026-12-22: "you havent
+   from the smoothed outline. The v4 artwork keeps
+   the v3 letterforms, sparkle pair and backing
+   system, but its outline is not traced at all:
+   two tracing passes hit the limit of the small
+   reference crop, and the potrace fit followed the
+   low resolution silhouette's wobble (Jack,
+   2026-12-22: "this still looks terrible can you
+   see the edges"), so the v4 outline is a set of
+   designed clean Bezier curves fitted to the
+   reference's landmarks (the hump sequence along
+   the top, the scalloped bottom, the tapered
+   tips), with the reference's ragged right tip
+   replaced by a clean tapered arc. Silhouette IoU
+   0.992 against the reference mask in a real
+   render; the small delta against v3's figure is
+   the pixel noise being rounded away, which is
+   the point of the pass. The navy backing is
+   regenerated from the new outline by the same
+   R=8 erosion. The original artwork was traced from
+   the reference's own pixels (Jack, 2026-12-22: "you havent
    acheived this cloud buttons exact shape. required."):
    the silhouette is the reference cloud's outline and
    the word Generate with its sparkle pair is knocked
@@ -61331,7 +61354,7 @@ if ('serviceWorker' in navigator) {
    bright scene, so the letters showed the scene and the
    cloud read as a blank blob), so the artwork carries
    a backing in the card's deep navy (#171b39) behind
-   the cloud, inset from the traced outline by erosion:
+   the cloud, inset from the outline by erosion:
    it can only show through the letter holes, and the
    word reads solid navy the way it reads in the
    reference, where the cloud sits on the navy card.
@@ -61404,7 +61427,7 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
   body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 763 / 136; margin: 0; z-index: 5;
-    background: url(/cinematic/cloud-guest-v3.svg) center / 100% 100% no-repeat;
+    background: url(/cinematic/cloud-guest-v4.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }

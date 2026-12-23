@@ -244,9 +244,9 @@ const vis = async (page, sel) => {
 
   const skyBox = await box(page, '.mf-sky');
   if (!skyBox) fail('guest phone: sky layer has no box');
-  if (!(skyBox.y < -0.15 * 844 && skyBox.y > -0.20 * 844))
-    fail('guest phone: backdrop is not shifted up by 15 percent of its height: ' + JSON.stringify(skyBox));
-  ok('guest phone: backdrop layer sits 15 percent higher ' + JSON.stringify(skyBox));
+  if (!(skyBox.y < -0.115 * 844 && skyBox.y > -0.145 * 844))
+    fail('guest phone: backdrop is not at its offset (raised 11 percent of its height after the 4 percent move down): ' + JSON.stringify(skyBox));
+  ok('guest phone: backdrop layer sits at its offset, raised 11 percent of its height after the 4 percent move down ' + JSON.stringify(skyBox));
 
   const cardCs = await page.evaluate(() => {
     const cs = getComputedStyle(document.querySelector('.mfx-hero .composer'));
@@ -272,10 +272,10 @@ const vis = async (page, sel) => {
     fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
   const cloudBg = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#toolbar .primary.generate')).backgroundImage);
-  if (!/cloud-guest-v3\.svg/.test(cloudBg))
+  if (!/cloud-guest-v4\.svg/.test(cloudBg))
     fail('guest phone: cloud is not the white reference artwork: ' + cloudBg);
   const cloudFill = await page.evaluate(async () => {
-    const t = await (await fetch('/cinematic/cloud-guest-v3.svg')).text();
+    const t = await (await fetch('/cinematic/cloud-guest-v4.svg')).text();
     return t.includes('fill="#ffffff"') && !/linearGradient|radialGradient/.test(t);
   });
   if (!cloudFill)

@@ -704,10 +704,11 @@ check("body.mf-guest #nav-pricing-badge{top:-7px;left:auto;"
       "right:10px;transform:none" in SRC,
       "the badge does not sit straight on the Get started "
       "button's top corner in the guest phone scope")
-check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-17.7svh"
+check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh"
       in SRC and "url(/cinematic/day-sky-v2.webp)" in SRC,
       "the guest phone backdrop is not the daytime sky scene, "
-      "or lost its 15 percent upward shift")
+      "or lost its offset (photo raised 11 percent of the "
+      "layer height after the 4 percent move down)")
 check('"day-sky-v2.webp": "image/webp"' in SRC
       and (ROOT / "platform" / "cinematic" / "day-sky-v2.webp").exists(),
       "the daytime sky artwork is not served by the "
@@ -721,14 +722,14 @@ check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 0; right: 0;" in SRC
       and "top: calc(100% + 18px)" in SRC
       and "aspect-ratio: 763 / 136" in SRC
-      and "url(/cinematic/cloud-guest-v3.svg)" in SRC,
+      and "url(/cinematic/cloud-guest-v4.svg)" in SRC,
       "the Generate cloud is not the reference's shape "
       "in flat white at card width with its artwork "
       "proportions kept in the guest phone scope")
-check('"cloud-guest-v3.svg": "image/svg+xml"' in SRC
-      and (ROOT / "platform" / "cinematic" / "cloud-guest-v3.svg").exists()
+check('"cloud-guest-v4.svg": "image/svg+xml"' in SRC
+      and (ROOT / "platform" / "cinematic" / "cloud-guest-v4.svg").exists()
       and 'fill="#ffffff"' in (ROOT / "platform" / "cinematic"
-      / "cloud-guest-v3.svg").read_text(),
+      / "cloud-guest-v4.svg").read_text(),
       "the white guest cloud artwork is not served by "
       "the cinematic route, the file is missing, or the "
       "cloud is not flat white")
