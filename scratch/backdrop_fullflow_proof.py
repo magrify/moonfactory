@@ -1,8 +1,9 @@
 """Full flow proof for the guest phone backdrop
 (Jack, 2026-12-22): the daytime photo covers the
 whole hero flow with no empty black band, the lower
-hero is pulled up tight (the stacked 15 percent
-moves halved), and the Generate cloud is 14 percent
+hero sits on fixed spacing that cannot stretch with
+the window height (the stacked percent moves are
+gone), and the Generate cloud is 14 percent
 skinnier, centered, 4 percent of the card width
 below the card.
 
@@ -141,8 +142,8 @@ for (const w of [390, 360, 430]) {
     fail(w + ': cloud is not centered on the card: ' + JSON.stringify(m));
   if (Math.abs((m.cloud.top - m.composer.bottom) - (1 + 0.04 * m.composer.width)) > 2.5)
     fail(w + ': cloud gap is not 1px plus 4 percent of the card width: ' + JSON.stringify(m));
-  if (Math.abs((m.bot.top - m.extras.bottom) - 8.85 * m.ih / 100) > 3)
-    fail(w + ': pills to bot check gap is not 7.5 percent of the hero height: ' + JSON.stringify(m));
+  if (Math.abs((m.bot.top - m.extras.bottom) - 16) > 3)
+    fail(w + ': pills to bot check gap is not a fixed 16px: ' + JSON.stringify(m));
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(400);
   await page.screenshot({ path: SHOTS + '/fullflow-' + w + '.png', fullPage: true });

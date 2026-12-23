@@ -61578,14 +61578,26 @@ if ('serviceWorker' in navigator) {
      margin top. The stacked 15 percent moves then
      overshot and spread the lower hero across a tall
      void (Jack, 2026-12-22: "dint need this much
-     spacing"), so the block's move is halved to
+     spacing"), so the block's move was halved to
      7.5 percent of the hero height (8.85svh of the
-     118svh hero) and the rows below follow in flow:
-     the stack reads as one compact group again. The
-     first term of the margin is the space the cloud
-     itself takes above this row, at its skinnier
-     86 percent width (291.54 is 339 x 0.86). */
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 26px + 8.85svh); }
+     118svh hero). Even halved, a viewport height term
+     keeps growing with the window: on the tall narrow
+     window of his desktop screenshot (Jack, 2026-12-22:
+     "remove these big spaces") each svh margin
+     ballooned to about 128px and the stack stretched
+     across the tall black page again. The height term
+     is gone: the margin is now the cloud's own
+     clearance plus a fixed step at every window
+     height, so the stack hugs the composer and any
+     extra window height falls below the fine print
+     as backdrop. The first term of the margin is the
+     space the cloud itself takes above this row, at
+     its skinnier 86 percent width (291.54 is
+     339 x 0.86); the fixed 40px term leaves about
+     16px of air under the cloud once the cloud's
+     own top offset is counted, the same compact
+     step the rows below use. */
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 40px); }
   /* The Surprise me and Make a movie pills carry the
      composer card's own navy, not a black fill (Jack,
      2026-12-22): the same gradient as the guest card
@@ -61600,11 +61612,17 @@ if ('serviceWorker' in navigator) {
      that let the widget ride up against the pills.
      That gap overshot with the rest of the stacked
      15 percent moves (Jack, 2026-12-22: "dint need
-     this much spacing"), so it is halved to
-     7.5 percent of the hero height (8.85svh): real
-     breathing room above the widget, no void. The
-     widget itself is untouched, only its place. */
-  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 8.85svh; }
+     this much spacing"), so it was halved to
+     7.5 percent of the hero height (8.85svh). The
+     svh term still stretched with the window: on a
+     tall window it alone put about 128px of black
+     above the widget (Jack, 2026-12-22, on his
+     desktop screenshot: "remove these big spaces").
+     The gap is now a fixed 16px, the same compact
+     step the desktop stack uses above the widget,
+     at every window height. The widget itself is
+     untouched, only its place. */
+  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 16px; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
   body.mf-guest .mfx-hero #job-msg { order: 6; }
 }

@@ -30,7 +30,11 @@ at the content inset with the no input note beside it,
 never starved to its padding) and the desktop bot
 check spacing (the under composer stack stays compact,
 a modest gap between the card and the widget, never a
-giant empty black stretch).
+giant empty black stretch). A tall window pass
+measures the whole under composer stack at 900 and
+1450 tall windows (960 and 1440 wide, signed in and
+out) and asserts no gap leaves the compact range or
+grows with the window height.
 
 Run:  python3 scratch/desktop_composer_proof.py --label before
       python3 scratch/desktop_composer_proof.py --label after --expect new
@@ -423,6 +427,60 @@ for (const [tag, w, signedIn] of [
   await shot(page, 'desktop-first-screen-botgap.png');
   if (errs.length) fail('prompt-only page errors: ' + errs.join(' ; '));
   await page.close();
+}
+
+// Tall window pass (Jack, 2026-12-22, on his desktop
+// screenshot: "remove these big spaces"): at desktop
+// widths the under composer stack must stay a compact
+// group at ANY window height. Each gap between the
+// card, the bot check container, the extras row and
+// the fine print is measured at a 900px and a 1450px
+// tall window, at 960 and 1440 wide, signed in and
+// signed out: every gap must sit in the compact
+// 0 to 40px range and must not grow with the height.
+// (The stretch his screenshot caught lived in the
+// narrow guest scope's viewport height margins; this
+// pass keeps the desktop stack pinned against the
+// same failure.)
+{
+  const stackGaps = async (w, h, signedIn) => {
+    const page = await browser.newPage({ viewport: { width: w, height: h } });
+    const errs = await wire(page, signedIn);
+    await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#toolbar .primary.generate', { timeout: 30000 });
+    await page.waitForTimeout(900);
+    const M = await page.evaluate(() => {
+      const R = sel => { const el = document.querySelector(sel);
+        if (!el) return null; const r = el.getBoundingClientRect();
+        return { y: r.y + window.scrollY, h: r.height }; };
+      return { card: R('.mfx-hero .composer'), bot: R('.mfx-botchecks'),
+        extras: R('.mfx-hero .extras'), value: R('#value-strip') };
+    });
+    if (errs.length) fail('tall ' + w + 'x' + h + ' page errors: ' + errs.join(' ; '));
+    await page.close();
+    if (!M.card || !M.bot || !M.extras || !M.value)
+      fail('tall ' + w + 'x' + h + ': stack row missing: ' + JSON.stringify(M));
+    return {
+      cardToBot: M.bot.y - (M.card.y + M.card.h),
+      botToExtras: M.extras.y - (M.bot.y + M.bot.h),
+      extrasToValue: M.value.y - (M.extras.y + M.extras.h),
+    };
+  };
+  for (const [w, signedIn] of [[960, true], [960, false], [1440, true], [1440, false]]) {
+    const tag = 'tall ' + w + (signedIn ? ' signed-in' : ' guest');
+    const short = await stackGaps(w, 900, signedIn);
+    const tall = await stackGaps(w, 1450, signedIn);
+    for (const k of Object.keys(short)) {
+      if (tall[k] < 0 || tall[k] > 40)
+        fail(tag + ': ' + k + ' gap is ' + Math.round(tall[k]) + 'px at 1450 tall, outside the compact range');
+      if (Math.abs(tall[k] - short[k]) > 2)
+        fail(tag + ': ' + k + ' gap grows with window height: ' + Math.round(short[k])
+          + 'px at 900 tall, ' + Math.round(tall[k]) + 'px at 1450 tall');
+    }
+    ok(tag + ': stack gaps compact and height proof (card to bot '
+      + Math.round(tall.cardToBot) + 'px, bot to extras ' + Math.round(tall.botToExtras)
+      + 'px, extras to fine print ' + Math.round(tall.extrasToValue) + 'px at 1450 tall)');
+  }
 }
 
 // Guest phone sanity: the mobile scope must be untouched.

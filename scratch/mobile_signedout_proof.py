@@ -456,25 +456,31 @@ const vis = async (page, sel) => {
   if (!layout.bot || !layout.extras) fail('guest phone: bot check or extras row missing');
   if (!(layout.bot.top >= layout.extras.bottom - 2))
     fail('guest phone: bot check is not below the extras row: ' + JSON.stringify(layout));
-  if (!(layout.bot.top >= 844))
-    fail('guest phone: bot check still inside the first screenful: top=' + layout.bot.top);
+  // The stack hugs the composer now (Jack, 2026-12-22:
+  // "remove these big spaces"): the viewport height
+  // margins that pushed the bot check below the first
+  // screenful are gone, so on a 390 by 844 phone the
+  // widget lands inside the first screenful again.
+  if (!(layout.bot.top < 844))
+    fail('guest phone: bot check is stretched out of the first screenful: top=' + layout.bot.top);
   // The gap between the pills row and the bot check is
-  // 7.5 percent of the hero height (Jack, 2026-12-22):
-  // the stacked 15 percent moves (17.7svh here)
-  // overshot and spread the lower hero across a void,
-  // so the gap was halved to 8.85svh of the 118svh
-  // hero. The fine print stays under the bot check.
+  // a fixed 16px (Jack, 2026-12-22): it was 15 percent
+  // of the hero height, then halved to 7.5 percent
+  // (8.85svh), but a viewport height term grows with
+  // the window and stretched to about 128px on his
+  // tall desktop window. Fixed px cannot stretch.
+  // The fine print stays under the bot check.
   const botGap = layout.bot.top - layout.extras.bottom;
-  const wantBotGap = 8.85 * layout.ih / 100;
+  const wantBotGap = 16;
   if (Math.abs(botGap - wantBotGap) > 3)
-    fail('guest phone: gap between the pills row and the bot check is not 7.5 percent of the hero height: gap='
+    fail('guest phone: gap between the pills row and the bot check is not a fixed 16px: gap='
       + botGap + ' want=' + wantBotGap + ' ' + JSON.stringify(layout));
   if (!layout.value || !(layout.value.top >= layout.bot.bottom - 2))
     fail('guest phone: fine print is not under the bot check: ' + JSON.stringify(layout));
   if (!token) fail('guest phone: bot check produced no token in its new position');
   ok('guest phone: bot check renders below the extras row at y=' + Math.round(layout.bot.top)
      + ' (first screenful ends at 844), the gap above it is ' + botGap.toFixed(1)
-     + 'px (7.5 percent of the hero height), the fine print sits under it at y='
+     + 'px (fixed, no viewport height term), the fine print sits under it at y='
      + Math.round(layout.value.top) + ', and its token reads back, len=' + token.length);
 
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -763,7 +769,7 @@ for (const w of [360, 430]) {
   if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
   // The cloud's 4 percent move and centering, and the
   // under cloud block's flow (pills, bot check with its
-  // 7.5 percent of hero gap, fine print), at this width.
+  // fixed 16px gap, fine print), at this width.
   if (Math.abs(m.gap - (1 + 0.04 * m.composerW)) > 2.5)
     fail('guest ' + w + ': cloud did not move down 4 percent of the card width: ' + JSON.stringify(m));
   if (m.offCenter > 1.5) fail('guest ' + w + ': cloud is not centered under the card: ' + JSON.stringify(m));
@@ -771,8 +777,8 @@ for (const w of [360, 430]) {
     fail('guest ' + w + ': the block under the cloud is missing a row: ' + JSON.stringify(m));
   if (!(m.extras.top >= m.cloudBottom - 2))
     fail('guest ' + w + ': pills row overlaps the cloud: ' + JSON.stringify(m));
-  if (Math.abs((m.bot.top - m.extras.bottom) - 8.85 * m.ih / 100) > 3)
-    fail('guest ' + w + ': gap between the pills row and the bot check is not 7.5 percent of the hero height: ' + JSON.stringify(m));
+  if (Math.abs((m.bot.top - m.extras.bottom) - 16) > 3)
+    fail('guest ' + w + ': gap between the pills row and the bot check is not a fixed 16px: ' + JSON.stringify(m));
   if (!(m.value.top >= m.bot.top - 2))
     fail('guest ' + w + ': fine print is not under the bot check: ' + JSON.stringify(m));
   if (!m.sky || !m.hero || !(m.sky.bottom >= m.hero.bottom - 2 && m.sky.bottom <= m.hero.bottom + 8))

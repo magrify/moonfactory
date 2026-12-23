@@ -825,16 +825,18 @@ check("body.mf-guest #nav-get-started{background:"
       "Get started is not the reference's pale lavender "
       "pill with dark navy text in the guest phone scope")
 check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
-      and "291.54 / 1825 + 26px + 8.85svh" in SRC
+      and "291.54 / 1825 + 40px)" in SRC
+      and "+ 8.85svh" not in SRC
+      and "margin-top: 8.85svh" not in SRC
       and "body.mf-guest .mfx-hero .mfx-botchecks "
-      "{ order: 4; margin-top: 8.85svh; }" in SRC,
+      "{ order: 4; margin-top: 16px; }" in SRC,
       "the block under the cloud does not sit below "
       "the Surprise me row in the guest phone scope "
-      "pulled up tight (7.5 percent of the hero "
-      "height), or the bot check gap is not 7.5 "
-      "percent of the hero height (Jack, 2026-12-22: "
-      "the stacked 15 percent moves overshot; "
-      "tighten the lower hero)")
+      "on fixed spacing, or the bot check gap is not "
+      "a fixed 16px (Jack, 2026-12-22: the svh "
+      "margins stretched with his tall desktop "
+      "window into giant black gaps; 'remove these "
+      "big spaces')")
 
 if failures:
     print("FAILURES:", len(failures))
