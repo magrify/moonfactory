@@ -60979,10 +60979,19 @@ if ('serviceWorker' in navigator) {
    the silhouette is the reference cloud's outline and
    the word Generate with its sparkle pair is knocked
    out of the fill (his follow up: white with transparent
-   text font color), so the backdrop shows through the
-   letterforms and the button's own label and stars ride
+   text font color), and the button's own label and stars ride
    invisible on top (color: transparent in the rule
-   below) while staying the accessible name. The pale
+   below) while staying the accessible name. The plain
+   knockout washed out on the real page (Jack's own
+   screenshot: the button hangs below the card over the
+   bright scene, so the letters showed the scene and the
+   cloud read as a blank blob), so the artwork carries
+   a backing in the card's deep navy (#171b39) behind
+   the cloud, inset from the traced outline by erosion:
+   it can only show through the letter holes, and the
+   word reads solid navy the way it reads in the
+   reference, where the cloud sits on the navy card.
+   The pale
    lavender sparkle stays baked in at the reference's
    right hand spot. The 5 FREE CLIPS badge stays on Get
    started, the bot check stays below the Surprise me
