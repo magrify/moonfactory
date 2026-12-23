@@ -305,20 +305,16 @@ check(".mfx-hero .primary.generate { padding: 0 17px; }" not in SRC
       and ".mfx-hero .primary.generate { padding: 22px 17px 7px; }" not in SRC
       and ".mfx-hero .primary.generate { padding: 9px 15px; }" in SRC,
       "the narrow viewport padding strips the mfx cloud's label room")
-check("body:not(.mf-guest) .mfx-hero #toolbar .primary.generate { grid-column: 3;" in SRC
-      and "width: 128px; height: 84px; min-height: 84px;" in SRC
-      and "min-width: 0;" in SRC,
-      "the signed in phone cloud is not in the toolbar row's right column, "
-      "or its rule lost the guest exclusion that keeps its grid placement "
-      "off the guest cloud (Jack, 2026-12-23: centered to the right of "
-      "the model bar)")
-check("function phoneSwap()" in SRC
-      and "phoneSwap();" in SRC
-      and "case 'phonemore': phoneMoreSheet(); break;" in SRC
-      and "'source:Start', 'source:End', 'item:start', 'item:end'" in SRC,
-      "the signed in phone swap is not wired (Jack, 2026-12-23: the "
-      "settings bar takes Start and End's spot in the chips row and "
-      "Start and End move under More)")
+check("body:not(.mf-guest)" not in SRC
+      and "phoneSwap" not in SRC,
+      "a divergent signed in phone composer survived the unification "
+      "(Jack, 2026-12-23: one composer design for signed in and "
+      "signed out alike)")
+check("return window.matchMedia('(max-width: 740px)').matches;" in SRC
+      and ".mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%;" in SRC,
+      "the reference layout pass or the white cloud under the card is "
+      "not serving every phone view (Jack, 2026-12-23: the signed in "
+      "composer matches the visual, cloud under the card included)")
 check(".mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }" in SRC
       and "padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;" in SRC,
       "the toolbar row cannot grow for the taller cloud button")
@@ -787,12 +783,12 @@ check("var phoneDay = window.matchMedia('(max-width: 740px)').matches;"
       and "!sky.classList.contains('mf-sky-dim');" not in SRC,
       "the sky sizing script still scopes itself to the "
       "guest phone view instead of every phone view")
-check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
+check('.mfx-hero #modes button[aria-pressed="true"] '
       '{ background: linear-gradient(120deg, #eecffc, '
       '#dbb1f7); color: #231448;' in SRC,
       "the active mode tab is not the reference's pale "
       "lavender pill with dark text in the guest phone scope")
-check("body.mf-guest .mfx-hero #toolbar .primary.generate "
+check(".mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 7%; right: 7%;" in SRC
       and "top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04)" in SRC
       and "aspect-ratio: 1825 / 339" in SRC
@@ -817,21 +813,23 @@ check('"cloud-guest-v5.svg": "image/svg+xml"' in SRC
 # pins below: the modes row no longer flexes beside the
 # Enhance control and the chips no longer wrap, because
 # the card is now a grid whose rows are the reference's
-# own (track, prompt, plain text actions, divided tool
-# columns, model bar, segmented settings bar). The pins
-# below hold the new shapes.
-check("body.mf-guest .mfx-hero #mainCard { position: "
+# own (track, prompt, plain text actions, the tool row
+# with the segmented settings pill at its left and the
+# Characters, Refs and More columns, model bar). Since
+# the 2026-12-23 unification the block scopes to every
+# phone view, so the pins below name the unscoped
+# selectors. The pins below hold the new shapes.
+check(".mfx-hero #mainCard { position: "
       "relative; display: grid;" in SRC
-      and "grid-template-rows: 46px 76px 36px auto 52px "
-      "52px;" in SRC
-      and "body.mf-guest .mfx-hero #mainCard > .bar "
+      and "grid-template-rows: 46px 76px 36px auto 52px;" in SRC
+      and ".mfx-hero #mainCard > .bar "
       "{ display: contents; }" in SRC
-      and "body.mf-guest .mfx-hero #toolbar "
+      and ".mfx-hero #toolbar "
       "{ display: contents; }" in SRC,
-      "the guest phone card is not the reference grid "
+      "the phone card is not the reference grid "
       "(its bar and toolbar wrappers do not dissolve "
       "into it)")
-check("body.mf-guest .mfx-hero .composer { order: 2; "
+check(".mfx-hero .composer { order: 2; "
       "position: relative; z-index: 1;" in SRC
       and "border: 1.5px solid rgba(219, 182, 247, .5); "
       "border-radius: 28px;" in SRC
@@ -839,12 +837,12 @@ check("body.mf-guest .mfx-hero .composer { order: 2; "
       "rgba(23, 27, 57, .98) 78%)" in SRC,
       "the guest phone card is not the reference's deep "
       "navy with the thin pale lavender border")
-check("body.mf-guest .mfx-hero #modes { grid-column: "
+check(".mfx-hero #modes { grid-column: "
       "1 / -1; grid-row: 1;" in SRC
-      and "body.mf-guest .mfx-hero #modes button + button "
+      and ".mfx-hero #modes button + button "
       "{ border-left: 1px solid rgba(255, 255, 255, .09); }"
       in SRC
-      and "body.mf-guest .mfx-hero #strip "
+      and ".mfx-hero #strip "
       "{ grid-column: 1 / -1; grid-row: 4;" in SRC
       and "border-top: 1px solid rgba(255, 255, 255, .13);"
       in SRC
@@ -853,38 +851,39 @@ check("body.mf-guest .mfx-hero #modes { grid-column: "
       "the guest phone composer rows lost the reference "
       "track, its group dividers, the divided tool row, "
       "or the showcase fit fix")
-check("body.mf-guest .mfx-hero #toolbar .pill.add "
+check(".mfx-hero #toolbar .pill.add "
       "{ grid-column: 1; grid-row: 3;" in SRC
-      and "body.mf-guest .mfx-hero #improve "
+      and ".mfx-hero #improve "
       "{ grid-column: 2; grid-row: 3;" in SRC
-      and "body.mf-guest .mfx-hero .enhance span "
+      and ".mfx-hero .enhance span "
       "{ display: inline; }" in SRC
       and "function guestRef()" in SRC
       and "sp.textContent = mfSetT('Add media')" in SRC,
       "the plain text Add media and Enhance actions do "
       "not ride under the prompt in the guest phone scope")
-check("body.mf-guest .mfx-hero #strip .mini "
+check(".mfx-hero #strip .mini "
       "{ flex: 1 1 0; flex-direction: column;" in SRC
       and "function guestToolRow()" in SRC
       and "function guestMoreSheet()" in SRC
       and "case 'guestmore': guestMoreSheet(); break;"
       in SRC
-      and "body.mf-guest .mfx-hero #strip .mf-held "
+      and ".mfx-hero #strip .mf-held "
       "{ display: none; }" in SRC,
-      "the tool row is not five icon over label columns "
-      "with the remaining tools held under More in the "
-      "guest phone scope")
-check("body.mf-guest .mfx-hero #toolbar .pill.model "
+      "the tool row is not the visual's icon over label "
+      "columns with the remaining tools held under More "
+      "in the phone scope")
+check(".mfx-hero #toolbar .pill.model "
       "{ grid-column: 1 / -1; grid-row: 5;" in SRC
-      and "body.mf-guest .mfx-hero #toolbar .pill.settings "
-      "{ grid-column: 1 / -1; grid-row: 6;" in SRC
-      and "body.mf-guest .mfx-hero #toolbar .pill.settings "
+      and ".mfx-hero #strip .pill.settings "
+      "{ flex: 2.45 1 0; align-self: center; height: 44px;" in SRC
+      and ".mfx-hero #strip .pill.settings "
       ".seg + .seg { border-left: 1px solid "
       "rgba(255, 255, 255, .13); }" in SRC
       and "'<span class=\"seg\">'" in SRC,
-      "the model and settings bars are not full width "
-      "rows, or the settings bar lost its divided "
-      "segments, in the guest phone scope")
+      "the model bar is not the full width row under "
+      "the tool row, or the settings pill lost its "
+      "place at the tool row's left with its divided "
+      "segments, in the phone scope")
 check("mf-moon" not in SRC,
       "the moon watermark overlay is still in the page "
       "(Jack, 2026-12-22: removed; the only moon left "
@@ -894,11 +893,11 @@ check("body.mf-guest #nav-get-started{background:"
       "color:#241545;" in SRC,
       "Get started is not the reference's pale lavender "
       "pill with dark navy text in the guest phone scope")
-check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
+check(".mfx-hero .extras { order: 3;" in SRC
       and "291.54 / 1825 + 40px)" in SRC
       and "+ 8.85svh" not in SRC
       and "margin-top: 8.85svh" not in SRC
-      and "body.mf-guest .mfx-hero .mfx-botchecks "
+      and ".mfx-hero .mfx-botchecks "
       "{ order: 4; margin-top: 16px; }" in SRC,
       "the block under the cloud does not sit below "
       "the Surprise me row in the guest phone scope "

@@ -61348,20 +61348,23 @@ if ('serviceWorker' in navigator) {
    its own behavior, and the phone scopes (the guest block
    below and the signed in phone rules) are untouched. */
 @media (min-width: 741px) {
-  /* The composer's bottom block is two columns (Jack,
-     2026-12-23, superseding the cornered single row of
-     the same morning): the two bars stack on the left,
-     model over settings, and the Generate button sits
-     in the right column centered against the stack
-     (his words, on the signed in phone screenshot: the
-     cloud sitting alone under the bars "looks lonely";
-     "The Generate button is moved and centered to the
-     right of Seedance 2.5 (the Model button) and the
-     9:16 | 5s | 720p bar"). The bars take the left
-     track's full width and the right track takes the
-     cloud's own width at the stack's height. */
+  /* The composer's bottom block (Jack, 2026-12-23, his
+     reference visual, superseding the stacked bars of
+     the same morning): the settings pill rides at the
+     left of the tool row (the guestRef pass moves it
+     into the strip, ahead of the Characters and Refs
+     columns, with Start, End and Motion under More),
+     the model bar sits beneath the tool row in the left
+     column, and the Generate button sits in the right
+     column centered against the model bar (his words,
+     on the signed in phone screenshot: the cloud
+     sitting alone under the bars "looks lonely"; "The
+     Generate button is moved and centered to the right
+     of Seedance 2.5 (the Model button)"). The model
+     bar takes the left track's width and the right
+     track takes the cloud's own width. */
   .mfx-hero #mainCard { grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 40px 73px 36px auto 52px 52px; gap: 10px 8px; }
+    grid-template-rows: 40px 73px 36px auto auto; gap: 10px 8px; }
   .mfx-hero #mainCard > .bar { display: contents; }
   .mfx-hero #toolbar { display: contents; }
   .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; }
@@ -61406,33 +61409,38 @@ if ('serviceWorker' in navigator) {
     padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; }
   .mfx-hero #strip .mf-held { display: none; }
   .mfx-hero #toolbar .pill.model { grid-column: 1; grid-row: 5; width: 100%; height: 52px;
+    align-self: center;
     justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
     font-size: 1rem; letter-spacing: -.01em; }
   .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
   .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
-  .mfx-hero #toolbar .pill.settings { grid-column: 1; grid-row: 6; width: 100%; height: 52px;
+  /* The settings pill's desktop home is the tool row
+     now (the guestRef pass moves it into the strip):
+     it takes the visual's share of the row, a little
+     over two of the rail's column shares, at the bars'
+     own height, its three segments dividing it evenly. */
+  .mfx-hero #strip .pill.settings { flex: 2.2 1 0; height: 52px;
     justify-content: flex-start; padding: 0 8px; border-radius: 15px;
-    font-size: .98rem; flex-shrink: 1; }
-  .mfx-hero #toolbar .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
-  .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
-  .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
-  .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
+    font-size: .98rem; }
+  .mfx-hero #strip .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
+  .mfx-hero #strip .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
+  .mfx-hero #strip .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
+  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
   /* The Generate button sits in the bottom block's
-     right column (Jack, 2026-12-23, the two column
-     arrangement above): it spans the two bar rows and
-     centers against their stack, sized to the stack's
-     own height (52px, the 10px row gap, 52px) with the
-     cloud's native 264/177 aspect from the base rule,
-     so the silhouette keeps its shape and the sparkle
-     and the Generate word sit in its body. The button
-     stays inside #mainCard's subtree, so the settings
-     editor opening (which hides the main card) still
-     takes the button with it and the two never
-     collide. */
+     right column (Jack, 2026-12-23, the arrangement
+     above): centered against the model bar, at the
+     cloud's own desktop size from the base rule (its
+     148px minimum width and 92px minimum height under
+     the native 264/177 aspect), so the silhouette
+     keeps its shape and the sparkle and the Generate
+     word sit in its body. The button stays inside
+     #mainCard's subtree, so the settings editor
+     opening (which hides the main card) still takes
+     the button with it and the two never collide. */
   .mfx-hero .composer { position: relative; }
-  .mfx-hero #toolbar .primary.generate { grid-column: 2; grid-row: 5 / 7;
+  .mfx-hero #toolbar .primary.generate { grid-column: 2; grid-row: 5;
     position: relative; align-self: center; justify-self: end; z-index: 5;
-    height: 114px; min-height: 114px; margin: 0; padding: 10px 20px; }
+    margin: 0; padding: 10px 20px; }
   /* Desktop bot check spacing (Jack, 2026-12-22,
      correcting his own 15 percent ask the same night:
      "dint need this much spacing where it's black"):
@@ -61477,30 +61485,16 @@ if ('serviceWorker' in navigator) {
   .mfx-hero .enhance { width: 34px; height: 34px; flex: none; margin: -3px 0 0 0; }
   .mfx-hero .enhance svg.ic { width: 20px; height: 20px; }
   .mfx-hero .enhance span { display: none; }
-  /* The signed in phone's bottom block (Jack, 2026-12-23,
-     correcting the stacked bars of the same morning):
-     the settings bar leaves the toolbar for the chips
-     row above (the phoneSwap pass moves the pill into
-     the strip, into the spot the Start and End buttons
-     held next to Characters, and Start and End move
-     under a More button in that row), so the toolbar
-     keeps one row: the + and the model bar on the left
-     and the Generate cloud to their right, centered
-     against the model bar instead of alone in empty
-     card space under the bars (his words on his own
-     screenshot: the cloud there "looks lonely"). The
-     guest phone keeps its locked reference arrangement:
-     its own rules further down restyle this toolbar as
-     contents of the guest grid and override everything
-     here. */
-  .mfx-hero #toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px 6px; height: auto; min-height: 0;
-    padding-top: 7px; align-items: center; }
+  /* The phone composer is one design for signed in and
+     signed out alike (Jack, 2026-12-23: "The signed in
+     vs signed out composers should look the same to
+     this one not different versions like they are
+     now"): the reference layout block further down,
+     which used to scope to the signed out phone only,
+     now styles every phone view, and the pill sizing
+     here is the shared base it builds on. */
   .mfx-hero #toolbar .pill { gap: 5px; font-size: .86rem; padding: 0 7px; height: 44px; }
   .mfx-hero .pill.model img { width: 16px; height: 16px; }
-  .mfx-hero #toolbar .pill.add { grid-column: 1; width: 40px; }
-  .mfx-hero #toolbar .pill.model { grid-column: 2; width: 100%; }
-  .mfx-hero #toolbar:not(:has(> .pill.add)) .pill.model { grid-column: 1 / 3; }
   .mfx-hero #improve button { margin: 0; min-width: 21px; }
   .mfx-hero .pill { font-size: .895rem; height: 42px; padding: 0 8px; border-radius: 12px; gap: 7px; }
   .mfx-hero .pill.add { width: 42px; }
@@ -61508,16 +61502,6 @@ if ('serviceWorker' in navigator) {
   .mfx-hero .pill.settings .ic { width: 16px; height: 16px; }
   .mfx-hero .pill.model { letter-spacing: -.035em; }
   .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 18px; height: 18px; }
-  /* The guest exclusion on this rule is load bearing:
-     the guest cloud is absolutely positioned inside the
-     guest grid, and a grid placement reaching it from
-     here re-anchors it to one column of that grid (the
-     2026-12-23 stacked build broke the guest cloud
-     exactly that way before this scope went on). */
-  body:not(.mf-guest) .mfx-hero #toolbar .primary.generate { grid-column: 3;
-    align-self: center; justify-self: end; width: 128px; height: 84px; min-height: 84px;
-    min-width: 0; aspect-ratio: auto; background-size: 100% 100%; margin: 0;
-    padding: 10px 14px; font-size: 1.025rem; }
   .mfx-hero .extras { margin-top: 8px; gap: 15px; }
   .mfx-hero .extras button { font-size: .88rem; min-height: 44px; gap: 7px; }
   .mfx-hero #mainCard, .mfx-hero #editor {
@@ -61530,14 +61514,6 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button { height: 42px; }
   .mfx-hero #strip { gap: 5px; }
   .mfx-hero #strip .mini { font-size: .83rem; gap: 4px; padding: 0 9px; }
-  /* The settings pill rides the chips row on the
-     signed in phone (Jack, 2026-12-23, the phoneSwap
-     pass above moves it here): it keeps its pill shape
-     and never flexes, and the holder that keeps the
-     Start and End chips under the row's More button
-     never shows. */
-  .mfx-hero #strip .pill.settings { flex: none; }
-  .mfx-hero #strip .mf-held-frames { display: none; }
   /* A prompt only image lane leaves the strip holding
      one group chip plus the no input note. The chip
      keeps its natural width on this rail, but the
@@ -61712,54 +61688,71 @@ if ('serviceWorker' in navigator) {
    right hand spot. The 5 FREE CLIPS badge stays on Get
    started, the bot check stays below the Surprise me
    row, and the bottom tab bar is untouched. */
+/* Unification (Jack, 2026-12-23): "The signed in vs
+   signed out composers should look the same to this
+   one not different versions like they are now." This
+   block no longer scopes to the signed out phone: its
+   rules style every phone view, signed in and signed
+   out alike, so the composer in this block (mode
+   track, prompt, Add media and Enhance row, the tool
+   row with the settings pill at its left and the
+   Characters, Refs and More columns, Start, End and
+   Motion under More, the full width model bar, and
+   the white Generate cloud under the card) is the one
+   phone composer for everyone. The header keeps its
+   own signed in and signed out forms (its rules ride
+   in the header block above and stay scoped), and the
+   guest sky rule there stays as the scope's own
+   statement of the daytime treatment every phone
+   already shares. */
 @media (max-width: 740px) {
-  body.mf-guest .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
-  body.mf-guest .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
-  body.mf-guest .mfx-hero h1 em { color: #e9ccff; }
-  body.mf-guest .mfx-hero .composer { order: 2; position: relative; z-index: 1;
+  .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
+  .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
+  .mfx-hero h1 em { color: #e9ccff; }
+  .mfx-hero .composer { order: 2; position: relative; z-index: 1;
     background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%);
     border: 1.5px solid rgba(219, 182, 247, .5); border-radius: 28px;
     box-shadow: 0 18px 56px rgba(3, 2, 20, .5), inset 0 1px 1px rgba(255, 255, 255, .07), 0 0 0 4px rgba(214, 198, 255, .05);
     padding: 14px 14px 16px; }
-  body.mf-guest .mfx-hero .composer:focus-within, body.mf-guest .mfx-hero .composer.dragging { border-color: rgba(232, 203, 252, .8); }
-  body.mf-guest .mfx-hero #mainCard { position: relative; display: grid;
+  .mfx-hero .composer:focus-within, .mfx-hero .composer.dragging { border-color: rgba(232, 203, 252, .8); }
+  .mfx-hero #mainCard { position: relative; display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 46px 76px 36px auto 52px 52px; gap: 10px 8px; }
-  body.mf-guest .mfx-hero #mainCard > .bar { display: contents; }
-  body.mf-guest .mfx-hero #toolbar { display: contents; }
-  body.mf-guest .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; min-width: 0;
+    grid-template-rows: 46px 76px 36px auto 52px; gap: 10px 8px; }
+  .mfx-hero #mainCard > .bar { display: contents; }
+  .mfx-hero #toolbar { display: contents; }
+  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; min-width: 0;
     background: rgba(13, 15, 34, .5); border: 1px solid rgba(255, 255, 255, .15);
     border-radius: 16px; padding: 4px; gap: 2px; }
-  body.mf-guest .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 6px; color: #fff; border-radius: 12px; }
-  body.mf-guest .mfx-hero #modes button svg { display: block; color: #dbb4f8; }
-  body.mf-guest .mfx-hero #modes button + button { border-left: 1px solid rgba(255, 255, 255, .09); }
-  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(120deg, #eecffc, #dbb1f7); color: #231448; border-left-color: transparent; box-shadow: none; }
-  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] svg { color: #231448; }
-  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] + button { border-left-color: transparent; }
-  body.mf-guest .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
-  body.mf-guest .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
+  .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 6px; color: #fff; border-radius: 12px; }
+  .mfx-hero #modes button svg { display: block; color: #dbb4f8; }
+  .mfx-hero #modes button + button { border-left: 1px solid rgba(255, 255, 255, .09); }
+  .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(120deg, #eecffc, #dbb1f7); color: #231448; border-left-color: transparent; box-shadow: none; }
+  .mfx-hero #modes button[aria-pressed="true"] svg { color: #231448; }
+  .mfx-hero #modes button[aria-pressed="true"] + button { border-left-color: transparent; }
+  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
+  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
     width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
     background: transparent; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; }
-  body.mf-guest .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
-  body.mf-guest .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
-  body.mf-guest .mfx-hero .enhance { width: auto; height: 36px; margin: 0; padding: 0 4px; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; position: static; }
-  body.mf-guest .mfx-hero .enhance span { display: inline; }
-  body.mf-guest .mfx-hero .enhance svg.ic { width: 19px; height: 19px; color: #e9c9fb; }
-  body.mf-guest .mfx-hero #improve .toggle { color: #cdbcf0; min-width: 24px; height: 36px; margin: 0; }
-  body.mf-guest .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
-  body.mf-guest .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
-  body.mf-guest .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
+  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
+  .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  .mfx-hero .enhance { width: auto; height: 36px; margin: 0; padding: 0 4px; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; position: static; }
+  .mfx-hero .enhance span { display: inline; }
+  .mfx-hero .enhance svg.ic { width: 19px; height: 19px; color: #e9c9fb; }
+  .mfx-hero #improve .toggle { color: #cdbcf0; min-width: 24px; height: 36px; margin: 0; }
+  .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
+  .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
+  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
     justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
     border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
     mask-image: none; -webkit-mask-image: none; }
-  body.mf-guest .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
+  .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
     align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
     border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
     text-align: center; line-height: 1.15; }
-  body.mf-guest .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
-  body.mf-guest .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
-  body.mf-guest .mfx-hero #strip .mini.filled, body.mf-guest .mfx-hero #strip .mini[aria-pressed="true"], body.mf-guest .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
-  body.mf-guest .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
+  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
+  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
+  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
+  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
   /* A prompt only image lane leaves the strip holding
      one group chip plus the no input note, and the
      note's full row basis starved the chip to its own
@@ -61773,28 +61766,37 @@ if ('serviceWorker' in navigator) {
      its label, and the note reads on its own line
      under it, fully inside the card. Lanes with a
      real tool rail keep the column layout above. */
-  body.mf-guest .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 10px; }
-  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
+  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 10px; }
+  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
     align-items: center; justify-content: center; gap: 7px; min-height: 36px;
     padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
-  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
-  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; min-height: 0;
+  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; min-height: 0;
     padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; white-space: normal; }
-  body.mf-guest .mfx-hero #strip .mf-held { display: none; }
-  body.mf-guest .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
+  .mfx-hero #strip .mf-held { display: none; }
+  .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
     justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
     background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
     color: #fff; font-size: 1rem; letter-spacing: -.01em; }
-  body.mf-guest .mfx-hero #toolbar .pill.model img, body.mf-guest .mfx-hero #toolbar .pill.model .symbol { width: 22px; height: 22px; display: block; }
-  body.mf-guest .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
-  body.mf-guest .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
-  body.mf-guest .mfx-hero #toolbar .pill.settings { grid-column: 1 / -1; grid-row: 6; width: 100%; height: 52px;
-    justify-content: flex-start; padding: 0 8px; gap: 0; border-radius: 15px;
+  .mfx-hero #toolbar .pill.model img, .mfx-hero #toolbar .pill.model .symbol { width: 22px; height: 22px; display: block; }
+  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
+  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
+  /* The settings pill's guest home is the tool row
+     (Jack, 2026-12-23, his reference visual: the
+     segmented pill at the row's left, where Start's
+     column was, ahead of Characters, Refs and More;
+     the guestRef pass moves it into the strip). It
+     takes a little over two of the rail's column
+     shares and centers against the columns. Its old
+     full width row under the model bar is gone from
+     the grid above. */
+  .mfx-hero #strip .pill.settings { flex: 2.45 1 0; align-self: center; height: 44px;
+    justify-content: flex-start; padding: 0 4px; gap: 0; border-radius: 15px;
     background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
     color: #fff; font-size: .98rem; }
-  body.mf-guest .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
-  body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
-  body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
+  .mfx-hero #strip .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 3px; height: 100%; min-width: 0; font-size: .8rem; }
+  .mfx-hero #strip .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
+  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 14px; height: 14px; color: #e6d9ff; }
   /* The cloud moves down 4 percent of the composer
      card's width and stays centered under the card
      (Jack, 2026-12-22): the added term is 4 percent of
@@ -61808,11 +61810,11 @@ if ('serviceWorker' in navigator) {
      does not distort, and the equal insets keep its
      center on the card's center. The top offset, and
      with it the 4 percent gap, is unchanged. */
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
+  .mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
     background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
-  body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
+  .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
   /* The whole block under the cloud (this Surprise me
      row, the bot check and the fine print under it)
      first moved down 15 percent of the hero height as
@@ -61840,13 +61842,13 @@ if ('serviceWorker' in navigator) {
      16px of air under the cloud once the cloud's
      own top offset is counted, the same compact
      step the rows below use. */
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 40px); }
+  .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 40px); }
   /* The Surprise me and Make a movie pills carry the
      composer card's own navy, not a black fill (Jack,
      2026-12-22): the same gradient as the guest card
      above them, so they read as part of the composer.
      Border, size and placement are unchanged. */
-  body.mf-guest .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
+  .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   /* The gap between the Surprise me row and the bot
      check was first set to 15 percent of the hero
      height (Jack, 2026-12-22: "See no spacing between
@@ -61865,15 +61867,15 @@ if ('serviceWorker' in navigator) {
      step the desktop stack uses above the widget,
      at every window height. The widget itself is
      untouched, only its place. */
-  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 16px; }
-  body.mf-guest .mfx-hero #value-strip { order: 5; }
-  body.mf-guest .mfx-hero #job-msg { order: 6; }
+  .mfx-hero .mfx-botchecks { order: 4; margin-top: 16px; }
+  .mfx-hero #value-strip { order: 5; }
+  .mfx-hero #job-msg { order: 6; }
 }
 @media (max-width: 400px) {
-  body.mf-guest .mfx-hero #modes button { font-size: .8rem; padding: 0 4px; gap: 4px; }
-  body.mf-guest .mfx-hero #modes button svg { width: 15px; height: 15px; }
-  body.mf-guest .mfx-hero #strip .mini { font-size: .74rem; }
-  body.mf-guest .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
+  .mfx-hero #modes button { font-size: .8rem; padding: 0 4px; gap: 4px; }
+  .mfx-hero #modes button svg { width: 15px; height: 15px; }
+  .mfx-hero #strip .mini { font-size: .74rem; }
+  .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
 }
 
 </style>
@@ -62541,7 +62543,6 @@ function draw(focusPrompt) {
   p.maxLength = promptCap();
   improve(); strip(); toolbar(); extras();
   guestRef();
-  phoneSwap();
   saveDraft();
 }
 function improve() {
@@ -62782,25 +62783,30 @@ function toolbar() {
 }
 // ------------------------------------------------------------------
 // Reference layout pass (Jack, 2026-12-22): inside the
-// signed out phone scope (body.mf-guest at 740px and
-// under, the scope the guest CSS restyles) and, since
-// the desktop reorganization the same evening, at
-// desktop widths for every visitor, the composer takes
-// the reference's own shapes. The
+// phone scope (every visitor at 740px and under: the
+// layout was the signed out phone's alone until Jack
+// unified the composers, 2026-12-23: "The signed in vs
+// signed out composers should look the same to this
+// one not different versions like they are now") and,
+// since the desktop reorganization the same evening,
+// at desktop widths for every visitor, the composer
+// takes the reference's own shapes. The
 // add pill gains its Add media words, the settings pill
 // splits its summary into the reference's three divided
-// segments with an icon each, and the tool rail becomes
-// five icon over label columns: Start, Characters, Refs
-// and Motion stay out, and the rest of the rail's tools
-// ride under a More column that opens them in a sheet,
-// each row still firing its own control. Outside the
-// scope every function here is a no-op, and strip and
-// toolbar rebuild from scratch on every draw, so the
-// pass simply re-runs after them.
+// segments with an icon each and moves to the left of
+// the tool row, and the tool rail keeps the Characters
+// and Refs columns out beside it while the rest of the
+// rail's tools (Start, End and Motion among them) ride
+// under a More column that opens them in a sheet, each
+// row still firing its own control (Jack, 2026-12-23,
+// his reference visual: settings pill, Characters,
+// Refs, More). Outside the scope every function here
+// is a no-op, and strip and toolbar rebuild from
+// scratch on every draw, so the pass simply re-runs
+// after them.
 // ------------------------------------------------------------------
 function guestOn() {
-  return document.body.classList.contains('mf-guest')
-    && window.matchMedia('(max-width: 740px)').matches;
+  return window.matchMedia('(max-width: 740px)').matches;
 }
 // Desktop reorganization (Jack, 2026-12-22: "reorganize
 // the desktop composer to match mobile functionality and
@@ -62808,8 +62814,10 @@ function guestOn() {
 // composer takes the same organization, so the pass also
 // runs at desktop widths for every visitor, signed in or
 // out, and the desktop CSS block lays the same pieces out
-// in the desktop palette. The signed in phone scope stays
-// out: neither gate opens there, exactly as before.
+// in the desktop palette. The phone gate above opened
+// for signed in phones too when Jack unified the
+// composers (2026-12-23), so one pass now shapes every
+// composer's tool row.
 function deskOn() {
   return window.matchMedia('(min-width: 741px)').matches;
 }
@@ -62822,7 +62830,7 @@ function guestRef() {
     sp.textContent = mfSetT('Add media');
     add.appendChild(sp);
   }
-  const set = document.querySelector('#toolbar .pill.settings');
+  const set = document.querySelector('#toolbar .pill.settings, #strip .pill.settings');
   if (set && !set.querySelector('.seg')) {
     const span = set.querySelector(':scope > span');
     const parts = span ? span.textContent.split(' · ')
@@ -62837,6 +62845,16 @@ function guestRef() {
         + (dot ? '<b class="dot"></b>' : '');
     }
   }
+  // The settings pill rides at the left of the tool
+  // row (Jack, 2026-12-23, his reference visual: the
+  // segmented 9:16 | 5s | 720p pill sits where Start's
+  // column was, ahead of Characters, Refs and More,
+  // and the model bar keeps the full width beneath the
+  // row). The pill moves into the strip's head; the
+  // scopes' CSS lays it out there.
+  const stripEl = $('#strip');
+  if (set && stripEl && set.parentElement !== stripEl)
+    stripEl.insertBefore(set, stripEl.firstChild);
   guestToolRow();
 }
 function guestToolRow() {
@@ -62845,7 +62863,7 @@ function guestToolRow() {
   if (el.querySelector(':scope > button.mini.more')) return;
   const minis = [...el.querySelectorAll(':scope > button.mini')];
   if (minis.length < 2) return;
-  const named = ['Start', 'Source', 'Characters', 'Refs', 'Motion'];
+  const named = ['Source', 'Characters', 'Refs'];
   const label = m => m.textContent.trim();
   let keep = minis.filter(m =>
     named.some(n => label(m).startsWith(n)));
@@ -62871,88 +62889,12 @@ function guestToolRow() {
 }
 // The guest class lands when the session check resolves,
 // which can run after the composer's first draw; re-run
-// the passes when it arrives (both are idempotent, and
-// the phone pass rebuilds once if it ran before the
-// class landed, so the guest phone never keeps it).
-new MutationObserver(() => { guestRef(); phoneSwap(); })
+// the pass when it arrives (the pass is idempotent).
+new MutationObserver(() => guestRef())
   .observe(document.body, { attributes: true,
     attributeFilter: ['class'] });
 function guestMoreSheet() {
   const held = $$('#strip .mf-held > button.mini');
-  if (!held.length) return;
-  openSheet(mfT('setMore'), '<div class="stack">' + held.map(m => {
-    const c = m.cloneNode(true);
-    c.className = 'row guestrow';
-    c.removeAttribute('data-action');
-    return c.outerHTML;
-  }).join('') + '</div>');
-  $$('#sheetBody .guestrow').forEach((row, i) => {
-    row.addEventListener('click', () => {
-      const orig = held[i];
-      closeSheet();
-      if (orig) orig.click();
-    });
-  });
-}
-// ------------------------------------------------------------------
-// Signed in phone swap (Jack, 2026-12-23, correcting the
-// stacked bars of the same morning): "move 9:16 | 5s |
-// 720p bar to where the start and end buttons are next
-// to Characters and move the start and end buttons to
-// the ... More button". The settings pill moves up into
-// the chips row, first in the row where Start and End
-// sat, directly beside Characters; Start and End (the
-// empty source chips and the filled frame chips alike)
-// move under a More button at the end of the row, and
-// the sheet it opens fires the very same chips, so
-// picking a start or end frame works from inside More
-// exactly as it worked from the row. The toolbar below
-// keeps the + and the model bar with Generate centered
-// to their right (the CSS grid above lays that out).
-// The scope is the signed in phone only: the guest
-// phone's locked reference rail and the desktop's five
-// column rail keep their own arrangement, so the pass
-// never runs there. Strip and toolbar rebuild from
-// scratch on every draw, so the pass simply re-runs
-// after them; if it ever ran before the guest class
-// landed, the class observer calls it again, the gate
-// fails, and it rebuilds once to hand the guest phone
-// back its own layout.
-// ------------------------------------------------------------------
-function phoneOn() {
-  return !document.body.classList.contains('mf-guest')
-    && window.matchMedia('(max-width: 740px)').matches;
-}
-function phoneSwap() {
-  const stripEl = $('#strip');
-  if (!phoneOn()) {
-    if (stripEl && (stripEl.querySelector(':scope > .pill.settings')
-        || stripEl.querySelector('.mf-held-frames'))) draw();
-    return;
-  }
-  const bar = $('#toolbar');
-  if (!stripEl || !bar) return;
-  const set = bar.querySelector('.pill.settings');
-  if (set) stripEl.insertBefore(set, stripEl.firstChild);
-  if (mode !== 0) return;
-  if (stripEl.querySelector(':scope > button.mini.more')) return;
-  const frames = [...stripEl.querySelectorAll(':scope > button.mini')]
-    .filter(m => ['source:Start', 'source:End', 'item:start', 'item:end']
-      .includes(m.dataset.action));
-  if (!frames.length) return;
-  const holder = document.createElement('div');
-  holder.className = 'mf-held-frames';
-  holder.hidden = true;
-  for (const m of frames) holder.appendChild(m);
-  stripEl.appendChild(holder);
-  const more = document.createElement('button');
-  more.className = 'mini more';
-  more.dataset.action = 'phonemore';
-  more.innerHTML = ic('dots') + mfT('setMore');
-  stripEl.insertBefore(more, holder);
-}
-function phoneMoreSheet() {
-  const held = $$('#strip .mf-held-frames > button.mini');
   if (!held.length) return;
   openSheet(mfT('setMore'), '<div class="stack">' + held.map(m => {
     const c = m.cloneNode(true);
@@ -66099,7 +66041,6 @@ function mfxAction(a, b, d) {
     }
     case 'close': closeSheet(); break;
     case 'guestmore': guestMoreSheet(); break;
-    case 'phonemore': phoneMoreSheet(); break;
     case 'model': modelList(); break;
     case 'task': taskList(); break;
     case 'soundtrack': if ($('#sheet').open) closeSheet(); taskList(true); break;

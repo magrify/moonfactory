@@ -11,20 +11,18 @@ signed in, plus a guest phone sanity shot. With
 --expect new it asserts the reorganized layout: modes on
 top, prompt under them, Add media and Enhance as plain
 text actions in one row, the tool rail as five icon over
-label columns with the rest under More, the model bar and
-the segmented settings pill side by side on one shared
-row (Jack's follow up: "lets make these side by side
-rather than 2 different bars/pills"), the two bars
-stacked on the left of the composer's bottom block,
-model over settings, and the desktop cloud Generate
-(Jack's silhouette, lavender gradient) in the block's
-right column, centered against the stack (Jack,
-2026-12-23, superseding the cornered single row of the
-same morning, on his signed in phone screenshot: the
-cloud alone under the bars "looks lonely"; "The
-Generate button is moved and centered to the right of
-Seedance 2.5 (the Model button) and the 9:16 | 5s |
-720p bar"), with the under card order card, bot check,
+label columns with the rest under More, and the bottom
+block in Jack's reference visual's arrangement
+(2026-12-23, his visual "shows exactly what im looking
+for", superseding the same morning's cornered row and
+stacked bars): the segmented settings pill heads the
+tool row at its left with the Characters, Refs and More
+columns beside it, Start, End and Motion ride under
+More, the model bar runs full width directly beneath
+the tool row, and the desktop cloud Generate (Jack's
+silhouette, lavender gradient) sits to the right of
+the model bar in the bottom row, centered against the
+model bar, with the under card order card, bot check,
 extras row and fine print as one compact group of
 fixed gaps. Desktop
 colors are asserted unchanged: the card gradient, the
@@ -204,9 +202,9 @@ async function geom(page) {
     const minis = [...document.querySelectorAll('#strip > button.mini')]
       .filter(m => m.offsetParent !== null)
       .map(m => ({ label: m.textContent.trim(), cls: m.className }));
-    const segs = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
+    const segs = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(s => s.textContent.trim());
-    const segClip = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
+    const segClip = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(s => s.scrollWidth > s.clientWidth + 1);
     const modelSpan = document.querySelector('#toolbar .pill.model > span');
     const gen = document.querySelector('#toolbar .primary.generate');
@@ -215,7 +213,7 @@ async function geom(page) {
       card, modes: g('#modes'), prompt: g('#prompt'),
       add: g('#toolbar .pill.add'), improve: g('#improve'),
       strip: g('#strip'), model: g('#toolbar .pill.model'),
-      settings: g('#toolbar .pill.settings'), generate: g('#toolbar .primary.generate'),
+      settings: g('#strip .pill.settings'), generate: g('#toolbar .primary.generate'),
       bot: g('.mfx-botchecks'), extras: g('.mfx-hero .extras'),
       value: g('#value-strip'),
       addLabel: (document.querySelector('#toolbar .pill.add .add-label') || {}).textContent || '',
@@ -240,36 +238,39 @@ function checkNew(tag, G) {
   if (!rel(G.strip, G.add)) fail(tag + ': tool row is not below the actions row');
   if (G.addLabel !== 'Add media') fail(tag + ': Add media has no text label: ' + JSON.stringify(G.addLabel));
   if (G.addBg !== 'rgba(0, 0, 0, 0)') fail(tag + ': Add media is not a plain text action, bg=' + G.addBg);
-  if (G.minis.length !== 5) fail(tag + ': tool row does not show five columns: ' + JSON.stringify(G.minis.map(m => m.label)));
+  if (G.minis.length !== 3) fail(tag + ': tool row does not show the visual\'s three columns: ' + JSON.stringify(G.minis.map(m => m.label)));
   if (!G.minis.some(m => /More/.test(m.label))) fail(tag + ': More column missing');
+  if (!G.minis.some(m => /Characters/.test(m.label)) || !G.minis.some(m => /Refs/.test(m.label)))
+    fail(tag + ': Characters or Refs column missing: ' + JSON.stringify(G.minis.map(m => m.label)));
+  // The visual's arrangement in the desktop's own
+  // structure (Jack, 2026-12-23): the settings pill
+  // heads the tool row at its left, the model bar runs
+  // full width directly beneath the row, and Generate
+  // sits to the right of the model bar in the bottom
+  // row, centered against the model bar.
+  if (!G.settings) fail(tag + ': settings pill missing from the tool row');
+  if (Math.abs(G.settings.x - G.strip.x) > 3) fail(tag + ': settings pill is not at the tool row\'s left: settings x=' + G.settings.x + ' strip x=' + G.strip.x);
+  if (G.settings.x + G.settings.w > G.minis[0].x + 4) fail(tag + ': settings pill is not left of the Characters column');
+  if (G.settings.w > G.strip.w * 0.55) fail(tag + ': settings pill takes more than the visual\'s share of the tool row: ' + G.settings.w + ' of ' + G.strip.w);
   if (!rel(G.model, G.strip)) fail(tag + ': model bar is not below the tool row');
-  if (!rel(G.settings, G.strip)) fail(tag + ': settings pill is not below the tool row');
+  // On desktop the model bar takes the whole left
+  // column of the bottom row (Generate keeps the
+  // in-card right spot from the desktop arrangement):
+  // it starts at the card's content edge and runs to
+  // Generate, most of the card's content width.
+  if (Math.abs(G.model.x - (G.card.x + 21)) > 3) fail(tag + ': model bar does not start at the card content edge: ' + G.model.x + ' vs ' + (G.card.x + 21));
+  if (G.model.w < (G.card.w - 42) * 0.7) fail(tag + ': model bar does not take the bottom row\'s left column: ' + G.model.w + ' of ' + (G.card.w - 42));
   if (Math.abs(G.model.h - G.settings.h) > 2) fail(tag + ': model bar and settings pill heights differ: ' + G.model.h + ' vs ' + G.settings.h);
-  // Stacked bars (Jack, 2026-12-23): the settings pill
-  // sits directly beneath the model bar, same left edge
-  // and same width, one row gap apart.
-  if (Math.abs(G.settings.x - G.model.x) > 2) fail(tag + ': settings pill is not aligned under the model bar: model x=' + G.model.x + ' settings x=' + G.settings.x);
-  if (Math.abs(G.settings.w - G.model.w) > 2) fail(tag + ': settings pill width differs from the model bar: ' + G.settings.w + ' vs ' + G.model.w);
-  const stackGap = G.settings.y - (G.model.y + G.model.h);
-  if (stackGap < 6 || stackGap > 14) fail(tag + ': settings pill is not stacked one row gap under the model bar: gap ' + Math.round(stackGap) + 'px');
-  if (G.model.x - G.card.x > 26) fail(tag + ': model bar does not start at the card left edge: ' + (G.model.x - G.card.x));
-  if (G.model.w >= G.card.w - 60) fail(tag + ': model bar still spans the whole card: ' + G.model.w + ' vs card ' + G.card.w);
-  if (G.settings.w >= G.card.w - 60) fail(tag + ': settings pill still spans the whole card: ' + G.settings.w);
   if (G.modelClipped) fail(tag + ': model name is clipped: ' + G.modelText);
   if (G.segs.length < 2) fail(tag + ': settings pill has no divided segments: ' + JSON.stringify(G.segs));
   if (G.segClip && G.segClip.some(c => c)) fail(tag + ': a settings segment is clipped: ' + JSON.stringify(G.segs));
-  // Two columns (Jack, 2026-12-23): the Generate
-  // button sits in the bottom block's right column,
-  // right of the stacked bars and centered against
-  // their stack, fully inside the card.
   if (!G.generate) fail(tag + ': Generate missing');
-  if (G.generate.x < G.model.x + G.model.w + 4) fail(tag + ': Generate is not to the right of the stacked bars');
-  const stackTop = G.model.y, stackBot = G.settings.y + G.settings.h;
+  if (G.generate.x < G.model.x + G.model.w + 4) fail(tag + ': Generate is not to the right of the model bar');
   const genCenter = G.generate.y + G.generate.h / 2;
-  const stackCenter = (stackTop + stackBot) / 2;
-  if (Math.abs(genCenter - stackCenter) > 4) {
-    fail(tag + ': Generate is not centered against the bar stack: gen center '
-      + Math.round(genCenter) + ' stack center ' + Math.round(stackCenter));
+  const modelCenter = G.model.y + G.model.h / 2;
+  if (Math.abs(genCenter - modelCenter) > 4) {
+    fail(tag + ': Generate is not centered against the model bar: gen center '
+      + Math.round(genCenter) + ' model center ' + Math.round(modelCenter));
   }
   if (G.generate.x + G.generate.w > G.card.x + G.card.w - 14) fail(tag + ': Generate crowds the card right edge');
   if (G.generate.y < G.card.y + 10 || G.generate.y + G.generate.h > G.card.y + G.card.h - 10) {
@@ -363,7 +364,7 @@ for (const [tag, w, signedIn] of [
       };
     });
     for (const segIdx of [0, 2]) {
-      await page.click('#toolbar .pill.settings .seg >> nth=' + segIdx);
+      await page.click('#strip .pill.settings .seg >> nth=' + segIdx);
       await page.waitForTimeout(700);
       const st = await edState();
       if (!st.open) fail('settings segment ' + segIdx + ' does not open the editor');
@@ -410,9 +411,9 @@ for (const [tag, w, signedIn] of [
     if (!G.generate) fail('mode ' + name + ': Generate missing');
     if (G.generate.x < G.model.x + G.model.w + 4
         || Math.abs((G.generate.y + G.generate.h / 2)
-                     - ((G.model.y + G.settings.y + G.settings.h) / 2)) > 4
+                     - (G.model.y + G.model.h / 2)) > 4
         || G.generate.x + G.generate.w > G.card.x + G.card.w - 14) {
-      fail('mode ' + name + ': Generate is not centered to the right of the stacked bars');
+      fail('mode ' + name + ': Generate is not centered to the right of the model bar');
     }
     console.log('mode ' + name + ' minis ' + JSON.stringify(G.minis.map(m => m.label))
       + ' segs ' + JSON.stringify(G.segs) + ' model ' + JSON.stringify(G.modelText));
@@ -434,7 +435,7 @@ for (const [tag, w, signedIn] of [
 // never a giant empty black stretch (a 15 percent of
 // viewport height margin shipped first and Jack struck
 // it the same night), and the Generate button centered
-// in the right column of the stacked bottom block
+// against the model bar in the bottom row
 // (Jack, 2026-12-23).
 {
   const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
@@ -450,7 +451,7 @@ for (const [tag, w, signedIn] of [
     const chip = document.querySelector('#strip > button.mini');
     const note = document.querySelector('#strip > .mini.note');
     const model = document.querySelector('#toolbar .pill.model');
-    const settings = document.querySelector('#toolbar .pill.settings');
+    const settings = document.querySelector('#strip .pill.settings');
     const card = document.querySelector('.composer');
     const gen = document.querySelector('#toolbar .primary.generate');
     const bot = document.querySelector('.mfx-botchecks');
@@ -462,21 +463,23 @@ for (const [tag, w, signedIn] of [
   });
   if (!M.chip || !M.note) fail('prompt-only image lane: group chip or note missing');
   if (M.chip.w < 40) fail('prompt-only image lane: group chip starved to ' + M.chip.w + 'px wide');
-  if (Math.abs(M.chip.x - M.model.x) > 2) {
-    fail('prompt-only image lane: chip not at the content inset: chip x=' + M.chip.x + ' model x=' + M.model.x);
+  if (!M.settings) fail('prompt-only image lane: settings pill missing from the tool row');
+  if (Math.abs(M.chip.x - (M.settings.x + M.settings.w + 10)) > 2) {
+    fail('prompt-only image lane: chip not right after the settings pill: chip x=' + M.chip.x
+      + ' pill right=' + (M.settings.x + M.settings.w));
   }
   if (M.note.x < M.chip.x + M.chip.w) fail('prompt-only image lane: note is not beside the chip');
-  if (!M.gen || !M.settings) fail('prompt-only image lane: Generate cloud or settings pill missing');
+  if (!M.gen) fail('prompt-only image lane: Generate cloud missing');
   if (M.gen.x < M.model.x + M.model.w + 4
       || Math.abs((M.gen.y + M.gen.h / 2)
-                   - ((M.model.y + M.settings.y + M.settings.h) / 2)) > 4
+                   - (M.model.y + M.model.h / 2)) > 4
       || M.gen.x + M.gen.w > M.card.x + M.card.w - 14
       || M.gen.y + M.gen.h > M.card.y + M.card.h - 10) {
-    fail('desktop Generate is not centered to the right of the stacked bars in the prompt-only view');
+    fail('desktop Generate is not centered to the right of the model bar in the prompt-only view');
   }
   const gap = M.bot.y - (M.card.y + M.card.h);
   if (gap < 0 || gap > 40) fail('desktop bot check stack not compact: gap ' + Math.round(gap) + 'px between card and widget');
-  ok('prompt-only image row aligned; Generate centered to the right of the stacked bars; bot check gap ' + Math.round(gap) + 'px (compact)');
+  ok('prompt-only image row aligned; Generate centered to the right of the model bar; bot check gap ' + Math.round(gap) + 'px (compact)');
   await shot(page, 'desktop-image-prompt-only.png');
   await page.evaluate(() => {
     try { window.turnstile.render('#botcheck2', { sitekey: 'x', callback: () => {} }); } catch (e) {}

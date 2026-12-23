@@ -354,12 +354,15 @@ const vis = async (page, sel) => {
     const cols = [...document.querySelectorAll('#strip > button.mini')]
       .filter(m => m.getClientRects().length)
       .map(m => m.textContent.trim().split(/\s+/)[0]);
-    const held = document.querySelectorAll('#strip .mf-held > button.mini').length;
+    const held = [...document.querySelectorAll('#strip .mf-held > button.mini')]
+      .map(m => m.dataset.action);
     const model = document.querySelector('#toolbar .pill.model');
     const mspan = model ? model.querySelector(':scope > span') : null;
     const chev = model ? model.querySelector('.i-down') : null;
-    const segs = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
+    const segs = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(sg => sg.textContent.trim());
+    const segClip = [...document.querySelectorAll('#strip .pill.settings .seg')]
+      .map(sg => sg.scrollWidth > sg.clientWidth + 1);
     return {
       prompt: r('#prompt'), strip: r('#strip'),
       add: add ? r('#toolbar .pill.add') : null,
@@ -370,7 +373,7 @@ const vis = async (page, sel) => {
       nameWhole: mspan ? mspan.scrollWidth <= mspan.clientWidth + 1 : false,
       name: mspan ? mspan.textContent : '',
       chevVis: chev ? chev.getClientRects().length > 0 : false,
-      set: r('#toolbar .pill.settings'), segs,
+      set: r('#strip .pill.settings'), segs, segClip,
     };
   });
   if (!crows.add || crows.addText !== 'Add media')
@@ -381,10 +384,11 @@ const vis = async (page, sel) => {
     fail('guest phone: Enhance lost its words in the actions row: ' + JSON.stringify(crows.enh));
   if (Math.abs(crows.imp.y - crows.add.y) > 12)
     fail('guest phone: Enhance is not on the Add media row: ' + JSON.stringify(crows));
-  if (JSON.stringify(crows.cols) !== JSON.stringify(['Start', 'Characters', 'Refs', 'Motion', 'More']))
-    fail('guest phone: tool row is not the five reference columns: ' + JSON.stringify(crows.cols));
-  if (crows.held < 4)
-    fail('guest phone: More holds too few of the rail tools: held=' + crows.held);
+  if (JSON.stringify(crows.cols) !== JSON.stringify(['Characters', 'Refs', 'More']))
+    fail('guest phone: tool row columns are not the visual\'s Characters / Refs / More: ' + JSON.stringify(crows.cols));
+  if (!crows.held.includes('source:Start') || !crows.held.includes('source:End')
+      || !crows.held.includes('edit:Motion'))
+    fail('guest phone: Start, End and Motion are not the tools held under More: ' + JSON.stringify(crows.held));
   if (!crows.model || Math.abs(crows.model.w - card.width) > 2)
     fail('guest phone: model bar is not full width: ' + JSON.stringify(crows.model));
   if (!crows.nameWhole || !crows.name)
@@ -392,12 +396,17 @@ const vis = async (page, sel) => {
   if (!crows.chevVis) fail('guest phone: model bar chevron is missing');
   if (crows.segs.length !== 3 || !/^\d+:\d+$/.test(crows.segs[0])
       || !/s$/.test(crows.segs[1]) || !/p$/.test(crows.segs[2]))
-    fail('guest phone: settings bar is not the three divided segments: ' + JSON.stringify(crows.segs));
-  if (!crows.set || Math.abs(crows.set.w - card.width) > 2)
-    fail('guest phone: settings bar is not full width: ' + JSON.stringify(crows.set));
-  ok('guest phone: Add media and Enhance ride under the prompt, the tool row is '
-     + crows.cols.join(' / ') + ' with ' + crows.held + ' tools under More, model bar shows '
-     + crows.name + ' whole, settings read ' + crows.segs.join(' | '));
+    fail('guest phone: settings pill is not the three divided segments: ' + JSON.stringify(crows.segs));
+  if (!crows.set || Math.abs(crows.set.x - crows.strip.x) > 2
+      || crows.set.w < crows.strip.w * 0.34 || crows.set.w > crows.strip.w * 0.52)
+    fail('guest phone: settings pill is not at the tool row\'s left in the visual\'s share: ' + JSON.stringify(crows.set));
+  if (crows.segClip.some(c => c))
+    fail('guest phone: a settings segment is clipped inside the pill: ' + JSON.stringify(crows.segs));
+  if (!(crows.set.y >= crows.strip.y - 2 && crows.set.bottom <= crows.strip.bottom + 8))
+    fail('guest phone: settings pill does not ride in the tool row band: ' + JSON.stringify(crows));
+  ok('guest phone: Add media and Enhance ride under the prompt, the tool row is the settings pill ('
+     + crows.segs.join(' | ') + ') then ' + crows.cols.join(' / ') + ' with Start, End and Motion among the '
+     + crows.held.length + ' tools under More, model bar shows ' + crows.name + ' whole');
 
   const badgeT = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#nav-pricing-badge')).transform);
@@ -556,10 +565,10 @@ const vis = async (page, sel) => {
       charpanel: !!document.querySelector('#editor .charpanel'),
     };
   });
-  await page.locator('#toolbar .pill.settings .seg').first().click();
+  await page.locator('#strip .pill.settings .seg').first().click();
   await page.waitForTimeout(900);
   const ost = await edState();
-  if (!ost.open) fail('guest phone: settings bar did not open the editor');
+  if (!ost.open) fail('guest phone: settings pill in the tool row did not open the editor');
   if (ost.tab !== 'Output')
     fail('guest phone: settings bar opens the editor on ' + JSON.stringify(ost.tab) + ', not Output');
   if (!ost.fields.includes('Shape') || !ost.fields.includes('Size'))
@@ -600,6 +609,23 @@ const vis = async (page, sel) => {
   await page.waitForTimeout(700);
   if (!await vis(page, '#mainCard')) fail('guest phone: Cancel did not bring the card back');
   ok('guest phone: More opens ' + moreRows + ' held tools and its Look row opens the Look editor');
+
+  // The Start row under More fires the frame picker
+  // exactly as the old Start column did (Jack,
+  // 2026-12-23: Start, End and Motion live inside More
+  // now and stay fully functional from there).
+  await page.locator('[data-action="guestmore"]').first().click();
+  await page.waitForTimeout(700);
+  const startRow = page.locator('#sheetBody .guestrow', { hasText: 'Start' }).first();
+  await startRow.click();
+  await page.waitForTimeout(900);
+  const gSheet = await page.evaluate(() =>
+    document.querySelector('#sheet').textContent);
+  if (!gSheet.includes('Add start frame'))
+    fail('guest phone: the Start row under More did not open "Add start frame": ' + gSheet.slice(0, 120));
+  await page.locator('#sheet [data-action="close"]').first().click();
+  await page.waitForTimeout(500);
+  ok('guest phone: the Start row under More opens "Add start frame"');
 
   // The hamburger reaches language and Pricing.
   await page.locator('#nav-burger').click();
@@ -682,8 +708,9 @@ const vis = async (page, sel) => {
     const cs = getComputedStyle(b);
     return { bg: cs.backgroundImage, color: cs.color };
   });
-  if (/rgb\(238, 207, 252\)/.test(pressed.bg))
-    fail('signed in phone: active mode tab took the guest pale lavender fill: ' + JSON.stringify(pressed));
+  if (!/rgb\(238, 207, 252\)/.test(pressed.bg)
+      || pressed.color !== 'rgb(35, 20, 72)')
+    fail('signed in phone: active mode tab does not match the unified visual (pale lavender pill, dark navy text): ' + JSON.stringify(pressed));
   // Latest models grid (Jack, 2026-12-23: "these r
   // cluttered/overlapping"): at phone width the cards
   // must fit their two tracks: no page overflow, no
@@ -720,59 +747,65 @@ const vis = async (page, sel) => {
     }
   if (gridBad.length) fail('signed in phone: Latest models grid broken: ' + gridBad.join(' ; '));
   ok('signed in phone: Latest models grid fits the phone, ' + grid.cards.length + ' cards in their tracks, no overlap, no clipped badges');
-  // The correction (Jack, 2026-12-23): the settings
-  // bar sits in the chips row, first in the row where
-  // Start and End sat, directly beside Characters;
-  // Start and End live under the row's More button; the
-  // bottom row keeps the + and the model bar with the
-  // Generate cloud centered to their right, no longer
-  // alone in empty card space under the bars.
+  // The unification (Jack, 2026-12-23: "The signed in
+  // vs signed out composers should look the same to
+  // this one not different versions like they are
+  // now"): the signed in composer is the visual's
+  // composer, element for element — the same rows in
+  // the same order as the guest phone above (mode
+  // track, prompt, Add media and Enhance, the tool row
+  // with the settings pill at its left then Characters,
+  // Refs and More, Start, End and Motion under More,
+  // the model bar full width beneath the row) and the
+  // same white Generate cloud under the card. These
+  // pins mirror the guest phone's own pins on purpose:
+  // the two views must not drift apart again.
   const tb = await page.evaluate(() => {
     const R = sel => { const el = document.querySelector(sel);
       if (!el) return null; const r = el.getBoundingClientRect();
-      return { x: r.x, y: r.y, w: r.width, h: r.height }; };
-    const stripKids = [...document.querySelectorAll('#strip > button.mini')]
-      .map(b => b.dataset.action);
-    const held = [...document.querySelectorAll('#strip .mf-held-frames > button.mini')]
-      .map(b => b.dataset.action);
-    return { add: R('#toolbar .pill.add'), model: R('#toolbar .pill.model'),
-      toolbarSettings: R('#toolbar .pill.settings'),
-      stripSettings: R('#strip .pill.settings'),
-      chars: R('#strip > button.mini[data-action="edit:Characters"]'),
-      more: R('#strip > button.mini.more'),
-      gen: R('#toolbar .primary.generate'),
-      card: R('.mfx-hero .composer'), stripKids, held };
+      return { x: r.x, y: r.y, w: r.width, h: r.height, bottom: r.bottom, right: r.right }; };
+    const cols = [...document.querySelectorAll('#strip > button.mini')]
+      .filter(m => m.getClientRects().length)
+      .map(m => m.textContent.trim().split(/\s+/)[0]);
+    const held = [...document.querySelectorAll('#strip .mf-held > button.mini')]
+      .map(m => m.dataset.action);
+    const segs = [...document.querySelectorAll('#strip .pill.settings .seg')]
+      .map(sg => sg.textContent.trim());
+    const gen = document.querySelector('#toolbar .primary.generate');
+    const addLabel = document.querySelector('#toolbar .pill.add .add-label');
+    return { cols, held, segs,
+      set: R('#strip .pill.settings'), strip: R('#strip'),
+      model: R('#toolbar .pill.model'), gen: R('#toolbar .primary.generate'),
+      card: R('#mainCard'), composer: R('.mfx-hero .composer'),
+      genBg: gen ? getComputedStyle(gen).backgroundImage : '',
+      addText: addLabel ? addLabel.textContent : '' };
   });
-  if (!tb.add || !tb.model || !tb.gen || !tb.card)
-    fail('signed in phone: toolbar piece missing: ' + JSON.stringify(tb));
-  if (tb.toolbarSettings)
-    fail('signed in phone: settings bar is still in the toolbar: ' + JSON.stringify(tb));
-  if (!tb.stripSettings || !tb.chars)
-    fail('signed in phone: settings bar or Characters chip missing from the chips row: ' + JSON.stringify(tb));
-  if (tb.stripSettings.x > tb.chars.x)
-    fail('signed in phone: settings bar is not beside Characters in Start and End\'s old spot: ' + JSON.stringify(tb));
-  if (tb.stripKids.includes('source:Start') || tb.stripKids.includes('source:End'))
-    fail('signed in phone: Start or End still sits in the chips row: ' + JSON.stringify(tb.stripKids));
-  if (!tb.more)
-    fail('signed in phone: the chips row has no More button: ' + JSON.stringify(tb));
-  if (!tb.held.includes('source:Start') || !tb.held.includes('source:End'))
-    fail('signed in phone: Start and End are not held under More: ' + JSON.stringify(tb.held));
-  if (tb.add.x >= tb.model.x)
-    fail('signed in phone: the + is not at the left of the model bar: ' + JSON.stringify(tb));
-  if (tb.gen.x < tb.model.x + tb.model.w + 3)
-    fail('signed in phone: Generate is not to the right of the model bar: ' + JSON.stringify(tb));
-  if (Math.abs((tb.gen.y + tb.gen.h / 2) - (tb.model.y + tb.model.h / 2)) > 5)
-    fail('signed in phone: Generate is not centered against the model bar: ' + JSON.stringify(tb));
-  if (tb.gen.x + tb.gen.w > tb.card.x + tb.card.w - 5
-      || tb.gen.y + tb.gen.h > tb.card.y + tb.card.h - 5
-      || tb.gen.w > tb.card.w * 0.6)
-    fail('signed in phone: Generate is not inside the card beside the model bar: ' + JSON.stringify(tb));
-  ok('signed in phone: settings bar in the chips row beside Characters, Start and End held under More, model bar '
-     + Math.round(tb.model.w) + 'x' + Math.round(tb.model.h) + ' with Generate '
-     + Math.round(tb.gen.w) + 'x' + Math.round(tb.gen.h) + ' centered to its right inside the card');
-  // The settings bar opens the editor on Output from
-  // its new home in the row (the same routing the
-  // guest phone pins above).
+  if (tb.addText !== 'Add media')
+    fail('signed in phone: Add media is not the plain text action: ' + JSON.stringify(tb));
+  if (JSON.stringify(tb.cols) !== JSON.stringify(['Characters', 'Refs', 'More']))
+    fail('signed in phone: tool row columns differ from the signed out view: ' + JSON.stringify(tb.cols));
+  if (!tb.held.includes('source:Start') || !tb.held.includes('source:End')
+      || !tb.held.includes('edit:Motion'))
+    fail('signed in phone: Start, End and Motion are not held under More: ' + JSON.stringify(tb.held));
+  if (tb.segs.length !== 3 || !/^\d+:\d+$/.test(tb.segs[0])
+      || !/s$/.test(tb.segs[1]) || !/p$/.test(tb.segs[2]))
+    fail('signed in phone: settings pill is not the three divided segments: ' + JSON.stringify(tb.segs));
+  if (!tb.set || Math.abs(tb.set.x - tb.strip.x) > 2
+      || tb.set.w < tb.strip.w * 0.34 || tb.set.w > tb.strip.w * 0.52)
+    fail('signed in phone: settings pill is not at the tool row\'s left in the visual\'s share: ' + JSON.stringify(tb));
+  if (!tb.model || Math.abs(tb.model.w - tb.card.w) > 2)
+    fail('signed in phone: model bar is not full width like the signed out view: ' + JSON.stringify(tb));
+  if (!tb.gen || !(tb.gen.y > tb.composer.y + tb.composer.h - 6))
+    fail('signed in phone: Generate cloud is not under the card: ' + JSON.stringify(tb));
+  if (Math.abs(tb.gen.w - 0.86 * tb.card.w) > 2.5)
+    fail('signed in phone: Generate cloud is not 86 percent of the card width like the signed out view: ' + JSON.stringify(tb.gen));
+  if (!/cloud-guest-v5\.svg/.test(tb.genBg))
+    fail('signed in phone: Generate is not the white reference cloud: ' + tb.genBg.slice(0, 80));
+  ok('signed in phone: the unified composer — settings pill (' + tb.segs.join(' | ')
+     + ') at the tool row\'s left, then ' + tb.cols.join(' / ') + ', Start, End and Motion among the '
+     + tb.held.length + ' tools under More, model bar full width, white cloud under the card at 86 percent');
+  // The settings pill opens the editor on Output from
+  // the tool row, the same routing as signed out.
   const edState2 = () => page.evaluate(() => {
     const e = document.querySelector('#editor');
     const tab = document.querySelector('#tooltabs button[aria-pressed="true"]');
@@ -781,27 +814,27 @@ const vis = async (page, sel) => {
       fields: [...document.querySelectorAll('#values [data-field]')]
         .map(x => x.dataset.field) };
   });
-  await page.locator('#strip .pill.settings').first().click();
+  await page.locator('#strip .pill.settings .seg').first().click();
   await page.waitForTimeout(900);
   const ost2 = await edState2();
-  if (!ost2.open) fail('signed in phone: settings bar in the row did not open the editor');
+  if (!ost2.open) fail('signed in phone: settings pill in the tool row did not open the editor');
   if (ost2.tab !== 'Output')
-    fail('signed in phone: settings bar in the row opens the editor on ' + JSON.stringify(ost2.tab) + ', not Output');
+    fail('signed in phone: settings pill opens the editor on ' + JSON.stringify(ost2.tab) + ', not Output');
   if (!ost2.fields.includes('Shape') || !ost2.fields.includes('Size'))
     fail('signed in phone: Output page lacks the output fields: ' + JSON.stringify(ost2.fields));
   await page.locator('#editor [data-action="cancel"]').first().click();
   await page.waitForTimeout(700);
   if (!await vis(page, '#mainCard'))
     fail('signed in phone: Cancel did not bring the card back after Output');
-  ok('signed in phone: settings bar in the row opens the editor on Output (' + ost2.fields.join(', ') + ')');
-  // More opens Start and End, and each row fires its
-  // own control: the Start row opens the Add start
-  // frame sheet and the End row the Add end frame one.
+  ok('signed in phone: settings pill in the tool row opens the editor on Output (' + ost2.fields.join(', ') + ')');
+  // More opens Start, End and Motion, and each row
+  // fires its own control: Start and End open their
+  // frame sheets, Motion opens its editor group.
   for (const [label, title] of [['Start', 'Add start frame'], ['End', 'Add end frame']]) {
-    await page.locator('#strip > button.mini.more').first().click();
+    await page.locator('[data-action="guestmore"]').first().click();
     await page.waitForTimeout(700);
     const rowCount = await page.locator('#sheetBody .guestrow').count();
-    if (rowCount < 2) fail('signed in phone: More sheet holds too few rows: ' + rowCount);
+    if (rowCount < 3) fail('signed in phone: More sheet holds too few rows: ' + rowCount);
     const row = page.locator('#sheetBody .guestrow', { hasText: label }).first();
     await row.click();
     await page.waitForTimeout(900);
@@ -815,12 +848,21 @@ const vis = async (page, sel) => {
     await page.screenshot({ path: SHOTS + '/mobile-signedin-more-' + label.toLowerCase() + '.png' });
     await page.locator('#sheet [data-action="close"]').first().click();
     await page.waitForTimeout(500);
-    ok('signed in phone: More holds Start and End; the ' + label + ' row opens "' + title + '"');
+    ok('signed in phone: More holds Start, End and Motion; the ' + label + ' row opens "' + title + '"');
   }
-  // The comparison shot shows the row from its head:
-  // the clicks above scrolled the strip to its tail.
-  await page.evaluate(() => { document.querySelector('#strip').scrollLeft = 0; });
-  await page.waitForTimeout(400);
+  await page.locator('[data-action="guestmore"]').first().click();
+  await page.waitForTimeout(700);
+  const motionRow = page.locator('#sheetBody .guestrow', { hasText: 'Motion' }).first();
+  await motionRow.click();
+  await page.waitForTimeout(900);
+  const mst = await edState2();
+  if (!mst.open || mst.tab !== 'Motion')
+    fail('signed in phone: the Motion row under More did not open the Motion editor: ' + JSON.stringify(mst));
+  await page.locator('#editor [data-action="cancel"]').first().click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#mainCard'))
+    fail('signed in phone: Cancel did not bring the card back after Motion');
+  ok('signed in phone: the Motion row under More opens the Motion editor');
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
   // The Clip tab keeps the photo, undimmed (Jack,
   // 2026-12-22: the daytime standard covers Clip and
@@ -871,12 +913,13 @@ for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
   if (!M.chip || !M.note) fail(name + ' phone prompt-only: group chip or note missing: ' + JSON.stringify(M));
   if (M.chip.w < 40)
     fail(name + ' phone prompt-only: group chip starved to ' + M.chip.w + 'px wide');
-  // Signed in, the settings bar heads the row since
-  // Jack's 2026-12-23 correction, so the chip's inset
-  // is the spot right after it; the guest row keeps
-  // the model bar's inset.
-  const inset = signedIn
-    ? (M.setpill ? M.setpill.x + M.setpill.w + 5 : M.strip.x)
+  // The settings pill heads the row in the unified
+  // phone composer (Jack, 2026-12-23: one design for
+  // signed in and signed out), so the chip's inset is
+  // the spot right after it, past the note layout's
+  // 10px column gap, on both scopes alike.
+  const inset = M.setpill
+    ? M.setpill.x + M.setpill.w + 10
     : M.model.x;
   if (Math.abs(M.chip.x - inset) > 2)
     fail(name + ' phone prompt-only: chip not at the content inset: chip x=' + M.chip.x + ' inset x=' + inset);
@@ -946,7 +989,7 @@ for (const w of [360, 430]) {
   if (m.sw > m.iw) fail('guest ' + w + ': page is wider than the screen: ' + JSON.stringify(m));
   if (Math.abs(m.cw - 0.86 * m.cardW) > 2.5) fail('guest ' + w + ': cloud is not 86 percent of card width: ' + JSON.stringify(m));
   if (Math.abs(m.ch - m.cw * 339 / 1825) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
-  if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
+  if (m.cols !== 3) fail('guest ' + w + ': tool row is not the visual\'s three columns beside the settings pill: ' + JSON.stringify(m));
   // The cloud's 4 percent move and centering, and the
   // under cloud block's flow (pills, bot check with its
   // fixed 16px gap, fine print), at this width.
@@ -964,7 +1007,7 @@ for (const w of [360, 430]) {
   if (!m.sky || !m.hero || !(m.sky.bottom >= m.hero.bottom - 2 && m.sky.bottom <= m.hero.bottom + 8))
     fail('guest ' + w + ': backdrop photo does not cover the whole hero flow: ' + JSON.stringify(m));
   await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '.png' });
-  ok('guest ' + w + ': page fits the screen, cloud at 86 percent of card width in proportion, five tool columns, '
+  ok('guest ' + w + ': page fits the screen, cloud at 86 percent of card width in proportion, three tool columns beside the settings pill, '
     + 'cloud ' + m.gap.toFixed(1) + 'px under the ' + Math.round(m.composerW) + 'px card and centered, '
     + 'bot check gap ' + (m.bot.top - m.extras.bottom).toFixed(1) + 'px');
   if (errs.length) fail('guest ' + w + ' page errors: ' + errs.join(' ; '));
