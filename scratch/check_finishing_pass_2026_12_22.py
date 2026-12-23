@@ -85,14 +85,39 @@ check("Continue with Apple" in HTML
       "the four buttons carry their names")
 
 # 2. Top Models ---------------------------------------------
-check('data-mfboard="overall"' in HTML
-      and 'data-mfboard="t2v"' in HTML
-      and 'data-mfboard="r2v"' in HTML,
-      "the board tabs are Overall, Text to Video, Reference to Video")
-for el in ("starchart-cats", "starchart-top5",
-           "starchart-grid", "starchart-bars",
-           "starchart-times", "starchart-h2h"):
-    check(f'id="{el}"' in HTML, f"the board carries {el}")
+# Hidden for now (Jack, 2026-12-22): TOP_MODELS_VISIBLE
+# gates the whole surface, and these pins follow the
+# flag, so flipping it back restores the arena pins
+# with it. The source pins below (recorder, payload,
+# criteria) hold in both states: nothing is deleted.
+if app.TOP_MODELS_VISIBLE:
+    check('data-mfboard="overall"' in HTML
+          and 'data-mfboard="t2v"' in HTML
+          and 'data-mfboard="r2v"' in HTML,
+          "the board tabs are Overall, Text to Video, "
+          "Reference to Video")
+    for el in ("starchart-cats", "starchart-top5",
+               "starchart-grid", "starchart-bars",
+               "starchart-times", "starchart-h2h"):
+        check(f'id="{el}"' in HTML, f"the board carries {el}")
+    check('href="/#star-chart"' in HTML,
+          "the footer carries the Top Models link")
+else:
+    check('id="starchart-kicker"' in HTML
+          and 'id="starchart-title"' in HTML,
+          "the hidden board keeps its heading")
+    check('data-mfboard=' not in HTML,
+          "the hidden board drops its tabs")
+    for el in ("starchart-cats", "starchart-top5",
+               "starchart-grid", "starchart-bars",
+               "starchart-times", "starchart-h2h",
+               "starchart-body"):
+        check(f'id="{el}"' not in HTML,
+              f"the hidden board drops {el}")
+    for page in ("APP_HTML", "GALLERY_HTML", "LIBRARY_HTML",
+                 "_INFO_FOOTER", "AUTH_HTML"):
+        check('href="/#star-chart"' not in getattr(app, page),
+              f"no Top Models link in {page}")
 check('id="starchart-vote"' not in HTML
       and 'id="starchart-pair"' not in HTML
       and "mfStarVote" not in HTML

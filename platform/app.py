@@ -47220,6 +47220,41 @@ def _with_shared_header(html_text: str) -> str:
     return out.replace("</body>", _HEADER_JS + "\n</body>", 1)
 
 
+# Top Models visibility (Jack, 2026-12-22: "hide top
+# models sections for now"). ONE flag for the whole
+# surface. While it is False, the home page keeps the
+# Top Models heading and none of the arena under it,
+# and every footer loses its Top Models link. Nothing
+# is deleted: the section markup, the board script and
+# /api/star-chart all stay built. Flip this to True
+# and redeploy to bring the arena back.
+TOP_MODELS_VISIBLE = False
+
+_TOP_MODELS_FOOTER_LINK = \
+    '<a href="/#star-chart">Top Models</a>'
+
+
+def _without_top_models(html_text):
+    """A page shell with the Top Models surface hidden
+    (see TOP_MODELS_VISIBLE above). The footer link
+    goes. The home page's star-chart section keeps
+    only its heading: the podium beside the heading
+    and every board under it (the tabs and ranked
+    table, category leaders, the criteria grid, the
+    Top 10 bars, generation times, head to head) are
+    cut from the served bytes. An anchor missing or
+    a count off leaves the page untouched rather
+    than half cut."""
+    out = html_text.replace(_TOP_MODELS_FOOTER_LINK, "")
+    podium = ('<div class="starchart-top5" '
+              'id="starchart-top5"></div>')
+    if out.count(podium) == 1:
+        start = out.index(podium)
+        end = out.index("</section>", start)
+        out = out[:start] + "</div>\n" + out[end:]
+    return out
+
+
 _INFO_HEADER = _HEADER_HTML
 
 _INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-top"><div class="foot-brandcol"><span class="foot-brand"><svg width="27" height="27" viewBox="0 0 48 48" aria-hidden="true"><path fill="#818cf8" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#f5d67a" stroke="#f5d67a" stroke-width="1.6" stroke-linejoin="round" d="M24 18.5L24 27.5L31.5 23Z"/></svg><span>Moon<em>factory</em></span></span><p class="foot-tag">What will you <em>create?</em></p></div><div class="foot-groups"><div class="foot-colwrap"><nav class="foot-col" aria-label="Create"><span class="foot-head">Create</span><a href="/?mode=video">Video</a><a href="/?mode=image">Image</a><a href="/?mode=audio">Audio</a><a href="/?tab=clip">Clip</a><a href="/?tab=clone">Clone</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Video Models"><span class="foot-head">Video Models</span><a href="/?model=seedance">Seedance 2.5</a><a href="/?model=veo3">Veo 3.1</a><a href="/?model=kling4">Kling 4.0</a><a href="/?model=minimax_h3">MiniMax H3</a><a href="/?model=pixverse_v7">PixVerse V7</a><a href="/?model=wan2.2">Wan 2.2</a><a href="/?model=grok15">Grok Imagine Video 1.5</a><a href="/?model=hailuo23">Hailuo 2.3</a><a href="/?model=ltx23">LTX 2.3</a><a href="/?model=vidu_q4">Vidu Q4</a><a href="/?model=omni12">Gemini Omni 1.2 Flash</a></nav><nav class="foot-col" aria-label="Image Models"><span class="foot-head">Image Models</span><a href="/?model=nano_banana_pro">Nano Banana Pro</a><a href="/?model=nano_banana_3">Nano Banana 3</a><a href="/?model=seedream5pro">Seedream 5.0 Pro</a><a href="/?model=gpt_image25_flare">GPT Image 2.5 Flare</a><a href="/?model=flux2_pro">Flux 2 Pro</a><a href="/?model=house">Z-Image Turbo</a><a href="/?model=qwen_edit_unc">Qwen Image Edit</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Characters &amp; Soul"><span class="foot-head">Characters &amp; Soul</span><a href="/library#characters">Characters</a><a href="/?model=soul2">Soul 2.0</a><a href="/?model=soul_id">Soul ID</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Platform"><span class="foot-head">Platform</span><a href="/pricing">Pricing</a><a href="/api-docs">API docs</a><a href="/api-docs#agents">MCP and CLI</a></nav><nav class="foot-col" aria-label="Resources"><span class="foot-head">Resources</span><a href="/gallery">Explore</a><a href="/#star-chart">Top Models</a><a href="/help">Help center</a></nav></div><div class="foot-colwrap"><nav class="foot-col" aria-label="Company"><span class="foot-head">Company</span><a href="https://magrify.com">Magrify</a></nav><nav class="foot-col" aria-label="Legal"><span class="foot-head">Legal</span><a href="/acceptable-use">Acceptable use</a></nav></div></div></div><div class="foot-base"><p class="foot-addr">539 W Commerce St Suite 4805, Dallas, TX 75208</p><div class="foot-social"><a href="https://x.com/moonfactoryapp" rel="noopener" aria-label="Moonfactory on X"><svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8.1 9.3L24 22.8h-7.5l-5.9-7.7-6.7 7.7H.2l8.7-9.9L0 1.2h7.7l5.3 7 5.9-7z"/></svg></a></div></div></div><div class="foot-bar"><span class="foot-copy">&copy; 2026 Moonfactory. <span>All rights reserved.</span> A <a href="https://magrify.com">Magrify</a> company</span><nav class="foot-links foot-row2"><button type="button" class="foot-lang"><span>🇺🇸</span> <span>English</span></button><a href="/cookie-notice">Cookie Notice</a><a href="/cookie-settings">Cookie Settings</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/affiliate-terms">Affiliate Terms</a><a href="/security">Report a vulnerability</a></nav></div></footer><script>
@@ -47243,6 +47278,9 @@ _INFO_FOOTER = """<footer><div class="foot-band"><div class="foot-top"><div clas
   });
 })();
 </script>"""
+
+if not TOP_MODELS_VISIBLE:
+    _INFO_FOOTER = _without_top_models(_INFO_FOOTER)
 
 
 # The FAQ block (2026-12-22) shared by the pricing page
@@ -66441,6 +66479,9 @@ def _hashed_logo_page(html_text):
 
 APP_HTML = _hashed_logo_page(APP_HTML)
 
+if not TOP_MODELS_VISIBLE:
+    APP_HTML = _without_top_models(APP_HTML)
+
 
 GALLERY_HTML = (
     """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -67306,6 +67347,9 @@ async function loadJobs(keepPages) {
 
 LIBRARY_HTML = _with_shared_header(_library_html())
 
+if not TOP_MODELS_VISIBLE:
+    LIBRARY_HTML = _without_top_models(LIBRARY_HTML)
+
 
 # The sign-in page (Jack, 2026-11-27): the page a request with
 # no valid session was served. It carries
@@ -67490,6 +67534,9 @@ def _page_etag(html_text: str) -> str:
 
 APP_ETAG = _page_etag(APP_HTML)
 GALLERY_HTML = _with_shared_header(GALLERY_HTML)
+
+if not TOP_MODELS_VISIBLE:
+    GALLERY_HTML = _without_top_models(GALLERY_HTML)
 GALLERY_ETAG = _page_etag(GALLERY_HTML)
 LIBRARY_ETAG = _page_etag(LIBRARY_HTML)
 AUTH_ETAG = _page_etag(AUTH_HTML)
