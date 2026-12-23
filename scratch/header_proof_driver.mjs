@@ -112,8 +112,18 @@ const measure = async (page, ids) => page.evaluate((ids) => {
     'nav-signin', 'nav-pricing', 'nav-get-started']);
   console.log('IN', JSON.stringify(m, null, 1));
   ok(m['avatar'] && m['avatar'].display !== 'none', 'signed in: avatar not visible');
-  ok(m['lang-btn'].x < m['avatar'].x, 'signed in: account icon not right of language');
-  ok(m['avatar'].x < m['mast-balance'].x, 'signed in: balance not right of account icon');
+  ok(m['lang-btn'].x < m['mast-balance'].x, 'signed in: balance not right of language');
+  ok(m['mast-balance'].x < m['avatar'].x, 'signed in: balance not left of account icon');
+  const sym = await page.evaluate(() => {
+    const b = document.getElementById('mast-balance');
+    const s = b && b.querySelector('.mf-balance-sym');
+    return { text: s ? s.textContent : null,
+             svgs: b ? b.querySelectorAll('svg').length : -1,
+             value: document.getElementById('mast-balance-v')?.textContent };
+  });
+  ok(sym.text === '$', 'signed in: balance icon is not the $ glyph: ' + sym.text);
+  ok(sym.svgs === 0, 'signed in: balance pill still carries icon artwork');
+  ok(sym.value === '$998.29', 'signed in: balance amount changed: ' + sym.value);
   ok(m['avatar'].radius === '12px', 'signed in: avatar radius ' + m['avatar'].radius);
   ok(m['avatar'].bg === 'rgba(255, 255, 255, 0.03)', 'signed in: avatar bg ' + m['avatar'].bg);
   ok(m['avatar'].w === 38 && m['avatar'].h === 38,

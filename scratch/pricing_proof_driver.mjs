@@ -134,8 +134,8 @@ const measure = async (page, ids) => page.evaluate((ids) => {
     'nav-signin', 'nav-pricing', 'nav-get-started']);
   console.log('IN', JSON.stringify(m, null, 1));
   ok(m['avatar'] && m['avatar'].display !== 'none', 'signed in: avatar not visible');
-  ok(m['lang-btn'].x < m['avatar'].x, 'signed in: account icon not right of language');
-  ok(m['avatar'].x < m['mast-balance'].x, 'signed in: balance not right of account icon');
+  ok(m['lang-btn'].x < m['mast-balance'].x, 'signed in: balance not right of language');
+  ok(m['mast-balance'].x < m['avatar'].x, 'signed in: balance not left of account icon');
   ok(m['avatar'].radius === '12px', 'signed in: avatar radius ' + m['avatar'].radius);
   ok(m['avatar'].bg === 'rgba(255, 255, 255, 0.03)', 'signed in: avatar bg ' + m['avatar'].bg);
   ok(m['nav-pricing'].bg === 'rgba(255, 255, 255, 0.03)',

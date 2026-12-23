@@ -8,8 +8,12 @@ Rules pinned here:
   started (Jack's reorder, 2026-12-22, which supersedes
   the earlier pass that put the account icon last and
   the badge on Pricing). Signed out the account icon is
-  the sign in button; signed in it is the avatar, with
-  the balance after it. No page keeps a private header
+  the sign in button; signed in it is the avatar. The
+  balance pill sits between the language button and the
+  profile icon, its icon a plain "$" text glyph (Jack,
+  2026-12-22, superseding the coin artwork and the
+  pill's first pass position at the nav's far end), for
+  every signed in user. No page keeps a private header
   copy.
 - The account icon, signed out and signed in alike,
   wears the language button's own treatment: a 38px
@@ -185,14 +189,30 @@ check("background:rgba(255,255,255,.06)"
 # the account icon (the sign in button and the signed in
 # profile, side by side in the markup), then Pricing,
 # then Get started — and the badge inside Get started,
-# never inside Pricing.
+# never inside Pricing. The balance pill rides between
+# the language button and the profile icon (Jack,
+# 2026-12-22: "move it to the left of the profile icon.
+# and to the right of the languages button"), wearing a
+# plain "$" text glyph instead of the coin artwork, for
+# every signed in user (the shared header, never an
+# owner only variant).
 # ---------------------------------------------------------------
 _h = app._HEADER_HTML
-_order = [_h.find('id="lang-btn"'), _h.find('id="nav-signin"'),
-          _h.find('id="profile"'), _h.find('id="nav-pricing"'),
-          _h.find('id="nav-get-started"')]
+_order = [_h.find('id="lang-btn"'), _h.find('id="mast-balance"'),
+          _h.find('id="nav-signin"'), _h.find('id="profile"'),
+          _h.find('id="nav-pricing"'), _h.find('id="nav-get-started"')]
 check(all(x >= 0 for x in _order) and _order == sorted(_order),
-      "the header order is not language, account, Pricing, Get started")
+      "the header order is not language, balance, account, "
+      "Pricing, Get started")
+_bal_at = _h.find('id="mast-balance"')
+_bal = _h[_bal_at:_h.find('</button>', _bal_at)]
+check('class="mf-balance-sym" aria-hidden="true">$</span>' in _bal
+      and '<svg' not in _bal,
+      "the balance pill does not carry the plain $ glyph "
+      "or still carries icon artwork")
+check("color:var(--tint)" in css_rule(".mf-balance-sym")
+      and "flex:none" in css_rule(".mf-balance-sym"),
+      "the balance $ glyph lost the icon's tint treatment")
 _gs_at = _h.find('id="nav-get-started"')
 _gs = _h[_gs_at:_h.find('</button>', _gs_at)]
 check('id="nav-pricing-badge"' in _gs and '5 FREE CLIPS' in _gs
