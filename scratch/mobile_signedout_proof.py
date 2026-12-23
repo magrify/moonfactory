@@ -265,7 +265,7 @@ const vis = async (page, sel) => {
     fail('guest phone: cloud is not under the card: ' + JSON.stringify({ cloud, card }));
   if (Math.abs(cloud.width - card.width) > 2)
     fail('guest phone: cloud does not match the card width: ' + JSON.stringify({ cloud, card }));
-  if (Math.abs(cloud.height - cloud.width * 112 / 560) > 6)
+  if (Math.abs(cloud.height - cloud.width * 136 / 763) > 6)
     fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
   const cloudBg = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#toolbar .primary.generate')).backgroundImage);
@@ -573,7 +573,7 @@ for (const w of [360, 430]) {
   });
   if (m.sw > m.iw) fail('guest ' + w + ': page is wider than the screen: ' + JSON.stringify(m));
   if (Math.abs(m.cw - m.cardW) > 2) fail('guest ' + w + ': cloud is not card width: ' + JSON.stringify(m));
-  if (Math.abs(m.ch - m.cw * 112 / 560) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
+  if (Math.abs(m.ch - m.cw * 136 / 763) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
   if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
   await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '.png' });
   ok('guest ' + w + ': page fits the screen, cloud at card width in proportion, five tool columns');

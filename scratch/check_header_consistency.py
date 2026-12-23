@@ -719,7 +719,7 @@ check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
 check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 0; right: 0;" in SRC
       and "top: calc(100% + 18px)" in SRC
-      and "aspect-ratio: 560 / 112" in SRC
+      and "aspect-ratio: 763 / 136" in SRC
       and "url(/cinematic/cloud-guest.svg)" in SRC,
       "the Generate cloud is not the reference's shape "
       "in flat white at card width with its artwork "

@@ -60913,8 +60913,18 @@ if ('serviceWorker' in navigator) {
    lavender: "do white cloud not glossy pale but this
    exact shape", the white cloud of his earlier mockup
    pair), cloud-guest.svg at card width with its own
-   proportions, the sparkle marks and the dark navy
-   Generate text as the reference shows them. The 5 FREE CLIPS badge stays on Get
+   proportions. The cloud artwork is traced from the
+   reference's own pixels (Jack, 2026-12-22: "you havent
+   acheived this cloud buttons exact shape. required."):
+   the silhouette is the reference cloud's outline and
+   the word Generate with its sparkle pair is knocked
+   out of the fill (his follow up: white with transparent
+   text font color), so the backdrop shows through the
+   letterforms and the button's own label and stars ride
+   invisible on top (color: transparent in the rule
+   below) while staying the accessible name. The pale
+   lavender sparkle stays baked in at the reference's
+   right hand spot. The 5 FREE CLIPS badge stays on Get
    started, the bot check stays below the Surprise me
    row, and the bottom tab bar is untouched. */
 @media (max-width: 740px) {
@@ -60982,12 +60992,12 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 560 / 112; margin: 0; z-index: 5;
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 763 / 136; margin: 0; z-index: 5;
     background: url(/cinematic/cloud-guest.svg) center / 100% 100% no-repeat;
-    border: 0; border-radius: 0; color: #1d1440; font-size: 1.05rem;
+    border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 112 / 560 + 26px); }
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 136 / 763 + 26px); }
   body.mf-guest .mfx-hero .extras button { background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
