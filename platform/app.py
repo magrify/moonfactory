@@ -14855,6 +14855,7 @@ def api():
                  "sky.webp": "image/webp",
                  "sky-square.webp": "image/webp",
                  "day-sky.webp": "image/webp",
+                 "day-sky-v2.webp": "image/webp",
                  "cloud-guest.svg": "image/svg+xml",
                  "cloud-guest-v2.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
@@ -46598,7 +46599,12 @@ _CSS = """
      current look exactly. */
   #nav-burger{display:none}
   @media(max-width:740px){
-    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky.webp) center top/cover no-repeat}
+    /* Backdrop photo (Jack, 2026-12-22): his uploaded
+       daylight crescent over the meadow replaces the
+       painted scene, served as day-sky-v2.webp under a
+       fresh URL so no edge or browser cache can serve
+       the old photo. Same center top cover fit. */
+    body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
     body.mf-guest header{padding-right:52px}
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}

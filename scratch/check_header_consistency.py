@@ -705,10 +705,10 @@ check("body.mf-guest #nav-pricing-badge{top:-7px;left:auto;"
       "the badge does not sit straight on the Get started "
       "button's top corner in the guest phone scope")
 check("body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh"
-      in SRC and "url(/cinematic/day-sky.webp)" in SRC,
+      in SRC and "url(/cinematic/day-sky-v2.webp)" in SRC,
       "the guest phone backdrop is not the daytime sky scene")
-check('"day-sky.webp": "image/webp"' in SRC
-      and (ROOT / "platform" / "cinematic" / "day-sky.webp").exists(),
+check('"day-sky-v2.webp": "image/webp"' in SRC
+      and (ROOT / "platform" / "cinematic" / "day-sky-v2.webp").exists(),
       "the daytime sky artwork is not served by the "
       "cinematic route or the file is missing")
 check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '

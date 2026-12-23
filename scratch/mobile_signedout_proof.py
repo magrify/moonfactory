@@ -255,7 +255,7 @@ const vis = async (page, sel) => {
 
   const sky = await page.evaluate(() =>
     getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
-  if (!/day-sky\.webp/.test(sky)) fail('guest phone: backdrop is not the day sky: ' + sky);
+  if (!/day-sky-v2\.webp/.test(sky)) fail('guest phone: backdrop is not the day sky: ' + sky);
   ok('guest phone: daytime sky backdrop is live');
 
   const cloud = await box(page, '#toolbar .primary.generate');
