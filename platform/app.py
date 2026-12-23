@@ -14654,9 +14654,15 @@ def api():
             # also carries the guest backdrop and card rules).
             # The script re-derives the state from /api/me on
             # every load and corrects the stamp if the cookie
-            # lied (showGuestStudio drops mf-user, showStudio
-            # drops mf-guest). The ETag takes a state suffix so
-            # a browser can never 304 one state's page into the
+            # lied (showGuestStudio drops mf-user and puts the
+            # profile span back down, showStudio drops mf-guest).
+            # The edge caches the shell for a minute without
+            # varying on the cookie, so a request can land the
+            # other state's stamp inside that window; both
+            # stamps are compact final forms, neither overflows,
+            # and the script's state pass converges the page
+            # either way. The ETag takes a state suffix so a
+            # browser can never 304 one state's page into the
             # other after a sign in or out.
             try:
                 _session = _read_session(
