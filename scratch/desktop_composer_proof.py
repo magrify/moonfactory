@@ -12,9 +12,12 @@ signed in, plus a guest phone sanity shot. With
 top, prompt under them, Add media and Enhance as plain
 text actions in one row, the tool rail as five icon over
 label columns with the rest under More, the model bar and
-the segmented settings bar each full width on their own
-rows, and the desktop cloud Generate (Jack's silhouette,
-lavender gradient) at the bottom of the card. Desktop
+the segmented settings pill side by side on one shared
+row (Jack's follow up: "lets make these side by side
+rather than 2 different bars/pills"), the model name in
+full with the larger share of the row, and the desktop
+cloud Generate (Jack's silhouette, lavender gradient) at
+the bottom of the card. Desktop
 colors are asserted unchanged: the card gradient, the
 cloud gradient colors, and no guest treatments (no flat
 white cloud, no moon, no day sky) at desktop width.
@@ -180,6 +183,8 @@ async function geom(page) {
       .map(m => ({ label: m.textContent.trim(), cls: m.className }));
     const segs = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
       .map(s => s.textContent.trim());
+    const segClip = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
+      .map(s => s.scrollWidth > s.clientWidth + 1);
     const modelSpan = document.querySelector('#toolbar .pill.model > span');
     const gen = document.querySelector('#toolbar .primary.generate');
     const genCs = gen ? getComputedStyle(gen) : null;
@@ -190,7 +195,7 @@ async function geom(page) {
       settings: g('#toolbar .pill.settings'), generate: g('#toolbar .primary.generate'),
       addLabel: (document.querySelector('#toolbar .pill.add .add-label') || {}).textContent || '',
       addBg: (() => { const el = document.querySelector('#toolbar .pill.add'); return el ? getComputedStyle(el).backgroundColor : ''; })(),
-      minis, segs,
+      minis, segs, segClip,
       modelText: modelSpan ? modelSpan.textContent.trim() : '',
       modelClipped: modelSpan ? modelSpan.scrollWidth > modelSpan.clientWidth + 1 : null,
       genBg: genCs ? genCs.backgroundImage : '',
@@ -213,12 +218,20 @@ function checkNew(tag, G) {
   if (G.minis.length !== 5) fail(tag + ': tool row does not show five columns: ' + JSON.stringify(G.minis.map(m => m.label)));
   if (!G.minis.some(m => /More/.test(m.label))) fail(tag + ': More column missing');
   if (!rel(G.model, G.strip)) fail(tag + ': model bar is not below the tool row');
-  if (Math.abs(G.model.w - G.card.w) > 60) fail(tag + ': model bar is not full card width: ' + G.model.w + ' vs card ' + G.card.w);
+  if (!rel(G.settings, G.strip)) fail(tag + ': settings pill is not below the tool row');
+  if (Math.abs(G.model.y - G.settings.y) > 4) fail(tag + ': model bar and settings pill are not on one row: model y=' + G.model.y + ' settings y=' + G.settings.y);
+  if (Math.abs(G.model.h - G.settings.h) > 2) fail(tag + ': model bar and settings pill heights differ: ' + G.model.h + ' vs ' + G.settings.h);
+  if (G.model.x + G.model.w > G.settings.x + 2) fail(tag + ': model bar overlaps the settings pill');
+  if (G.model.x - G.card.x > 26) fail(tag + ': model bar does not start at the card left edge: ' + (G.model.x - G.card.x));
+  if ((G.card.x + G.card.w) - (G.settings.x + G.settings.w) > 26) fail(tag + ': settings pill does not end at the card right edge');
+  if (G.model.w <= G.settings.w) fail(tag + ': model bar does not take the larger share: model ' + G.model.w + ' vs settings ' + G.settings.w);
+  if (G.model.w >= G.card.w - 60) fail(tag + ': model bar still spans the whole card: ' + G.model.w + ' vs card ' + G.card.w);
+  if (G.settings.w >= G.card.w - 60) fail(tag + ': settings pill still spans the whole card: ' + G.settings.w);
   if (G.modelClipped) fail(tag + ': model name is clipped: ' + G.modelText);
-  if (!rel(G.settings, G.model)) fail(tag + ': settings bar is not below the model bar');
-  if (Math.abs(G.settings.w - G.card.w) > 60) fail(tag + ': settings bar is not full card width');
-  if (G.segs.length < 2) fail(tag + ': settings bar has no divided segments: ' + JSON.stringify(G.segs));
-  if (!rel(G.generate, G.settings)) fail(tag + ': Generate is not below the settings bar');
+  if (G.segs.length < 2) fail(tag + ': settings pill has no divided segments: ' + JSON.stringify(G.segs));
+  if (G.segClip && G.segClip.some(c => c)) fail(tag + ': a settings segment is clipped: ' + JSON.stringify(G.segs));
+  if (!rel(G.generate, G.settings)) fail(tag + ': Generate is not below the settings pill');
+  if (!rel(G.generate, G.model)) fail(tag + ': Generate is not below the model bar');
   if (G.generate.y + G.generate.h > G.card.y + G.card.h + 2) fail(tag + ': Generate spills out of the card');
   if (!/d6c6ff/i.test(G.genBg) || !/b89dff/i.test(G.genBg)) {
     fail(tag + ': Generate lost the desktop lavender gradient cloud: ' + G.genBg.slice(0, 120));
