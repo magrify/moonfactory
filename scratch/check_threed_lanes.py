@@ -1,17 +1,24 @@
-"""Local checks for the 3D lanes (2026-12-22).
+"""Local checks for the 3D lanes (2026-12-22, APIMODELS
+lanes added 2026-12-23).
 
 The Sume parity pass: Moonfactory gains a 3D mode with
 seven fal lanes, each its own named lane at a flat price
-per generation. These checks pin:
+per generation. The APIMODELS pass adds twelve more
+lanes on that provider's one endpoint: Tripo H3.1, P1
+and P2, Hunyuan 3D 3.6 and its Flash, and the Tripo
+H3.5 pair held as the unlisted alternate route behind
+fal's cheaper row. These checks pin:
 
-- exactly the seven lanes, each its own lane, never a
-  composite: Tripo H3.5 text and image, Hunyuan3D v3 text
-  and image, Rodin 2.5 text, image and fast image;
-- the raw prices read 2026-12-22 from fal's live catalog
-  (Tripo $0.40, Hunyuan3D v3 $0.375, Rodin $0.40, Rodin
-  Fast $0.10), the standing price shape (raw times
-  FRONTIER_MIN_MARKUP, the owner at raw) and the exact
-  ledger;
+- exactly the nineteen lanes, each its own lane, never
+  a composite, with the APIMODELS H3.5 pair the only
+  lanes marked picker_listed False;
+- the raw prices read 2026-12-22 from fal's live
+  catalog (Tripo $0.40, Hunyuan3D v3 $0.375, Rodin
+  $0.40, Rodin Fast $0.10) and 2026-12-23 from
+  APIMODELS' own docs (its textured prices at the
+  endpoint defaults), the standing price shape (raw
+  times FRONTIER_MIN_MARKUP, the owner at raw) and the
+  exact ledger;
 - the controls registry shape: no settings picks this
   pass, a 1024 character prompt cap, exactly one image
   reference on the image lanes and none on the text lanes;
@@ -68,10 +75,40 @@ TREE = ast.parse(SRC)
 
 # --- The lane table -------------------------------------------------
 LANES = pricing.THREED_LANES
+APIMODELS_EXPECTED = {
+    # lane: (label, provider model id, kind, raw cents)
+    "apimodels_tripo_h31_text": ("Tripo H3.1 Text to 3D",
+                                 "tripo-h3.1", "text", 28.0),
+    "apimodels_tripo_h31_image": ("Tripo H3.1 Image to 3D",
+                                  "tripo-h3.1", "image", 42.0),
+    "apimodels_tripo_h35_text": ("Tripo H3.5 Text to 3D",
+                                 "tripo-h3.5", "text", 56.0),
+    "apimodels_tripo_h35_image": ("Tripo H3.5 Image to 3D",
+                                  "tripo-h3.5", "image", 56.0),
+    "apimodels_tripo_p1_text": ("Tripo P1 Text to 3D",
+                                "tripo-p1", "text", 56.0),
+    "apimodels_tripo_p1_image": ("Tripo P1 Image to 3D",
+                                 "tripo-p1", "image", 70.0),
+    "apimodels_tripo_p2_text": ("Tripo P2 Text to 3D",
+                                "tripo-p2", "text", 154.0),
+    "apimodels_tripo_p2_image": ("Tripo P2 Image to 3D",
+                                 "tripo-p2", "image", 154.0),
+    "apimodels_hunyuan36_text": ("Hunyuan 3D 3.6 Text to 3D",
+                                 "hunyuan-3d-3.6", "text", 140.0),
+    "apimodels_hunyuan36_image": ("Hunyuan 3D 3.6 Image to 3D",
+                                  "hunyuan-3d-3.6", "image", 140.0),
+    "apimodels_hunyuan36_flash_text": (
+        "Hunyuan 3D 3.6 Flash Text to 3D",
+        "hunyuan-3d-3.6-flash", "text", 60.0),
+    "apimodels_hunyuan36_flash_image": (
+        "Hunyuan 3D 3.6 Flash Image to 3D",
+        "hunyuan-3d-3.6-flash", "image", 50.0),
+}
+UNLISTED = {"apimodels_tripo_h35_text", "apimodels_tripo_h35_image"}
 check(set(LANES) == {"tripo_h35_text", "tripo_h35_image",
                      "hunyuan3d_v3_text", "hunyuan3d_v3_image",
                      "rodin25_text", "rodin25_image",
-                     "rodin25_fast"},
+                     "rodin25_fast"} | set(APIMODELS_EXPECTED),
       f"3d lane set drifted: {sorted(LANES)}")
 EXPECTED = {
     # lane: (label, endpoint, kind, raw cents)
@@ -121,9 +158,43 @@ check(pricing.threed_lane_charge_cents("tripo_h35_text") == 50.0
       == 46.875
       and pricing.threed_lane_charge_cents("rodin25_fast") == 12.5,
       "the pinned 3d charges drifted")
+for lane_id, (label, model_id, kind, raw) in APIMODELS_EXPECTED.items():
+    lane = LANES[lane_id]
+    check(lane["label"] == label
+          and lane["provider"] == "apimodels"
+          and lane["endpoint"] == model_id
+          and lane["kind"] == kind
+          and lane["unit"] == "generation"
+          and float(lane["raw_cents"]) == raw,
+          f"apimodels 3d lane drifted: {lane_id}: {lane}")
+    check(bool(lane.get("picker_listed", True))
+          == (lane_id not in UNLISTED),
+          f"apimodels 3d listing drifted: {lane_id}")
+    got_raw, got_debit = pricing.threed_lane_price(lane_id)
+    check(got_raw == raw
+          and got_debit == raw * pricing.FRONTIER_MIN_MARKUP,
+          f"apimodels 3d price shape drifted: {lane_id}")
+    check(pricing.threed_lane_charge_cents(lane_id)
+          == pricing.exact_cents(raw * pricing.FRONTIER_MIN_MARKUP),
+          f"apimodels 3d charge drifted: {lane_id}")
+    own_raw, own_debit = pricing.threed_lane_price(
+        lane_id, owner=True)
+    check(own_raw == raw and own_debit == raw
+          and pricing.threed_lane_charge_cents(
+              lane_id, owner=True) == raw,
+          f"the owner must pay raw on {lane_id}")
+check(pricing.threed_lane_charge_cents("apimodels_tripo_h31_text")
+      == 35.0
+      and pricing.threed_lane_charge_cents(
+          "apimodels_hunyuan36_flash_image") == 62.5
+      and pricing.threed_lane_charge_cents("apimodels_tripo_p2_text")
+      == 192.5,
+      "the pinned apimodels 3d charges drifted")
+ALL_EXPECTED = dict(EXPECTED)
+ALL_EXPECTED.update(APIMODELS_EXPECTED)
 
 # --- The controls registry ------------------------------------------
-for lane_id in EXPECTED:
+for lane_id in ALL_EXPECTED:
     entry = controls.threed_entry(lane_id)
     check(entry is not None and entry.get("prompt_max") == 1024
           and not entry.get("controls"),
@@ -132,7 +203,7 @@ for lane_id in EXPECTED:
     check(pub.get("prompt_max_chars") == 1024
           and pub.get("control_fields") == [],
           f"3d public controls drifted: {lane_id}")
-    if EXPECTED[lane_id][2] == "image":
+    if ALL_EXPECTED[lane_id][2] == "image":
         inputs = (pub.get("inputs") or {})
         check(inputs.get("references") == ["images"]
               and inputs.get("max_images") == 1,
@@ -150,7 +221,7 @@ for lane_id in EXPECTED:
         pass
 
 # --- The unproven set -------------------------------------------------
-check(set(app.UNPROVEN_3D_LANES) == set(EXPECTED),
+check(set(app.UNPROVEN_3D_LANES) == set(ALL_EXPECTED),
       "every 3d lane must stand unproven until a proof run")
 
 # --- Source pins ------------------------------------------------------
@@ -168,14 +239,18 @@ for needle in ('@web.post("/api/3d/quote")',
                "async function fireThreed(d)",
                "'3d': 3",
                "['clap', 'image', 'audio', 'cube'][j]",
-               "window.mfLogoSrc('fal')"):
+               "entry3d.provider === 'apimodels'",
+               "'apimodels' : 'fal'",
+               '"provider": lane["provider"]',
+               "https://api.apimodels.app/v1/3d/generations"):
     check(needle in SRC, f"app source lost the 3d pin: {needle}")
 
 # --- The stubbed world --------------------------------------------------
 WANTED = {"_refuse_unknown_fields", "_unknown_create_fields",
           "_unknown_fields_detail", "_threed_params", "_threed_bill",
           "quote_threed_core", "create_threed_core",
-          "_submit_provider_3d", "_threed_delivery_url",
+          "_submit_provider_3d", "_submit_apimodels_3d",
+          "_mirror_apimodels_3d", "_threed_delivery_url",
           "_settle_provider_3d", "_fail_provider_3d",
           "mirror_provider_3d", "public_job", "job_file_core"}
 funcs = {}
@@ -216,9 +291,24 @@ class FakeRequests:
         if "queue.fal.run" in url:
             return Resp(200, {"status_url": "https://q/status",
                               "response_url": "https://q/result"})
+        if url == "https://api.apimodels.app/v1/3d/generations":
+            return Resp(200, {"code": 200, "msg": "success",
+                              "data": {"taskId": "task-1",
+                                       "state": "pending"}})
         return Resp(404)
 
     def get(self, url, headers=None, params=None, timeout=None):
+        if url == "https://api.apimodels.app/v1/3d/generations":
+            if self.mode == "fail":
+                return Resp(200, {"code": 200, "data": {
+                    "state": "failed",
+                    "failMsg": "upstream failed"}})
+            return Resp(200, {"code": 200, "data": {
+                "state": "completed",
+                "resultUrls": [
+                    "https://r2.apimodels.app/models/task-1.glb"]}})
+        if url == "https://r2.apimodels.app/models/task-1.glb":
+            return Resp(200, content=b"glTF-fake-model-bytes")
         if url == "https://q/status":
             if self.mode == "fail":
                 return Resp(200, {"status": "FAILED"})
@@ -251,6 +341,7 @@ ns = {
     "lane_audio": app.lane_audio,
     "FILES_DIR": TMP,
     "_fal_headers": lambda: {"Authorization": "Key test"},
+    "_apimodels_headers": lambda: {"Authorization": "Bearer test"},
     "_now": time.time,
     "_user_lock": lambda uid: contextlib.nullcontext(),
     "data_volume": type("DV", (), {
@@ -303,9 +394,9 @@ def expect_refusal(fn, status, why):
 
 # --- Quotes through the real core --------------------------------------
 user = fresh_user()
-for lane_id in EXPECTED:
+for lane_id in ALL_EXPECTED:
     body = {"threed_model": lane_id, "prompt": "a red chair"}
-    if EXPECTED[lane_id][2] == "image":
+    if ALL_EXPECTED[lane_id][2] == "image":
         body = {"threed_model": lane_id,
                 "reference_image_urls": ["https://cdn/pic.png"]}
     quote = ns["quote_threed_core"](user, body)
@@ -358,6 +449,12 @@ expect_refusal(
     422, "the Tripo image lane takes no words")
 expect_refusal(
     lambda: ns["_threed_params"](
+        {"threed_model": "apimodels_tripo_h31_image",
+         "prompt": "words beside the picture",
+         "reference_image_urls": ["https://cdn/pic.png"]}, True),
+    422, "the APIMODELS image lanes take no words")
+expect_refusal(
+    lambda: ns["_threed_params"](
         {"threed_model": "rodin25_image",
          "reference_image_urls": ["http://cdn/pic.png"]}, True),
     422, "a plain http picture must refuse")
@@ -369,10 +466,10 @@ check(params["reference_image_urls"] == ["https://cdn/pic.png"]
       f"the Rodin pair takes words beside the picture: {params}")
 
 # --- The unproven refusal, before any charge ------------------------------
-for lane_id in EXPECTED:
+for lane_id in ALL_EXPECTED:
     user = fresh_user()
     body = {"threed_model": lane_id, "prompt": "a red chair"}
-    if EXPECTED[lane_id][2] == "image":
+    if ALL_EXPECTED[lane_id][2] == "image":
         body = {"threed_model": lane_id,
                 "reference_image_urls": ["https://cdn/pic.png"]}
     before = pricing.balance_total_cents(user)
@@ -471,6 +568,93 @@ _user, _job, sent = run_open_create(
 check(sent == {"image_urls": ["https://cdn/pic.png"]},
       f"the Rodin fast payload drifted: {sent}")
 
+# --- The APIMODELS open path, in the stubbed world only -------------------
+def run_open_create_apimodels(lane_id, body):
+    jobs.clear()
+    fake.posts.clear()
+    fake.mode = "ok"
+    fake.family = "mesh"
+    user = fresh_user()
+    out = ns["create_threed_core"](user, body, "127.0.0.1")
+    job = jobs[out["job_id"]]
+    charge = pricing.threed_lane_charge_cents(lane_id)
+    check(out["charged_cents"] == charge
+          and pricing.balance_total_cents(user) == 1000.0 - charge,
+          f"the apimodels create must charge exactly once: {lane_id}")
+    check(job["kind"] == "3d" and job["threed_model"] == lane_id
+          and job["provider"] == "apimodels"
+          and job["status"] == "running"
+          and job.get("apimodels_task_id") == "task-1",
+          f"the apimodels job record drifted: {lane_id}")
+    url, sent = fake.posts[-1]
+    check(url == "https://api.apimodels.app/v1/3d/generations",
+          f"the apimodels submit url drifted: {lane_id}: {url}")
+    return user, job, sent
+
+
+# A text lane sends the model id, the prompt and the
+# textured flag the lane price is built on.
+_user, _job, sent = run_open_create_apimodels(
+    "apimodels_tripo_h31_text",
+    {"threed_model": "apimodels_tripo_h31_text",
+     "prompt": "a red chair"})
+check(sent == {"model": "tripo-h3.1", "texture": True,
+               "prompt": "a red chair"},
+      f"the apimodels text payload drifted: {sent}")
+
+# An image lane sends the model id and the one picture.
+_user, _job, sent = run_open_create_apimodels(
+    "apimodels_tripo_p1_image",
+    {"threed_model": "apimodels_tripo_p1_image",
+     "reference_image_urls": ["https://cdn/pic.png"]})
+check(sent == {"model": "tripo-p1", "texture": True,
+               "image_url": "https://cdn/pic.png"},
+      f"the apimodels image payload drifted: {sent}")
+
+# The unlisted H3.5 alternate route submits too, under
+# the same model id, when the stubbed world opens it.
+_user, _job, sent = run_open_create_apimodels(
+    "apimodels_tripo_h35_text",
+    {"threed_model": "apimodels_tripo_h35_text",
+     "prompt": "a red chair"})
+check(sent == {"model": "tripo-h3.5", "texture": True,
+               "prompt": "a red chair"},
+      f"the apimodels alternate payload drifted: {sent}")
+
+# The poll settles an APIMODELS job: the GLB lands and
+# the balance stays put.
+user, job, _sent = run_open_create_apimodels(
+    "apimodels_hunyuan36_flash_text",
+    {"threed_model": "apimodels_hunyuan36_flash_text",
+     "prompt": "a stone fox"})
+ns["mirror_provider_3d"](job)
+check(job["status"] == "done",
+      "a finished apimodels job must settle done")
+check((TMP / f"{job['id']}.glb").read_bytes()
+      == b"glTF-fake-model-bytes", "the apimodels GLB must land")
+check(pricing.balance_total_cents(user) == 1000.0 - 75.0,
+      "an apimodels settle must not move the balance again")
+pub = ns["public_job"](job)
+check(pub["model"] == "Hunyuan 3D 3.6 Flash Text to 3D"
+      and pub["threed_model"] == "apimodels_hunyuan36_flash_text",
+      f"public_job must name the apimodels lane: {pub['model']}")
+
+# A failed APIMODELS poll refunds in full and restores
+# the generation.
+restored.clear()
+user, job, _sent = run_open_create_apimodels(
+    "apimodels_tripo_h31_text",
+    {"threed_model": "apimodels_tripo_h31_text",
+     "prompt": "a red chair"})
+fake.mode = "fail"
+ns["mirror_provider_3d"](job)
+check(job["status"] == "error", "a failed apimodels job must error")
+check(pricing.balance_total_cents(user) == 1000.0,
+      "a failed apimodels job must refund in full")
+check(restored == [job["id"]],
+      f"the apimodels generation must come back once: {restored}")
+fake.mode = "ok"
+
 # The poll settles: the GLB lands, the balance stays put,
 # and the finished job serves its file as gltf binary.
 user, job, _sent = run_open_create(
@@ -500,6 +684,7 @@ check(job["status"] == "done",
       "the model_urls fallback must settle")
 
 # A failed poll refunds in full and restores the generation.
+restored.clear()
 user, job, _sent = run_open_create(
     "hunyuan3d_v3_text", {"threed_model": "hunyuan3d_v3_text",
                           "prompt": "a stone fox"}, family="glb")

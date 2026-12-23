@@ -7455,6 +7455,19 @@ UNPROVEN_3D_LANES = frozenset({
     "tripo_h35_text", "tripo_h35_image",
     "hunyuan3d_v3_text", "hunyuan3d_v3_image",
     "rodin25_text", "rodin25_image", "rodin25_fast",
+    # The APIMODELS twelve (2026-12-23): wired from the
+    # provider's own docs and prices, quotable, with
+    # submissions disabled in the same posture, until a
+    # proof run Jack approves lands. The dispatch reads
+    # APIMODELS_API_KEY from the secret store at runtime,
+    # so the key landing needs no redeploy.
+    "apimodels_tripo_h31_text", "apimodels_tripo_h31_image",
+    "apimodels_tripo_h35_text", "apimodels_tripo_h35_image",
+    "apimodels_tripo_p1_text", "apimodels_tripo_p1_image",
+    "apimodels_tripo_p2_text", "apimodels_tripo_p2_image",
+    "apimodels_hunyuan36_text", "apimodels_hunyuan36_image",
+    "apimodels_hunyuan36_flash_text",
+    "apimodels_hunyuan36_flash_image",
 })
 
 # Unproven audio lanes (2026-12-22): Voxtral Mini TTS 3.1
@@ -15248,16 +15261,24 @@ def api():
                 for mid, lane in pricing.AUDIO_LANES.items()
                 if not lane.get("utility")
             ],
-            # The 3D shelf (2026-12-22): seven named 3D
-            # models, flat priced per generation on the
-            # exact ledger. The composer's 3D mode reads
-            # this. modes, categories and outputs are the
-            # lane's own facts, served from the lane record
-            # itself: these lanes are new, so the studio
-            # registry holds no entry for them yet.
+            # The 3D shelf (2026-12-22, APIMODELS lanes
+            # added 2026-12-23): named 3D models, flat
+            # priced per generation on the exact ledger.
+            # The composer's 3D mode reads this. modes,
+            # categories and outputs are the lane's own
+            # facts, served from the lane record itself:
+            # these lanes are new, so the studio registry
+            # holds no entry for them yet. A lane marked
+            # picker_listed False is a wired alternate
+            # route for a model already listed through a
+            # cheaper route (the APIMODELS Tripo H3.5 pair,
+            # behind fal's cheaper row), so it stays out
+            # of this list while its quote and create cores
+            # still know it.
             "threed_models": [
                 {"id": mid,
                  "label": lane["label"],
+                 "provider": lane["provider"],
                  "kind": lane["kind"],
                  "unit": lane["unit"],
                  "paid_only": True,
@@ -15276,6 +15297,7 @@ def api():
                  "categories": ["3d"],
                  "outputs": ["model"]}
                 for mid, lane in pricing.THREED_LANES.items()
+                if lane.get("picker_listed", True)
             ],
             "effects": {
                 "paid_only": True,
@@ -18597,6 +18619,16 @@ document.getElementById('go').onclick = async () => {{
     def _fal_headers() -> dict:
         return {
             "Authorization": f"Key {os.environ.get('FAL_KEY', '')}",
+            "Content-Type": "application/json",
+        }
+
+    def _apimodels_headers() -> dict:
+        # APIMODELS (2026-12-23): the one key rides as a
+        # bearer token, read from the secret store at
+        # runtime like every other provider key here.
+        return {
+            "Authorization":
+                f"Bearer {os.environ.get('APIMODELS_API_KEY', '')}",
             "Content-Type": "application/json",
         }
 
@@ -30800,7 +30832,13 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     status_code=422,
                     detail="add the picture to build from first")
             if prompt and lane_id in (
-                    "tripo_h35_image", "hunyuan3d_v3_image"):
+                    "tripo_h35_image", "hunyuan3d_v3_image",
+                    "apimodels_tripo_h31_image",
+                    "apimodels_tripo_h35_image",
+                    "apimodels_tripo_p1_image",
+                    "apimodels_tripo_p2_image",
+                    "apimodels_hunyuan36_image",
+                    "apimodels_hunyuan36_flash_image"):
                 raise HTTPException(
                     status_code=422,
                     detail="this model builds from your picture and takes no words")
@@ -30893,7 +30931,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "id": job_id, "user_id": user["id"], "kind": "3d",
             "lane": "threed",
             "threed_model": lane_id,
-            "provider": "fal",
+            "provider": pricing.THREED_LANES[lane_id]["provider"],
             "model": lane_id,
             "prompt": prompt, "status": "running",
             "created_at": _now(), "last_poll": 0,
@@ -30966,9 +31004,44 @@ document.getElementById('login').addEventListener('submit', async event => {{
             lambda: create_threed_core(
                 user, body, client_ip(request)))
 
+    def _submit_apimodels_3d(job: dict, lane: dict):
+        """Submit one 3D job to APIMODELS. The six models
+        share one endpoint and one body shape, read from
+        the provider's own docs (2026-12-23) and
+        PAYLOAD-UNVERIFIED until a real job proves them:
+        the model id rides in the body, a text lane sends
+        prompt, an image lane sends image_url (a public
+        link or a data URI both read), and texture rides
+        True because the lane price is the textured price,
+        the endpoint's own default. The answer carries
+        the task id the poll then reads."""
+        prompt = (job.get("prompt") or "").strip()
+        refs = [r for r in (job.get("reference_image_urls") or [])
+                if isinstance(r, str) and r]
+        payload = {"model": lane["endpoint"], "texture": True}
+        if lane.get("kind") == "image":
+            payload["image_url"] = refs[0]
+        else:
+            payload["prompt"] = prompt
+        resp = requests.post(
+            "https://api.apimodels.app/v1/3d/generations",
+            headers=_apimodels_headers(),
+            json=payload,
+            timeout=30)
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"apimodels 3d submit http {resp.status_code}")
+        body = resp.json() or {}
+        data = body.get("data") or {}
+        if body.get("code") != 200 or not data.get("taskId"):
+            raise RuntimeError("apimodels 3d submit returned no task")
+        job["apimodels_task_id"] = data["taskId"]
+        jobs[job["id"]] = job
+
     def _submit_provider_3d(job: dict):
-        """Submit one 3D job to fal. Payload shapes are the
-        endpoints' own documented forms, read from fal's
+        """Submit one 3D job to its provider. The
+        APIMODELS lanes ride their own submit above; the
+        fal lanes keep the shapes below, read from fal's
         live OpenAPI schemas (2026-12-22), and
         PAYLOAD-UNVERIFIED until a real job proves them:
         Tripo image reads image_url, Hunyuan image reads
@@ -30976,6 +31049,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
         with words allowed beside the picture, and every
         text lane reads prompt."""
         lane = pricing.THREED_LANES[job["threed_model"]]
+        if lane["provider"] == "apimodels":
+            _submit_apimodels_3d(job, lane)
+            return
         endpoint = lane["endpoint"]
         prompt = (job.get("prompt") or "").strip()
         refs = [r for r in (job.get("reference_image_urls") or [])
@@ -31095,6 +31171,36 @@ document.getElementById('login').addEventListener('submit', async event => {{
                         and record.get("free_tier") is not True),
                     platform_slot=False)
 
+    def _mirror_apimodels_3d(job: dict) -> dict:
+        """Poll one APIMODELS 3D job. The task state
+        rides the same address the submit posted to: a
+        completed task hands back its file list with the
+        GLB first, a failed task refunds in full, and
+        anything else keeps the job running."""
+        st = requests.get(
+            "https://api.apimodels.app/v1/3d/generations",
+            headers=_apimodels_headers(),
+            params={"task_id": job.get("apimodels_task_id") or ""},
+            timeout=15)
+        if st.status_code == 200:
+            data = (st.json() or {}).get("data") or {}
+            state = data.get("state")
+            if state == "completed":
+                urls = data.get("resultUrls") or []
+                url = str(urls[0]) if urls else ""
+                if url:
+                    _settle_provider_3d(job, url)
+                else:
+                    _fail_provider_3d(
+                        job, "the model came back empty, nothing was charged")
+            elif state == "failed":
+                _fail_provider_3d(
+                    job, "the model could not be built, nothing was charged")
+            else:
+                job["status"] = "running"
+                jobs[job["id"]] = job
+        return job
+
     def mirror_provider_3d(job: dict) -> dict:
         """Poll a 3D job on the standard cadence. Any
         provider failure refunds the charge in full."""
@@ -31104,6 +31210,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             return job
         job["last_poll"] = _now()
         jobs[job["id"]] = job
+        if job.get("provider") == "apimodels":
+            return _mirror_apimodels_3d(job)
         st = requests.get(
             job["fal_status_url"], headers=_fal_headers(),
             timeout=15)
@@ -62249,21 +62357,28 @@ function buildData() {
     (a, b) => (a.price || 0) < (b.price || 0)
       || ((a.price || 0) === (b.price || 0)
         && (a.rate || 0) < (b.rate || 0)));
-  // The 3D shelf (2026-12-22): seven lanes, each listed
-  // under its own name at its own flat price, never folded
-  // into a cheaper twin, because a text lane and an image
-  // lane of the same family build different things. The
-  // Tripo and Hunyuan image lanes take no words at all;
+  // The 3D shelf (2026-12-22, APIMODELS lanes added
+  // 2026-12-23): each listed lane under its own name at
+  // its own flat price, never folded into a cheaper twin,
+  // because a text lane and an image lane of the same
+  // family build different things. The Tripo and Hunyuan
+  // image lanes take no words at all, on both providers;
   // the flag keeps the composer honest about that instead
   // of sending words the endpoint would refuse.
   MODELS3D = (c.threed_models || []).map(m => ({
     pid: m.id, name: m.label, kind: 'threed', akind: m.kind,
+    provider: m.provider || 'fal',
     controls: m.control_fields || [], inputs: m.inputs || {},
     promptLabel: m.prompt_label || 'Describe the 3D model',
     promptMax: m.prompt_max_chars || 1024,
     promptOptional: !!m.prompt_optional,
     noPrompt: m.id === 'tripo_h35_image'
-      || m.id === 'hunyuan3d_v3_image',
+      || m.id === 'hunyuan3d_v3_image'
+      || m.id === 'apimodels_tripo_h31_image'
+      || m.id === 'apimodels_tripo_p1_image'
+      || m.id === 'apimodels_tripo_p2_image'
+      || m.id === 'apimodels_hunyuan36_image'
+      || m.id === 'apimodels_hunyuan36_flash_image',
     unit: m.unit || 'generation', price: m.price_cents || 0,
     rate: m.rate_cents || 0, outputs: m.outputs || [] }));
   const wfById = {};
@@ -62500,9 +62615,14 @@ function labLogo(pid) {
   try {
     if (typeof window.mfLogoSrc === 'function'
         && MODELS3D.some(m => m.pid === pid)) {
-      // Every 3D lane runs on fal, so every 3D row wears
-      // the fal mark, whatever lab made the model itself.
-      return window.mfLogoSrc('fal');
+      // A 3D row wears the mark of the provider the lane
+      // runs on: fal for the fal lanes, APIMODELS for
+      // its lanes (2026-12-23), whatever lab made the
+      // model itself.
+      const entry3d = MODELS3D.find(m => m.pid === pid);
+      return window.mfLogoSrc(
+        entry3d && entry3d.provider === 'apimodels'
+          ? 'apimodels' : 'fal');
     }
     if (typeof window.mfLabFor === 'function'
         && typeof window.mfLogoSrc === 'function') {

@@ -5715,6 +5715,127 @@ THREED_LANES = {
 }
 
 
+# APIMODELS (2026-12-23): one pay as you go key routes
+# six more 3D models on a single endpoint,
+# POST https://api.apimodels.app/v1/3d/generations, with
+# the model id in the body and the task polled on the
+# same address. Prices read from APIMODELS' own docs
+# that day (apimodels.app/docs/tripo-3d and
+# apimodels.app/docs/hunyuan-3d), each lane flat priced
+# at the endpoint's default settings, and the default
+# there is textured, so each lane's raw figure is its
+# textured price for its input kind. The untextured
+# draft prices sit below the lane prices and wait for a
+# settings pass: Tripo H3.1 drafts at $0.14 from words
+# and $0.28 from a picture, Hunyuan 3D 3.6 Flash at
+# $0.30 from words and $0.20 from a picture, the rest in
+# the same docs tables. Failed generations are never
+# charged by this provider, and a parameter error is
+# refused before any charge, so a failed job costs the
+# house nothing on these lanes. Tripo H3.5 already
+# stands on the shelf through fal at $0.40 raw, cheaper
+# than APIMODELS' $0.56, so the APIMODELS H3.5 pair is
+# wired as the alternate route and stays out of the
+# picker: one model, one listed row, the standing rule.
+# Hunyuan 3D 3.6 is a newer model than fal's Hunyuan3D
+# v3, not the same model twice, so both stand listed.
+APIMODELS_THREED_LANES = {
+    "apimodels_tripo_h31_text": {
+        "label": "Tripo H3.1 Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-h3.1",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 28.0,
+    },
+    "apimodels_tripo_h31_image": {
+        "label": "Tripo H3.1 Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-h3.1",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 42.0,
+        "prompt_optional": True,
+    },
+    "apimodels_tripo_h35_text": {
+        "label": "Tripo H3.5 Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-h3.5",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 56.0,
+        "picker_listed": False,
+    },
+    "apimodels_tripo_h35_image": {
+        "label": "Tripo H3.5 Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-h3.5",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 56.0,
+        "prompt_optional": True,
+        "picker_listed": False,
+    },
+    "apimodels_tripo_p1_text": {
+        "label": "Tripo P1 Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-p1",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 56.0,
+    },
+    "apimodels_tripo_p1_image": {
+        "label": "Tripo P1 Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-p1",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 70.0,
+        "prompt_optional": True,
+    },
+    "apimodels_tripo_p2_text": {
+        "label": "Tripo P2 Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-p2",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 154.0,
+    },
+    "apimodels_tripo_p2_image": {
+        "label": "Tripo P2 Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "tripo-p2",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 154.0,
+        "prompt_optional": True,
+    },
+    "apimodels_hunyuan36_text": {
+        "label": "Hunyuan 3D 3.6 Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "hunyuan-3d-3.6",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 140.0,
+    },
+    "apimodels_hunyuan36_image": {
+        "label": "Hunyuan 3D 3.6 Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "hunyuan-3d-3.6",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 140.0,
+        "prompt_optional": True,
+    },
+    "apimodels_hunyuan36_flash_text": {
+        "label": "Hunyuan 3D 3.6 Flash Text to 3D",
+        "provider": "apimodels",
+        "endpoint": "hunyuan-3d-3.6-flash",
+        "kind": "text",
+        "unit": "generation", "raw_cents": 60.0,
+    },
+    "apimodels_hunyuan36_flash_image": {
+        "label": "Hunyuan 3D 3.6 Flash Image to 3D",
+        "provider": "apimodels",
+        "endpoint": "hunyuan-3d-3.6-flash",
+        "kind": "image",
+        "unit": "generation", "raw_cents": 50.0,
+        "prompt_optional": True,
+    },
+}
+THREED_LANES.update(APIMODELS_THREED_LANES)
+
+
 def threed_lane_price(lane_id: str, owner: bool = False):
     """(raw provider cost, customer debit) in cents for one
     3D generation: every 3D lane is flat priced per job, so

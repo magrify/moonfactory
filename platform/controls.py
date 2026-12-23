@@ -1761,6 +1761,10 @@ _BANNED_COPY = (":", ";", "-", "\u2013", "\u2014")
 # and, on the image lanes, the one picture the job starts
 # from. The server enforces the picture itself; the entry
 # only tells the composer the lane takes one.
+# The APIMODELS twelve (2026-12-23) stand in the same
+# shape: the endpoint takes exactly one of words or one
+# picture per job, its prompt cap is the same 1024, and
+# no lane carries a settings pick in this pass either.
 THREED_CONTROLS = {
     "tripo_h35_text": {
         "controls": (),
@@ -1793,6 +1797,66 @@ THREED_CONTROLS = {
         "inputs": {"references": ["images"], "max_images": 1},
     },
     "rodin25_fast": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_tripo_h31_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_tripo_h31_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_tripo_h35_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_tripo_h35_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_tripo_p1_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_tripo_p1_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_tripo_p2_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_tripo_p2_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_hunyuan36_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_hunyuan36_image": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {"references": ["images"], "max_images": 1},
+    },
+    "apimodels_hunyuan36_flash_text": {
+        "controls": (),
+        "prompt_max": 1024,
+        "inputs": {},
+    },
+    "apimodels_hunyuan36_flash_image": {
         "controls": (),
         "prompt_max": 1024,
         "inputs": {"references": ["images"], "max_images": 1},

@@ -1,5 +1,5 @@
 """Rendered proof for the 3D mode (Sume parity pass,
-2026-12-22).
+2026-12-22; APIMODELS lanes added 2026-12-23).
 
 Builds the served studio shell from this tree, feeds it a
 config whose 3D shelf is built by the same code /api/config
@@ -7,10 +7,14 @@ runs (pricing.THREED_LANES + controls.public_threed), and
 drives headless Chromium through the new mode:
 
 - the fourth mode tab reads 3D and selects;
-- the picker lists all seven lanes under their own names,
-  each row wearing the fal logo, grouped under the price
-  tier header, with the Text to 3D and Image to 3D filters
-  narrowing the list;
+- the picker lists all seventeen listed lanes under
+  their own names, each row wearing the mark of the
+  provider the lane runs on (fal or APIMODELS), grouped
+  under the price tier header, with the Text to 3D and
+  Image to 3D filters narrowing the list. The APIMODELS
+  Tripo H3.5 pair is a wired alternate route behind
+  fal's cheaper row and stays out of the picker, so
+  Tripo H3.5 stands listed exactly once;
 - a text lane review quotes through /api/3d/quote with the
   lane id and the words, and the sheet shows the flat
   price;
@@ -56,6 +60,7 @@ def build_config():
     cfg["threed_models"] = [
         {"id": mid,
          "label": lane["label"],
+         "provider": lane["provider"],
          "kind": lane["kind"],
          "unit": lane["unit"],
          "paid_only": True,
@@ -74,6 +79,7 @@ def build_config():
          "categories": ["3d"],
          "outputs": ["model"]}
         for mid, lane in pricing.THREED_LANES.items()
+        if lane.get("picker_listed", True)
     ]
     return json.dumps(cfg)
 
@@ -92,7 +98,13 @@ const QUOTES = JSON.parse(readFileSync(join(DIR, 'quotes.json'), 'utf8'));
 const NAMES = ['Tripo H3.5 Text to 3D', 'Tripo H3.5 Image to 3D',
   'Hunyuan3D v3 Text to 3D', 'Hunyuan3D v3 Image to 3D',
   'Rodin 2.5 Text to 3D', 'Rodin 2.5 Image to 3D',
-  'Rodin 2.5 Fast Image to 3D'];
+  'Rodin 2.5 Fast Image to 3D',
+  'Tripo H3.1 Text to 3D', 'Tripo H3.1 Image to 3D',
+  'Tripo P1 Text to 3D', 'Tripo P1 Image to 3D',
+  'Tripo P2 Text to 3D', 'Tripo P2 Image to 3D',
+  'Hunyuan 3D 3.6 Text to 3D', 'Hunyuan 3D 3.6 Image to 3D',
+  'Hunyuan 3D 3.6 Flash Text to 3D',
+  'Hunyuan 3D 3.6 Flash Image to 3D'];
 const assets = {};
 for (const f of readdirSync(DIR)) {
   if (f.endsWith('.js') || f.endsWith('.css')) {
@@ -169,28 +181,30 @@ await page.waitForTimeout(1200);
 const pressed = await tab.getAttribute('aria-pressed');
 if (pressed !== 'true') fail('the 3D tab does not stay selected');
 
-// The picker lists all seven lanes, each with the fal logo.
+// The picker lists all seventeen listed lanes, each
+// wearing the mark of the provider it runs on.
 await page.locator('[data-action="model"]').first().click();
 await page.waitForTimeout(900);
 const rows = page.locator('#results .row');
-if (await rows.count() !== 7) fail('picker must list 7 lanes, found ' + await rows.count());
+if (await rows.count() !== 17) fail('picker must list 17 lanes, found ' + await rows.count());
 for (const name of NAMES) {
   const row = page.locator('#results .row', { hasText: name });
-  if (await row.count() !== 1) fail('picker row missing: ' + name);
+  if (await row.count() !== 1) fail('picker row missing or duplicated: ' + name);
 }
 const logos = page.locator('#results .row img.logo');
-if (await logos.count() !== 7) fail('every 3D row must wear a logo, found ' + await logos.count());
+if (await logos.count() !== 17) fail('every 3D row must wear a logo, found ' + await logos.count());
 const srcs = await logos.evaluateAll(els => els.map(e => e.getAttribute('src') || ''));
-if (!srcs.every(s => s.includes('fal'))) fail('every 3D row must wear the fal logo: ' + srcs.join(','));
+if (!srcs.some(s => s.includes('fal'))) fail('the fal rows must wear the fal logo: ' + srcs.join(','));
+if (!srcs.some(s => s.includes('apimodels'))) fail('the APIMODELS rows must wear the APIModels logo: ' + srcs.join(','));
 const sheetText = await page.locator('#sheet').innerText();
 if (!sheetText.includes('$$')) fail('the picker must group under the price tier header');
 await page.locator('#sheet').screenshot({ path: SHOTS + '/threed-picker.png' });
 console.log('PICKER rows ok, logos: ' + srcs[0]);
 
-// The Image to 3D filter narrows to the four image lanes.
+// The Image to 3D filter narrows to the nine image lanes.
 await page.locator('[data-action="filterList:2"]').first().click();
 await page.waitForTimeout(600);
-if (await rows.count() !== 4) fail('Image to 3D filter must list 4 lanes, found ' + await rows.count());
+if (await rows.count() !== 9) fail('Image to 3D filter must list 9 lanes, found ' + await rows.count());
 await page.locator('#sheet').screenshot({ path: SHOTS + '/threed-picker-image.png' });
 await page.locator('[data-action="filterList:0"]').first().click();
 await page.waitForTimeout(600);
@@ -246,7 +260,7 @@ if (phonePressed !== 'true')
   fail('the ?mode=3d deep link must land in 3D');
 await page.locator('[data-action="model"]').first().click();
 await page.waitForTimeout(900);
-if (await rows.count() !== 7) fail('phone picker must list 7 lanes');
+if (await rows.count() !== 17) fail('phone picker must list 17 lanes');
 const geo = await page.locator('#sheet').evaluate(el => {
   const r = el.getBoundingClientRect();
   return { h: r.height, vh: window.innerHeight };
