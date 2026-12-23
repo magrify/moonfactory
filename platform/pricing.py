@@ -3669,7 +3669,10 @@ IMAGE_LANES = {
         # Wiro's own model page (read 2026-11-17) sells three
         # resolutions: 1k $0.028, 1.5k $0.028, 2k $0.043. Only 2K
         # was wired before, and at the 1K price; corrected here.
-        "raw_cents": {"1K": 2.8, "1.5K": 2.8, "2K": 4.3},
+        # Wiro's +25% rise took effect 2026-12-23 17:00 UTC
+        # (model-changes page re-read that day, Recent Price
+        # Changes): 1k/1.5k $0.035, 2k $0.05375 per run.
+        "raw_cents": {"1K": 3.5, "1.5K": 3.5, "2K": 5.375},
     },
     "seedream5pro_unc": {
         "label": "Seedream 5.0 Pro · $$",
