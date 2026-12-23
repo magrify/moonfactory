@@ -46259,44 +46259,79 @@ _CSS = """
   .mcard2-name{display:block;font-size:16.5px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
   .mcard2-sub{display:block;font-size:13px;color:var(--faint);font-weight:500;line-height:1.35}
   @media(max-width:700px){ .mcard2{flex-basis:208px;width:208px} }
-  .starchart{max-width:1080px;margin:44px auto 0;padding:28px 24px;border:1px solid var(--line);border-radius:22px;background:var(--card)}
-  .starchart-head{text-align:center;max-width:560px;margin:0 auto}
-  .starchart-kicker{color:#f5d67a;font-weight:700;font-size:13.5px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
-  .starchart-head h2{font-size:30px;margin:0 0 8px}
-  .starchart-tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:22px 0 16px}
-  .starchart-tab{font:inherit;font-size:14px;font-weight:600;color:var(--gray);background:var(--inset);border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer}
-  .starchart-tab.on{color:#0b0b10;background:#f5d67a;border-color:#f5d67a}
+  .starchart{max-width:1320px;margin:56px auto 0;padding:52px 56px 56px;border:1px solid var(--line);border-radius:24px;background:var(--card)}
+  .starchart-hero{display:flex;gap:44px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+  .starchart-head{max-width:470px}
+  .starchart-kicker{color:#f5d67a;font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:0 0 12px}
+  .starchart-head h2{font-size:42px;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-transform:uppercase;margin:0 0 12px}
+  .starchart-head .muted{font-size:15px;line-height:1.55}
+  .starchart-top5{display:flex;gap:10px;align-items:flex-end;flex:1 1 380px;justify-content:flex-end;min-width:300px}
+  .starchart-podium{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;width:88px;height:248px}
+  .starchart-podium-bar{width:100%;border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,#2d2d3a,#1a1a23);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:10px 4px 12px}
+  .starchart-podium-score{font-weight:800;font-size:16px}
+  .starchart-podium-rank{color:#f5d67a;font-size:12px;font-weight:800;margin-top:auto;padding-top:10px}
+  .starchart-podium-name{font-size:12px;color:var(--gray);text-align:center;line-height:1.3}
+  .starchart-tabs{display:flex;gap:30px;flex-wrap:wrap;margin:40px 0 0;border-bottom:1px solid var(--line)}
+  .starchart-tab{font:inherit;font-size:15px;font-weight:600;color:var(--gray);background:none;border:none;border-bottom:2px solid transparent;border-radius:0;padding:0 1px 12px;cursor:pointer;margin-bottom:-1px}
+  .starchart-tab.on{color:var(--ink);border-bottom-color:#f5d67a}
   .starchart-tablewrap{overflow-x:auto}
-  .starchart-table{width:100%;border-collapse:collapse;min-width:520px}
-  .starchart-table th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
-  .starchart-table td{padding:10px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
-  .starchart-rank{font-weight:800;color:var(--gray);width:34px}
+  .starchart-table{width:100%;border-collapse:collapse;min-width:560px}
+  .starchart-table th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left;padding:16px 10px 10px;border-bottom:1px solid var(--line);font-weight:600}
+  .starchart-table th.num{text-align:right}
+  .starchart-table td{padding:13px 10px;border-bottom:1px solid var(--line);font-size:15px;vertical-align:middle}
+  .starchart-rank{width:46px}
+  .starchart-medal{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;font-weight:800;font-size:13px;color:#0b0b10;background:#3a3a46}
+  .starchart-medal.m1{background:#f5d67a}
+  .starchart-medal.m2{background:#d8d8df}
+  .starchart-medal.m3{background:#d29a6c}
+  .starchart-ranknum{color:var(--gray);font-weight:700;padding-left:6px}
   .starchart-model{display:flex;align-items:center;gap:10px;font-weight:600}
   .starchart-lab{width:30px;height:30px;border-radius:50%;background:var(--inset);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;font-size:12px;font-weight:800;flex:none}
   .starchart-lab img{width:17px;height:17px;object-fit:contain;display:block}
   .starchart-new{font-size:10.5px;font-weight:800;letter-spacing:.05em;color:#0b0b10;background:#f5d67a;border-radius:999px;padding:2px 7px;text-transform:uppercase}
-  .starchart-score{font-weight:800}
-  .starchart-time{color:var(--gray)}
-  .starchart-h{font-size:19px;margin:30px 0 6px}
-  .starchart-sub2{margin:0 0 14px;font-size:14px}
-  .starchart-cats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .starchart-cat{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--inset)}
-  .starchart-cat .starchart-cat-name{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);margin:0 0 8px}
-  .starchart-crits{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:16px}
-  .starchart-crit{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--inset)}
-  .starchart-crit .starchart-crit-name{font-weight:700;font-size:14.5px;margin:0 0 8px}
-  .starchart-crit .starchart-crit-basis{font-size:12.5px;color:var(--gray);margin:8px 0 0}
+  .starchart-score{font-weight:800;font-size:16px;text-align:right}
+  .starchart-time{color:var(--gray);text-align:right}
+  .starchart-h{font-size:21px;font-weight:800;letter-spacing:.01em;text-transform:uppercase;margin:58px 0 6px}
+  .starchart-sub2{margin:0 0 18px;font-size:14.5px}
+  .starchart-headrow{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin:58px 0 18px}
+  .starchart-headrow .starchart-h{margin:0 0 6px}
+  .starchart-headrow .starchart-sub2{margin:0}
+  .starchart-legend{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--gray);margin:0}
+  .starchart-lgsteps{display:inline-flex;gap:3px}
+  .starchart-lgsteps i{width:15px;height:15px;border-radius:4px;background:rgba(129,140,248,.14)}
+  .starchart-lgsteps i:nth-child(2){background:rgba(129,140,248,.26)}
+  .starchart-lgsteps i:nth-child(3){background:rgba(129,140,248,.4)}
+  .starchart-lgsteps i:nth-child(4){background:rgba(129,140,248,.54)}
+  .starchart-lgsteps i:nth-child(5){background:rgba(129,140,248,.68)}
+  .starchart-cats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .starchart-cat{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--inset)}
+  .starchart-cat .starchart-cat-name{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);margin:0 0 10px}
   .starchart-gridwrap{overflow-x:auto}
-  .starchart-grid{border-collapse:collapse;min-width:640px}
-  .starchart-grid th,.starchart-grid td{padding:7px 8px;border-bottom:1px solid var(--line);font-size:12.5px;text-align:center;white-space:nowrap}
+  .starchart-grid{border-collapse:collapse;min-width:820px;width:100%}
+  .starchart-grid th,.starchart-grid td{padding:11px 8px;border-bottom:1px solid var(--line);font-size:13.5px;text-align:center;white-space:nowrap}
   .starchart-grid th{color:var(--gray);font-weight:600}
-  .starchart-grid td:first-child,.starchart-grid th:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+  .starchart-grid td:first-child,.starchart-grid th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
+  .starchart-grid td.lead,.starchart-grid th.lead{text-align:left}
+  .starchart-crit-name{font-weight:700;font-size:14.5px}
+  .starchart-crit-basis{display:block;font-size:12px;color:var(--gray);font-weight:400;margin-top:2px;white-space:normal;max-width:230px}
   .starchart-mark{color:#f5d67a;font-size:13px}
-  .starchart-times{display:flex;flex-direction:column;gap:8px}
-  .starchart-timerow{display:flex;align-items:center;gap:10px;font-size:14px}
-  .starchart-timerow .starchart-model{flex:0 0 210px;min-width:0}
-  .starchart-timebar{height:10px;border-radius:999px;background:linear-gradient(90deg,rgba(129,140,248,.75),rgba(129,140,248,.25));min-width:6px}
-  .starchart-timesec{font-weight:700;color:var(--gray);white-space:nowrap}
+  .starchart-none{color:var(--faint)}
+  .starchart-bars{display:flex;gap:10px;align-items:flex-end}
+  .starchart-bar{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px;min-width:0;height:344px}
+  .starchart-bar-fill{width:100%;border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,#2d2d3a,#1a1a23);border:1px solid var(--line);display:flex;justify-content:center;padding-top:10px}
+  .starchart-bar-score{font-weight:800;font-size:15px}
+  .starchart-bar-name{font-size:12px;color:var(--gray);text-align:center;line-height:1.3}
+  .starchart-chart{border:1px solid var(--line);border-radius:16px;background:var(--inset);padding:20px 16px 12px;overflow-x:auto}
+  .starchart-chart svg{display:block;min-width:560px;width:100%;height:auto}
+  .starchart-h2h{border-collapse:separate;border-spacing:3px;min-width:820px;width:100%}
+  .starchart-h2h th,.starchart-h2h td{padding:9px 8px;font-size:13.5px;text-align:center;white-space:nowrap}
+  .starchart-h2h th{color:var(--gray);font-weight:600}
+  .starchart-h2h td.cell{border-radius:8px;font-weight:600;color:var(--ink)}
+  .starchart-h2h td:first-child,.starchart-h2h th:first-child{text-align:left;position:sticky;left:0;background:var(--card);z-index:1}
+  .starchart-h2h td:first-child .starchart-model{display:inline-flex;vertical-align:middle}
+  .starchart-h2h td:first-child .starchart-ranknum{vertical-align:middle;margin-right:8px;padding-left:0}
+  @media(max-width:900px){ .starchart{padding:34px 18px 40px} .starchart-head h2{font-size:32px} .starchart-top5{justify-content:flex-start} .starchart-podium{width:64px} }
+  @media(max-width:700px){ .starchart-cats{grid-template-columns:1fr} .starchart-bars{gap:5px} .starchart-bar-name{font-size:10.5px} .starchart-bar-score{font-size:12.5px} }
   @media(max-width:700px){ .starchart-cats{grid-template-columns:1fr} .starchart-timerow .starchart-model{flex-basis:150px} .starchart{padding:22px 14px} } .starchart-name{font-size:10px} .starchart-pair{grid-template-columns:1fr}
   /* FAQ (Jack, 2026-12-22): a centered, contained column
      in the Higgsfield pattern — the heading centered over
@@ -46948,6 +46983,61 @@ _INFO_CSS = """
   .faq-block details p{margin:9px 0 2px}
   .faq-block .faq-ready{text-align:center;margin:28px 0 6px}
   .faq-block .faq-ready-line{font-size:22px;font-weight:700;color:var(--ink);margin:0 0 12px}
+  /* Pricing (2026-12-22): Higgsfield's pricing geometry in
+     Moonfactory colors. A wide column, a left aligned hero
+     with a segmented toggle, three plan cards whose colored
+     header blocks carry name, price and the call to action,
+     feature groups under hairlines on the page ground, a
+     compare table and the shared FAQ as hairline rows. */
+  .legal:has(> .mf-price){max-width:1180px}
+  .mf-price{margin-top:6px}
+  .mf-pherowrap{display:flex;justify-content:space-between;align-items:flex-start;gap:28px;flex-wrap:wrap}
+  .mf-phero h1{font-size:40px;font-weight:600;margin:0 0 10px;color:var(--ink)}
+  .mf-psub{max-width:600px;margin:0}
+  .mf-ptoggle{display:flex;gap:2px;background:var(--inset);border:1px solid var(--line);border-radius:999px;padding:3px;margin-top:8px}
+  .mf-ptoggle a{color:var(--gray);text-decoration:none;font-size:14px;font-weight:600;padding:7px 18px;border-radius:999px;white-space:nowrap}
+  .mf-ptoggle a.on{background:var(--ink);color:#0b0b10}
+  .mf-pcards{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:38px}
+  .mf-pcard{min-width:0}
+  .mf-phead{border:1px solid var(--line);border-radius:24px;padding:26px;background:linear-gradient(180deg,#1e1e28,#13131a)}
+  .mf-pcard.hot .mf-phead{border-color:rgba(129,140,248,.55);background:linear-gradient(180deg,rgba(129,140,248,.28),rgba(129,140,248,.07) 70%),#17171f}
+  .legal .mf-pname{font-size:30px;font-weight:600;color:var(--ink);margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .mf-ptag{font-size:11.5px;font-weight:700;letter-spacing:.04em;background:#818cf8;color:#0b0b10;border-radius:999px;padding:3px 10px;text-transform:uppercase}
+  .legal .mf-pwho{color:var(--gray);font-size:14px;margin:6px 0 0}
+  .legal .mf-pprice{font-size:40px;font-weight:700;color:var(--ink);margin:20px 0 18px}
+  .legal .mf-pprice span{font-size:14.5px;font-weight:500;color:var(--gray)}
+  .mf-pcta{display:block;text-align:center;background:linear-gradient(180deg,#a5aefc,#818cf8);color:#0b0b10;font-weight:700;font-size:15.5px;text-decoration:none;border-radius:12px;padding:13px 16px}
+  .mf-pcta.light{background:var(--ink)}
+  .legal .mf-pfine{font-size:13px;color:var(--gray);margin:14px 0 0;line-height:1.55}
+  .mf-pcredits{display:flex;align-items:center;gap:9px;margin:22px 2px 0;font-size:15.5px;color:var(--ink)}
+  .mf-pcredits svg{flex:none}
+  .mf-pmut{color:var(--gray)}
+  .legal .mf-peq{position:relative;margin:7px 0 0 29px;padding-left:16px;color:var(--gray);font-size:14.5px}
+  .mf-peq::before{content:"";position:absolute;left:0;top:-2px;width:9px;height:12px;border-left:1.5px solid var(--line-strong);border-bottom:1.5px solid var(--line-strong);border-bottom-left-radius:6px}
+  .mf-pgroup{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+  .legal .mf-pgroup-name{color:var(--faint);font-size:14px;margin:0 0 10px}
+  .mf-pitems{list-style:none;margin:0;padding:0}
+  .mf-pitems li{display:flex;gap:10px;align-items:flex-start;margin:9px 0;color:var(--ink);font-size:15px;line-height:1.45}
+  .mf-pic{flex:none;display:inline-flex;margin-top:1px}
+  .mf-pband{border-top:1px solid var(--line);margin-top:52px;padding-top:34px}
+  .mf-pband h2{font-size:24px;margin:0 0 8px;color:var(--ink)}
+  .mf-pband p{max-width:720px}
+  .mf-pcompare{margin-top:44px}
+  .mf-pcompare h2{font-size:24px;margin:0 0 8px;color:var(--ink)}
+  .mf-psub2{max-width:720px;margin:0 0 8px}
+  .mf-tablewrap{overflow-x:auto}
+  .mf-cmp{width:100%;border-collapse:collapse;font-size:15.5px;min-width:520px}
+  .mf-cmp th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);text-align:left;padding:12px 10px;border-bottom:1px solid var(--line)}
+  .mf-cmp td{padding:14px 10px;border-bottom:1px solid var(--line);color:var(--ink)}
+  .mf-price .faq-block{margin-top:60px}
+  .mf-price .faq-block h2{text-align:left;font-size:24px}
+  .mf-price .faq-block details{border:none;border-top:1px solid var(--line);border-radius:0;padding:16px 2px;margin:0;background:transparent}
+  .mf-price .faq-block details:last-of-type{border-bottom:1px solid var(--line)}
+  @media (max-width:900px){
+    .mf-pcards{grid-template-columns:1fr}
+    .mf-phero h1{font-size:34px}
+    .mf-ptoggle{margin-top:2px}
+  }
 </style>
 """
 
@@ -47480,12 +47570,17 @@ def _info_page(title: str, description: str, body: str) -> str:
 
 
 def _pricing_page() -> str:
-    """The public pricing page (Jack, 2026-12-11). Every number
-    is read from the live product data at request time, so the
-    page can never carry a count or a price the studio would
-    contradict. Comparison cells are the verified lane by lane
-    wins only, with the Higgsfield basis and date said plainly.
-    No provider names, raw costs or margins appear here."""
+    """The public pricing page (Jack, 2026-12-11; layout
+    rebuilt 2026-12-22 to Higgsfield's pricing geometry:
+    a wide left aligned hero, a three card plan row with
+    colored header blocks, feature groups under hairlines,
+    a compare table and the shared FAQ). Every number is
+    read from the live product data at request time, so
+    the page can never carry a count or a price the studio
+    would contradict. Comparison cells are the verified
+    lane by lane wins only, with the Higgsfield basis and
+    date said plainly. No provider names, raw costs or
+    margins appear here."""
     total = len(MODELS) + len(pricing.IMAGE_LANES) + 1 \
         + len(pricing.AUDIO_LANES)
     video = len(MODELS)
@@ -47513,41 +47608,121 @@ def _pricing_page() -> str:
     packs = ", ".join(
         "$" + str(c // 100) for c in pricing.TOPUP_PACKS_CENTS[:-1])
     packs += " or $" + str(pricing.TOPUP_PACKS_CENTS[-1] // 100)
+    check = (
+        '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" '
+        'aria-hidden="true"><circle cx="12" cy="12" r="10" '
+        'fill="#818cf8"/><path d="M8 12.5l2.6 2.6L16 9.5" '
+        'stroke="#0b0b10" stroke-width="2.2" stroke-linecap="round" '
+        'stroke-linejoin="round"/></svg>')
+    cross = (
+        '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" '
+        'aria-hidden="true"><circle cx="12" cy="12" r="10" '
+        'fill="#2b2b34"/><path d="M9 9l6 6M15 9l-6 6" '
+        'stroke="#92929c" stroke-width="2" stroke-linecap="round"/></svg>')
+    plus = (
+        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" '
+        'aria-hidden="true"><circle cx="12" cy="12" r="10" '
+        'fill="#818cf8"/><path d="M12 8v8M8 12h8" stroke="#0b0b10" '
+        'stroke-width="2.2" stroke-linecap="round"/></svg>')
+
+    def item(icon, text):
+        return ('<li><span class="mf-pic">' + icon + '</span>'
+                '<span>' + text + '</span></li>')
+
+    def group(name, items):
+        return ('<div class="mf-pgroup"><p class="mf-pgroup-name">'
+                + name + '</p><ul class="mf-pitems">'
+                + "".join(items) + '</ul></div>')
+
+    free_feats = group("Start free", [
+        item(check, "5 free watermarked clips"),
+        item(check, "They do not refill"),
+        item(check, "Every generation counts"),
+        item(cross, "Paid models need a payment first"),
+    ])
+    payg_feats = (
+        group("Your balance", [
+            item(check, "Balance never expires"),
+            item(check, "Exact prices show first"),
+            item(check, "One balance works for all of them"),
+        ])
+        + group("Audio", [
+            item(check, "Music, voices, sound effects, and "
+                        "remixes price per piece"),
+            item(check, "The exact price shows first, same as "
+                        "video and photos"),
+            item(check, "Turning a finished piece into a WAV "
+                        "file costs a quarter of a cent"),
+        ]))
+    creator_feats = group("Included in plan", [
+        item(check, "The full studio"),
+        item(check, "A monthly budget"),
+        item(check, "Top ups also work"),
+    ])
     body = f"""
-<h1 style="font-size:34px">Pricing</h1>
-<p>{total} video, photo, and audio models and variants. {video}
-make video. {photo} make photos. {audio} make music, voices,
-and sound. Pay per video, per photo, and per audio piece, or
-subscribe and top up.</p>
-<h2>Start free</h2>
-<p>5 free watermarked clips total. They do not refill. Every
-generation counts. Paid models need a payment first.</p>
-<h2>Everything unlocked</h2>
-<p>Every model and every feature unlocks when you top up or
-pick a plan. Nothing is held back for a higher tier. One
-balance works for all of them.</p>
-<h2>Pay as you go</h2>
-<p>Add {packs}, or $5 or more. Balance never expires. Exact prices
-show first.</p>
-<h2>Audio</h2>
-<p>Music, voices, sound effects, and remixes price per piece.
-The exact price shows first, same as video and photos. Turning
-a finished piece into a WAV file costs a quarter of a cent.</p>
-<h2>Creator</h2>
-<p>Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It
-opens the full studio with a monthly budget. Top ups also
-work.</p>
-<h2>Against Higgsfield</h2>
-<p>Dollars per second. Moonfactory shows the actual clip charge.
-Higgsfield uses its November 2026 Plus credits at $59 for 1200.
-Flash uses its published rate.</p>
-<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:15.5px">
-<thead><tr><th style="text-align:left;padding:10px 8px">Model</th><th style="text-align:left;padding:10px 8px">Moonfactory</th><th style="text-align:left;padding:10px 8px">Higgsfield</th></tr></thead>
-<tbody>{''.join(rows)}</tbody></table></div>
+<div class="mf-price">
+<div class="mf-pherowrap">
+  <div class="mf-phero">
+    <h1>Pricing</h1>
+    <p class="mf-psub">{total} video, photo, and audio models and variants. {video} make video. {photo} make photos. {audio} make music, voices, and sound. Pay per video, per photo, and per audio piece, or subscribe and top up.</p>
+  </div>
+  <div class="mf-ptoggle" role="group" aria-label="Ways to pay">
+    <a class="on" href="#mf-payg">Pay as you go</a><a href="#mf-creator">Creator</a>
+  </div>
+</div>
+<div class="mf-pcards">
+  <section class="mf-pcard" id="mf-free" aria-label="Free">
+    <div class="mf-phead">
+      <p class="mf-pname">Free</p>
+      <p class="mf-pwho">For trying things out</p>
+      <p class="mf-pprice">$0 <span>no card needed</span></p>
+      <a class="mf-pcta light" href="/">Get started</a>
+    </div>
+    <p class="mf-pcredits">{plus}<span><strong>5 free watermarked clips</strong> <span class="mf-pmut">total</span></span></p>
+    <p class="mf-peq">They do not refill</p>
+    <p class="mf-peq">Every generation counts</p>
+    {free_feats}
+  </section>
+  <section class="mf-pcard hot" id="mf-payg" aria-label="Pay as you go">
+    <div class="mf-phead">
+      <p class="mf-pname">Pay as you go <span class="mf-ptag">No subscription</span></p>
+      <p class="mf-pwho">For creating without a plan</p>
+      <p class="mf-pprice">$5 <span>minimum top up</span></p>
+      <a class="mf-pcta" href="/">Top up</a>
+      <p class="mf-pfine">Add {packs}, or $5 or more. Balance never expires. Exact prices show first.</p>
+    </div>
+    <p class="mf-pcredits">{plus}<span><strong>Balance never expires</strong></span></p>
+    <p class="mf-peq">Exact prices show first</p>
+    <p class="mf-peq">One balance works for all of them</p>
+    {payg_feats}
+  </section>
+  <section class="mf-pcard" id="mf-creator" aria-label="Creator">
+    <div class="mf-phead">
+      <p class="mf-pname">Creator</p>
+      <p class="mf-pwho">For a set monthly budget</p>
+      <p class="mf-pprice">${pricing.CREATOR_PRICE_CENTS // 100} <span>a month</span></p>
+      <a class="mf-pcta light" href="/">Get Creator</a>
+      <p class="mf-pfine">Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It opens the full studio with a monthly budget. Top ups also work.</p>
+    </div>
+    <p class="mf-pcredits">{plus}<span><strong>A monthly budget</strong> <span class="mf-pmut">for the full studio</span></span></p>
+    <p class="mf-peq">Top ups also work</p>
+    {creator_feats}
+  </section>
+</div>
+<div class="mf-pband">
+  <h2>Everything unlocked</h2>
+  <p>Every model and every feature unlocks when you top up or pick a plan. Nothing is held back for a higher tier. One balance works for all of them.</p>
+</div>
+<div class="mf-pcompare">
+  <h2>Against Higgsfield</h2>
+  <p class="mf-psub2">Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.</p>
+  <div class="mf-tablewrap"><table class="mf-cmp">
+  <thead><tr><th>Model</th><th>Moonfactory</th><th>Higgsfield</th></tr></thead>
+  <tbody>{''.join(rows)}</tbody></table></div>
+</div>
 """ + _faq_html() + """
+</div>
 """
-    # Table hairlines without a new sheet.
-    body = body.replace("<td>", '<td style="padding:10px 8px;border-top:1px solid var(--line)">')
     return _info_page(
         "Moonfactory pricing",
         "Moonfactory pricing. 5 free clips, pay per video, photo, "
@@ -49184,10 +49359,13 @@ APP_HTML = (
 </div>
 </main>
 <section class="starchart" id="star-chart" aria-label="Top Models">
+  <div class="starchart-hero">
   <div class="starchart-head">
     <p class="starchart-kicker" id="starchart-kicker">Top Models</p>
     <h2 id="starchart-title">Which AI makes the best videos?</h2>
     <p class="muted" id="starchart-sub">Every kind of clip, ranked on looks, motion and sound.</p>
+  </div>
+  <div class="starchart-top5" id="starchart-top5"></div>
   </div>
   <div class="starchart-tabs" role="tablist" aria-label="Top Models">
     <button type="button" class="starchart-tab on" data-mfboard="overall" id="starchart-tab-overall">Overall</button>
@@ -49195,21 +49373,27 @@ APP_HTML = (
     <button type="button" class="starchart-tab" data-mfboard="r2v" id="starchart-tab-r2v">Reference to Video</button>
   </div>
   <div class="starchart-tablewrap"><table class="starchart-table">
-    <thead><tr><th scope="col">#</th><th scope="col" id="starchart-col-model">Model</th><th scope="col" id="starchart-col-score">Score</th><th scope="col" id="starchart-col-time">Generation time</th></tr></thead>
+    <thead><tr><th scope="col">#</th><th scope="col" id="starchart-col-model">Model</th><th scope="col" class="num" id="starchart-col-score">Score</th><th scope="col" class="num" id="starchart-col-time">Generation time</th></tr></thead>
     <tbody id="starchart-body"><tr><td colspan="4" class="muted" id="starchart-loading">Loading the board.</td></tr></tbody>
   </table></div>
   <h3 class="starchart-h" id="starchart-cat-title">Leaders by category</h3>
   <div class="starchart-cats" id="starchart-cats"></div>
+  <div class="starchart-headrow"><div>
   <h3 class="starchart-h" id="starchart-crit-title">Leaders by criteria</h3>
   <p class="muted starchart-sub2" id="starchart-crit-sub">The top score for each strength on the board.</p>
-  <div class="starchart-crits" id="starchart-crits"></div>
+  </div><p class="starchart-legend"><span class="starchart-mark">●</span><span id="starchart-legend-text">Wired in the model</span></p></div>
   <div class="starchart-gridwrap"><table class="starchart-grid" id="starchart-grid"></table></div>
+  <h3 class="starchart-h" id="starchart-top-title">Top 10</h3>
+  <p class="muted starchart-sub2" id="starchart-top-sub">The ten highest scores on the board.</p>
+  <div class="starchart-bars" id="starchart-bars"></div>
   <h3 class="starchart-h" id="starchart-time-title">Generation time</h3>
   <p class="muted starchart-sub2" id="starchart-time-sub">Median seconds per finished video, from Moonfactory jobs.</p>
   <div class="starchart-times" id="starchart-times"></div>
+  <div class="starchart-headrow"><div>
   <h3 class="starchart-h" id="starchart-h2h-title">Head to head</h3>
   <p class="muted starchart-sub2" id="starchart-h2h-sub">The edge each score carries over the others, in percent.</p>
-  <div class="starchart-gridwrap"><table class="starchart-grid" id="starchart-h2h"></table></div>
+  </div><p class="starchart-legend">0%<span class="starchart-lgsteps"><i></i><i></i><i></i><i></i><i></i></span>100%</p></div>
+  <div class="starchart-gridwrap"><table class="starchart-h2h" id="starchart-h2h"></table></div>
 </section>
 <section class="faq" id="faq" aria-label="Questions">
   <h2 id="faq-title">Questions</h2>
@@ -57323,11 +57507,11 @@ function mfModelTilesFromConfig(cfgd) {
 // names, composer settings labels, FAQ answers, and the
 // legal pages stay in their own wording for now.
 const MF_I18N = {
-  en: {"create": "Create", "clip": "Clip", "clone": "Clone", "explore": "Explore", "gallery": "Gallery", "library": "Library", "characters": "Characters", "pricing": "Pricing", "freeBadge": "5 FREE CLIPS", "getStarted": "Get started", "signIn": "Sign in", "account": "Account", "billing": "Billing", "api": "API", "help": "Help", "logout": "Log out", "language": "Language", "latestModels": "Latest models", "seeGallery": "See the gallery", "heroHtml": "What will you <em>create?</em>", "promptPh": "Describe your video…", "valueStrip": "Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.", "faqTitle": "Questions", "ready": "Are you ready?", "starTitle": "Which AI makes the best videos?", "starSub": "Every kind of clip, ranked on looks, motion and sound.", "starKicker": "Top Models", "starTabOverall": "Overall", "starTabT2v": "Text to Video", "starTabR2v": "Reference to Video", "starColModel": "Model", "starColScore": "Score", "starColTime": "Generation time", "starLoading": "Loading the board.", "starCatTitle": "Leaders by category", "starCritTitle": "Leaders by criteria", "starCritSub": "The top score for each strength on the board.", "starTimeTitle": "Generation time", "starTimeSub": "Median seconds per finished video, from Moonfactory jobs.", "starTimeEmpty": "Times appear here as jobs finish.", "starH2hTitle": "Head to head", "starH2hSub": "The edge each score carries over the others, in percent.", "newBadge": "New", "basisRefVideo": "Takes reference video", "basisCharacters": "Works with Characters", "basisFps": "Frame rate control built in", "basisEndFrame": "Start and end frames", "basisCamera": "Camera controls built in", "basisEdit": "Edits video you have", "basisLook": "Look controls built in", "basis4k": "Makes 4K video", "basisSpeech": "Speech made in the model", "basisAudio": "Sound made in the model", "basisMotion": "Motion control built in", "basisTop": "Top score overall", "crit0": "Reference Match", "crit1": "Physics & Interaction", "crit2": "Acting", "crit3": "FPS Control", "crit4": "Continuity & World Understanding", "crit5": "Camera Movement", "crit6": "Editing & Montage", "crit7": "Lighting & Color", "crit8": "Texture & Realism", "crit9": "Text Accuracy", "crit10": "Voice", "crit11": "Sound Effects", "crit12": "Motion Match", "faqQ1": "How do the free clips work?", "faqA1": "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.", "faqQ2": "Do I need a subscription?", "faqA2": "No. You can pay as you go with a balance that never expires. A plan is there if you want one.", "faqQ3": "Is anything locked behind a plan?", "faqA3": "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.", "faqQ4": "How is each model priced?", "faqA4": "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.", "faqQ5": "Does my balance expire?", "faqA5": "No. Money you add stays in your balance until you spend it.", "faqQ6": "What can I make?", "faqA6": "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.", "footHelp": "Help center", "footCookieNotice": "Cookie Notice", "footCookies": "Cookie Settings", "footAffiliate": "Affiliate Terms", "footReport": "Report a vulnerability", "footRights": "All rights reserved.", "footSupport": "Support", "footTerms": "Terms", "footPrivacy": "Privacy", "footAup": "Acceptable use", "footApi": "API docs", "setCancel": "Cancel", "setDone": "Done", "setReset": "Reset", "setMore": "More", "setPrev": "Previous", "authOr": "or continue with email", "authUnlock": "Every model and every feature unlocks when you top up or pick a plan.", "cookieTitle": "Cookie settings", "cookieEssential": "Essential cookies. Always on. They keep you signed in and keep the site working.", "cookieLang": "Language cookie. Remembers the language you picked.", "cookieSave": "Save choices", "footCompanyPre": " A ", "footCompanyPost": " company"},
-  es: {"create": "Crear", "clip": "Clip", "clone": "Clonar", "explore": "Explorar", "gallery": "Galería", "library": "Biblioteca", "characters": "Personajes", "pricing": "Precios", "freeBadge": "5 CLIPS GRATIS", "getStarted": "Empezar", "signIn": "Iniciar sesión", "account": "Cuenta", "billing": "Facturación", "api": "API", "help": "Ayuda", "logout": "Cerrar sesión", "language": "Idioma", "latestModels": "Modelos recientes", "seeGallery": "Ver la galería", "heroHtml": "¿Qué vas a <em>crear?</em>", "promptPh": "Describe tu video…", "valueStrip": "Cinco clips gratis. Los pagados no tienen marca de agua. Tu saldo nunca vence.", "faqTitle": "Preguntas", "ready": "¿Estás listo?", "starTitle": "¿Qué IA hace los mejores videos?", "starSub": "Todo tipo de clips, clasificados por imagen, movimiento y sonido.", "starKicker": "Top Models", "starTabOverall": "General", "starTabT2v": "Texto a video", "starTabR2v": "Referencia a video", "starColModel": "Modelo", "starColScore": "Puntuación", "starColTime": "Tiempo de generación", "starLoading": "Cargando el tablero.", "starCatTitle": "Líderes por categoría", "starCritTitle": "Líderes por criterio", "starCritSub": "La mejor puntuación en cada punto fuerte.", "starTimeTitle": "Tiempo de generación", "starTimeSub": "Mediana de segundos por video terminado, de trabajos reales.", "starTimeEmpty": "Los tiempos aparecen cuando terminan los trabajos.", "starH2hTitle": "Cara a cara", "starH2hSub": "La ventaja de cada puntuación sobre las demás, en porcentaje.", "newBadge": "Nuevo", "basisRefVideo": "Acepta video de referencia", "basisCharacters": "Funciona con Personajes", "basisFps": "Control de fotogramas integrado", "basisEndFrame": "Fotogramas inicial y final", "basisCamera": "Controles de cámara integrados", "basisEdit": "Edita video que ya tienes", "basisLook": "Controles de estilo integrados", "basis4k": "Hace video en 4K", "basisSpeech": "Voz creada en el modelo", "basisAudio": "Sonido creado en el modelo", "basisMotion": "Control de movimiento integrado", "basisTop": "Mejor puntuación general", "crit0": "Coincidencia de referencia", "crit1": "Física e interacción", "crit2": "Actuación", "crit3": "Control de FPS", "crit4": "Continuidad y mundo", "crit5": "Movimiento de cámara", "crit6": "Edición y montaje", "crit7": "Luz y color", "crit8": "Textura y realismo", "crit9": "Precisión del texto", "crit10": "Voz", "crit11": "Efectos de sonido", "crit12": "Coincidencia de movimiento", "faqQ1": "¿Cómo funcionan los clips gratis?", "faqA1": "Cada cuenta nueva recibe 5 clips gratis con marca de agua. Cada generación cuenta para los 5. No se reponen.", "faqQ2": "¿Necesito una suscripción?", "faqA2": "No. Puedes pagar por uso con un saldo que nunca vence. Hay un plan si lo quieres.", "faqQ3": "¿Algo queda bloqueado tras un plan?", "faqA3": "No. Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada espera tras un nivel mayor.", "faqQ4": "¿Cómo se fija el precio de cada modelo?", "faqA4": "Cada modelo aparece por separado con su propio precio. Cada precio sigue la ruta más barata que podemos ejecutar. El precio exacto se muestra antes de generar.", "faqQ5": "¿Mi saldo vence?", "faqA5": "No. El dinero que añades queda en tu saldo hasta que lo gastas.", "faqQ6": "¿Qué puedo crear?", "faqA6": "Videos, fotos, música, voces y sonido. Elige un modelo, escribe una descripción y genera.", "footHelp": "Centro de ayuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Términos de afiliado", "footReport": "Reportar una vulnerabilidad", "footRights": "Todos los derechos reservados.", "footSupport": "Soporte", "footTerms": "Términos", "footPrivacy": "Privacidad", "footAup": "Uso aceptable", "footApi": "Documentos API", "setCancel": "Cancelar", "setDone": "Listo", "setReset": "Restablecer", "setMore": "Más", "setPrev": "Anterior", "authOr": "o continúa con tu correo", "authUnlock": "Cada modelo y cada función se desbloquea al recargar o elegir un plan.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies esenciales. Siempre activas. Mantienen tu sesión y el sitio en marcha.", "cookieLang": "Cookie de idioma. Recuerda el idioma que elegiste.", "cookieSave": "Guardar opciones", "footCompanyPre": " Una empresa de ", "footCompanyPost": ""},
-  fr: {"create": "Créer", "clip": "Clip", "clone": "Cloner", "explore": "Explorer", "gallery": "Galerie", "library": "Bibliothèque", "characters": "Personnages", "pricing": "Tarifs", "freeBadge": "5 CLIPS GRATUITS", "getStarted": "Commencer", "signIn": "Se connecter", "account": "Compte", "billing": "Facturation", "api": "API", "help": "Aide", "logout": "Se déconnecter", "language": "Langue", "latestModels": "Derniers modèles", "seeGallery": "Voir la galerie", "heroHtml": "Que allez vous <em>créer</em> ?", "promptPh": "Décrivez votre vidéo…", "valueStrip": "Cinq clips gratuits. Les clips payants sont sans filigrane. Votre solde n’expire jamais. Vos vidéos restent enregistrées.", "faqTitle": "Questions", "ready": "Êtes vous prêt ?", "starTitle": "Quelle IA fait les meilleures vidéos ?", "starSub": "Tous les clips, classés sur l’image, le mouvement et le son.", "starKicker": "Top Models", "starTabOverall": "Général", "starTabT2v": "Texte en vidéo", "starTabR2v": "Référence en vidéo", "starColModel": "Modèle", "starColScore": "Score", "starColTime": "Temps de génération", "starLoading": "Chargement du classement.", "starCatTitle": "Leaders par catégorie", "starCritTitle": "Leaders par critère", "starCritSub": "Le meilleur score pour chaque point fort.", "starTimeTitle": "Temps de génération", "starTimeSub": "Médiane en secondes par vidéo terminée.", "starTimeEmpty": "Les temps apparaissent quand les travaux finissent.", "starH2hTitle": "Face à face", "starH2hSub": "L’avance de chaque score sur les autres, en pourcentage.", "newBadge": "Nouveau", "basisRefVideo": "Accepte une vidéo de référence", "basisCharacters": "Fonctionne avec Personnages", "basisFps": "Contrôle des images par seconde", "basisEndFrame": "Images de début et de fin", "basisCamera": "Contrôles de caméra intégrés", "basisEdit": "Modifie une vidéo existante", "basisLook": "Contrôles de style intégrés", "basis4k": "Produit des vidéos en 4K", "basisSpeech": "Voix créée dans le modèle", "basisAudio": "Son créé dans le modèle", "basisMotion": "Contrôle du mouvement intégré", "basisTop": "Meilleur score global", "crit0": "Fidélité à la référence", "crit1": "Physique et interaction", "crit2": "Jeu d’acteur", "crit3": "Contrôle des FPS", "crit4": "Continuité et monde", "crit5": "Mouvement de caméra", "crit6": "Montage", "crit7": "Lumière et couleur", "crit8": "Texture et réalisme", "crit9": "Précision du texte", "crit10": "Voix", "crit11": "Effets sonores", "crit12": "Fidélité du mouvement", "faqQ1": "Comment marchent les clips gratuits ?", "faqA1": "Chaque nouveau compte reçoit 5 clips gratuits avec filigrane. Chaque génération compte dans les 5. Ils ne se rechargent pas.", "faqQ2": "Faut il un abonnement ?", "faqA2": "Non. Vous payez à l’usage avec un solde qui n’expire jamais. Un plan existe si vous en voulez un.", "faqQ3": "Quelque chose est il bloqué par un plan ?", "faqA3": "Non. Chaque modèle et chaque fonction se débloque quand vous rechargez ou choisissez un plan. Rien n’attend un niveau supérieur.", "faqQ4": "Comment chaque modèle est il tarifé ?", "faqA4": "Chaque modèle est listé seul avec son propre prix. Chaque prix suit la route la moins chère que nous pouvons exécuter. Le prix exact s’affiche avant de générer.", "faqQ5": "Mon solde expire t il ?", "faqA5": "Non. L’argent ajouté reste dans votre solde jusqu’à ce que vous le dépensiez.", "faqQ6": "Que puis je créer ?", "faqA6": "Des vidéos, des photos, de la musique, des voix et du son. Choisissez un modèle, écrivez une description et générez.", "footHelp": "Centre d’aide", "footCookieNotice": "Avis sur les cookies", "footCookies": "Réglages des cookies", "footAffiliate": "Conditions d’affiliation", "footReport": "Signaler une vulnérabilité", "footRights": "Tous droits réservés.", "footSupport": "Assistance", "footTerms": "Conditions", "footPrivacy": "Confidentialité", "footAup": "Usage acceptable", "footApi": "Docs API", "setCancel": "Annuler", "setDone": "Terminé", "setReset": "Réinitialiser", "setMore": "Plus", "setPrev": "Précédent", "authOr": "ou continuez avec votre e-mail", "authUnlock": "Chaque modèle et chaque fonction se débloque à la recharge ou avec un plan.", "cookieTitle": "Réglages des cookies", "cookieEssential": "Cookies essentiels. Toujours actifs. Ils gardent votre session et le site en marche.", "cookieLang": "Cookie de langue. Il retient la langue choisie.", "cookieSave": "Enregistrer", "footCompanyPre": " Une société ", "footCompanyPost": ""},
-  de: {"create": "Erstellen", "clip": "Clip", "clone": "Klonen", "explore": "Entdecken", "gallery": "Galerie", "library": "Bibliothek", "characters": "Charaktere", "pricing": "Preise", "freeBadge": "5 KOSTENLOSE CLIPS", "getStarted": "Loslegen", "signIn": "Anmelden", "account": "Konto", "billing": "Abrechnung", "api": "API", "help": "Hilfe", "logout": "Abmelden", "language": "Sprache", "latestModels": "Neueste Modelle", "seeGallery": "Galerie ansehen", "heroHtml": "Was wirst du <em>erstellen?</em>", "promptPh": "Beschreibe dein Video…", "valueStrip": "Fünf kostenlose Clips. Bezahlte Clips ohne Wasserzeichen. Guthaben verfällt nie.", "faqTitle": "Fragen", "ready": "Bist du bereit?", "starTitle": "Welche KI macht die besten Videos?", "starSub": "Jede Art von Clip, geordnet nach Bild, Bewegung und Ton.", "starKicker": "Top Models", "starTabOverall": "Gesamt", "starTabT2v": "Text zu Video", "starTabR2v": "Referenz zu Video", "starColModel": "Modell", "starColScore": "Wert", "starColTime": "Generierungszeit", "starLoading": "Lade die Rangliste.", "starCatTitle": "Spitzenreiter nach Kategorie", "starCritTitle": "Spitzenreiter nach Kriterium", "starCritSub": "Der beste Wert für jede Stärke.", "starTimeTitle": "Generierungszeit", "starTimeSub": "Median in Sekunden pro fertigem Video aus echten Jobs.", "starTimeEmpty": "Zeiten erscheinen, sobald Jobs fertig sind.", "starH2hTitle": "Direkter Vergleich", "starH2hSub": "Der Vorsprung jedes Werts vor den anderen, in Prozent.", "newBadge": "Neu", "basisRefVideo": "Nimmt Referenzvideo an", "basisCharacters": "Arbeitet mit Charakteren", "basisFps": "Bildratensteuerung eingebaut", "basisEndFrame": "Start und Endbilder", "basisCamera": "Kamerasteuerung eingebaut", "basisEdit": "Bearbeitet vorhandenes Video", "basisLook": "Look Steuerung eingebaut", "basis4k": "Erstellt Video in 4K", "basisSpeech": "Sprache im Modell erzeugt", "basisAudio": "Ton im Modell erzeugt", "basisMotion": "Bewegungssteuerung eingebaut", "basisTop": "Bester Gesamtwert", "crit0": "Referenztreue", "crit1": "Physik und Interaktion", "crit2": "Schauspiel", "crit3": "FPS Steuerung", "crit4": "Kontinuität und Welt", "crit5": "Kamerabewegung", "crit6": "Schnitt und Montage", "crit7": "Licht und Farbe", "crit8": "Textur und Realismus", "crit9": "Textgenauigkeit", "crit10": "Stimme", "crit11": "Soundeffekte", "crit12": "Bewegungstreue", "faqQ1": "Wie funktionieren die kostenlosen Clips?", "faqA1": "Jedes neue Konto erhält 5 kostenlose Clips mit Wasserzeichen. Jede Generierung zählt zu den 5. Sie füllen sich nicht wieder auf.", "faqQ2": "Brauche ich ein Abo?", "faqA2": "Nein. Du zahlst nach Nutzung mit einem Guthaben, das nie verfällt. Ein Plan ist da, wenn du einen willst.", "faqQ3": "Ist etwas hinter einem Plan gesperrt?", "faqA3": "Nein. Jedes Modell und jede Funktion wird frei, wenn du auflädst oder einen Plan wählst. Nichts wartet hinter einer höheren Stufe.", "faqQ4": "Wie wird jedes Modell bepreist?", "faqA4": "Jedes Modell steht einzeln mit eigenem Preis. Jeder Preis folgt der günstigsten Route, die wir ausführen können. Der genaue Preis steht vor dem Generieren da.", "faqQ5": "Verfällt mein Guthaben?", "faqA5": "Nein. Geld, das du hinzufügst, bleibt in deinem Guthaben, bis du es ausgibst.", "faqQ6": "Was kann ich erstellen?", "faqA6": "Videos, Fotos, Musik, Stimmen und Ton. Wähle ein Modell, schreibe eine Beschreibung und generiere.", "footHelp": "Hilfebereich", "footCookieNotice": "Cookie Hinweis", "footCookies": "Cookie Einstellungen", "footAffiliate": "Partnerbedingungen", "footReport": "Sicherheitslücke melden", "footRights": "Alle Rechte vorbehalten.", "footSupport": "Support", "footTerms": "Bedingungen", "footPrivacy": "Datenschutz", "footAup": "Zulässige Nutzung", "footApi": "API Doku", "setCancel": "Abbrechen", "setDone": "Fertig", "setReset": "Zurücksetzen", "setMore": "Mehr", "setPrev": "Zurück", "authOr": "oder weiter mit E-Mail", "authUnlock": "Jedes Modell und jede Funktion wird beim Aufladen oder mit einem Plan frei.", "cookieTitle": "Cookie Einstellungen", "cookieEssential": "Wichtige Cookies. Immer aktiv. Sie halten dich angemeldet und die Seite am Laufen.", "cookieLang": "Sprach Cookie. Merkt sich deine gewählte Sprache.", "cookieSave": "Auswahl speichern", "footCompanyPre": " Ein Unternehmen von ", "footCompanyPost": ""},
-  pt: {"create": "Criar", "clip": "Clipe", "clone": "Clonar", "explore": "Explorar", "gallery": "Galeria", "library": "Biblioteca", "characters": "Personagens", "pricing": "Preços", "freeBadge": "5 CLIPES GRÁTIS", "getStarted": "Começar", "signIn": "Entrar", "account": "Conta", "billing": "Faturamento", "api": "API", "help": "Ajuda", "logout": "Sair", "language": "Idioma", "latestModels": "Modelos recentes", "seeGallery": "Ver a galeria", "heroHtml": "O que você vai <em>criar?</em>", "promptPh": "Descreva seu vídeo…", "valueStrip": "Cinco clipes grátis. Os pagos não têm marca de água. Seu saldo nunca vence.", "faqTitle": "Perguntas", "ready": "Você está pronto?", "starTitle": "Qual IA faz os melhores vídeos?", "starSub": "Todo tipo de clipe, classificado por imagem, movimento e som.", "starKicker": "Top Models", "starTabOverall": "Geral", "starTabT2v": "Texto para vídeo", "starTabR2v": "Referência para vídeo", "starColModel": "Modelo", "starColScore": "Pontuação", "starColTime": "Tempo de geração", "starLoading": "Carregando o ranking.", "starCatTitle": "Líderes por categoria", "starCritTitle": "Líderes por critério", "starCritSub": "A melhor pontuação em cada ponto forte.", "starTimeTitle": "Tempo de geração", "starTimeSub": "Mediana de segundos por vídeo pronto, de trabalhos reais.", "starTimeEmpty": "Os tempos aparecem quando os trabalhos terminam.", "starH2hTitle": "Cara a cara", "starH2hSub": "A vantagem de cada pontuação sobre as outras, em porcentagem.", "newBadge": "Novo", "basisRefVideo": "Aceita vídeo de referência", "basisCharacters": "Funciona com Personagens", "basisFps": "Controle de quadros integrado", "basisEndFrame": "Quadros inicial e final", "basisCamera": "Controles de câmera integrados", "basisEdit": "Edita vídeo que você já tem", "basisLook": "Controles de visual integrados", "basis4k": "Faz vídeo em 4K", "basisSpeech": "Voz criada no modelo", "basisAudio": "Som criado no modelo", "basisMotion": "Controle de movimento integrado", "basisTop": "Melhor pontuação geral", "crit0": "Fidelidade à referência", "crit1": "Física e interação", "crit2": "Atuação", "crit3": "Controle de FPS", "crit4": "Continuidade e mundo", "crit5": "Movimento de câmera", "crit6": "Edição e montagem", "crit7": "Luz e cor", "crit8": "Textura e realismo", "crit9": "Precisão do texto", "crit10": "Voz", "crit11": "Efeitos sonoros", "crit12": "Fidelidade de movimento", "faqQ1": "Como funcionam os clipes grátis?", "faqA1": "Cada conta nova recebe 5 clipes grátis com marca de água. Cada geração conta para os 5. Eles não se renovam.", "faqQ2": "Preciso de uma assinatura?", "faqA2": "Não. Você paga por uso com um saldo que nunca vence. Há um plano se você quiser.", "faqQ3": "Algo fica bloqueado atrás de um plano?", "faqA3": "Não. Cada modelo e cada recurso é liberado ao recarregar ou escolher um plano. Nada espera por um nível maior.", "faqQ4": "Como cada modelo é precificado?", "faqA4": "Cada modelo aparece sozinho com seu próprio preço. Cada preço segue a rota mais barata que podemos executar. O preço exato aparece antes de gerar.", "faqQ5": "Meu saldo vence?", "faqA5": "Não. O dinheiro que você adiciona fica no seu saldo até você gastar.", "faqQ6": "O que posso criar?", "faqA6": "Vídeos, fotos, música, vozes e som. Escolha um modelo, escreva uma descrição e gere.", "footHelp": "Central de ajuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Termos de afiliado", "footReport": "Reportar uma vulnerabilidade", "footRights": "Todos os direitos reservados.", "footSupport": "Suporte", "footTerms": "Termos", "footPrivacy": "Privacidade", "footAup": "Uso aceitável", "footApi": "Docs API", "setCancel": "Cancelar", "setDone": "Pronto", "setReset": "Redefinir", "setMore": "Mais", "setPrev": "Anterior", "authOr": "ou continue com seu e-mail", "authUnlock": "Cada modelo e recurso é liberado ao recarregar ou escolher um plano.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies essenciais. Sempre ativos. Mantêm sua sessão e o site no ar.", "cookieLang": "Cookie de idioma. Lembra o idioma que você escolheu.", "cookieSave": "Salvar escolhas", "footCompanyPre": " Uma empresa da ", "footCompanyPost": ""},
+  en: {"create": "Create", "clip": "Clip", "clone": "Clone", "explore": "Explore", "gallery": "Gallery", "library": "Library", "characters": "Characters", "pricing": "Pricing", "freeBadge": "5 FREE CLIPS", "getStarted": "Get started", "signIn": "Sign in", "account": "Account", "billing": "Billing", "api": "API", "help": "Help", "logout": "Log out", "language": "Language", "latestModels": "Latest models", "seeGallery": "See the gallery", "heroHtml": "What will you <em>create?</em>", "promptPh": "Describe your video…", "valueStrip": "Five free clips. Paid clips have no watermark. Balance never expires. Videos stay saved.", "faqTitle": "Questions", "ready": "Are you ready?", "starTitle": "Which AI makes the best videos?", "starSub": "Every kind of clip, ranked on looks, motion and sound.", "starKicker": "Top Models", "starTabOverall": "Overall", "starTabT2v": "Text to Video", "starTabR2v": "Reference to Video", "starColModel": "Model", "starColScore": "Score", "starColTime": "Generation time", "starLoading": "Loading the board.", "starCatTitle": "Leaders by category", "starCritTitle": "Leaders by criteria", "starCritSub": "The top score for each strength on the board.", "starTimeTitle": "Generation time", "starTimeSub": "Median seconds per finished video, from Moonfactory jobs.", "starTimeEmpty": "Times appear here as jobs finish.", "starH2hTitle": "Head to head", "starH2hSub": "The edge each score carries over the others, in percent.", "starTopTitle": "Top 10", "starTopSub": "The ten highest scores on the board.", "starCritCol": "Criterion", "starLeaderCol": "Leader", "starLegend": "Wired in the model", "starTimeAxis": "Median generation time, relative to fastest", "newBadge": "New", "basisRefVideo": "Takes reference video", "basisCharacters": "Works with Characters", "basisFps": "Frame rate control built in", "basisEndFrame": "Start and end frames", "basisCamera": "Camera controls built in", "basisEdit": "Edits video you have", "basisLook": "Look controls built in", "basis4k": "Makes 4K video", "basisSpeech": "Speech made in the model", "basisAudio": "Sound made in the model", "basisMotion": "Motion control built in", "basisTop": "Top score overall", "crit0": "Reference Match", "crit1": "Physics & Interaction", "crit2": "Acting", "crit3": "FPS Control", "crit4": "Continuity & World Understanding", "crit5": "Camera Movement", "crit6": "Editing & Montage", "crit7": "Lighting & Color", "crit8": "Texture & Realism", "crit9": "Text Accuracy", "crit10": "Voice", "crit11": "Sound Effects", "crit12": "Motion Match", "faqQ1": "How do the free clips work?", "faqA1": "Every new account gets 5 free watermarked clips. Every generation counts toward the 5. They do not refill.", "faqQ2": "Do I need a subscription?", "faqA2": "No. You can pay as you go with a balance that never expires. A plan is there if you want one.", "faqQ3": "Is anything locked behind a plan?", "faqA3": "No. Every model and every feature unlocks when you top up or pick a plan. Nothing waits behind a higher tier.", "faqQ4": "How is each model priced?", "faqA4": "Every model is listed on its own with its own price. Each price follows the cheapest route we can run for that model. The exact price shows before you generate.", "faqQ5": "Does my balance expire?", "faqA5": "No. Money you add stays in your balance until you spend it.", "faqQ6": "What can I make?", "faqA6": "Videos, photos, music, voices, and sound. Pick a model, write a prompt, and generate.", "footHelp": "Help center", "footCookieNotice": "Cookie Notice", "footCookies": "Cookie Settings", "footAffiliate": "Affiliate Terms", "footReport": "Report a vulnerability", "footRights": "All rights reserved.", "footSupport": "Support", "footTerms": "Terms", "footPrivacy": "Privacy", "footAup": "Acceptable use", "footApi": "API docs", "setCancel": "Cancel", "setDone": "Done", "setReset": "Reset", "setMore": "More", "setPrev": "Previous", "authOr": "or continue with email", "authUnlock": "Every model and every feature unlocks when you top up or pick a plan.", "cookieTitle": "Cookie settings", "cookieEssential": "Essential cookies. Always on. They keep you signed in and keep the site working.", "cookieLang": "Language cookie. Remembers the language you picked.", "cookieSave": "Save choices", "footCompanyPre": " A ", "footCompanyPost": " company"},
+  es: {"create": "Crear", "clip": "Clip", "clone": "Clonar", "explore": "Explorar", "gallery": "Galería", "library": "Biblioteca", "characters": "Personajes", "pricing": "Precios", "freeBadge": "5 CLIPS GRATIS", "getStarted": "Empezar", "signIn": "Iniciar sesión", "account": "Cuenta", "billing": "Facturación", "api": "API", "help": "Ayuda", "logout": "Cerrar sesión", "language": "Idioma", "latestModels": "Modelos recientes", "seeGallery": "Ver la galería", "heroHtml": "¿Qué vas a <em>crear?</em>", "promptPh": "Describe tu video…", "valueStrip": "Cinco clips gratis. Los pagados no tienen marca de agua. Tu saldo nunca vence.", "faqTitle": "Preguntas", "ready": "¿Estás listo?", "starTitle": "¿Qué IA hace los mejores videos?", "starSub": "Todo tipo de clips, clasificados por imagen, movimiento y sonido.", "starKicker": "Top Models", "starTabOverall": "General", "starTabT2v": "Texto a video", "starTabR2v": "Referencia a video", "starColModel": "Modelo", "starColScore": "Puntuación", "starColTime": "Tiempo de generación", "starLoading": "Cargando el tablero.", "starCatTitle": "Líderes por categoría", "starCritTitle": "Líderes por criterio", "starCritSub": "La mejor puntuación en cada punto fuerte.", "starTimeTitle": "Tiempo de generación", "starTimeSub": "Mediana de segundos por video terminado, de trabajos reales.", "starTimeEmpty": "Los tiempos aparecen cuando terminan los trabajos.", "starH2hTitle": "Cara a cara", "starH2hSub": "La ventaja de cada puntuación sobre las demás, en porcentaje.", "starTopTitle": "Top 10", "starTopSub": "Las diez puntuaciones más altas del tablero.", "starCritCol": "Criterio", "starLeaderCol": "Líder", "starLegend": "Integrado en el modelo", "starTimeAxis": "Tiempo mediano de generación, frente al más rápido", "newBadge": "Nuevo", "basisRefVideo": "Acepta video de referencia", "basisCharacters": "Funciona con Personajes", "basisFps": "Control de fotogramas integrado", "basisEndFrame": "Fotogramas inicial y final", "basisCamera": "Controles de cámara integrados", "basisEdit": "Edita video que ya tienes", "basisLook": "Controles de estilo integrados", "basis4k": "Hace video en 4K", "basisSpeech": "Voz creada en el modelo", "basisAudio": "Sonido creado en el modelo", "basisMotion": "Control de movimiento integrado", "basisTop": "Mejor puntuación general", "crit0": "Coincidencia de referencia", "crit1": "Física e interacción", "crit2": "Actuación", "crit3": "Control de FPS", "crit4": "Continuidad y mundo", "crit5": "Movimiento de cámara", "crit6": "Edición y montaje", "crit7": "Luz y color", "crit8": "Textura y realismo", "crit9": "Precisión del texto", "crit10": "Voz", "crit11": "Efectos de sonido", "crit12": "Coincidencia de movimiento", "faqQ1": "¿Cómo funcionan los clips gratis?", "faqA1": "Cada cuenta nueva recibe 5 clips gratis con marca de agua. Cada generación cuenta para los 5. No se reponen.", "faqQ2": "¿Necesito una suscripción?", "faqA2": "No. Puedes pagar por uso con un saldo que nunca vence. Hay un plan si lo quieres.", "faqQ3": "¿Algo queda bloqueado tras un plan?", "faqA3": "No. Cada modelo y cada función se desbloquea al recargar o elegir un plan. Nada espera tras un nivel mayor.", "faqQ4": "¿Cómo se fija el precio de cada modelo?", "faqA4": "Cada modelo aparece por separado con su propio precio. Cada precio sigue la ruta más barata que podemos ejecutar. El precio exacto se muestra antes de generar.", "faqQ5": "¿Mi saldo vence?", "faqA5": "No. El dinero que añades queda en tu saldo hasta que lo gastas.", "faqQ6": "¿Qué puedo crear?", "faqA6": "Videos, fotos, música, voces y sonido. Elige un modelo, escribe una descripción y genera.", "footHelp": "Centro de ayuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Términos de afiliado", "footReport": "Reportar una vulnerabilidad", "footRights": "Todos los derechos reservados.", "footSupport": "Soporte", "footTerms": "Términos", "footPrivacy": "Privacidad", "footAup": "Uso aceptable", "footApi": "Documentos API", "setCancel": "Cancelar", "setDone": "Listo", "setReset": "Restablecer", "setMore": "Más", "setPrev": "Anterior", "authOr": "o continúa con tu correo", "authUnlock": "Cada modelo y cada función se desbloquea al recargar o elegir un plan.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies esenciales. Siempre activas. Mantienen tu sesión y el sitio en marcha.", "cookieLang": "Cookie de idioma. Recuerda el idioma que elegiste.", "cookieSave": "Guardar opciones", "footCompanyPre": " Una empresa de ", "footCompanyPost": ""},
+  fr: {"create": "Créer", "clip": "Clip", "clone": "Cloner", "explore": "Explorer", "gallery": "Galerie", "library": "Bibliothèque", "characters": "Personnages", "pricing": "Tarifs", "freeBadge": "5 CLIPS GRATUITS", "getStarted": "Commencer", "signIn": "Se connecter", "account": "Compte", "billing": "Facturation", "api": "API", "help": "Aide", "logout": "Se déconnecter", "language": "Langue", "latestModels": "Derniers modèles", "seeGallery": "Voir la galerie", "heroHtml": "Que allez vous <em>créer</em> ?", "promptPh": "Décrivez votre vidéo…", "valueStrip": "Cinq clips gratuits. Les clips payants sont sans filigrane. Votre solde n’expire jamais. Vos vidéos restent enregistrées.", "faqTitle": "Questions", "ready": "Êtes vous prêt ?", "starTitle": "Quelle IA fait les meilleures vidéos ?", "starSub": "Tous les clips, classés sur l’image, le mouvement et le son.", "starKicker": "Top Models", "starTabOverall": "Général", "starTabT2v": "Texte en vidéo", "starTabR2v": "Référence en vidéo", "starColModel": "Modèle", "starColScore": "Score", "starColTime": "Temps de génération", "starLoading": "Chargement du classement.", "starCatTitle": "Leaders par catégorie", "starCritTitle": "Leaders par critère", "starCritSub": "Le meilleur score pour chaque point fort.", "starTimeTitle": "Temps de génération", "starTimeSub": "Médiane en secondes par vidéo terminée.", "starTimeEmpty": "Les temps apparaissent quand les travaux finissent.", "starH2hTitle": "Face à face", "starH2hSub": "L’avance de chaque score sur les autres, en pourcentage.", "starTopTitle": "Top 10", "starTopSub": "Les dix meilleurs scores du classement.", "starCritCol": "Critère", "starLeaderCol": "Leader", "starLegend": "Intégré au modèle", "starTimeAxis": "Temps de génération médian, par rapport au plus rapide", "newBadge": "Nouveau", "basisRefVideo": "Accepte une vidéo de référence", "basisCharacters": "Fonctionne avec Personnages", "basisFps": "Contrôle des images par seconde", "basisEndFrame": "Images de début et de fin", "basisCamera": "Contrôles de caméra intégrés", "basisEdit": "Modifie une vidéo existante", "basisLook": "Contrôles de style intégrés", "basis4k": "Produit des vidéos en 4K", "basisSpeech": "Voix créée dans le modèle", "basisAudio": "Son créé dans le modèle", "basisMotion": "Contrôle du mouvement intégré", "basisTop": "Meilleur score global", "crit0": "Fidélité à la référence", "crit1": "Physique et interaction", "crit2": "Jeu d’acteur", "crit3": "Contrôle des FPS", "crit4": "Continuité et monde", "crit5": "Mouvement de caméra", "crit6": "Montage", "crit7": "Lumière et couleur", "crit8": "Texture et réalisme", "crit9": "Précision du texte", "crit10": "Voix", "crit11": "Effets sonores", "crit12": "Fidélité du mouvement", "faqQ1": "Comment marchent les clips gratuits ?", "faqA1": "Chaque nouveau compte reçoit 5 clips gratuits avec filigrane. Chaque génération compte dans les 5. Ils ne se rechargent pas.", "faqQ2": "Faut il un abonnement ?", "faqA2": "Non. Vous payez à l’usage avec un solde qui n’expire jamais. Un plan existe si vous en voulez un.", "faqQ3": "Quelque chose est il bloqué par un plan ?", "faqA3": "Non. Chaque modèle et chaque fonction se débloque quand vous rechargez ou choisissez un plan. Rien n’attend un niveau supérieur.", "faqQ4": "Comment chaque modèle est il tarifé ?", "faqA4": "Chaque modèle est listé seul avec son propre prix. Chaque prix suit la route la moins chère que nous pouvons exécuter. Le prix exact s’affiche avant de générer.", "faqQ5": "Mon solde expire t il ?", "faqA5": "Non. L’argent ajouté reste dans votre solde jusqu’à ce que vous le dépensiez.", "faqQ6": "Que puis je créer ?", "faqA6": "Des vidéos, des photos, de la musique, des voix et du son. Choisissez un modèle, écrivez une description et générez.", "footHelp": "Centre d’aide", "footCookieNotice": "Avis sur les cookies", "footCookies": "Réglages des cookies", "footAffiliate": "Conditions d’affiliation", "footReport": "Signaler une vulnérabilité", "footRights": "Tous droits réservés.", "footSupport": "Assistance", "footTerms": "Conditions", "footPrivacy": "Confidentialité", "footAup": "Usage acceptable", "footApi": "Docs API", "setCancel": "Annuler", "setDone": "Terminé", "setReset": "Réinitialiser", "setMore": "Plus", "setPrev": "Précédent", "authOr": "ou continuez avec votre e-mail", "authUnlock": "Chaque modèle et chaque fonction se débloque à la recharge ou avec un plan.", "cookieTitle": "Réglages des cookies", "cookieEssential": "Cookies essentiels. Toujours actifs. Ils gardent votre session et le site en marche.", "cookieLang": "Cookie de langue. Il retient la langue choisie.", "cookieSave": "Enregistrer", "footCompanyPre": " Une société ", "footCompanyPost": ""},
+  de: {"create": "Erstellen", "clip": "Clip", "clone": "Klonen", "explore": "Entdecken", "gallery": "Galerie", "library": "Bibliothek", "characters": "Charaktere", "pricing": "Preise", "freeBadge": "5 KOSTENLOSE CLIPS", "getStarted": "Loslegen", "signIn": "Anmelden", "account": "Konto", "billing": "Abrechnung", "api": "API", "help": "Hilfe", "logout": "Abmelden", "language": "Sprache", "latestModels": "Neueste Modelle", "seeGallery": "Galerie ansehen", "heroHtml": "Was wirst du <em>erstellen?</em>", "promptPh": "Beschreibe dein Video…", "valueStrip": "Fünf kostenlose Clips. Bezahlte Clips ohne Wasserzeichen. Guthaben verfällt nie.", "faqTitle": "Fragen", "ready": "Bist du bereit?", "starTitle": "Welche KI macht die besten Videos?", "starSub": "Jede Art von Clip, geordnet nach Bild, Bewegung und Ton.", "starKicker": "Top Models", "starTabOverall": "Gesamt", "starTabT2v": "Text zu Video", "starTabR2v": "Referenz zu Video", "starColModel": "Modell", "starColScore": "Wert", "starColTime": "Generierungszeit", "starLoading": "Lade die Rangliste.", "starCatTitle": "Spitzenreiter nach Kategorie", "starCritTitle": "Spitzenreiter nach Kriterium", "starCritSub": "Der beste Wert für jede Stärke.", "starTimeTitle": "Generierungszeit", "starTimeSub": "Median in Sekunden pro fertigem Video aus echten Jobs.", "starTimeEmpty": "Zeiten erscheinen, sobald Jobs fertig sind.", "starH2hTitle": "Direkter Vergleich", "starH2hSub": "Der Vorsprung jedes Werts vor den anderen, in Prozent.", "starTopTitle": "Top 10", "starTopSub": "Die zehn höchsten Werte der Rangliste.", "starCritCol": "Kriterium", "starLeaderCol": "Spitzenreiter", "starLegend": "Im Modell eingebaut", "starTimeAxis": "Mediane Generierungszeit, im Vergleich zur schnellsten", "newBadge": "Neu", "basisRefVideo": "Nimmt Referenzvideo an", "basisCharacters": "Arbeitet mit Charakteren", "basisFps": "Bildratensteuerung eingebaut", "basisEndFrame": "Start und Endbilder", "basisCamera": "Kamerasteuerung eingebaut", "basisEdit": "Bearbeitet vorhandenes Video", "basisLook": "Look Steuerung eingebaut", "basis4k": "Erstellt Video in 4K", "basisSpeech": "Sprache im Modell erzeugt", "basisAudio": "Ton im Modell erzeugt", "basisMotion": "Bewegungssteuerung eingebaut", "basisTop": "Bester Gesamtwert", "crit0": "Referenztreue", "crit1": "Physik und Interaktion", "crit2": "Schauspiel", "crit3": "FPS Steuerung", "crit4": "Kontinuität und Welt", "crit5": "Kamerabewegung", "crit6": "Schnitt und Montage", "crit7": "Licht und Farbe", "crit8": "Textur und Realismus", "crit9": "Textgenauigkeit", "crit10": "Stimme", "crit11": "Soundeffekte", "crit12": "Bewegungstreue", "faqQ1": "Wie funktionieren die kostenlosen Clips?", "faqA1": "Jedes neue Konto erhält 5 kostenlose Clips mit Wasserzeichen. Jede Generierung zählt zu den 5. Sie füllen sich nicht wieder auf.", "faqQ2": "Brauche ich ein Abo?", "faqA2": "Nein. Du zahlst nach Nutzung mit einem Guthaben, das nie verfällt. Ein Plan ist da, wenn du einen willst.", "faqQ3": "Ist etwas hinter einem Plan gesperrt?", "faqA3": "Nein. Jedes Modell und jede Funktion wird frei, wenn du auflädst oder einen Plan wählst. Nichts wartet hinter einer höheren Stufe.", "faqQ4": "Wie wird jedes Modell bepreist?", "faqA4": "Jedes Modell steht einzeln mit eigenem Preis. Jeder Preis folgt der günstigsten Route, die wir ausführen können. Der genaue Preis steht vor dem Generieren da.", "faqQ5": "Verfällt mein Guthaben?", "faqA5": "Nein. Geld, das du hinzufügst, bleibt in deinem Guthaben, bis du es ausgibst.", "faqQ6": "Was kann ich erstellen?", "faqA6": "Videos, Fotos, Musik, Stimmen und Ton. Wähle ein Modell, schreibe eine Beschreibung und generiere.", "footHelp": "Hilfebereich", "footCookieNotice": "Cookie Hinweis", "footCookies": "Cookie Einstellungen", "footAffiliate": "Partnerbedingungen", "footReport": "Sicherheitslücke melden", "footRights": "Alle Rechte vorbehalten.", "footSupport": "Support", "footTerms": "Bedingungen", "footPrivacy": "Datenschutz", "footAup": "Zulässige Nutzung", "footApi": "API Doku", "setCancel": "Abbrechen", "setDone": "Fertig", "setReset": "Zurücksetzen", "setMore": "Mehr", "setPrev": "Zurück", "authOr": "oder weiter mit E-Mail", "authUnlock": "Jedes Modell und jede Funktion wird beim Aufladen oder mit einem Plan frei.", "cookieTitle": "Cookie Einstellungen", "cookieEssential": "Wichtige Cookies. Immer aktiv. Sie halten dich angemeldet und die Seite am Laufen.", "cookieLang": "Sprach Cookie. Merkt sich deine gewählte Sprache.", "cookieSave": "Auswahl speichern", "footCompanyPre": " Ein Unternehmen von ", "footCompanyPost": ""},
+  pt: {"create": "Criar", "clip": "Clipe", "clone": "Clonar", "explore": "Explorar", "gallery": "Galeria", "library": "Biblioteca", "characters": "Personagens", "pricing": "Preços", "freeBadge": "5 CLIPES GRÁTIS", "getStarted": "Começar", "signIn": "Entrar", "account": "Conta", "billing": "Faturamento", "api": "API", "help": "Ajuda", "logout": "Sair", "language": "Idioma", "latestModels": "Modelos recentes", "seeGallery": "Ver a galeria", "heroHtml": "O que você vai <em>criar?</em>", "promptPh": "Descreva seu vídeo…", "valueStrip": "Cinco clipes grátis. Os pagos não têm marca de água. Seu saldo nunca vence.", "faqTitle": "Perguntas", "ready": "Você está pronto?", "starTitle": "Qual IA faz os melhores vídeos?", "starSub": "Todo tipo de clipe, classificado por imagem, movimento e som.", "starKicker": "Top Models", "starTabOverall": "Geral", "starTabT2v": "Texto para vídeo", "starTabR2v": "Referência para vídeo", "starColModel": "Modelo", "starColScore": "Pontuação", "starColTime": "Tempo de geração", "starLoading": "Carregando o ranking.", "starCatTitle": "Líderes por categoria", "starCritTitle": "Líderes por critério", "starCritSub": "A melhor pontuação em cada ponto forte.", "starTimeTitle": "Tempo de geração", "starTimeSub": "Mediana de segundos por vídeo pronto, de trabalhos reais.", "starTimeEmpty": "Os tempos aparecem quando os trabalhos terminam.", "starH2hTitle": "Cara a cara", "starH2hSub": "A vantagem de cada pontuação sobre as outras, em porcentagem.", "starTopTitle": "Top 10", "starTopSub": "As dez maiores pontuações do ranking.", "starCritCol": "Critério", "starLeaderCol": "Líder", "starLegend": "Integrado ao modelo", "starTimeAxis": "Tempo mediano de geração, em relação ao mais rápido", "newBadge": "Novo", "basisRefVideo": "Aceita vídeo de referência", "basisCharacters": "Funciona com Personagens", "basisFps": "Controle de quadros integrado", "basisEndFrame": "Quadros inicial e final", "basisCamera": "Controles de câmera integrados", "basisEdit": "Edita vídeo que você já tem", "basisLook": "Controles de visual integrados", "basis4k": "Faz vídeo em 4K", "basisSpeech": "Voz criada no modelo", "basisAudio": "Som criado no modelo", "basisMotion": "Controle de movimento integrado", "basisTop": "Melhor pontuação geral", "crit0": "Fidelidade à referência", "crit1": "Física e interação", "crit2": "Atuação", "crit3": "Controle de FPS", "crit4": "Continuidade e mundo", "crit5": "Movimento de câmera", "crit6": "Edição e montagem", "crit7": "Luz e cor", "crit8": "Textura e realismo", "crit9": "Precisão do texto", "crit10": "Voz", "crit11": "Efeitos sonoros", "crit12": "Fidelidade de movimento", "faqQ1": "Como funcionam os clipes grátis?", "faqA1": "Cada conta nova recebe 5 clipes grátis com marca de água. Cada geração conta para os 5. Eles não se renovam.", "faqQ2": "Preciso de uma assinatura?", "faqA2": "Não. Você paga por uso com um saldo que nunca vence. Há um plano se você quiser.", "faqQ3": "Algo fica bloqueado atrás de um plano?", "faqA3": "Não. Cada modelo e cada recurso é liberado ao recarregar ou escolher um plano. Nada espera por um nível maior.", "faqQ4": "Como cada modelo é precificado?", "faqA4": "Cada modelo aparece sozinho com seu próprio preço. Cada preço segue a rota mais barata que podemos executar. O preço exato aparece antes de gerar.", "faqQ5": "Meu saldo vence?", "faqA5": "Não. O dinheiro que você adiciona fica no seu saldo até você gastar.", "faqQ6": "O que posso criar?", "faqA6": "Vídeos, fotos, música, vozes e som. Escolha um modelo, escreva uma descrição e gere.", "footHelp": "Central de ajuda", "footCookieNotice": "Aviso de cookies", "footCookies": "Ajustes de cookies", "footAffiliate": "Termos de afiliado", "footReport": "Reportar uma vulnerabilidade", "footRights": "Todos os direitos reservados.", "footSupport": "Suporte", "footTerms": "Termos", "footPrivacy": "Privacidade", "footAup": "Uso aceitável", "footApi": "Docs API", "setCancel": "Cancelar", "setDone": "Pronto", "setReset": "Redefinir", "setMore": "Mais", "setPrev": "Anterior", "authOr": "ou continue com seu e-mail", "authUnlock": "Cada modelo e recurso é liberado ao recarregar ou escolher um plano.", "cookieTitle": "Ajustes de cookies", "cookieEssential": "Cookies essenciais. Sempre ativos. Mantêm sua sessão e o site no ar.", "cookieLang": "Cookie de idioma. Lembra o idioma que você escolheu.", "cookieSave": "Salvar escolhas", "footCompanyPre": " Uma empresa da ", "footCompanyPost": ""},
 };
 let mfLang = 'en';
 try { mfLang = localStorage.getItem('mf-lang') || 'en'; } catch (e) {}
@@ -57386,6 +57570,9 @@ function mfApplyLang() {
   set('starchart-time-sub', 'starTimeSub');
   set('starchart-h2h-title', 'starH2hTitle');
   set('starchart-h2h-sub', 'starH2hSub');
+  set('starchart-top-title', 'starTopTitle');
+  set('starchart-top-sub', 'starTopSub');
+  set('starchart-legend-text', 'starLegend');
   for (let i = 1; i <= 6; i++) {
     set('faq-q' + i, 'faqQ' + i);
     set('faq-a' + i, 'faqA' + i);
@@ -57619,7 +57806,17 @@ function mfStarRenderBoard() {
     const tr = document.createElement('tr');
     const rank = document.createElement('td');
     rank.className = 'starchart-rank';
-    rank.textContent = String(r.rank);
+    if (r.rank <= 3) {
+      const medal = document.createElement('span');
+      medal.className = 'starchart-medal m' + r.rank;
+      medal.textContent = String(r.rank);
+      rank.appendChild(medal);
+    } else {
+      const num = document.createElement('span');
+      num.className = 'starchart-ranknum';
+      num.textContent = String(r.rank);
+      rank.appendChild(num);
+    }
     const model = document.createElement('td');
     model.appendChild(mfStarModelCell(r));
     const score = document.createElement('td');
@@ -57635,9 +57832,42 @@ function mfStarRenderBoard() {
     body.appendChild(tr);
   });
 }
+function mfStarScoreFrac(rows) {
+  const scores = rows.map(r => r.score);
+  const hi = Math.max(...scores), lo = Math.min(...scores);
+  return v => hi === lo ? 1 : (v - lo) / (hi - lo);
+}
 function mfStarRender() {
   if (!mfStarData) return;
   mfStarRenderBoard();
+  const top5 = $('starchart-top5');
+  if (top5) {
+    top5.innerHTML = '';
+    const rows = (mfStarData.boards.overall || []).slice(0, 5);
+    const frac = mfStarScoreFrac(rows);
+    rows.forEach(r => {
+      const pod = document.createElement('div');
+      pod.className = 'starchart-podium';
+      const bar = document.createElement('div');
+      bar.className = 'starchart-podium-bar';
+      bar.style.height = Math.round(92 + 84 * frac(r.score)) + 'px';
+      const sc = document.createElement('span');
+      sc.className = 'starchart-podium-score';
+      sc.textContent = String(r.score);
+      bar.appendChild(sc);
+      const rk = document.createElement('span');
+      rk.className = 'starchart-podium-rank';
+      rk.textContent = '#' + r.rank;
+      bar.appendChild(rk);
+      bar.appendChild(mfStarLab(r));
+      pod.appendChild(bar);
+      const nm = document.createElement('span');
+      nm.className = 'starchart-podium-name';
+      nm.textContent = r.label;
+      pod.appendChild(nm);
+      top5.appendChild(pod);
+    });
+  }
   const cats = $('starchart-cats');
   cats.innerHTML = '';
   [['overall', 'starTabOverall'], ['t2v', 'starTabT2v'],
@@ -57653,54 +57883,88 @@ function mfStarRender() {
     card.appendChild(mfStarModelCell(lead));
     cats.appendChild(card);
   });
-  const crits = $('starchart-crits');
-  crits.innerHTML = '';
-  (mfStarData.criteria || []).forEach((c, i) => {
-    const card = document.createElement('div');
-    card.className = 'starchart-crit';
-    const name = document.createElement('p');
-    name.className = 'starchart-crit-name';
-    name.textContent = '№1 in ' + (mfStarT('crit' + i) || c.name);
-    card.appendChild(name);
-    card.appendChild(mfStarModelCell({
-      id: c.leader_id, label: c.leader_label, lab: c.leader_lab,
-      lab_name: c.leader_label }));
-    const basis = document.createElement('p');
-    basis.className = 'starchart-crit-basis';
-    basis.textContent = mfStarT(MF_STAR_BASIS[c.basis] || '') || c.basis;
-    card.appendChild(basis);
-    crits.appendChild(card);
-  });
   const grid = $('starchart-grid');
   grid.innerHTML = '';
   const g = mfStarData.grid || { models: [], criteria: [], marks: {} };
+  const critList = mfStarData.criteria || [];
   const gHead = document.createElement('tr');
   const gFirst = document.createElement('th');
-  gFirst.textContent = mfStarT('starColModel');
+  gFirst.textContent = mfStarT('starCritCol');
   gHead.appendChild(gFirst);
-  g.criteria.forEach((name, i) => {
+  const gLead = document.createElement('th');
+  gLead.className = 'lead';
+  gLead.textContent = mfStarT('starLeaderCol');
+  gHead.appendChild(gLead);
+  g.models.forEach(m => {
     const th = document.createElement('th');
-    th.textContent = mfStarT('crit' + i) || name;
+    th.appendChild(mfStarLab(m));
     gHead.appendChild(th);
   });
   grid.appendChild(gHead);
-  g.models.forEach(m => {
+  g.criteria.forEach((name, i) => {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.appendChild(mfStarModelCell(m));
+    const cn = document.createElement('span');
+    cn.className = 'starchart-crit-name';
+    cn.textContent = mfStarT('crit' + i) || name;
+    td.appendChild(cn);
+    const c = critList[i];
+    if (c) {
+      const cb = document.createElement('span');
+      cb.className = 'starchart-crit-basis';
+      cb.textContent = mfStarT(MF_STAR_BASIS[c.basis] || '') || c.basis;
+      td.appendChild(cb);
+    }
     tr.appendChild(td);
-    g.criteria.forEach(name => {
+    const leadTd = document.createElement('td');
+    leadTd.className = 'lead';
+    if (c) {
+      leadTd.appendChild(mfStarModelCell({
+        id: c.leader_id, label: c.leader_label, lab: c.leader_lab,
+        lab_name: c.leader_label }));
+    }
+    tr.appendChild(leadTd);
+    g.models.forEach(m => {
       const cell = document.createElement('td');
       if ((g.marks[m.id] || {})[name]) {
         const dot = document.createElement('span');
         dot.className = 'starchart-mark';
         dot.textContent = '●';
         cell.appendChild(dot);
+      } else {
+        const dash = document.createElement('span');
+        dash.className = 'starchart-none';
+        dash.textContent = '—';
+        cell.appendChild(dash);
       }
       tr.appendChild(cell);
     });
     grid.appendChild(tr);
   });
+  const bars = $('starchart-bars');
+  if (bars) {
+    bars.innerHTML = '';
+    const rows = (mfStarData.boards.overall || []).slice(0, 10);
+    const frac = mfStarScoreFrac(rows);
+    rows.forEach(r => {
+      const col = document.createElement('div');
+      col.className = 'starchart-bar';
+      col.appendChild(mfStarLab(r));
+      const fill = document.createElement('div');
+      fill.className = 'starchart-bar-fill';
+      fill.style.height = Math.round(96 + 170 * frac(r.score)) + 'px';
+      const sc = document.createElement('span');
+      sc.className = 'starchart-bar-score';
+      sc.textContent = String(r.score);
+      fill.appendChild(sc);
+      col.appendChild(fill);
+      const nm = document.createElement('span');
+      nm.className = 'starchart-bar-name';
+      nm.textContent = r.label;
+      col.appendChild(nm);
+      bars.appendChild(col);
+    });
+  }
   const times = $('starchart-times');
   times.innerHTML = '';
   const timed = (mfStarData.boards.overall || [])
@@ -57710,41 +57974,89 @@ function mfStarRender() {
     p.className = 'muted';
     p.textContent = mfStarT('starTimeEmpty');
     times.appendChild(p);
+  } else {
+    const fastest = Math.min(...timed.map(r => r.seconds));
+    const maxRel = Math.max(
+      2, Math.ceil(Math.max(...timed.map(r => r.seconds)) / fastest));
+    const sMin = Math.min(...timed.map(r => r.score));
+    const sMax = Math.max(...timed.map(r => r.score));
+    const pad = Math.max(40, (sMax - sMin) * 0.25);
+    const yLo = Math.floor((sMin - pad) / 10) * 10;
+    const yHi = Math.ceil((sMax + pad) / 10) * 10;
+    const W = 680, H = 330, L = 48, R = 16, T = 16, B = 38;
+    const X = rel => L + (rel - 1) / (maxRel - 1) * (W - L - R);
+    const Y = v => T + (yHi - v) / (yHi - yLo) * (H - T - B);
+    let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" '
+      + 'aria-label="Score against generation time">';
+    for (let i = 0; i <= 4; i++) {
+      const v = yLo + (yHi - yLo) * i / 4;
+      const y = Y(v);
+      svg += '<line x1="' + L + '" y1="' + y + '" x2="' + (W - R)
+        + '" y2="' + y + '" stroke="#26262e" stroke-dasharray="2 4"/>';
+      svg += '<text x="' + (L - 8) + '" y="' + (y + 4)
+        + '" text-anchor="end" font-size="11" fill="#92929c">'
+        + Math.round(v) + '</text>';
+    }
+    svg += '<text x="' + L + '" y="12" font-size="11" fill="#92929c">'
+      + mfStarT('starColScore') + '</text>';
+    for (let rel = 1; rel <= maxRel; rel++) {
+      svg += '<text x="' + X(rel) + '" y="' + (H - 18)
+        + '" text-anchor="middle" font-size="11" fill="#92929c">'
+        + (rel === 1 ? '1×' : rel + '×') + '</text>';
+    }
+    svg += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 2)
+      + '" text-anchor="middle" font-size="11" fill="#92929c">'
+      + mfStarT('starTimeAxis') + '</text>';
+    timed.forEach(r => {
+      const cx = X(r.seconds / fastest), cy = Y(r.score);
+      svg += '<circle cx="' + cx + '" cy="' + cy + '" r="5.5" '
+        + 'fill="#f5d67a" stroke="#0b0b10" stroke-width="1.5"/>';
+      const anchor = cx > W - 190 ? 'end' : 'start';
+      const tx = anchor === 'end' ? cx - 10 : cx + 10;
+      svg += '<text x="' + tx + '" y="' + (cy + 4) + '" text-anchor="'
+        + anchor + '" font-size="11.5" fill="#b8b8c0">'
+        + r.label.replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        + '</text>';
+    });
+    svg += '</svg>';
+    const frame = document.createElement('div');
+    frame.className = 'starchart-chart';
+    frame.innerHTML = svg;
+    times.appendChild(frame);
   }
-  const maxSecs = Math.max(...timed.map(r => r.seconds), 1);
-  timed.forEach(r => {
-    const rowEl = document.createElement('div');
-    rowEl.className = 'starchart-timerow';
-    rowEl.appendChild(mfStarModelCell(r));
-    const bar = document.createElement('div');
-    bar.className = 'starchart-timebar';
-    bar.style.width = Math.max(4, 60 * r.seconds / maxSecs) + '%';
-    rowEl.appendChild(bar);
-    const sec = document.createElement('span');
-    sec.className = 'starchart-timesec';
-    sec.textContent = r.seconds + 's';
-    rowEl.appendChild(sec);
-    times.appendChild(rowEl);
-  });
   const h2hEl = $('starchart-h2h');
   h2hEl.innerHTML = '';
   const h = mfStarData.h2h || { models: [], matrix: [] };
   const hHead = document.createElement('tr');
-  hHead.appendChild(document.createElement('th'));
+  const hFirst = document.createElement('th');
+  hFirst.textContent = mfStarT('starColModel');
+  hHead.appendChild(hFirst);
   h.models.forEach(m => {
     const th = document.createElement('th');
-    th.textContent = m.label;
+    th.appendChild(mfStarLab(m));
     hHead.appendChild(th);
   });
   h2hEl.appendChild(hHead);
   h.models.forEach((m, i) => {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
+    const rk = document.createElement('span');
+    rk.className = 'starchart-ranknum';
+    rk.textContent = String(i + 1);
+    td.appendChild(rk);
     td.appendChild(mfStarModelCell(m));
     tr.appendChild(td);
     (h.matrix[i] || []).forEach(v => {
       const cell = document.createElement('td');
-      cell.textContent = v === null || v === undefined ? '—' : v + '%';
+      if (v === null || v === undefined) {
+        cell.className = 'cell diag';
+        cell.textContent = '';
+      } else {
+        cell.className = 'cell';
+        cell.style.background = 'rgba(129,140,248,'
+          + (0.07 + 0.55 * v / 100).toFixed(3) + ')';
+        cell.textContent = v + '%';
+      }
       tr.appendChild(cell);
     });
     h2hEl.appendChild(tr);

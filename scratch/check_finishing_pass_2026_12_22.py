@@ -89,9 +89,9 @@ check('data-mfboard="overall"' in HTML
       and 'data-mfboard="t2v"' in HTML
       and 'data-mfboard="r2v"' in HTML,
       "the board tabs are Overall, Text to Video, Reference to Video")
-for el in ("starchart-cats", "starchart-crits",
-           "starchart-grid", "starchart-times",
-           "starchart-h2h"):
+for el in ("starchart-cats", "starchart-top5",
+           "starchart-grid", "starchart-bars",
+           "starchart-times", "starchart-h2h"):
     check(f'id="{el}"' in HTML, f"the board carries {el}")
 check('id="starchart-vote"' not in HTML
       and 'id="starchart-pair"' not in HTML
