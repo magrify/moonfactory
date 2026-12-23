@@ -61444,19 +61444,41 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
   body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
+  /* The cloud moves down 4 percent of the composer
+     card's width and stays centered under the card
+     (Jack, 2026-12-22): the added term is 4 percent of
+     the card width, the card spanning the viewport less
+     the hero's 4.58vw side padding on each side. Left
+     and right stay 0, so the cloud's center stays on
+     the card's center. */
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
     background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 339 / 1825 + 26px); }
+  /* The whole block under the cloud (this Surprise me
+     row, the bot check and the fine print under it)
+     moves down 15 percent of the hero height as one
+     unit (Jack, 2026-12-22, the circled zone in his
+     screenshot): the block's move rides in this row's
+     margin top (17.7svh is 15 percent of the 118svh
+     hero), and the rows below follow in flow with
+     their spacing untouched. */
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 339 / 1825 + 26px + 17.7svh); }
   /* The Surprise me and Make a movie pills carry the
      composer card's own navy, not a black fill (Jack,
      2026-12-22): the same gradient as the guest card
      above them, so they read as part of the composer.
      Border, size and placement are unchanged. */
   body.mf-guest .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
-  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
+  /* The gap between the Surprise me row and the bot
+     check is set to 15 percent of the hero height
+     (Jack, 2026-12-22: "See no spacing between
+     surprise me pill and bot checker by 15%"): a
+     fixed 17.7svh margin replaces the auto margin
+     that let the widget ride up against the pills.
+     The widget itself is untouched, only its place. */
+  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 17.7svh; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
   body.mf-guest .mfx-hero #job-msg { order: 6; }
 }

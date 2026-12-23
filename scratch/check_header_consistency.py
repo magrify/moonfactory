@@ -720,13 +720,14 @@ check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
       "lavender pill with dark text in the guest phone scope")
 check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 0; right: 0;" in SRC
-      and "top: calc(100% + 18px)" in SRC
+      and "top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04)" in SRC
       and "aspect-ratio: 1825 / 339" in SRC
       and "url(/cinematic/cloud-guest-v5.svg)" in SRC,
       "the Generate cloud is not the sprite's shape "
       "Jack supplied, in flat white at card width with "
       "its artwork proportions kept in the guest "
-      "phone scope")
+      "phone scope, or it lost its 4 percent of card "
+      "width move down from the card (Jack, 2026-12-22)")
 check('"cloud-guest-v5.svg": "image/svg+xml"' in SRC
       and (ROOT / "platform" / "cinematic" / "cloud-guest-v5.svg").exists()
       and 'fill="#ffffff"' in (ROOT / "platform" / "cinematic"
@@ -818,10 +819,14 @@ check("body.mf-guest #nav-get-started{background:"
       "Get started is not the reference's pale lavender "
       "pill with dark navy text in the guest phone scope")
 check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
+      and "339 / 1825 + 26px + 17.7svh" in SRC
       and "body.mf-guest .mfx-hero .mfx-botchecks "
-      "{ order: 4; margin-top: auto; }" in SRC,
-      "the bot check row does not sit below the Surprise "
-      "me row in the guest phone scope")
+      "{ order: 4; margin-top: 17.7svh; }" in SRC,
+      "the block under the cloud does not sit below "
+      "the Surprise me row in the guest phone scope "
+      "with its 15 percent of hero height move down, "
+      "or the bot check gap is not 15 percent of the "
+      "hero height (Jack, 2026-12-22)")
 
 if failures:
     print("FAILURES:", len(failures))

@@ -282,6 +282,27 @@ const vis = async (page, sel) => {
     fail('guest phone: cloud artwork is not flat white');
   ok('guest phone: white cloud in the reference shape sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
 
+  // The cloud moved down 4 percent of the composer
+  // card's width and stays centered under the card
+  // (Jack, 2026-12-22). The gap is measured from the
+  // composer card's own bottom edge to the cloud's
+  // top: it was 1px, the move adds 4 percent of the
+  // card's rendered width.
+  const composer = await box(page, '.mfx-hero .composer');
+  if (!composer) fail('guest phone: composer card has no box');
+  const cloudGap = cloud.y - (composer.y + composer.height);
+  const wantGap = 1 + 0.04 * composer.width;
+  if (Math.abs(cloudGap - wantGap) > 2)
+    fail('guest phone: cloud did not move down 4 percent of the card width: gap='
+      + cloudGap + ' want=' + wantGap + ' ' + JSON.stringify({ cloud, composer }));
+  const cloudOffCenter = Math.abs((cloud.x + cloud.width / 2) - (composer.x + composer.width / 2));
+  if (cloudOffCenter > 1)
+    fail('guest phone: cloud is not centered under the card: off by ' + cloudOffCenter
+      + ' ' + JSON.stringify({ cloud, composer }));
+  ok('guest phone: cloud sits ' + cloudGap.toFixed(1) + 'px under the card (1px plus 4 percent of the '
+    + Math.round(composer.width) + 'px card width = ' + (0.04 * composer.width).toFixed(1)
+    + 'px of move), centered on the card (off by ' + cloudOffCenter.toFixed(2) + 'px)');
+
   // The reference's own rows inside the card: the plain
   // Add media and Enhance text actions under the prompt,
   // the five tool columns, the full width model bar with
@@ -395,7 +416,9 @@ const vis = async (page, sel) => {
   }
   const layout = await page.evaluate(() => {
     const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top + scrollY, bottom: b.bottom + scrollY }; };
-    return { bot: r('.mfx-botchecks'), extras: r('#extras'), widget: !!document.querySelector('#botcheck2 [data-ts-stub]') };
+    return { bot: r('.mfx-botchecks'), extras: r('#extras'), value: r('#value-strip'),
+      ih: window.innerHeight,
+      widget: !!document.querySelector('#botcheck2 [data-ts-stub]') };
   });
   if (!layout.widget) fail('guest phone: bot check widget never rendered into its container');
   if (!layout.bot || !layout.extras) fail('guest phone: bot check or extras row missing');
@@ -403,9 +426,22 @@ const vis = async (page, sel) => {
     fail('guest phone: bot check is not below the extras row: ' + JSON.stringify(layout));
   if (!(layout.bot.top >= 844))
     fail('guest phone: bot check still inside the first screenful: top=' + layout.bot.top);
+  // The gap between the pills row and the bot check is
+  // 15 percent of the hero height (Jack, 2026-12-22):
+  // the hero is 118svh, so the gap is 17.7svh, and the
+  // fine print stays under the bot check.
+  const botGap = layout.bot.top - layout.extras.bottom;
+  const wantBotGap = 17.7 * layout.ih / 100;
+  if (Math.abs(botGap - wantBotGap) > 3)
+    fail('guest phone: gap between the pills row and the bot check is not 15 percent of the hero height: gap='
+      + botGap + ' want=' + wantBotGap + ' ' + JSON.stringify(layout));
+  if (!layout.value || !(layout.value.top >= layout.bot.bottom - 2))
+    fail('guest phone: fine print is not under the bot check: ' + JSON.stringify(layout));
   if (!token) fail('guest phone: bot check produced no token in its new position');
   ok('guest phone: bot check renders below the extras row at y=' + Math.round(layout.bot.top)
-     + ' (first screenful ends at 844) and its token reads back, len=' + token.length);
+     + ' (first screenful ends at 844), the gap above it is ' + botGap.toFixed(1)
+     + 'px (15 percent of the hero height), the fine print sits under it at y='
+     + Math.round(layout.value.top) + ', and its token reads back, len=' + token.length);
 
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(400);
@@ -627,17 +663,41 @@ for (const w of [360, 430]) {
     const doc = document.documentElement;
     const cloud = document.querySelector('#toolbar .primary.generate').getBoundingClientRect();
     const card = document.querySelector('#mainCard').getBoundingClientRect();
+    const composer = document.querySelector('.mfx-hero .composer').getBoundingClientRect();
     const cols = [...document.querySelectorAll('#strip > button.mini')]
       .filter(x => x.getClientRects().length).length;
-    return { sw: doc.scrollWidth, iw: window.innerWidth,
-      cw: cloud.width, ch: cloud.height, cardW: card.width, cols };
+    const r = s => { const e = document.querySelector(s); if (!e) return null;
+      const b = e.getBoundingClientRect();
+      return { top: b.top + scrollY, bottom: b.bottom + scrollY }; };
+    return { sw: doc.scrollWidth, iw: window.innerWidth, ih: window.innerHeight,
+      cw: cloud.width, ch: cloud.height, cardW: card.width, cols,
+      gap: cloud.top - composer.bottom,
+      offCenter: Math.abs((cloud.left + cloud.width / 2) - (composer.left + composer.width / 2)),
+      composerW: composer.width, cloudBottom: cloud.bottom,
+      extras: r('#extras'), bot: r('.mfx-botchecks'), value: r('#value-strip') };
   });
   if (m.sw > m.iw) fail('guest ' + w + ': page is wider than the screen: ' + JSON.stringify(m));
   if (Math.abs(m.cw - m.cardW) > 2) fail('guest ' + w + ': cloud is not card width: ' + JSON.stringify(m));
   if (Math.abs(m.ch - m.cw * 339 / 1825) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
   if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
+  // The cloud's 4 percent move and centering, and the
+  // under cloud block's flow (pills, bot check with its
+  // 15 percent of hero gap, fine print), at this width.
+  if (Math.abs(m.gap - (1 + 0.04 * m.composerW)) > 2.5)
+    fail('guest ' + w + ': cloud did not move down 4 percent of the card width: ' + JSON.stringify(m));
+  if (m.offCenter > 1.5) fail('guest ' + w + ': cloud is not centered under the card: ' + JSON.stringify(m));
+  if (!m.extras || !m.bot || !m.value)
+    fail('guest ' + w + ': the block under the cloud is missing a row: ' + JSON.stringify(m));
+  if (!(m.extras.top >= m.cloudBottom - 2))
+    fail('guest ' + w + ': pills row overlaps the cloud: ' + JSON.stringify(m));
+  if (Math.abs((m.bot.top - m.extras.bottom) - 17.7 * m.ih / 100) > 3)
+    fail('guest ' + w + ': gap between the pills row and the bot check is not 15 percent of the hero height: ' + JSON.stringify(m));
+  if (!(m.value.top >= m.bot.top - 2))
+    fail('guest ' + w + ': fine print is not under the bot check: ' + JSON.stringify(m));
   await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '.png' });
-  ok('guest ' + w + ': page fits the screen, cloud at card width in proportion, five tool columns');
+  ok('guest ' + w + ': page fits the screen, cloud at card width in proportion, five tool columns, '
+    + 'cloud ' + m.gap.toFixed(1) + 'px under the ' + Math.round(m.composerW) + 'px card and centered, '
+    + 'bot check gap ' + (m.bot.top - m.extras.bottom).toFixed(1) + 'px');
   if (errs.length) fail('guest ' + w + ' page errors: ' + errs.join(' ; '));
   await page.close();
 }
