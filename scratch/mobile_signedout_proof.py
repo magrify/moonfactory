@@ -38,6 +38,11 @@ only Cloudflare's own servers are stood in for.
   where its name says.
 - signed in phone: no guest class, no hamburger, the
   night sky and the current composer look unchanged.
+- prompt only image lane, guest and signed in: the
+  strip's lone group chip at the content inset at
+  natural width, the no input note on its own line
+  fully inside the card (Jack, 2026-12-22: the row
+  was still crushed on mobile after the desktop fix).
 - guest desktop: no hamburger, Pricing in the bar, the
   badge hanging under Get started as today.
 
@@ -654,6 +659,52 @@ const vis = async (page, sel) => {
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
   ok('signed in phone: no guest class, no hamburger, night sky, current composer look');
   if (errs.length) fail('signed in phone page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// ---------- Prompt only image lane on phone (Jack,
+// 2026-12-22: "bro still on mobile"): the strip holds
+// one group chip plus the no input note. The chip must
+// sit at the content inset at natural width with the
+// note fully readable inside the card, never starved
+// to its own padding with its label spilling off the
+// card edge (guest) and never running past the strip's
+// right edge with its tail clipped (signed in). ------
+for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const errs = await wire(page, signedIn);
+  await page.goto('http://mf.local/?model=grok_imagine_image', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.mfx-hero', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.locator('[data-action="mode:1"]').first().click();
+  await page.waitForTimeout(1000);
+  const M = await page.evaluate(() => {
+    const R = el => { if (!el) return null; const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right,
+        sw: el.scrollWidth, cw: el.clientWidth }; };
+    return { chip: R(document.querySelector('#strip > button.mini')),
+      note: R(document.querySelector('#strip > .mini.note')),
+      model: R(document.querySelector('#toolbar .pill.model')),
+      strip: R(document.querySelector('#strip')),
+      card: R(document.querySelector('.mfx-hero .composer')) };
+  });
+  if (!M.chip || !M.note) fail(name + ' phone prompt-only: group chip or note missing: ' + JSON.stringify(M));
+  if (M.chip.w < 40)
+    fail(name + ' phone prompt-only: group chip starved to ' + M.chip.w + 'px wide');
+  const inset = signedIn ? M.strip.x : M.model.x;
+  if (Math.abs(M.chip.x - inset) > 2)
+    fail(name + ' phone prompt-only: chip not at the content inset: chip x=' + M.chip.x + ' inset x=' + inset);
+  if (M.note.x < M.card.x - 1 || M.note.right > M.card.right + 1)
+    fail(name + ' phone prompt-only: note spills outside the card: ' + JSON.stringify(M.note)
+      + ' card ' + JSON.stringify(M.card));
+  if (M.note.sw > M.note.cw + 1)
+    fail(name + ' phone prompt-only: note text is clipped: ' + JSON.stringify(M.note));
+  if (!(M.note.y >= M.chip.y + M.chip.h - 2))
+    fail(name + ' phone prompt-only: note is not under the chip: ' + JSON.stringify(M));
+  ok(name + ' phone prompt-only image row aligned: chip ' + Math.round(M.chip.w)
+     + 'px wide at the inset, note on its own line inside the card');
+  await page.screenshot({ path: SHOTS + '/mobile-' + (signedIn ? 'signedin' : 'guest') + '-image-prompt-only.png' });
+  if (errs.length) fail(name + ' phone prompt-only page errors: ' + errs.join(' ; '));
   await page.close();
 }
 

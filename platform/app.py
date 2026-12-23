@@ -61295,6 +61295,17 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button { height: 42px; }
   .mfx-hero #strip { gap: 5px; }
   .mfx-hero #strip .mini { font-size: .83rem; gap: 4px; padding: 0 9px; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note. The chip
+     keeps its natural width on this rail, but the
+     note's nowrap width ran past the strip's right
+     edge and the card clipped its tail (the guest
+     strip above starved the chip itself; Jack,
+     2026-12-22). When a note rides the strip the row
+     wraps and the note takes its own full line under
+     the chip, readable end to end. */
+  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; white-space: normal; }
   .mfx-hero #modes button { font-size: .86rem; padding: 0 12px; }
   .mfx-hero #modes button svg { display: none; }
   .mfx-hero #editor .bar { font-size: .9rem; }
@@ -61506,6 +61517,26 @@ if ('serviceWorker' in navigator) {
   body.mf-guest .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
   body.mf-guest .mfx-hero #strip .mini.filled, body.mf-guest .mfx-hero #strip .mini[aria-pressed="true"], body.mf-guest .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
   body.mf-guest .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note, and the
+     note's full row basis starved the chip to its own
+     padding (2px wide), spilling the chip's icon and
+     label off the card's left edge while the note ran
+     over them (Jack, 2026-12-22: "bro still on
+     mobile"; the desktop strip got the same fix in
+     the wide block above). When a note rides the
+     guest strip the row wraps instead: the chip sits
+     at the content inset as a plain chip, icon beside
+     its label, and the note reads on its own line
+     under it, fully inside the card. Lanes with a
+     real tool rail keep the column layout above. */
+  body.mf-guest .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 10px; }
+  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
+    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
+    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
+  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
+  body.mf-guest .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; min-height: 0;
+    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; white-space: normal; }
   body.mf-guest .mfx-hero #strip .mf-held { display: none; }
   body.mf-guest .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
     justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
