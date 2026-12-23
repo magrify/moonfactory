@@ -60764,6 +60764,66 @@ if ('serviceWorker' in navigator) {
 }
 #toast[hidden] { display: none !important; }
 
+/* Desktop reorganization (Jack, 2026-12-22: "reorganize
+   the desktop composer to match mobile functionality and
+   look but keep desktops current colors"). At desktop
+   widths the card takes the phone reference's own rows:
+   the mode track full width on its own row (its desktop
+   colors unchanged), the prompt, a plain text actions row
+   (Add media at the left, Enhance at the right, no filled
+   chips), a divider, the tool row as five icon over label
+   columns with the rest of the rail held under More, the
+   model bar full width with the full name, the settings
+   bar full width in divided segments, and the Generate
+   cloud at the bottom of the card, still Jack's uploaded
+   silhouette in the desktop lavender gradient. The bar
+   and toolbar wrappers dissolve (display: contents) so
+   their controls take direct places in the card grid;
+   every control keeps its own behavior, and the phone
+   scopes (the guest block below and the signed in phone
+   rules) are untouched. */
+@media (min-width: 741px) {
+  .mfx-hero #mainCard { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 40px 73px 36px auto 52px 52px auto; gap: 10px 8px; }
+  .mfx-hero #mainCard > .bar { display: contents; }
+  .mfx-hero #toolbar { display: contents; }
+  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; }
+  .mfx-hero #modes button { flex: 1 1 0; justify-content: center; }
+  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
+  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
+    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
+    background: transparent; color: #c5c1d0; font-size: .98rem; font-weight: 600; gap: 7px; }
+  .mfx-hero #toolbar .pill.add:hover { background: transparent; color: #fff; }
+  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
+  .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
+    justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
+    border-top: 1px solid #ffffff0e; padding-top: 10px;
+    mask-image: none; -webkit-mask-image: none; }
+  .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
+    border: 0; border-radius: 12px; color: #dad7e7; font-size: .85rem; white-space: normal;
+    text-align: center; line-height: 1.15; }
+  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #c8bfdc; }
+  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
+  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: #b893ff1f; color: #ded1ff; }
+  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #a9a7b7; font-size: .85rem; }
+  .mfx-hero #strip .mf-held { display: none; }
+  .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
+    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
+    font-size: 1rem; letter-spacing: -.01em; }
+  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
+  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
+  .mfx-hero #toolbar .pill.settings { grid-column: 1 / -1; grid-row: 6; width: 100%; height: 52px;
+    justify-content: flex-start; padding: 0 8px; border-radius: 15px;
+    font-size: .98rem; flex-shrink: 1; }
+  .mfx-hero #toolbar .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
+  .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
+  .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
+  .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
+  .mfx-hero #toolbar .primary.generate { grid-column: 1 / -1; grid-row: 7; justify-self: center; margin-left: 0; margin-top: 2px; }
+}
+
 /* Reference responsive rules for the composer and sheet. */
 @media (max-width: 1100px) {
   .mfx-hero .pill { padding: 0 12px; }
@@ -61914,10 +61974,12 @@ function toolbar() {
     + btn('generate', ic('stars') + '<strong>' + mfSetT('Generate') + '</strong>', 'primary generate');
 }
 // ------------------------------------------------------------------
-// Guest phone reference pass (Jack, 2026-12-22): inside
-// the signed out phone scope only (body.mf-guest at
-// 740px and under, the scope the guest CSS restyles),
-// the composer takes the reference's own shapes. The
+// Reference layout pass (Jack, 2026-12-22): inside the
+// signed out phone scope (body.mf-guest at 740px and
+// under, the scope the guest CSS restyles) and, since
+// the desktop reorganization the same evening, at
+// desktop widths for every visitor, the composer takes
+// the reference's own shapes. The
 // add pill gains its Add media words, the settings pill
 // splits its summary into the reference's three divided
 // segments with an icon each, and the tool rail becomes
@@ -61933,8 +61995,19 @@ function guestOn() {
   return document.body.classList.contains('mf-guest')
     && window.matchMedia('(max-width: 740px)').matches;
 }
+// Desktop reorganization (Jack, 2026-12-22: "reorganize
+// the desktop composer to match mobile functionality and
+// look but keep desktops current colors"): the desktop
+// composer takes the same organization, so the pass also
+// runs at desktop widths for every visitor, signed in or
+// out, and the desktop CSS block lays the same pieces out
+// in the desktop palette. The signed in phone scope stays
+// out: neither gate opens there, exactly as before.
+function deskOn() {
+  return window.matchMedia('(min-width: 741px)').matches;
+}
 function guestRef() {
-  if (!guestOn()) return;
+  if (!guestOn() && !deskOn()) return;
   const add = document.querySelector('#toolbar .pill.add');
   if (add && !add.querySelector('.add-label')) {
     const sp = document.createElement('span');
