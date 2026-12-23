@@ -24,7 +24,12 @@ white cloud, no moon, no day sky) at desktop width. The
 interaction pass also asserts the settings routing
 (Jack, 2026-12-22): every settings pill segment opens
 the editor on Output, and the Characters column opens
-the Characters panel instead.
+the Characters panel instead. A dedicated pass pins the
+prompt only image lane's strip row (the lone group chip
+at the content inset with the no input note beside it,
+never starved to its padding) and the desktop bot
+check spacing (15 percent of the viewport height of
+air between the card and the widget).
 
 Run:  python3 scratch/desktop_composer_proof.py --label before
       python3 scratch/desktop_composer_proof.py --label after --expect new
@@ -365,6 +370,54 @@ for (const [tag, w, signedIn] of [
     ok('mode ' + name + ' renders in the reorganized rows');
   }
   if (errs.length) fail('mode sweep page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// Prompt only image lane (Jack, 2026-12-22): the strip
+// holds one group chip plus the no input note. The
+// chip must sit at the content inset at natural width
+// with the note beside it, never starved to its own
+// padding with its label spilling off the card edge.
+// The same pass pins the desktop bot check spacing:
+// 15 percent of the viewport height of air between
+// the card's bottom edge and the widget container.
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+  const errs = await wire(page, false);
+  await page.goto('http://mf.local/?model=grok_imagine_image', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#toolbar .primary.generate', { timeout: 30000 });
+  await page.waitForTimeout(900);
+  await page.click('#modes button:nth-child(2)');
+  await page.waitForTimeout(800);
+  const M = await page.evaluate(() => {
+    const R = el => { const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height }; };
+    const chip = document.querySelector('#strip > button.mini');
+    const note = document.querySelector('#strip > .mini.note');
+    const model = document.querySelector('#toolbar .pill.model');
+    const card = document.querySelector('.composer');
+    const bot = document.querySelector('.mfx-botchecks');
+    return { chip: chip && R(chip), note: note && R(note),
+      model: model && R(model), card: card && R(card),
+      bot: bot && R(bot), vh: window.innerHeight };
+  });
+  if (!M.chip || !M.note) fail('prompt-only image lane: group chip or note missing');
+  if (M.chip.w < 40) fail('prompt-only image lane: group chip starved to ' + M.chip.w + 'px wide');
+  if (Math.abs(M.chip.x - M.model.x) > 2) {
+    fail('prompt-only image lane: chip not at the content inset: chip x=' + M.chip.x + ' model x=' + M.model.x);
+  }
+  if (M.note.x < M.chip.x + M.chip.w) fail('prompt-only image lane: note is not beside the chip');
+  const gap = M.bot.y - (M.card.y + M.card.h);
+  if (gap < M.vh * 0.13) fail('desktop bot check gap too small: ' + Math.round(gap) + 'px of ' + M.vh + ' viewport height');
+  ok('prompt-only image row aligned; desktop bot check gap ' + Math.round(gap) + 'px');
+  await shot(page, 'desktop-image-prompt-only.png');
+  await page.evaluate(() => {
+    try { window.turnstile.render('#botcheck2', { sitekey: 'x', callback: () => {} }); } catch (e) {}
+    window.scrollTo(0, 0);
+  });
+  await page.waitForTimeout(400);
+  await shot(page, 'desktop-first-screen-botgap.png');
+  if (errs.length) fail('prompt-only page errors: ' + errs.join(' ; '));
   await page.close();
 }
 

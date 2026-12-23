@@ -61148,6 +61148,25 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
   .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: #b893ff1f; color: #ded1ff; }
   .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #a9a7b7; font-size: .85rem; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note, and the
+     note's full row basis starved the chip to its own
+     padding (2px wide), spilling the chip's icon and
+     label off the card's left edge while the note
+     floated center (Jack, 2026-12-22: "the output
+     setting in the image composer is glitching / not
+     spaced right"). When a note rides the strip the
+     row packs left instead: the chip sits at the
+     content inset as a plain chip, icon beside its
+     label, and the note reads beside it. Lanes with
+     a real tool rail keep the column layout above. */
+  .mfx-hero #strip:has(> .mini.note) { justify-content: flex-start; align-items: center; gap: 10px; }
+  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
+    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
+    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
+  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 0 1 auto; min-height: 0;
+    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; }
   .mfx-hero #strip .mf-held { display: none; }
   .mfx-hero #toolbar .pill.model { grid-column: 1; grid-row: 5; width: 100%; height: 52px;
     justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
@@ -61162,6 +61181,15 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
   .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
   .mfx-hero #toolbar .primary.generate { grid-column: 1 / -1; grid-row: 6; justify-self: center; margin-left: 0; margin-top: 2px; }
+  /* Desktop bot check spacing (Jack, 2026-12-22: "Put
+     15% space between composer and bot checker on
+     desktop too"): the widget rode directly under the
+     card; it now sits 15 percent of the viewport
+     height below the card, the same air the phone
+     block gives it. Placement only: the widget still
+     renders and works, and the extras row and the
+     fine print keep their order below it. */
+  .mfx-hero .mfx-botchecks { margin-top: 15svh; }
 }
 
 /* Reference responsive rules for the composer and sheet. */
