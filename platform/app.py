@@ -14642,6 +14642,42 @@ def api():
             # below. The ETag is the seeded shell's own, so a
             # 304 still means the exact bytes did not change.
             html_text = _split_studio_shell(html_text, etag)
+            # Load stability (2026-12-23): the phone header's
+            # guest and signed in forms key on body classes the
+            # shell script only sets once /api/me lands, so a
+            # cold load painted the unscoped desktop row, 441px
+            # wide on a 390px phone with Get started clipped at
+            # the edge, for as long as that answer took. The
+            # server knows the session state at serve time, so
+            # stamp the matching class on the body and the first
+            # paint is already the final header (the guest class
+            # also carries the guest backdrop and card rules).
+            # The script re-derives the state from /api/me on
+            # every load and corrects the stamp if the cookie
+            # lied (showGuestStudio drops mf-user, showStudio
+            # drops mf-guest). The ETag takes a state suffix so
+            # a browser can never 304 one state's page into the
+            # other after a sign in or out.
+            try:
+                _session = _read_session(
+                    request.cookies.get("mf_session", ""))
+            except Exception:
+                _session = None
+            if _session:
+                html_text = html_text.replace(
+                    "</head><body>",
+                    '</head><body class="mf-user">', 1)
+                html_text = html_text.replace(
+                    '<span class="profile" id="profile" '
+                    'style="display:none">',
+                    '<span class="profile" id="profile" '
+                    'style="display:inline-block">', 1)
+                etag = etag + "-u"
+            else:
+                html_text = html_text.replace(
+                    "</head><body>",
+                    '</head><body class="mf-guest">', 1)
+                etag = etag + "-g"
         headers = {"ETag": etag, "Cache-Control": cache_control}
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers=headers)
@@ -46880,6 +46916,20 @@ _CSS = """
     body.mf-guest header.mf-burger-open #nav-pricing{width:100%;justify-content:flex-start;padding:0 10px}
     body.mf-guest header.mf-burger-open #nav-get-started{width:100%;justify-content:center;margin-top:2px}
   }
+  /* Signed in phone header (2026-12-23): the load stability
+     stamp for the other state. The shell serves a request
+     with a live session as body.mf-user (see _shell_page),
+     so the phone header opens in its settled form instead
+     of the unscoped desktop row that overflowed the screen
+     until /api/me landed. Sign in, Pricing and Get started
+     are the guest controls: showStudio hides exactly these
+     inline the moment it runs, and the profile span swaps
+     to inline-block in the served markup itself, the same
+     value showStudio sets. The balance pill keeps its
+     hidden attribute until the script fills it, as today. */
+  @media(max-width:740px){
+    body.mf-user header #nav-signin,body.mf-user header #nav-pricing,body.mf-user header #nav-get-started{display:none}
+  }
   @media(max-width:510px){
     .models .scard{aspect-ratio:.94}
   }
@@ -52156,6 +52206,7 @@ function showGuestStudio() {
   // showStudio takes it back off, so signed in and
   // desktop views keep the current look untouched.
   document.body.classList.add('mf-guest');
+  document.body.classList.remove('mf-user');
   $('nav-signin').style.display = '';
   $('nav-pricing').style.display = '';
   $('nav-get-started').style.display = '';
@@ -52261,6 +52312,7 @@ function showStudio(u) {
   currentUser = u;
   loadPricing();
   document.body.classList.remove('mf-guest');
+  document.body.classList.add('mf-user');
   $('auth').style.display = 'none'; document.body.style.overflow = ''; $('studio').style.display = 'block';
   $('nav-signin').style.display = 'none';
   $('nav-pricing').style.display = 'none';
