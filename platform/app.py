@@ -61336,7 +61336,19 @@ if ('serviceWorker' in navigator) {
    its own behavior, and the phone scopes (the guest block
    below and the signed in phone rules) are untouched. */
 @media (min-width: 741px) {
-  .mfx-hero #mainCard { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  /* The bars row carries three pieces (Jack, 2026-12-23):
+     the model bar at half its former length, the settings
+     pill, and the Generate button cornered at the row's
+     right end (his words: "shorten the seedance 2.5 bar
+     length by 50% to make room for and move Generate
+     button into composer, to right of the 9:16 | 5s |
+     720p bar"). The model track is a fixed calc, exactly
+     half of the old 5fr share of the two bar row (5/8 of
+     the row less its one 8px gap), so the bar measures
+     half at every card width; the settings pill flexes
+     through the middle and the corner track takes the
+     Generate button's own width. */
+  .mfx-hero #mainCard { grid-template-columns: calc((100% - 8px) * 5 / 16) minmax(0, 1fr) auto;
     grid-template-rows: 40px 73px 36px auto 52px; gap: 10px 8px; }
   .mfx-hero #mainCard > .bar { display: contents; }
   .mfx-hero #toolbar { display: contents; }
@@ -61348,7 +61360,7 @@ if ('serviceWorker' in navigator) {
     background: transparent; color: #c5c1d0; font-size: .98rem; font-weight: 600; gap: 7px; }
   .mfx-hero #toolbar .pill.add:hover { background: transparent; color: #fff; }
   .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
-  .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  .mfx-hero #improve { grid-column: 2 / -1; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
   .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
     justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
     border-top: 1px solid #ffffff0e; padding-top: 10px;
@@ -61393,24 +61405,35 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
   .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid #ffffff14; }
   .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
-  /* The Generate cloud leaves the card (Jack,
-     2026-12-22: "on desktop, generate button moves
-     beneath composer not inside composer"): it hangs
-     below the card the way the guest cloud hangs below
-     its card on the phone, centered on the card, 16px
-     under the card's bottom edge (the extra 1px covers
-     the card's bottom border, which sits inside the
-     padding box the top percentage resolves against),
-     with its artwork, size and click behavior
-     unchanged. The card grid drops its sixth row, so
-     no dead row stays behind inside the card. The
-     composer becomes the positioning anchor; the
+  /* The Generate button moves back into the composer,
+     cornered (Jack, 2026-12-23, superseding the night
+     before: "Generate button cornered and proportional
+     to the corner of the composer"). It takes the bars
+     row's third track, to the right of the settings
+     pill, and bleeds over the card's bottom and right
+     padding (20px each) so it nests into the card's
+     bottom right corner: its top sits on the bars row,
+     its height is the row's 52px plus the 20px bottom
+     bleed, and its outer (bottom right) corner radius
+     is 25px, the card's 26px radius less its 1px
+     border, so the button's corner and the card's
+     corner read as one curve. The cloud silhouette
+     and lavender gradient stay; the box is wider for
+     its height than the free hanging cloud's native
+     264/177, so the silhouette stretches sideways to
+     fill the corner slot (its path already paints with
+     preserveAspectRatio none) while the sparkle and
+     the Generate word stay centered and readable. The
      button stays inside #mainCard's subtree, so the
      settings editor opening (which hides the main
-     card) still takes the button with it. */
+     card) still takes the button with it and the two
+     never collide. */
   .mfx-hero .composer { position: relative; }
-  .mfx-hero #toolbar .primary.generate { position: absolute; top: calc(100% + 17px);
-    left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 5; }
+  .mfx-hero #toolbar .primary.generate { grid-column: 3; grid-row: 5;
+    position: relative; align-self: start; justify-self: end; z-index: 5;
+    height: 72px; min-height: 72px; aspect-ratio: auto;
+    margin: 0 -20px -20px 0; padding: 10px 18px;
+    border-radius: 14px 14px 25px 14px; }
   /* Desktop bot check spacing (Jack, 2026-12-22,
      correcting his own 15 percent ask the same night:
      "dint need this much spacing where it's black"):
@@ -61421,19 +61444,11 @@ if ('serviceWorker' in navigator) {
      widget, even with the gaps around the extras row
      and the fine print below it. Placement only: the
      widget still renders and works, and the extras
-     row and the fine print keep their order. */
+     row and the fine print keep their order. With the
+     Generate button back inside the card (2026-12-23)
+     nothing hangs between the card and this stack in
+     any state, so the plain 16px stands throughout. */
   .mfx-hero .mfx-botchecks { margin-top: 16px; }
-  /* While the main card shows, the Generate cloud
-     hangs between the card and this stack, so the
-     stack's top margin grows to fit it: the cloud's
-     99px height at its 148px width plus the two 16px
-     gaps (card to cloud, cloud to widget). Card,
-     cloud, widget, extras row and fine print stay one
-     compact group with fixed gaps at any window
-     height. When the settings editor replaces the
-     main card, the cloud is hidden with it and the
-     margin falls back to the plain 16px. */
-  .mfx-hero:has(#mainCard:not([hidden])) .mfx-botchecks { margin-top: 131px; }
 }
 
 /* Reference responsive rules for the composer and sheet. */
@@ -61452,10 +61467,6 @@ if ('serviceWorker' in navigator) {
 @media (max-width: 850px) and (min-width: 741px) {
   .mfx-hero .pill { padding: 0 10px; }
   .mfx-hero .generate { min-width: 135px; }
-  /* In this band the cloud rides at its 92px
-     minimum height, so the under card stack's
-     reserve shrinks with it (16px, the cloud, 16px). */
-  .mfx-hero:has(#mainCard:not([hidden])) .mfx-botchecks { margin-top: 124px; }
 }
 @media (max-width: 740px) {
   .mfx-hero { margin-top: -20px; }
