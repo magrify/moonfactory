@@ -46652,9 +46652,19 @@ _CSS = """
        11 percent upward offset; the fade to the page
        color is painted on the same layer, so it moves
        with the photo and no gap or seam opens. The
-       faint moon watermark that rode on top of the
-       photo is gone (same order): the only moon left
-       is the crescent inside the photo itself. */
+       118svh height below is only the size before the
+       studio script runs: the hero flow renders
+       taller than 118svh, so the script stretches
+       this layer to the hero's full rendered height
+       (sizeGuestSky in the shell script) and the
+       photo covers the card, the cloud, the pills,
+       the bot check and the fine print, fading only
+       at the very bottom of the hero (Jack,
+       2026-12-22: "dont want this much empty black
+       space"). The faint moon watermark that rode on
+       top of the photo is gone (same order): the only
+       moon left is the crescent inside the photo
+       itself. */
     body.mf-guest .mf-sky:not(.mf-sky-dim){height:118svh;top:-12.98svh;background:linear-gradient(transparent 86%,var(--page) 99.5%),url(/cinematic/day-sky-v2.webp) center top/cover no-repeat}
     body.mf-guest header{padding-right:52px}
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
@@ -58479,6 +58489,42 @@ if ('serviceWorker' in navigator) {
       else mc.removeAttribute('aria-current');
     }
     if (sky) sky.classList.toggle('mf-sky-dim', id !== 'tab-create');
+    sizeGuestSky();
+  }
+  /* Guest phone backdrop coverage (Jack, 2026-12-22:
+     "dont want this much empty black space"): the
+     daytime photo layer is 118svh tall in CSS, but
+     the hero flow (card, cloud, pills, bot check,
+     fine print) renders taller than that, so the
+     photo ended early and the lower rows sat on the
+     page's black. In the guest phone scope the layer
+     is stretched to the hero's full rendered height,
+     so the photo covers the whole flow and fades
+     only at the very bottom of the hero. The CSS
+     height stays as the fallback before this runs;
+     the dimmed sky on the other tabs, signed in
+     views and desktop keep the CSS height, so the
+     inline size is cleared whenever the scope does
+     not apply. */
+  var heroEl = document.querySelector('.mfx-hero');
+  function sizeGuestSky() {
+    if (!sky || !heroEl) return;
+    var guestPhone = document.body.classList.contains('mf-guest')
+      && window.matchMedia('(max-width: 740px)').matches
+      && !sky.classList.contains('mf-sky-dim');
+    if (!guestPhone || !heroEl.getBoundingClientRect().height) {
+      sky.style.removeProperty('height');
+      return;
+    }
+    var top = sky.getBoundingClientRect().top + window.scrollY;
+    var bottom = heroEl.getBoundingClientRect().bottom + window.scrollY;
+    if (bottom > top) sky.style.height = Math.ceil(bottom - top) + 'px';
+  }
+  sizeGuestSky();
+  window.addEventListener('resize', sizeGuestSky);
+  window.addEventListener('load', sizeGuestSky);
+  if (window.ResizeObserver && heroEl) {
+    new ResizeObserver(sizeGuestSky).observe(heroEl);
   }
   ['tab-create', 'tab-clip', 'tab-clone'].forEach(function (id) {
     var t = byId(id);
@@ -61479,23 +61525,36 @@ if ('serviceWorker' in navigator) {
      card's width and stays centered under the card
      (Jack, 2026-12-22): the added term is 4 percent of
      the card width, the card spanning the viewport less
-     the hero's 4.58vw side padding on each side. Left
-     and right stay 0, so the cloud's center stays on
-     the card's center. */
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
+     the hero's 4.58vw side padding on each side. The
+     cloud then shrank 14 percent skinnier (Jack,
+     2026-12-22: "Make generate button 14% smaller/
+     skinnier"): left and right inset 7 percent each
+     leave it 86 percent of the card width, height
+     following the artwork's own ratio so the shape
+     does not distort, and the equal insets keep its
+     center on the card's center. The top offset, and
+     with it the 4 percent gap, is unchanged. */
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
     background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
     border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
     filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
   body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
   /* The whole block under the cloud (this Surprise me
      row, the bot check and the fine print under it)
-     moves down 15 percent of the hero height as one
-     unit (Jack, 2026-12-22, the circled zone in his
-     screenshot): the block's move rides in this row's
-     margin top (17.7svh is 15 percent of the 118svh
-     hero), and the rows below follow in flow with
-     their spacing untouched. */
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 339 / 1825 + 26px + 17.7svh); }
+     first moved down 15 percent of the hero height as
+     one unit (Jack, 2026-12-22, the circled zone in
+     his screenshot), the move riding in this row's
+     margin top. The stacked 15 percent moves then
+     overshot and spread the lower hero across a tall
+     void (Jack, 2026-12-22: "dint need this much
+     spacing"), so the block's move is halved to
+     7.5 percent of the hero height (8.85svh of the
+     118svh hero) and the rows below follow in flow:
+     the stack reads as one compact group again. The
+     first term of the margin is the space the cloud
+     itself takes above this row, at its skinnier
+     86 percent width (291.54 is 339 x 0.86). */
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 26px + 8.85svh); }
   /* The Surprise me and Make a movie pills carry the
      composer card's own navy, not a black fill (Jack,
      2026-12-22): the same gradient as the guest card
@@ -61503,13 +61562,18 @@ if ('serviceWorker' in navigator) {
      Border, size and placement are unchanged. */
   body.mf-guest .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   /* The gap between the Surprise me row and the bot
-     check is set to 15 percent of the hero height
-     (Jack, 2026-12-22: "See no spacing between
+     check was first set to 15 percent of the hero
+     height (Jack, 2026-12-22: "See no spacing between
      surprise me pill and bot checker by 15%"): a
-     fixed 17.7svh margin replaces the auto margin
+     fixed 17.7svh margin replaced the auto margin
      that let the widget ride up against the pills.
-     The widget itself is untouched, only its place. */
-  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 17.7svh; }
+     That gap overshot with the rest of the stacked
+     15 percent moves (Jack, 2026-12-22: "dint need
+     this much spacing"), so it is halved to
+     7.5 percent of the hero height (8.85svh): real
+     breathing room above the widget, no void. The
+     widget itself is untouched, only its place. */
+  body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: 8.85svh; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
   body.mf-guest .mfx-hero #job-msg { order: 6; }
 }

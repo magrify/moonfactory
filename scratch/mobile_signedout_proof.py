@@ -248,6 +248,33 @@ const vis = async (page, sel) => {
     fail('guest phone: backdrop is not at its offset (raised 11 percent of its height after the 4 percent move down): ' + JSON.stringify(skyBox));
   ok('guest phone: backdrop layer sits at its offset, raised 11 percent of its height after the 4 percent move down ' + JSON.stringify(skyBox));
 
+  // The backdrop photo covers the whole hero flow
+  // (Jack, 2026-12-22: "dont want this much empty
+  // black space"): the script stretches the sky layer
+  // to the hero's full rendered height, so its bottom
+  // lands on the hero's bottom, no black band inside
+  // the hero. Measured in document coordinates in one
+  // evaluate, since boundingBox scrolls tall elements
+  // into view and would skew the comparison.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(250);
+  const cover = await page.evaluate(() => {
+    const r = s => { const e = document.querySelector(s); if (!e) return null;
+      const b = e.getBoundingClientRect();
+      return { top: b.top + scrollY, bottom: b.bottom + scrollY, height: b.height }; };
+    return { sky: r('.mf-sky'), hero: r('.mfx-hero'), value: r('#value-strip') };
+  });
+  if (!cover.sky || !cover.hero) fail('guest phone: sky or hero missing for the coverage check');
+  if (!(cover.sky.bottom >= cover.hero.bottom - 2))
+    fail('guest phone: backdrop photo ends before the hero does, black space inside the hero: '
+      + JSON.stringify(cover));
+  if (!(cover.sky.bottom <= cover.hero.bottom + 8))
+    fail('guest phone: backdrop layer overshoots the hero: ' + JSON.stringify(cover));
+  if (!cover.value || !(cover.sky.bottom >= cover.value.bottom - 2))
+    fail('guest phone: backdrop photo does not reach the fine print: ' + JSON.stringify(cover));
+  ok('guest phone: backdrop photo covers the whole hero flow, ending at the hero bottom (sky '
+     + Math.round(cover.sky.height) + 'px tall over the ' + Math.round(cover.hero.height) + 'px hero)');
+
   const cardCs = await page.evaluate(() => {
     const cs = getComputedStyle(document.querySelector('.mfx-hero .composer'));
     return { border: cs.borderTopColor, bg: cs.backgroundImage, radius: cs.borderTopLeftRadius };
@@ -266,8 +293,8 @@ const vis = async (page, sel) => {
   if (!cloud || !card) fail('guest phone: cloud or card has no box');
   if (!(cloud.y > card.y + card.height - 6))
     fail('guest phone: cloud is not under the card: ' + JSON.stringify({ cloud, card }));
-  if (Math.abs(cloud.width - card.width) > 2)
-    fail('guest phone: cloud does not match the card width: ' + JSON.stringify({ cloud, card }));
+  if (Math.abs(cloud.width - 0.86 * card.width) > 2.5)
+    fail('guest phone: cloud is not 86 percent of the card width (14 percent skinnier): ' + JSON.stringify({ cloud, card }));
   if (Math.abs(cloud.height - cloud.width * 339 / 1825) > 6)
     fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
   const cloudBg = await page.evaluate(() =>
@@ -280,7 +307,7 @@ const vis = async (page, sel) => {
   });
   if (!cloudFill)
     fail('guest phone: cloud artwork is not flat white');
-  ok('guest phone: white cloud in the reference shape sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
+  ok('guest phone: white cloud in the reference shape sits under the card at 86 percent of the card width, proportions kept ' + JSON.stringify(cloud));
 
   // The cloud moved down 4 percent of the composer
   // card's width and stays centered under the card
@@ -427,20 +454,22 @@ const vis = async (page, sel) => {
   if (!(layout.bot.top >= 844))
     fail('guest phone: bot check still inside the first screenful: top=' + layout.bot.top);
   // The gap between the pills row and the bot check is
-  // 15 percent of the hero height (Jack, 2026-12-22):
-  // the hero is 118svh, so the gap is 17.7svh, and the
-  // fine print stays under the bot check.
+  // 7.5 percent of the hero height (Jack, 2026-12-22):
+  // the stacked 15 percent moves (17.7svh here)
+  // overshot and spread the lower hero across a void,
+  // so the gap was halved to 8.85svh of the 118svh
+  // hero. The fine print stays under the bot check.
   const botGap = layout.bot.top - layout.extras.bottom;
-  const wantBotGap = 17.7 * layout.ih / 100;
+  const wantBotGap = 8.85 * layout.ih / 100;
   if (Math.abs(botGap - wantBotGap) > 3)
-    fail('guest phone: gap between the pills row and the bot check is not 15 percent of the hero height: gap='
+    fail('guest phone: gap between the pills row and the bot check is not 7.5 percent of the hero height: gap='
       + botGap + ' want=' + wantBotGap + ' ' + JSON.stringify(layout));
   if (!layout.value || !(layout.value.top >= layout.bot.bottom - 2))
     fail('guest phone: fine print is not under the bot check: ' + JSON.stringify(layout));
   if (!token) fail('guest phone: bot check produced no token in its new position');
   ok('guest phone: bot check renders below the extras row at y=' + Math.round(layout.bot.top)
      + ' (first screenful ends at 844), the gap above it is ' + botGap.toFixed(1)
-     + 'px (15 percent of the hero height), the fine print sits under it at y='
+     + 'px (7.5 percent of the hero height), the fine print sits under it at y='
      + Math.round(layout.value.top) + ', and its token reads back, len=' + token.length);
 
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -674,15 +703,16 @@ for (const w of [360, 430]) {
       gap: cloud.top - composer.bottom,
       offCenter: Math.abs((cloud.left + cloud.width / 2) - (composer.left + composer.width / 2)),
       composerW: composer.width, cloudBottom: cloud.bottom,
+      sky: r('.mf-sky'), hero: r('.mfx-hero'),
       extras: r('#extras'), bot: r('.mfx-botchecks'), value: r('#value-strip') };
   });
   if (m.sw > m.iw) fail('guest ' + w + ': page is wider than the screen: ' + JSON.stringify(m));
-  if (Math.abs(m.cw - m.cardW) > 2) fail('guest ' + w + ': cloud is not card width: ' + JSON.stringify(m));
+  if (Math.abs(m.cw - 0.86 * m.cardW) > 2.5) fail('guest ' + w + ': cloud is not 86 percent of card width: ' + JSON.stringify(m));
   if (Math.abs(m.ch - m.cw * 339 / 1825) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
   if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
   // The cloud's 4 percent move and centering, and the
   // under cloud block's flow (pills, bot check with its
-  // 15 percent of hero gap, fine print), at this width.
+  // 7.5 percent of hero gap, fine print), at this width.
   if (Math.abs(m.gap - (1 + 0.04 * m.composerW)) > 2.5)
     fail('guest ' + w + ': cloud did not move down 4 percent of the card width: ' + JSON.stringify(m));
   if (m.offCenter > 1.5) fail('guest ' + w + ': cloud is not centered under the card: ' + JSON.stringify(m));
@@ -690,12 +720,14 @@ for (const w of [360, 430]) {
     fail('guest ' + w + ': the block under the cloud is missing a row: ' + JSON.stringify(m));
   if (!(m.extras.top >= m.cloudBottom - 2))
     fail('guest ' + w + ': pills row overlaps the cloud: ' + JSON.stringify(m));
-  if (Math.abs((m.bot.top - m.extras.bottom) - 17.7 * m.ih / 100) > 3)
-    fail('guest ' + w + ': gap between the pills row and the bot check is not 15 percent of the hero height: ' + JSON.stringify(m));
+  if (Math.abs((m.bot.top - m.extras.bottom) - 8.85 * m.ih / 100) > 3)
+    fail('guest ' + w + ': gap between the pills row and the bot check is not 7.5 percent of the hero height: ' + JSON.stringify(m));
   if (!(m.value.top >= m.bot.top - 2))
     fail('guest ' + w + ': fine print is not under the bot check: ' + JSON.stringify(m));
+  if (!m.sky || !m.hero || !(m.sky.bottom >= m.hero.bottom - 2 && m.sky.bottom <= m.hero.bottom + 8))
+    fail('guest ' + w + ': backdrop photo does not cover the whole hero flow: ' + JSON.stringify(m));
   await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '.png' });
-  ok('guest ' + w + ': page fits the screen, cloud at card width in proportion, five tool columns, '
+  ok('guest ' + w + ': page fits the screen, cloud at 86 percent of card width in proportion, five tool columns, '
     + 'cloud ' + m.gap.toFixed(1) + 'px under the ' + Math.round(m.composerW) + 'px card and centered, '
     + 'bot check gap ' + (m.bot.top - m.extras.bottom).toFixed(1) + 'px');
   if (errs.length) fail('guest ' + w + ' page errors: ' + errs.join(' ; '));
