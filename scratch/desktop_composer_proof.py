@@ -201,7 +201,8 @@ async function geom(page) {
     const card = g('.mfx-hero .composer');
     const minis = [...document.querySelectorAll('#strip > button.mini')]
       .filter(m => m.offsetParent !== null)
-      .map(m => ({ label: m.textContent.trim(), cls: m.className }));
+      .map(m => { const r = m.getBoundingClientRect();
+        return { label: m.textContent.trim(), cls: m.className, x: r.x, w: r.width }; });
     const segs = [...document.querySelectorAll('#strip .pill.settings .seg')]
       .map(s => s.textContent.trim());
     const segClip = [...document.querySelectorAll('#strip .pill.settings .seg')]
@@ -255,7 +256,19 @@ function checkNew(tag, G) {
   if (!G.settings) fail(tag + ': settings pill missing from the tool row');
   if (Math.abs(G.settings.x - G.strip.x) > 3) fail(tag + ': settings pill is not at the tool row\'s left: settings x=' + G.settings.x + ' strip x=' + G.strip.x);
   if (G.settings.x + G.settings.w > G.minis[0].x + 4) fail(tag + ': settings pill is not left of the Characters column');
-  if (G.settings.w > G.strip.w * 0.55) fail(tag + ': settings pill takes more than the visual\'s share of the tool row: ' + G.settings.w + ' of ' + G.strip.w);
+  if (G.settings.w < G.strip.w * 0.58 || G.settings.w > G.strip.w * 0.72)
+    fail(tag + ': settings pill share of the tool row is not the round two tightened share: ' + G.settings.w + ' of ' + G.strip.w);
+  // Round two (Jack, 2026-12-23): the gaps in the
+  // tool row closed up to a couple of px — between
+  // the pill and Characters, and between the columns
+  // themselves — and the freed width went to the
+  // pill (the share pin above).
+  const rowGaps = [G.minis[0].x - (G.settings.x + G.settings.w),
+    G.minis[1].x - (G.minis[0].x + G.minis[0].w),
+    G.minis[2].x - (G.minis[1].x + G.minis[1].w)];
+  if (rowGaps.some(gp => gp < 0 || gp > 4))
+    fail(tag + ': tool row gaps are not the tightened couple of px: '
+      + JSON.stringify(rowGaps.map(gp => Math.round(gp * 10) / 10)));
   if (!rel(G.model, G.strip)) fail(tag + ': model bar is not below the tool row');
   // On desktop the model bar takes the whole left
   // column of the bottom row (Generate keeps the

@@ -61488,7 +61488,7 @@ if ('serviceWorker' in navigator) {
     justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
     border-top: 1px solid #ffffff0e; padding-top: 10px;
     mask-image: none; -webkit-mask-image: none; }
-  .mfx-hero #strip .mini { flex: .8 1 0; flex-direction: column; justify-content: flex-start;
+  .mfx-hero #strip .mini { flex: .5 1 0; flex-direction: column; justify-content: flex-start;
     align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
     border: 0; border-radius: 12px; color: #dad7e7; font-size: .85rem; white-space: normal;
     text-align: center; line-height: 1.15; }
@@ -61530,8 +61530,16 @@ if ('serviceWorker' in navigator) {
      the pill keeps the room its longest values need
      (Jack, 2026-12-23: "closing some space between
      Characters, Refs, and More would create more
-     space for this"). */
-  .mfx-hero #strip .pill.settings { flex: 2.9 1 0; height: 52px;
+     space for this"). Round two the same morning:
+     still crammed, so the columns' share tightens
+     again (.8 to .5) and the pill's grows (2.9 to
+     3.4), closing the visible air between the pill
+     and Characters and between the columns
+     themselves (Jack, 2026-12-23: "remove more space
+     between the 9:16 | 120s | 1080p pill and
+     Characters. As well as the space between
+     Characters and Refs and Refs and ... More"). */
+  .mfx-hero #strip .pill.settings { flex: 3.4 1 0; height: 52px;
     justify-content: flex-start; padding: 0 8px; border-radius: 15px;
     font-size: .98rem; }
   .mfx-hero #strip .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
@@ -61861,7 +61869,7 @@ if ('serviceWorker' in navigator) {
   .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
   .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
   .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
-    justify-content: space-between; align-items: stretch; gap: 7px; overflow: visible;
+    justify-content: space-between; align-items: stretch; gap: 3px; overflow: visible;
     border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
     mask-image: none; -webkit-mask-image: none; }
   /* The rail's columns hug their own labels (Jack,
@@ -61870,9 +61878,18 @@ if ('serviceWorker' in navigator) {
      space for this"): each column takes the width its
      icon and word actually need, and the settings
      pill at the row's left grows into the room that
-     frees up. */
+     frees up. Round two the same morning: still a
+     bit crammed, so the row's gap and the columns'
+     side padding close up further (7px to 3px, 6px
+     to 2px), leaving only a couple of px of air
+     between the pill and Characters and between the
+     columns, and every freed px goes to the pill
+     (Jack, 2026-12-23: "remove more space between
+     the 9:16 | 120s | 1080p pill and Characters. As
+     well as the space between Characters and Refs
+     and Refs and ... More"). */
   .mfx-hero #strip .mini { flex: 0 1 auto; flex-direction: column; justify-content: flex-start;
-    align-items: center; gap: 5px; min-height: 0; padding: 5px 6px 3px; background: transparent;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 2px 3px; background: transparent;
     border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
     text-align: center; line-height: 1.15; }
   .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
@@ -62018,9 +62035,12 @@ if ('serviceWorker' in navigator) {
      step further (Jack, 2026-12-23, the crammed
      pill): slightly smaller type in the columns and
      the pill's segments, so the longest values still
-     read whole with air around them at 360px. */
-  .mfx-hero #strip { gap: 6px; }
-  .mfx-hero #strip .mini { padding: 5px 5px 3px; font-size: .7rem; }
+     read whole with air around them at 360px. The
+     round two gap closing applies here too: the
+     row's gap and the columns' side padding match
+     the wider phones' couple of px. */
+  .mfx-hero #strip { gap: 3px; }
+  .mfx-hero #strip .mini { padding: 5px 2px 3px; font-size: .7rem; }
   .mfx-hero #strip .pill.settings { padding: 0 7px; }
   .mfx-hero #strip .pill.settings .seg { gap: 3px; font-size: .76rem; }
   .mfx-hero #strip .pill.settings .seg svg.ic { width: 13px; height: 13px; }

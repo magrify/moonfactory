@@ -47,12 +47,18 @@ only Cloudflare's own servers are stood in for.
   grid overlapped and ran off the right edge).
 - the settings pill's segment dividers are short inset
   strokes that never touch the pill's borders, and at
-  360 the pill's longest values (9:16 | 120s | 1080p)
-  read whole with real air before the Characters
-  column (Jack, 2026-12-23: the full height lines
-  "dont need to touch and make complete borders from
-  eachother", and the live pill looked "a little too
-  crammed").
+  360 and 390 the pill's longest values (9:16 | 120s |
+  1080p) read whole (Jack, 2026-12-23: the full height
+  lines "dont need to touch and make complete borders
+  from eachother", and the live pill looked "a little
+  too crammed"). Round two the same morning: still a
+  bit crammed, so the gaps between the pill and
+  Characters and between the rail's columns closed to
+  a couple of px and the freed width went to the pill
+  (Jack, 2026-12-23: "remove more space between the
+  9:16 | 120s | 1080p pill and Characters. As well as
+  the space between Characters and Refs and Refs and
+  ... More").
 - prompt only image lane, guest and signed in: the
   strip's lone group chip at the content inset at
   natural width, the no input note on its own line
@@ -140,7 +146,7 @@ def build_config():
 
 DRIVER = r"""
 import { createRequire } from 'module';
-import { readFileSync, readdirSync, existsSync } from 'fs';
+import { readFileSync, readdirSync, existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 const require = createRequire(join(process.argv[3], '/'));
 const { chromium } = require('playwright-core');
@@ -410,8 +416,15 @@ const vis = async (page, sel) => {
       || !/s$/.test(crows.segs[1]) || !/p$/.test(crows.segs[2]))
     fail('guest phone: settings pill is not the three divided segments: ' + JSON.stringify(crows.segs));
   if (!crows.set || Math.abs(crows.set.x - crows.strip.x) > 2
-      || crows.set.w < crows.strip.w * 0.34 || crows.set.w > crows.strip.w * 0.52)
-    fail('guest phone: settings pill is not at the tool row\'s left in the visual\'s share: ' + JSON.stringify(crows.set));
+      || crows.set.w < crows.strip.w * 0.34 || crows.set.w > crows.strip.w * 0.65)
+    fail('guest phone: settings pill is not at the tool row\'s left in its share: ' + JSON.stringify(crows.set) + ' strip ' + JSON.stringify(crows.strip));
+  // Round two (Jack, 2026-12-23): the pill's share
+  // cap moved up from the visual's 0.52 — the gaps
+  // closing between the pill and Characters and
+  // between the columns gave the pill the freed
+  // width on purpose, so it now runs wider than the
+  // reference's own proportion (measured 0.603 of
+  // the strip at 390).
   if (crows.segClip.some(c => c))
     fail('guest phone: a settings segment is clipped inside the pill: ' + JSON.stringify(crows.segs));
   // The dividers between the segments are short inset
@@ -812,8 +825,11 @@ const vis = async (page, sel) => {
       || !/s$/.test(tb.segs[1]) || !/p$/.test(tb.segs[2]))
     fail('signed in phone: settings pill is not the three divided segments: ' + JSON.stringify(tb.segs));
   if (!tb.set || Math.abs(tb.set.x - tb.strip.x) > 2
-      || tb.set.w < tb.strip.w * 0.34 || tb.set.w > tb.strip.w * 0.52)
-    fail('signed in phone: settings pill is not at the tool row\'s left in the visual\'s share: ' + JSON.stringify(tb));
+      || tb.set.w < tb.strip.w * 0.34 || tb.set.w > tb.strip.w * 0.65)
+    fail('signed in phone: settings pill is not at the tool row\'s left in its share: ' + JSON.stringify(tb));
+  // The share cap matches the signed out pin: round
+  // two's closed gaps widened the pill on purpose
+  // (Jack, 2026-12-23), on both scopes alike.
   if (!tb.model || Math.abs(tb.model.w - tb.card.w) > 2)
     fail('signed in phone: model bar is not full width like the signed out view: ' + JSON.stringify(tb));
   if (!tb.gen || !(tb.gen.y > tb.composer.y + tb.composer.h - 6))
@@ -981,25 +997,34 @@ for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
   await page.close();
 }
 
-// ---------- Guest phone at 360 with the pill's longest
-// values: 9:16 | 120s | 1080p reads whole, with air
-// before Characters (Jack, 2026-12-23: the live pill
-// "look[s] a little too crammed", its last value
-// clipped at the pill's edge and the pill crowding
-// the Characters column; the room came from closing
-// space between the rail's columns) ----
-{
-  const page = await browser.newPage({ viewport: { width: 360, height: 844 }, hasTouch: true });
+// ---------- Guest phone at 360 and 390 with the pill's
+// longest values: 9:16 | 120s | 1080p reads whole, and
+// the tool row's gaps are the round two couple of px
+// (Jack, 2026-12-23: the live pill \"look[s] a little
+// too crammed\", its last value clipped at the pill's
+// edge; round one closed space between the rail's
+// columns and inset the dividers, round two closed
+// the gaps further — \"remove more space between the
+// 9:16 | 120s | 1080p pill and Characters. As well as
+// the space between Characters and Refs and Refs and
+// ... More\" — and gave the freed width to the pill).
+// Close ups of the row land in the pill divider proof
+// folder's round2 set. ----
+const ROUND2 = SHOTS.slice(0, SHOTS.lastIndexOf('/')) + '/moonfactory-pill-divider-proof/round2';
+mkdirSync(ROUND2, { recursive: true });
+for (const w of [360, 390]) {
+  const tag = 'guest ' + w + ' longest';
+  const page = await browser.newPage({ viewport: { width: w, height: 844 }, hasTouch: true });
   const errs = await wire(page, false);
   await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('body.mf-guest', { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.locator('#strip .pill.settings .seg').first().click();
   await page.waitForTimeout(900);
-  await page.selectOption('#values [data-field="Length"]', '120s');
-  await page.selectOption('#values [data-field="Size"]', '1080p');
+  await page.selectOption('#values [data-field=\"Length\"]', '120s');
+  await page.selectOption('#values [data-field=\"Size\"]', '1080p');
   await page.waitForTimeout(300);
-  await page.locator('#editor [data-action="done"]').first().click();
+  await page.locator('#editor [data-action=\"done\"]').first().click();
   await page.waitForTimeout(800);
   const m = await page.evaluate(() => {
     const pill = document.querySelector('#strip .pill.settings');
@@ -1013,24 +1038,35 @@ for (const [name, signedIn] of [['guest', false], ['signed in', true]]) {
         bl: getComputedStyle(sg).borderLeftWidth,
         divH: ps.content === 'none' ? 0 : parseFloat(ps.height) || 0 };
     });
-    const chars = [...document.querySelectorAll('#strip > button.mini')]
-      .find(x => x.textContent.includes('Characters'));
-    const cr = chars ? chars.getBoundingClientRect() : null;
-    return { segs, pillH: pr.height, gap: cr ? cr.left - pr.right : 0 };
+    const minis = [...document.querySelectorAll('#strip > button.mini')]
+      .filter(x => x.offsetParent !== null)
+      .map(x => { const r = x.getBoundingClientRect();
+        return { label: x.textContent.trim(), x: r.x, w: r.width }; });
+    const gaps = minis.length ? [minis[0].x - pr.right] : [];
+    for (let i = 1; i < minis.length; i++)
+      gaps.push(minis[i].x - (minis[i - 1].x + minis[i - 1].w));
+    return { segs, pillH: pr.height, pillW: pr.width, gaps };
   });
   if (JSON.stringify(m.segs.map(s => s.text)) !== JSON.stringify(['9:16', '120s', '1080p']))
-    fail('guest 360 longest: the pill does not hold the longest values: ' + JSON.stringify(m.segs));
+    fail(tag + ': the pill does not hold the longest values: ' + JSON.stringify(m.segs));
   if (m.segs.some(s => s.clip || s.spanClip))
-    fail('guest 360 longest: a settings segment is clipped: ' + JSON.stringify(m.segs));
-  if (m.gap < 6)
-    fail('guest 360 longest: the pill crowds the Characters column, gap ' + m.gap.toFixed(1) + 'px');
+    fail(tag + ': a settings segment is clipped: ' + JSON.stringify(m.segs));
+  if (m.gaps.length !== 3 || m.gaps.some(gp => gp < 2 || gp > 4.5))
+    fail(tag + ': the tool row gaps are not the tightened couple of px: '
+      + JSON.stringify(m.gaps.map(gp => Math.round(gp * 10) / 10)));
   if (m.segs.slice(1).some(s => s.bl !== '0px' || !(s.divH > 6 && s.divH <= m.pillH * 0.6)))
-    fail('guest 360 longest: segment dividers are not short inset strokes: ' + JSON.stringify(m.segs));
-  await page.screenshot({ path: SHOTS + '/mobile-guest-360-pill-longest.png' });
-  ok('guest 360: the longest pill (9:16 | 120s | 1080p) reads whole, ' + m.gap.toFixed(1)
-     + 'px of air before Characters, dividers floating at ' + m.segs[1].divH + 'px of the '
-     + Math.round(m.pillH) + 'px pill');
-  if (errs.length) fail('guest 360 longest page errors: ' + errs.join(' ; '));
+    fail(tag + ': segment dividers are not short inset strokes: ' + JSON.stringify(m.segs));
+  await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '-pill-longest.png' });
+  const stripBox = await page.evaluate(() => {
+    const r = document.querySelector('#strip').getBoundingClientRect();
+    return { x: Math.max(0, r.x - 4), y: Math.max(0, r.y - 10),
+      width: r.width + 8, height: r.height + 20 };
+  });
+  await page.screenshot({ path: ROUND2 + '/phone-' + w + '-pill-closeup.png', clip: stripBox });
+  ok(tag + ': the longest pill (9:16 | 120s | 1080p) reads whole at ' + Math.round(m.pillW)
+     + 'px wide, row gaps ' + m.gaps.map(gp => gp.toFixed(1)).join('/')
+     + 'px, dividers floating at ' + m.segs[1].divH + 'px of the ' + Math.round(m.pillH) + 'px pill');
+  if (errs.length) fail(tag + ' page errors: ' + errs.join(' ; '));
   await page.close();
 }
 
