@@ -47045,6 +47045,1104 @@ _CSS = """
 </style>
 """
 
+# The exact-composer sheet (see its own header note): a separate
+# constant so it can ride in the studio page head right after
+# _CSS, instead of two thirds into the body where it left the
+# first paint half styled (2026-12-23).
+_COMPOSER_CSS = """
+<style>
+/* Exact composer (2026-12-19): the approved reference studio.css,
+   ported rule for rule and scoped to the composer wrapper, the
+   sheet and the toast, so production chrome keeps its own styles.
+   This sheet rides in the page head (moved 2026-12-23): it grew
+   past 50KB, which silently voided the split plan, and sitting
+   two thirds into the body it left the phone painting its first
+   frames with only the early sheet, a wide header and an empty
+   composer box flashing while the page loaded. In the head the
+   first paint already carries the final layout. */
+.mfx-hero, #sheet, #toast {
+  --page: #08080c; --edge: rgba(225,220,255,.125); --tint: #c5b1ff;
+  --text: #faf9ff; --muted: #b4b2bf; --panel: #16161f;
+  --pad: clamp(22px, 5vw, 90px); --sky: clamp(468px, 36vw, 635px);
+}
+.mfx-hero {
+  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
+  color: var(--text); -webkit-font-smoothing: antialiased;
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(var(--sky) * .36 - 64px) var(--pad) 0;
+  width: auto; box-sizing: border-box;
+  /* Production chrome compensation: the studio <main> pads its column
+     (6px top, clamp(18px,4vw,64px) inline) where the reference page pads
+     nothing, so the hero margins cancel that padding exactly. */
+  margin-top: -6px;
+  margin-inline: calc(-1 * clamp(18px, 4vw, 64px));
+}
+.mfx-hero *, #sheet *, #toast { box-sizing: border-box; }
+.mfx-hero button, .mfx-hero input, .mfx-hero textarea, .mfx-hero select,
+#sheet button, #sheet input, #sheet textarea, #sheet select {
+  font: inherit; letter-spacing: inherit; min-width: 0; color: inherit;
+}
+.mfx-hero button, #sheet button {
+  cursor: pointer; display: inline-flex; align-items: center;
+  justify-content: center; gap: 8px; border: 0; background: none;
+  padding: 0; touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .18s, background-color .18s, border-color .18s,
+    box-shadow .18s, transform .18s;
+}
+.mfx-hero button:active, #sheet button:active { transform: scale(.975); }
+.mfx-hero button[disabled], #sheet button[disabled] { opacity: .4; cursor: default; }
+.mfx-hero button svg, .mfx-hero svg.ic, #sheet button svg, #sheet svg.ic { flex: none; display: block; }
+.mfx-hero svg.ic, #sheet svg.ic { width: 1.2em; height: 1.2em; }
+.mfx-hero button:focus-visible, .mfx-hero textarea:focus-visible,
+#sheet button:focus-visible, #sheet input:focus-visible {
+  outline: 2px solid #d3beff; outline-offset: 3px;
+}
+.mfx-hero [hidden], #sheet [hidden] { display: none !important; }
+.mfx-hero h1, .mfx-hero h2, .mfx-hero h3, .mfx-hero p,
+#sheet h2, #sheet p { margin: 0; }
+.mfx-hero h1 {
+  font-size: clamp(2.6rem, 3.9vw, 4rem); line-height: 1.15; font-weight: 400;
+  letter-spacing: -.063em; text-align: center; white-space: nowrap;
+  text-shadow: 0 2px 28px #09051755; color: var(--text);
+}
+.mfx-hero h1 em {
+  font: italic 1.015em/1.15 Lora, Georgia, serif; color: #d1bdff;
+  letter-spacing: -.065em;
+}
+.mfx-hero .composer {
+  width: min(100%, 880px); margin-top: 32px; padding: 17px 20px 20px;
+  background: linear-gradient(125deg, rgba(33,32,45,.96), rgba(18,18,26,.97) 70%);
+  border: 1px solid #e2deff42; border-radius: 26px;
+  box-shadow: 0 18px 56px #03020b60, inset 0 1px 1px #ffffff0a, 0 0 0 4px #d6c6ff0a;
+  backdrop-filter: blur(22px);
+  transition: border-color .25s, box-shadow .25s; text-align: left;
+}
+.mfx-hero .composer:focus-within, .mfx-hero .composer.dragging {
+  border-color: #cdb4ff94; box-shadow: 0 8px 64px #4b248b36, 0 0 0 4px #bea6ff12;
+}
+.mfx-hero #mainCard, .mfx-hero #editor {
+  display: grid; gap: 10px; min-height: 0; grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 40px 79px 44px 47px;
+}
+.mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }
+.mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
+.mfx-hero #editor { grid-template-rows: 36px 40px minmax(0, 1fr) auto 34px; gap: 6px; min-height: 245px; }
+.mfx-hero #editor #values { overflow-y: auto; min-height: 0; }
+.mfx-hero #editor .issues { margin: 0; }
+.mfx-hero #editor .foot { align-self: end; }
+.mfx-hero .bar, .mfx-hero #modes, .mfx-hero #improve, .mfx-hero #strip,
+.mfx-hero #tooltabs, .mfx-hero .pills, .mfx-hero .motionList {
+  display: flex; align-items: center;
+}
+.mfx-hero .bar { justify-content: space-between; gap: 8px; min-width: 0; }
+.mfx-hero #modes {
+  background: #09091260; padding: 3px; border-radius: 14px; gap: 1px;
+  border: 1px solid #ffffff0d;
+}
+.mfx-hero #modes button {
+  font-size: .9rem; color: #bdbcc9; min-height: 34px; padding: 0 14px;
+  border-radius: 11px; gap: 7px;
+}
+.mfx-hero #modes button[aria-pressed="true"] {
+  color: #ede5ff; background: #bda3ff25; box-shadow: inset 0 0 0 1px #dacaff27;
+}
+.mfx-hero #modes button[aria-pressed="true"] svg { color: #c7adff; }
+.mfx-hero #improve { color: #cfcad9; }
+.mfx-hero .enhance {
+  color: #c5c1d0; gap: 7px; padding: 6px 5px; font-size: .88rem;
+  border-radius: 8px; position: static;
+}
+.mfx-hero .enhance i { color: #d3bafa; }
+.mfx-hero .enhance svg.ic { width: 18px; height: 18px; }
+.mfx-hero .enhance:hover, .mfx-hero .extras button:hover { color: white; }
+.mfx-hero .toggle { min-width: 28px; height: 40px; }
+.mfx-hero .toggle svg.ic { width: 15px; height: 15px; }
+.mfx-hero .undo { font-size: .85rem; color: var(--tint); margin-right: 10px; }
+.mfx-hero #prompt {
+  border-radius: 0;
+  width: 100%; min-height: 0; height: 100%; align-self: stretch; resize: none;
+  margin: 0; padding: 7px 5px; outline: 0; background: none; border: none;
+  font-size: 1.14rem; line-height: 1.5; letter-spacing: -.02em;
+  scrollbar-width: thin; max-height: min(36svh, 220px);
+  scrollbar-color: #716b89 transparent; color: var(--text);
+}
+.mfx-hero textarea::placeholder, .mfx-hero input::placeholder { color: #a9a7b7; opacity: 1; }
+.mfx-hero #strip, .mfx-hero #tooltabs, .mfx-hero .pills {
+  gap: 7px; overflow: auto; scrollbar-width: none; min-width: 0; max-width: 100%;
+}
+.mfx-hero #strip {
+  align-self: center;
+  mask-image: linear-gradient(to right, #000 96%, transparent);
+}
+.mfx-hero #tooltabs {
+  mask-image: linear-gradient(to right, #000 96%, transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 96%, transparent);
+}
+.mfx-hero .mini {
+  flex: none; min-height: 36px; background: #fff1; border: 1px solid var(--edge);
+  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7;
+  font-size: .89rem; white-space: nowrap;
+}
+.mfx-hero #strip .mini { background: #ffffff05; border-color: #ffffff14; }
+.mfx-hero #strip .mini:hover, .mfx-hero .mini:hover { background: #cfc2ff14; }
+.mfx-hero #strip .mini.filled, .mfx-hero .mini[aria-pressed="true"],
+.mfx-hero #strip .mini.task {
+  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
+}
+.mfx-hero #strip .mini svg { color: #c8bfdc; }
+.mfx-hero #strip .mini.note {
+  background: transparent; border-color: transparent; color: #a9a7b7;
+  cursor: default; display: inline-flex; align-items: center;
+}
+.mfx-hero .mini .ic { width: 17px; height: 17px; }
+.mfx-hero .thumb { width: 26px; height: 26px; object-fit: cover; border-radius: 7px; }
+.mfx-hero #toolbar {
+  display: flex; align-items: center; gap: 9px; border-top: 1px solid #ffffff0e;
+  padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;
+}
+.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; }
+.mfx-hero .pill {
+  font-size: .92rem; height: 44px; border-radius: 14px; padding: 0 15px; gap: 10px;
+  background: #ffffff0d; border: 1px solid #ffffff11; white-space: nowrap;
+  letter-spacing: -.02em; position: relative;
+}
+.mfx-hero .pill:hover { background-color: #ffffff17; }
+.mfx-hero .pill.add { padding: 0; width: 43px; border-radius: 50%; }
+.mfx-hero .pill.add .ic { width: 22px; height: 22px; }
+.mfx-hero .pill .i-down { opacity: .72; width: 15px; height: 15px; }
+.mfx-hero .pill.model, .mfx-hero .pill.settings { min-width: 0; }
+.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; display: block; }
+.mfx-hero .pill.model svg.symbol, .mfx-hero .symbol { display: block; width: 21px; height: 21px; flex: none; }
+.mfx-hero .pill.settings { gap: 9px; flex-shrink: .65; }
+.mfx-hero .pill.settings .ic { width: 17px; height: 17px; }
+.mfx-hero .pill > span, .mfx-hero .ellipsis {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mfx-hero .dot {
+  width: 6px; height: 6px; background: #c9aeff; border-radius: 50%;
+  position: absolute; top: 5px; right: 6px;
+}
+.mfx-hero .primary {
+  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
+  padding: 0 23px; gap: 10px; border-radius: 14px;
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
+  letter-spacing: -.025em; white-space: nowrap;
+}
+.mfx-hero .primary .ic { width: 20px; height: 20px; }
+.mfx-hero .primary:hover { box-shadow: 0 1px 26px #bf9bff50, inset 0 1px 1px #ffffffcc; filter: brightness(1.06); }
+.mfx-hero .generate { margin-left: auto; min-width: 148px; }
+/* Generate wears a cloud on this surface (Jack, 2026-12-22,
+   third pass): the silhouette is Jack's own uploaded cloud,
+   traced from his image (puffy lobes all around, a rounded
+   lobe dipping at the bottom, no flat base), viewBox
+   264x177 (aspect 1.49). The button box keeps that aspect
+   (aspect-ratio plus a taller min-height), so the shape is
+   never stretched into a wide smear; on narrow screens the
+   background is sized by height instead, so the cloud keeps
+   its outline inside the full width row. The label sits in
+   the cloud's body, the hover filter and the disabled fade
+   act on the whole button so the states cover the
+   silhouette, and the glow is a drop-shadow filter so it
+   follows the outline instead of the box. Fourth pass
+   (Jack, 2026-12-22): the third pass box (188x126) dwarfed
+   the label, with the lobes towering over it and a large
+   empty gap between the cloud border and the text. The box
+   is tightened to hug the content (min-width 148px, about
+   99px tall at the silhouette's aspect) and the padding is
+   balanced on all sides, so the sparkle and label sit
+   centered in the cloud's visual body with the empty space
+   between border and text minimized. */
+.mfx-hero .primary.generate{color:#160e2b;
+  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27264%27%20height%3D%27177%27%20viewBox%3D%270%200%20264%20177%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%27url%28%23g%29%27%20d%3D%27M129.1%202.3%20L132.4%202.1%20L135.7%202.2%20L138.9%202.5%20L142.2%203.1%20L145.5%204.0%20L148.8%205.1%20L152.0%206.6%20L155.3%208.4%20L158.6%2010.7%20L161.7%2013.3%20L164.6%2016.4%20L167.2%2019.6%20L169.4%2022.8%20L171.6%2025.6%20L174.0%2027.3%20L177.0%2027.5%20L180.2%2027.2%20L183.5%2027.0%20L186.8%2027.1%20L190.1%2027.7%20L193.3%2028.6%20L196.6%2030.0%20L199.8%2031.9%20L203.0%2034.3%20L205.8%2037.1%20L208.4%2039.7%20L211.1%2041.0%20L214.2%2041.2%20L217.4%2041.0%20L220.7%2041.1%20L224.0%2041.5%20L227.3%2042.1%20L230.5%2042.9%20L233.8%2043.9%20L237.1%2045.2%20L240.3%2046.9%20L243.6%2048.9%20L246.8%2051.5%20L249.9%2054.4%20L252.7%2057.6%20L255.0%2060.9%20L256.8%2064.1%20L258.2%2067.4%20L259.4%2070.7%20L260.2%2073.9%20L260.8%2077.2%20L261.2%2080.5%20L261.3%2083.8%20L261.2%2087.0%20L260.8%2090.3%20L260.2%2093.6%20L259.4%2096.8%20L258.2%20100.1%20L256.8%20103.4%20L254.9%20106.7%20L252.7%20109.9%20L249.9%20113.1%20L246.8%20116.0%20L243.6%20118.5%20L240.3%20120.5%20L237.1%20122.2%20L233.8%20123.6%20L230.5%20124.6%20L227.3%20125.4%20L224.0%20126.0%20L220.7%20126.4%20L217.4%20126.6%20L214.3%20126.9%20L211.4%20127.8%20L209.1%20129.9%20L207.0%20132.8%20L204.7%20136.1%20L202.0%20139.2%20L199.0%20141.9%20L195.8%20144.2%20L192.5%20146.0%20L189.2%20147.5%20L186.0%20148.6%20L182.7%20149.3%20L179.4%20149.8%20L176.2%20149.9%20L172.9%20149.7%20L169.6%20149.1%20L166.3%20148.3%20L163.1%20147.1%20L159.8%20145.5%20L156.6%20143.7%20L153.7%20142.8%20L151.6%20143.8%20L150.2%20146.4%20L148.8%20149.6%20L147.1%20152.8%20L145.1%20156.1%20L142.6%20159.4%20L139.7%20162.5%20L136.5%20165.3%20L133.2%20167.6%20L130.0%20169.5%20L126.7%20171.0%20L123.4%20172.2%20L120.1%20173.2%20L116.9%20173.8%20L113.6%20174.2%20L110.3%20174.4%20L107.1%20174.4%20L103.8%20174.1%20L100.5%20173.5%20L97.3%20172.6%20L94.0%20171.4%20L90.7%20170.0%20L87.4%20168.1%20L84.2%20165.8%20L81.0%20163.1%20L78.1%20160.1%20L75.6%20156.9%20L73.4%20153.7%20L71.4%20150.9%20L69.0%20149.3%20L66.1%20149.2%20L62.9%20149.6%20L59.6%20149.9%20L56.4%20149.7%20L53.1%20149.2%20L49.8%20148.2%20L46.6%20146.9%20L43.4%20145.0%20L40.3%20142.7%20L37.6%20140.0%20L35.3%20136.9%20L33.5%20133.6%20L31.9%20130.5%20L30.1%20128.0%20L27.6%20126.5%20L24.5%20125.7%20L21.2%20124.8%20L17.9%20123.4%20L14.7%20121.6%20L11.6%20119.2%20L8.8%20116.3%20L6.5%20113.2%20L4.8%20109.9%20L3.6%20106.7%20L2.8%20103.4%20L2.4%20100.1%20L2.3%2096.8%20L2.6%2093.6%20L3.2%2090.3%20L4.3%2087.0%20L5.9%2083.8%20L8.1%2080.5%20L10.8%2077.5%20L13.9%2075.0%20L17.1%2073.1%20L20.4%2071.7%20L23.7%2070.6%20L26.7%2069.8%20L29.1%2068.4%20L30.1%2066.0%20L30.5%2062.9%20L30.7%2059.6%20L31.2%2056.4%20L32.0%2053.1%20L33.2%2049.8%20L34.6%2046.6%20L36.5%2043.3%20L38.8%2040.1%20L41.5%2037.0%20L44.6%2034.3%20L47.8%2032.0%20L51.1%2030.2%20L54.3%2028.8%20L57.6%2027.7%20L60.9%2027.1%20L64.1%2026.7%20L67.4%2026.7%20L70.7%2027.0%20L73.9%2027.6%20L77.2%2028.6%20L80.5%2030.0%20L83.8%2031.6%20L86.9%2033.3%20L89.7%2033.9%20L91.6%2032.5%20L93.0%2029.7%20L94.4%2026.5%20L96.1%2023.3%20L98.2%2020.0%20L100.8%2016.8%20L103.8%2013.7%20L107.1%2010.9%20L110.3%208.6%20L113.6%206.8%20L116.9%205.3%20L120.1%204.1%20L123.4%203.2%20L126.7%202.6%20Z%27%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+  border:0;border-radius:0;padding:10px 20px;
+  aspect-ratio:264/177;min-height:92px;
+  box-shadow:none;filter:drop-shadow(0 4px 16px rgba(152,117,255,.30))}
+.mfx-hero .primary.generate:hover{
+  box-shadow:none;
+  filter:brightness(1.06) drop-shadow(0 4px 22px rgba(191,155,255,.45))}
+.mfx-hero .primary.generate:disabled{opacity:.45;cursor:default;box-shadow:none;filter:none}
+.mfx-hero .extras {
+  display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 14px;
+}
+.mfx-hero .extras button { min-height: 42px; font-size: .9rem; color: #c6c3d0; padding: 0 4px; }
+.mfx-hero .extras svg { width: 18px; height: 18px; }
+.mfx-hero .line { height: 15px; border-left: 1px solid #ffffff28; }
+.mfx-hero #editor .bar button { font-size: .93rem; min-height: 38px; flex: none; }
+.mfx-hero #editor .bar strong {
+  font-size: .97rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mfx-hero #editor .foot { color: #bab5cf; font-size: .9rem; align-self: end; }
+.mfx-hero #editor .accent { color: var(--tint); }
+.mfx-hero #values {
+  display: grid; align-content: safe center; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #474553 transparent;
+}
+.mfx-hero .unit .fhint {
+  margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.35;
+}
+.mfx-hero #values:has(>:only-child) { grid-template-columns: 1fr; }
+.mfx-hero #values:has(>:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+.mfx-hero #values:has(>:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mfx-hero #values .unit:only-child { grid-column: 1 / -1; }
+.mfx-hero .unit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mfx-hero .unit > span {
+  color: #c3bfce; font-size: .875rem; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button {
+  height: 44px; min-height: 0; padding: 0 10px;
+}
+.mfx-hero #values .fixedval {
+  height: 44px; display: flex; align-items: center; padding: 0 10px;
+  border: 1px solid var(--edge); border-radius: 13px; background: #0d0d15;
+  color: #c3bfce; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
+.mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
+.mfx-hero #values .charunit { grid-column: 1 / -1; }
+.mfx-hero #values .charpanel button {
+  height: auto; white-space: normal; overflow: visible; text-overflow: clip;
+}
+.mfx-hero #values .charpanel .charx, .mfx-hero #values .charpanel .charplus {
+  padding: 0; flex: none;
+}
+.mfx-hero #values .charpanel .charx { width: 26px; height: 26px; }
+.mfx-hero #values .charpanel .charplus { width: 28px; height: 28px; }
+.mfx-hero #values .charpanel .charfield,
+.mfx-hero #values .charpanel .charsearch {
+  height: auto; width: 100%; min-width: 0; padding: 11px 14px;
+  border: 1px solid var(--line-strong); border-radius: 13px;
+  background: #0d0d15; color: inherit; font-size: 1rem;
+}
+.mfx-hero #values .charpanel textarea.charfield { resize: vertical; }
+.mfx-hero #values .charpanel .charuse { padding: 10px 18px; }
+/* The panel's own button shapes (Jack, 2026-12-22):
+   the global .mfx-hero button reset (border: 0,
+   background: none, color: inherit) outranks the
+   panel's class rules, so the dashed Add another and
+   Upload areas, the lavender Create and Use buttons
+   and the round card buttons all rendered bare.
+   Restore the mockup's shapes here, where the
+   specificity wins. The borders inside the Create a
+   character form are part of the design; the section
+   divider lines Jack refused stay out. */
+.mfx-hero #values .charpanel .charadd,
+.mfx-hero #values .charpanel .charupload {
+  border: 1.5px dashed rgba(197,177,255,.55);
+  background: rgba(197,177,255,.05); color: #e6e0ff;
+}
+.mfx-hero #values .charpanel .charcreate,
+.mfx-hero #values .charpanel .charuse,
+.mfx-hero #values .charpanel .charplus {
+  background: linear-gradient(105deg,#d6c6ff,#b89dff); color: #160e2b;
+}
+.mfx-hero #values .charpanel .charx {
+  background: rgba(8,6,16,.62); color: #fff;
+}
+/* Clean panel scrolling (Jack, 2026-12-22): the
+   section heads stick to the top of the values
+   scroller instead of sliding half cut under its
+   edge, on the panel surface color so cards pass
+   under them cleanly, and the scroller keeps a
+   scroll padding so a heading scrolled into view
+   never parks underneath a stuck one. */
+.mfx-hero #values .charpanel .charhead {
+  position: sticky; top: 0; z-index: 3;
+  background: var(--card); padding: 4px 0 6px;
+}
+.mfx-hero #values:has(.charpanel) { scroll-padding-top: 42px; }
+/* Smooth panel scrolling (Jack, 2026-12-22): the
+   values scroller is a center-aligned grid with the
+   browser's scroll anchoring left on, and in a real
+   browser an animated scroll toward the create form
+   overshot to the bottom and snapped back — the
+   anchor kept re-solving the scroll position against
+   the centered grid origin while the section heads
+   stuck and unstuck. While the panel is open, the
+   scroller lays its one item out from the top like a
+   plain scroll box and anchoring is off, so the
+   scroll position moves only when the user moves it
+   and a stepped scroll lands exactly where it was
+   left. The card photos already sit in aspect-ratio
+   boxes, so nothing grows as they load. */
+.mfx-hero #values:has(.charpanel) {
+  align-content: start; overflow-anchor: none;
+}
+.mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
+.mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
+.mfx-hero .timing { position: relative; }
+.mfx-hero .timing input { position: absolute; left: 0; top: 33px; width: 100%; }
+.mfx-hero input:not([type="range"]), .mfx-hero select,
+#sheet input:not([type="range"]), #sheet select, #sheet .inputarea {
+  width: 100%; min-width: 0; border: 1px solid var(--edge); border-radius: 13px;
+  color: inherit; background: #0d0d15; padding: 11px 14px; font-size: 1rem;
+}
+.mfx-hero select, #sheet select, .mfx-hero #values select {
+  appearance: none;
+  background: #0d0d15 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='9'%3E%3Cpath d='M1 1L6 6L11 1' fill='none' stroke='%23cfc7e5' stroke-width='1.5'/%3E%3C/svg%3E") right 12px center no-repeat;
+  padding-right: 29px; text-overflow: ellipsis;
+}
+.mfx-hero .secondary, #sheet .secondary {
+  border-radius: 12px; border: 1px solid var(--edge); font-size: .94rem;
+  min-height: 42px; padding: 0 16px; background: none; color: var(--text);
+}
+.mfx-hero .secondary:hover, #sheet .secondary:hover { background-color: #ffffff17; }
+#sheet .primary {
+  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
+  padding: 0 23px; gap: 10px; border-radius: 14px;
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
+  letter-spacing: -.025em; white-space: nowrap;
+}
+#sheet .primary:hover { filter: brightness(1.06); }
+.mfx-botchecks { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.mfx-status { text-align: center; color: #b4b2bf; min-height: 1.2em; margin-top: 10px; }
+
+/* Sheet (the reference dialog), scoped to #sheet. */
+#sheet {
+  width: min(480px, calc(100vw - 32px)); max-width: none;
+  max-height: min(90dvh, 890px); padding: 0; background: #181820;
+  box-shadow: 0 20px 100px #0009; color: var(--text);
+  border: 1px solid #ffffff24; border-radius: 24px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: #474553 transparent;
+  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
+}
+#sheet::backdrop { background: #04030bc2; backdrop-filter: blur(6px); }
+#sheet[open] { animation: mfxshow .19s ease-out; }
+@keyframes mfxshow { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+#sheet .sheethead {
+  position: sticky; top: 0; z-index: 2; background: #181820; display: flex;
+  align-items: center; justify-content: space-between; gap: 15px;
+  padding: 20px 23px 17px;
+}
+#sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
+/* Picker sheets use the plain sheet layout (restored
+   2026-12-20): the dialog is a block box whose whole
+   body scrolls under the sticky title head, exactly as
+   shipped on 2026-12-19. The QA audit L8 flex pinning
+   (a flex column chain of flex:1 / min-height:0 wrappers
+   around an overflow:auto #results) was removed the next
+   day: on real iOS Safari the results content then
+   contributes nothing to the dialog's height, so the
+   sheet collapsed to its title bar with the search,
+   filters and model rows cut off below it. A working
+   sheet beats a pinned search row. */
+/* QA audit L9 (2026-12-19): filter chips are full-size
+   touch targets, and the selected one is unmistakable —
+   a filled lavender pill, not a one-pixel outline. */
+#sheet .pills button {
+  min-height: 44px; padding: 10px 15px; border-radius: 999px;
+  border: 1px solid var(--edge); background: #ffffff09;
+  color: var(--text); font-size: .9rem; white-space: nowrap;
+}
+#sheet .pills button[aria-pressed="true"] {
+  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
+  border-color: transparent; color: #160e2b; font-weight: 700;
+}
+#sheet .round {
+  border-radius: 50%; width: 36px; height: 36px; flex: none;
+  background: #ffffff0b; position: relative;
+}
+#sheet .round:after { content: ""; position: absolute; inset: -4px; }
+#sheetBody { padding: 0 23px 24px; }
+#sheet .stack { display: flex; flex-direction: column; gap: 16px; }
+#sheet .stack p, #sheet .note { color: var(--muted); font-size: .94rem; line-height: 1.5; overflow-wrap: anywhere; }
+#sheet .stack .copy { font-size: 1rem; color: #e2dfeb; }
+#sheet .stack .hint { font-size: .85rem; }
+#sheet .group { display: flex; align-items: center; gap: 9px; }
+#sheet .split { justify-content: space-between; }
+/* Picker rows are compact YouArt rows (Jack, 2026-12-19):
+   logo left, name on one line, check at the right edge,
+   nothing else. flex-direction and margin-top are declared
+   here because the production sheet's generic .row rule
+   (flex-direction: column under 700px, margin-top 16px)
+   otherwise leaks into the sheet and stacks each row into
+   a giant centered card. */
+#sheet .row {
+  min-height: 48px; width: 100%; border: 1px solid var(--edge); border-radius: 14px;
+  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
+  margin-top: 0; padding: 10px 14px; background: #ffffff04; text-align: left; color: var(--text);
+}
+#sheet .row:hover { background: #cfc2ff14; }
+#sheet .row .grow { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#sheet .row .symbol { width: 24px; height: 24px; margin: 0; }
+#sheet .row .logo { width: 24px; height: 24px; margin: 0; flex: none; }
+#sheet .row[aria-pressed="true"] { border-color: #c9b8ff8c; background-color: #b490ff14; }
+#sheet .row[aria-pressed="true"] > .ic, #sheet .accent { color: var(--tint); }
+/* Price tier separators in the pickers (Jack, 2026-12-19):
+   a slim muted group label with a hairline, never a row. */
+#sheet .tierhead {
+  color: var(--muted); font-size: .8rem; font-weight: 600;
+  letter-spacing: .07em; padding: 18px 4px 8px;
+  border-top: 1px solid var(--edge); margin-top: 14px;
+}
+#sheet .tierhead:first-child { border-top: none; margin-top: 0; padding-top: 2px; }
+#sheet .pills { display: flex; align-items: center; gap: 7px; overflow: auto; scrollbar-width: none; }
+#sheet .chip {
+  border-radius: 7px; color: #dccbff; background: #b293ff1a;
+  font-size: .82rem; padding: 4px 7px;
+}
+#sheet .key {
+  display: flex; gap: 12px; justify-content: space-between;
+  border-bottom: 1px solid var(--edge); padding: 8px 0; font-size: .95rem;
+}
+#sheet .key b { max-width: 70%; overflow-wrap: anywhere; text-align: right; }
+#sheet .key span { color: var(--muted); }
+#sheet .detail {
+  display: flex; justify-content: space-between; gap: 10px;
+  border-bottom: 1px solid var(--edge); padding: 12px 1px; align-items: center;
+  font-size: .95rem;
+}
+#sheet .detail span:first-child { color: var(--muted); }
+#sheet .notice { color: var(--muted); font-size: .94rem; line-height: 1.5; }
+#sheet .alert { font-size: .9rem; color: #ffbcb4; }
+#sheet .preview { width: 100%; border-radius: 15px; }
+#sheet audio, #sheet video { width: 100%; }
+#sheet .inputarea { resize: vertical; min-height: 105px; }
+#sheet .motionList { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+#sheet .motionList button {
+  flex: none; min-height: 36px; background: #ffffff05; border: 1px solid #ffffff14;
+  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7; font-size: .89rem;
+}
+#sheet .motionList button[aria-pressed="true"] {
+  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
+}
+#sheet #results .row .logo { width: 24px; height: 24px; }
+#sheet .issue { display: block; color: #ffbcb4; font-size: .9rem; }
+#toast {
+  position: fixed; z-index: 120; bottom: 30px; left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 92%; background: #332f46; color: #f9f6ff;
+  border: 1px solid #ffffff20; box-shadow: 0 6px 40px #0007; font-size: .94rem;
+  border-radius: 14px; padding: 12px 20px; text-align: center; pointer-events: none;
+  font-family: DM, Arial, sans-serif; letter-spacing: -.015em;
+}
+#toast[hidden] { display: none !important; }
+
+/* Desktop reorganization (Jack, 2026-12-22: "reorganize
+   the desktop composer to match mobile functionality and
+   look but keep desktops current colors"). At desktop
+   widths the card takes the phone reference's own rows:
+   the mode track full width on its own row (its desktop
+   colors unchanged), the prompt, a plain text actions row
+   (Add media at the left, Enhance at the right, no filled
+   chips), a divider, the tool row as five icon over label
+   columns with the rest of the rail held under More, the
+   model bar and the settings bar side by side on one row
+   (Jack's follow up the same night: "lets make these
+   side by side rather than 2 different bars/pills"), and
+   the Generate cloud hanging beneath the card (Jack's
+   next follow up the same night: "on desktop, generate
+   button moves beneath composer not inside composer"),
+   still Jack's uploaded silhouette in the desktop
+   lavender gradient. On the shared row the model bar takes the
+   larger share in a 5fr track with the full name always
+   shown, and the settings pill takes a 3fr track, wide
+   enough for its divided segments to sit unclipped; both
+   tracks are minmax(0, ...) so the row can compress
+   without either bar overflowing. The bar and toolbar wrappers
+   dissolve (display: contents) so their controls take
+   direct places in the card grid; every control keeps
+   its own behavior, and the phone scopes (the guest block
+   below and the signed in phone rules) are untouched. */
+@media (min-width: 741px) {
+  /* The composer's bottom block (Jack, 2026-12-23, his
+     reference visual, superseding the stacked bars of
+     the same morning): the settings pill rides at the
+     left of the tool row (the guestRef pass moves it
+     into the strip, ahead of the Characters and Refs
+     columns, with Start, End and Motion under More),
+     the model bar sits beneath the tool row in the left
+     column, and the Generate button sits in the right
+     column centered against the model bar (his words,
+     on the signed in phone screenshot: the cloud
+     sitting alone under the bars "looks lonely"; "The
+     Generate button is moved and centered to the right
+     of Seedance 2.5 (the Model button)"). The model
+     bar takes the left track's width and the right
+     track takes the cloud's own width. */
+  .mfx-hero #mainCard { grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 40px 73px 36px auto auto; gap: 10px 8px; }
+  .mfx-hero #mainCard > .bar { display: contents; }
+  .mfx-hero #toolbar { display: contents; }
+  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; }
+  .mfx-hero #modes button { flex: 1 1 0; justify-content: center; }
+  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
+  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
+    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
+    background: transparent; color: #c5c1d0; font-size: .98rem; font-weight: 600; gap: 7px; }
+  .mfx-hero #toolbar .pill.add:hover { background: transparent; color: #fff; }
+  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
+  .mfx-hero #improve { grid-column: 2 / -1; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
+    justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
+    border-top: 1px solid #ffffff0e; padding-top: 10px;
+    mask-image: none; -webkit-mask-image: none; }
+  .mfx-hero #strip .mini { flex: .5 1 0; flex-direction: column; justify-content: flex-start;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
+    border: 0; border-radius: 12px; color: #dad7e7; font-size: .85rem; white-space: normal;
+    text-align: center; line-height: 1.15; }
+  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #c8bfdc; }
+  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
+  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: #b893ff1f; color: #ded1ff; }
+  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #a9a7b7; font-size: .85rem; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note, and the
+     note's full row basis starved the chip to its own
+     padding (2px wide), spilling the chip's icon and
+     label off the card's left edge while the note
+     floated center (Jack, 2026-12-22: "the output
+     setting in the image composer is glitching / not
+     spaced right"). When a note rides the strip the
+     row packs left instead: the chip sits at the
+     content inset as a plain chip, icon beside its
+     label, and the note reads beside it. Lanes with
+     a real tool rail keep the column layout above. */
+  .mfx-hero #strip:has(> .mini.note) { justify-content: flex-start; align-items: center; gap: 10px; }
+  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
+    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
+    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
+  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 0 1 auto; min-height: 0;
+    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; }
+  .mfx-hero #strip .mf-held { display: none; }
+  .mfx-hero #toolbar .pill.model { grid-column: 1; grid-row: 5; width: 100%; height: 52px;
+    align-self: center;
+    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
+    font-size: 1rem; letter-spacing: -.01em; }
+  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
+  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
+  /* The settings pill's desktop home is the tool row
+     now (the guestRef pass moves it into the strip):
+     it takes the row's largest share, at the bars' own
+     height, its three segments dividing it evenly.
+     The rail's columns ride on a tightened share so
+     the pill keeps the room its longest values need
+     (Jack, 2026-12-23: "closing some space between
+     Characters, Refs, and More would create more
+     space for this"). Round two the same morning:
+     still crammed, so the columns' share tightens
+     again (.8 to .5) and the pill's grows (2.9 to
+     3.4), closing the visible air between the pill
+     and Characters and between the columns
+     themselves (Jack, 2026-12-23: "remove more space
+     between the 9:16 | 120s | 1080p pill and
+     Characters. As well as the space between
+     Characters and Refs and Refs and ... More"). */
+  .mfx-hero #strip .pill.settings { flex: 3.4 1 0; height: 52px;
+    justify-content: flex-start; padding: 0 8px; border-radius: 15px;
+    font-size: .98rem; }
+  .mfx-hero #strip .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
+  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
+  /* The dividers between the segments are short
+     strokes floating at the segments' middle, not
+     full height borders (Jack, 2026-12-23: "the lines
+     on the 9:16 | 5s | 720p button dont need to touch
+     and make complete borders from each other"): each
+     one stands clear of the pill's top and bottom
+     edges, about the height of the icons beside it. */
+  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 20px; background: #ffffff14; }
+  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
+  /* The Generate button sits in the bottom block's
+     right column (Jack, 2026-12-23, the arrangement
+     above): centered against the model bar, at the
+     cloud's own desktop size from the base rule (its
+     148px minimum width and 92px minimum height under
+     the native 264/177 aspect), so the silhouette
+     keeps its shape and the sparkle and the Generate
+     word sit in its body. The button stays inside
+     #mainCard's subtree, so the settings editor
+     opening (which hides the main card) still takes
+     the button with it and the two never collide. */
+  .mfx-hero .composer { position: relative; }
+  .mfx-hero #toolbar .primary.generate { grid-column: 2; grid-row: 5;
+    position: relative; align-self: center; justify-self: end; z-index: 5;
+    margin: 0; padding: 10px 20px; }
+  /* Desktop bot check spacing (Jack, 2026-12-22,
+     correcting his own 15 percent ask the same night:
+     "dint need this much spacing where it's black"):
+     a 15 percent of viewport height margin left a
+     giant empty black stretch under the card, so the
+     under composer stack stays a compact group on
+     desktop instead, a modest 16px of air above the
+     widget, even with the gaps around the extras row
+     and the fine print below it. Placement only: the
+     widget still renders and works, and the extras
+     row and the fine print keep their order. With the
+     Generate button back inside the card (2026-12-23)
+     nothing hangs between the card and this stack in
+     any state, so the plain 16px stands throughout. */
+  .mfx-hero .mfx-botchecks { margin-top: 16px; }
+}
+
+/* Reference responsive rules for the composer and sheet. */
+@media (max-width: 1100px) {
+  .mfx-hero .pill { padding: 0 12px; }
+  .mfx-hero .primary.generate { padding: 9px 15px; }
+}
+@media (max-width: 920px) {
+  .mfx-hero .pill { gap: 7px; }
+}
+@media (max-width: 800px) {
+  .mfx-hero { --pad: 4vw; }
+  .mfx-hero .pill { font-size: .9rem; }
+  .mfx-hero .extras { margin-top: 10px; }
+}
+@media (max-width: 850px) and (min-width: 741px) {
+  .mfx-hero .pill { padding: 0 10px; }
+  .mfx-hero .generate { min-width: 135px; }
+}
+@media (max-width: 740px) {
+  .mfx-hero { margin-top: -20px; }
+  .mfx-hero { --sky: clamp(365px, 101vw, 505px); --pad: clamp(14px, 4.58vw, 24px);
+    padding-top: calc(var(--sky) * .3 - 42px); }
+  .mfx-hero h1 { font-size: clamp(1.65rem, 7.95vw, 2.75rem); letter-spacing: -.065em; }
+  .mfx-hero .composer { margin-top: 22px; border-radius: 22px; padding: 12px; }
+  .mfx-hero #prompt { font-size: 1.055rem; min-height: 71px; line-height: 1.4; padding-right: 0; }
+  .mfx-hero .enhance { width: 34px; height: 34px; flex: none; margin: -3px 0 0 0; }
+  .mfx-hero .enhance svg.ic { width: 20px; height: 20px; }
+  .mfx-hero .enhance span { display: none; }
+  /* The phone composer is one design for signed in and
+     signed out alike (Jack, 2026-12-23: "The signed in
+     vs signed out composers should look the same to
+     this one not different versions like they are
+     now"): the reference layout block further down,
+     which used to scope to the signed out phone only,
+     now styles every phone view, and the pill sizing
+     here is the shared base it builds on. */
+  .mfx-hero #toolbar .pill { gap: 5px; font-size: .86rem; padding: 0 7px; height: 44px; }
+  .mfx-hero .pill.model img { width: 16px; height: 16px; }
+  .mfx-hero #improve button { margin: 0; min-width: 21px; }
+  .mfx-hero .pill { font-size: .895rem; height: 42px; padding: 0 8px; border-radius: 12px; gap: 7px; }
+  .mfx-hero .pill.add { width: 42px; }
+  .mfx-hero .pill.settings { gap: 8px; }
+  .mfx-hero .pill.settings .ic { width: 16px; height: 16px; }
+  .mfx-hero .pill.model { letter-spacing: -.035em; }
+  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 18px; height: 18px; }
+  .mfx-hero .extras { margin-top: 8px; gap: 15px; }
+  .mfx-hero .extras button { font-size: .88rem; min-height: 44px; gap: 7px; }
+  .mfx-hero #mainCard, .mfx-hero #editor {
+    min-height: 0; grid-template-rows: 39px 73px 42px auto; gap: 8px;
+  }
+  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
+  .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
+  }
+  .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button { height: 42px; }
+  .mfx-hero #strip { gap: 5px; }
+  .mfx-hero #strip .mini { font-size: .83rem; gap: 4px; padding: 0 9px; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note. The chip
+     keeps its natural width on this rail, but the
+     note's nowrap width ran past the strip's right
+     edge and the card clipped its tail (the guest
+     strip above starved the chip itself; Jack,
+     2026-12-22). When a note rides the strip the row
+     wraps and the note takes its own full line under
+     the chip, readable end to end. */
+  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; white-space: normal; }
+  .mfx-hero #modes button { font-size: .86rem; padding: 0 12px; }
+  .mfx-hero #modes button svg { display: none; }
+  .mfx-hero #editor .bar { font-size: .9rem; }
+  .mfx-hero #editor .foot { font-size: .79rem; }
+  #sheet { margin: auto 0 0; width: 100%; max-height: 91dvh; border-radius: 23px 23px 0 0; border-bottom: none; padding-bottom: env(safe-area-inset-bottom); }
+  #sheet .sheethead { padding: 19px 18px 15px; }
+  #sheetBody { padding: 0 18px 19px; }
+  #toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 510px) {
+  .mfx-hero .pill { padding: 0 5px; }
+}
+@media (max-width: 410px) {
+  .mfx-hero .pill.model .i-down { display: none; }
+  .mfx-hero .pill.settings { gap: 6px; }
+}
+@media (max-width: 390px) {
+  .mfx-hero .composer { padding: 12px; }
+  .mfx-hero .pill.model { gap: 5px; }
+  .mfx-hero .pill.settings { gap: 6px; }
+  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 16px; height: 16px; }
+  .mfx-hero .pill { font-size: .85rem; }
+  .mfx-hero #toolbar .settings svg.ic { display: none; }
+  .mfx-hero #toolbar .pill { font-size: .825rem; }
+  .mfx-hero #modes button { padding: 0 9px; }
+  .mfx-hero #strip .mini { padding: 0 7px; }
+  .mfx-hero #strip .mini svg { width: 15px; }
+}
+@media (max-width: 370px) {
+  .mfx-hero .pill.model .symbol, .mfx-hero .pill.model img { display: none; }
+  .mfx-hero .pill.model .i-down { display: block; width: 13px; }
+}
+@media (max-width: 360px) {
+  .mfx-hero h1 { font-size: 7.95vw; }
+  .mfx-hero .pill.add { width: 40px; height: 40px; }
+  .mfx-hero .extras { gap: 7px; }
+  .mfx-hero .extras button { font-size: .82rem; }
+}
+@media (max-width: 350px) {
+  .mfx-hero .pill.model .i-down { display: none; }
+  .mfx-hero #modes button { padding: 0 6px; }
+  .mfx-hero .undo { font-size: .72rem; }
+  .mfx-hero #toolbar .pill { font-size: .78rem; }
+  .mfx-hero #toolbar .pill.model svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mfx-hero *, #sheet * { animation: none !important; transition: none !important; }
+}
+
+#sheet .grow { flex: 1; min-width: 0; text-align: left; }
+
+.mfx-hero .mfx-status{max-width:640px;margin:10px auto 0;text-align:center;color:var(--faint)}
+.mfx-hero .mfx-status:empty{display:none}
+
+/* Mobile signed out redesign (Jack, 2026-12-22): the
+   composer in his phone mockups. Filled controls come in
+   lavender or white and their text contrasts with the
+   fill: the active mode tab takes the solid lavender
+   gradient with dark text, the Generate cloud is the
+   wide lavender bar under the card, and the quiet
+   controls sit transparent with white text and lavender
+   icons on the dark navy card. The bot check row moves
+   below the Surprise me row in the hero's flex order so
+   the first screenful is header, heading, composer and
+   Generate only; the widget itself is untouched, only
+   its place in the order changes. Every rule scopes to
+   body.mf-guest at phone width. */
+/* Reference restyle (Jack, 2026-12-22, second reference):
+   "this looks better than that. use it exactly as this
+   is." The card goes deeper navy with a thin pale
+   lavender border and the layout inside it becomes the
+   reference's own: the mode track full width on its own
+   row (active tab the pale lavender pill, quiet tabs
+   transparent with lavender icons and white text, thin
+   dividers between the groups), the prompt, then a plain
+   text actions row (Add media at the left, Enhance at
+   the right, both lavender, no filled chips), a divider,
+   the tool row as five icon over label columns (Start,
+   Characters, Refs, Motion and a More column the guest
+   pass adds, holding the tools that rode the wrapped
+   rail), the model bar full width with the full name,
+   and the settings bar full width in three divided
+   segments. The bar and toolbar wrappers dissolve
+   (display: contents) so their controls take direct
+   places in the card grid; every control keeps its own
+   behavior. The brand moon rides large and faint in the
+   sky above the heading, the Get started button takes
+   the reference's pale lavender pill (its rule rides in
+   the header block above), and the Generate cloud is
+   the reference's cloud shape in flat white (his
+   correction to the reference's glossy pale pink
+   lavender: "do white cloud not glossy pale but this
+   exact shape", the white cloud of his earlier mockup
+   pair), cloud-guest-v5.svg at card width with its own
+   proportions (the versioned file name exists only to
+   defeat stale edge and browser caches of the
+   earlier artwork at the old URLs, Jack 2026-12-22).
+   The v3 artwork is the same traced silhouette and
+   letterforms re-fitted as smooth potrace Bezier
+   curves: the v2 crack-following trace kept the
+   raster's staircase steps and read choppy at
+   display size (Jack, 2026-12-22: "why so choppy
+   looking fix it"), so v3 fits curves to the same
+   pixels (silhouette IoU 0.996 against the
+   reference mask) and regenerates the navy backing
+   from the smoothed outline. The v4 artwork keeps
+   the v3 letterforms, sparkle pair and backing
+   system, but its outline is not traced at all:
+   two tracing passes hit the limit of the small
+   reference crop, and the potrace fit followed the
+   low resolution silhouette's wobble (Jack,
+   2026-12-22: "this still looks terrible can you
+   see the edges"), so the v4 outline is a set of
+   designed clean Bezier curves fitted to the
+   reference's landmarks (the hump sequence along
+   the top, the scalloped bottom, the tapered
+   tips), with the reference's ragged right tip
+   replaced by a clean tapered arc. Silhouette IoU
+   0.992 against the reference mask in a real
+   render; the small delta against v3's figure is
+   the pixel noise being rounded away, which is
+   the point of the pass.
+   The v5 artwork replaces the reference-derived
+   outline with a shape Jack supplied himself as a
+   sprite (2026-12-22: "here is that cloud shape to
+   use instead. make it white tho"): the silhouette
+   is fitted with smooth Bezier curves from the
+   sprite's own alpha channel at its native
+   resolution (1825 by 339, silhouette IoU 0.999
+   against the sprite's mask), filled flat white,
+   with the v4 letterforms re-placed at the same
+   relative spot and scale and the lavender sparkle
+   moved to the sprite's own sparkle spot. The
+   letters are a true transparent knockout again:
+   the navy backing the v4 artwork carries is
+   dropped at Jack's explicit word (2026-12-22:
+   "transparent not navy"), so the letter holes
+   show whatever page backdrop sits behind the
+   button, exactly as a real cut out does. The navy backing is
+   regenerated from the new outline by the same
+   R=8 erosion. The original artwork was traced from
+   the reference's own pixels (Jack, 2026-12-22: "you havent
+   acheived this cloud buttons exact shape. required."):
+   the silhouette is the reference cloud's outline and
+   the word Generate with its sparkle pair is knocked
+   out of the fill (his follow up: white with transparent
+   text font color), and the button's own label and stars ride
+   invisible on top (color: transparent in the rule
+   below) while staying the accessible name. The plain
+   knockout washed out on the real page (Jack's own
+   screenshot: the button hangs below the card over the
+   bright scene, so the letters showed the scene and the
+   cloud read as a blank blob), so the artwork carries
+   a backing in the card's deep navy (#171b39) behind
+   the cloud, inset from the outline by erosion:
+   it can only show through the letter holes, and the
+   word reads solid navy the way it reads in the
+   reference, where the cloud sits on the navy card.
+   The pale
+   lavender sparkle stays baked in at the reference's
+   right hand spot. The 5 FREE CLIPS badge stays on Get
+   started, the bot check stays below the Surprise me
+   row, and the bottom tab bar is untouched. */
+/* Unification (Jack, 2026-12-23): "The signed in vs
+   signed out composers should look the same to this
+   one not different versions like they are now." This
+   block no longer scopes to the signed out phone: its
+   rules style every phone view, signed in and signed
+   out alike, so the composer in this block (mode
+   track, prompt, Add media and Enhance row, the tool
+   row with the settings pill at its left and the
+   Characters, Refs and More columns, Start, End and
+   Motion under More, the full width model bar, and
+   the white Generate cloud under the card) is the one
+   phone composer for everyone. The header keeps its
+   own signed in and signed out forms (its rules ride
+   in the header block above and stay scoped), and the
+   guest sky rule there stays as the scope's own
+   statement of the daytime treatment every phone
+   already shares. */
+@media (max-width: 740px) {
+  .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
+  .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
+  .mfx-hero h1 em { color: #e9ccff; }
+  .mfx-hero .composer { order: 2; position: relative; z-index: 1;
+    background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%);
+    border: 1.5px solid rgba(219, 182, 247, .5); border-radius: 28px;
+    box-shadow: 0 18px 56px rgba(3, 2, 20, .5), inset 0 1px 1px rgba(255, 255, 255, .07), 0 0 0 4px rgba(214, 198, 255, .05);
+    padding: 14px 14px 16px; }
+  .mfx-hero .composer:focus-within, .mfx-hero .composer.dragging { border-color: rgba(232, 203, 252, .8); }
+  .mfx-hero #mainCard { position: relative; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 46px 76px 36px auto 52px; gap: 10px 8px; }
+  .mfx-hero #mainCard > .bar { display: contents; }
+  .mfx-hero #toolbar { display: contents; }
+  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; min-width: 0;
+    background: rgba(13, 15, 34, .5); border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 16px; padding: 4px; gap: 2px; }
+  .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 6px; color: #fff; border-radius: 12px; }
+  .mfx-hero #modes button svg { display: block; color: #dbb4f8; }
+  .mfx-hero #modes button + button { border-left: 1px solid rgba(255, 255, 255, .09); }
+  .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(120deg, #eecffc, #dbb1f7); color: #231448; border-left-color: transparent; box-shadow: none; }
+  .mfx-hero #modes button[aria-pressed="true"] svg { color: #231448; }
+  .mfx-hero #modes button[aria-pressed="true"] + button { border-left-color: transparent; }
+  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
+  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
+    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
+    background: transparent; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; }
+  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
+  .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  .mfx-hero .enhance { width: auto; height: 36px; margin: 0; padding: 0 4px; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; position: static; }
+  .mfx-hero .enhance span { display: inline; }
+  .mfx-hero .enhance svg.ic { width: 19px; height: 19px; color: #e9c9fb; }
+  .mfx-hero #improve .toggle { color: #cdbcf0; min-width: 24px; height: 36px; margin: 0; }
+  .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
+  .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
+  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
+    justify-content: space-between; align-items: stretch; gap: 3px; overflow: visible;
+    border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
+    mask-image: none; -webkit-mask-image: none; }
+  /* The rail's columns hug their own labels (Jack,
+     2026-12-23: "closing some space between
+     Characters, Refs, and More would create more
+     space for this"): each column takes the width its
+     icon and word actually need, and the settings
+     pill at the row's left grows into the room that
+     frees up. Round two the same morning: still a
+     bit crammed, so the row's gap and the columns'
+     side padding close up further (7px to 3px, 6px
+     to 2px), leaving only a couple of px of air
+     between the pill and Characters and between the
+     columns, and every freed px goes to the pill
+     (Jack, 2026-12-23: "remove more space between
+     the 9:16 | 120s | 1080p pill and Characters. As
+     well as the space between Characters and Refs
+     and Refs and ... More"). */
+  .mfx-hero #strip .mini { flex: 0 1 auto; flex-direction: column; justify-content: flex-start;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 2px 3px; background: transparent;
+    border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
+    text-align: center; line-height: 1.15; }
+  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
+  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
+  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
+  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
+  /* A prompt only image lane leaves the strip holding
+     one group chip plus the no input note, and the
+     note's full row basis starved the chip to its own
+     padding (2px wide), spilling the chip's icon and
+     label off the card's left edge while the note ran
+     over them (Jack, 2026-12-22: "bro still on
+     mobile"; the desktop strip got the same fix in
+     the wide block above). When a note rides the
+     guest strip the row wraps instead: the chip sits
+     at the content inset as a plain chip, icon beside
+     its label, and the note reads on its own line
+     under it, fully inside the card. Lanes with a
+     real tool rail keep the column layout above. */
+  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 10px; }
+  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
+    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
+    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
+  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
+  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; min-height: 0;
+    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; white-space: normal; }
+  .mfx-hero #strip .mf-held { display: none; }
+  .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
+    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
+    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
+    color: #fff; font-size: 1rem; letter-spacing: -.01em; }
+  .mfx-hero #toolbar .pill.model img, .mfx-hero #toolbar .pill.model .symbol { width: 22px; height: 22px; display: block; }
+  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
+  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
+  /* The settings pill's guest home is the tool row
+     (Jack, 2026-12-23, his reference visual: the
+     segmented pill at the row's left, where Start's
+     column was, ahead of Characters, Refs and More;
+     the guestRef pass moves it into the strip). It
+     grows into whatever room the rail's tightened
+     columns leave it and centers against them, with
+     real padding at its edges so its longest values
+     (9:16 | 120s | 1080p) read whole instead of
+     crammed (Jack, 2026-12-23: "these look a little
+     too crammed"). Its old full width row under the
+     model bar is gone from the grid above. */
+  .mfx-hero #strip .pill.settings { flex: 1 1 0; align-self: center; height: 44px;
+    justify-content: flex-start; padding: 0 8px; gap: 0; border-radius: 15px;
+    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
+    color: #fff; font-size: .98rem; }
+  /* The segments size to their contents first and
+     split what is left evenly, so the widest value
+     (1080p) is never the one squeezed, and the
+     dividers between them float at the segments'
+     middle like the desktop ones (Jack, 2026-12-23:
+     the full height lines "dont need to touch and
+     make complete borders from each other"). */
+  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; min-width: 0; font-size: .8rem; }
+  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 18px; background: rgba(255, 255, 255, .13); }
+  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 14px; height: 14px; color: #e6d9ff; }
+  /* The cloud moves down 4 percent of the composer
+     card's width and stays centered under the card
+     (Jack, 2026-12-22): the added term is 4 percent of
+     the card width, the card spanning the viewport less
+     the hero's 4.58vw side padding on each side. The
+     cloud then shrank 14 percent skinnier (Jack,
+     2026-12-22: "Make generate button 14% smaller/
+     skinnier"): left and right inset 7 percent each
+     leave it 86 percent of the card width, height
+     following the artwork's own ratio so the shape
+     does not distort, and the equal insets keep its
+     center on the card's center. The top offset, and
+     with it the 4 percent gap, is unchanged. */
+  .mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
+    background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
+    border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
+    filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
+  .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
+  /* The whole block under the cloud (this Surprise me
+     row, the bot check and the fine print under it)
+     first moved down 15 percent of the hero height as
+     one unit (Jack, 2026-12-22, the circled zone in
+     his screenshot), the move riding in this row's
+     margin top. The stacked 15 percent moves then
+     overshot and spread the lower hero across a tall
+     void (Jack, 2026-12-22: "dint need this much
+     spacing"), so the block's move was halved to
+     7.5 percent of the hero height (8.85svh of the
+     118svh hero). Even halved, a viewport height term
+     keeps growing with the window: on the tall narrow
+     window of his desktop screenshot (Jack, 2026-12-22:
+     "remove these big spaces") each svh margin
+     ballooned to about 128px and the stack stretched
+     across the tall black page again. The height term
+     is gone: the margin is now the cloud's own
+     clearance plus a fixed step at every window
+     height, so the stack hugs the composer and any
+     extra window height falls below the fine print
+     as backdrop. The first term of the margin is the
+     space the cloud itself takes above this row, at
+     its skinnier 86 percent width (291.54 is
+     339 x 0.86); the fixed 40px term leaves about
+     16px of air under the cloud once the cloud's
+     own top offset is counted, the same compact
+     step the rows below use. */
+  .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 40px); }
+  /* The Surprise me and Make a movie pills carry the
+     composer card's own navy, not a black fill (Jack,
+     2026-12-22): the same gradient as the guest card
+     above them, so they read as part of the composer.
+     Border, size and placement are unchanged. */
+  .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
+  /* The gap between the Surprise me row and the bot
+     check was first set to 15 percent of the hero
+     height (Jack, 2026-12-22: "See no spacing between
+     surprise me pill and bot checker by 15%"): a
+     fixed 17.7svh margin replaced the auto margin
+     that let the widget ride up against the pills.
+     That gap overshot with the rest of the stacked
+     15 percent moves (Jack, 2026-12-22: "dint need
+     this much spacing"), so it was halved to
+     7.5 percent of the hero height (8.85svh). The
+     svh term still stretched with the window: on a
+     tall window it alone put about 128px of black
+     above the widget (Jack, 2026-12-22, on his
+     desktop screenshot: "remove these big spaces").
+     The gap is now a fixed 16px, the same compact
+     step the desktop stack uses above the widget,
+     at every window height. The widget itself is
+     untouched, only its place. */
+  .mfx-hero .mfx-botchecks { order: 4; margin-top: 16px; }
+  .mfx-hero #value-strip { order: 5; }
+  .mfx-hero #job-msg { order: 6; }
+}
+@media (max-width: 400px) {
+  .mfx-hero #modes button { font-size: .8rem; padding: 0 4px; gap: 4px; }
+  .mfx-hero #modes button svg { width: 15px; height: 15px; }
+  .mfx-hero #strip .mini { font-size: .74rem; }
+  .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
+}
+@media (max-width: 370px) {
+  /* The smallest phones tighten the tool row one
+     step further (Jack, 2026-12-23, the crammed
+     pill): slightly smaller type in the columns and
+     the pill's segments, so the longest values still
+     read whole with air around them at 360px. The
+     round two gap closing applies here too: the
+     row's gap and the columns' side padding match
+     the wider phones' couple of px. */
+  .mfx-hero #strip { gap: 3px; }
+  .mfx-hero #strip .mini { padding: 5px 2px 3px; font-size: .7rem; }
+  .mfx-hero #strip .pill.settings { padding: 0 7px; }
+  .mfx-hero #strip .pill.settings .seg { gap: 3px; font-size: .76rem; }
+  .mfx-hero #strip .pill.settings .seg svg.ic { width: 13px; height: 13px; }
+}
+
+</style>
+"""
+
 NOT_FOUND_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -49191,6 +50289,7 @@ APP_HTML = (
 <meta name="twitter:description" content="Create AI videos and images in one studio. Choose from 160+ models, pay less than Higgsfield, and start with 5 free clips">
 <meta name="twitter:image" content="https://moonfactory.app/og-card.png">"""
     + _CSS
+    + _COMPOSER_CSS
     + """<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23818cf8' d='M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z'/%3E%3Cpath fill='%23f5d67a' stroke='%23f5d67a' stroke-width='1.6' stroke-linejoin='round' d='M24 18.5L24 27.5L31.5 23Z'/%3E%3C/svg%3E">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#0c0c0f">
@@ -49268,12 +50367,19 @@ APP_HTML = (
   <div id="create-pane">
   <div class="mfx-hero">
     <h1>What will you <em>create?</em></h1>
-    <section class="composer" id="composer" data-testid="composer" aria-label="Create">
+    <!-- Composer skeleton (2026-12-23): the four containers below
+        ship with the exact default state the boot script draws the
+        moment /api/config lands (Video mode, the default model and
+        its settings), so the first paint is the finished composer
+        instead of an empty card flashing while the page loads. The
+        script rebuilds every container on init, so this markup is
+        a stand-in only and carries no state. -->
+      <section class="composer" id="composer" data-testid="composer" aria-label="Create">
       <div id="mainCard">
-        <div class="bar"><div id="modes" role="tablist" aria-label="Create mode"></div><div id="improve"></div></div>
+        <div class="bar"><div id="modes" role="tablist" aria-label="Create mode"><button class="" data-action="mode:0" aria-pressed="true"><svg class="ic i-clap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 18.6-4 1 4-18.7 4zM3 10h18v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM6 5.1 9 8.6m3-4.7L15 7.2"></path></svg>Video</button><button class="" data-action="mode:1" aria-pressed="false"><svg class="ic i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.55"></circle><path d="m4 18 5-4 3 3 5-6 4 5"></path></svg>Image</button><button class="" data-action="mode:2" aria-pressed="false"><svg class="ic i-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"></path></svg>Audio</button><button class="" data-action="mode:3" aria-pressed="false"><svg class="ic i-cube" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.7 20.5 7v10L12 21.3 3.5 17V7z"></path><path d="M3.5 7 12 11.3 20.5 7M12 11.3v10"></path></svg>3D</button></div><div id="improve"><button class="enhance" data-action="enhance" aria-label="Enhance prompt"><svg class="ic i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21H3zM12 8l4 4M6 3v5M3.5 5.5h5M19 14v6M16 17h6M20.5 2v3M19 3.5h3"></path></svg><span>Enhance</span></button><button class="toggle" data-action="assistant" aria-label="Choose enhancement model"><svg class="ic i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6.5 9 5.5 5.5L17.5 9"></path></svg></button></div></div>
         <textarea id="prompt" rows="3" aria-label="Prompt" placeholder="Describe your video\u2026" maxlength="5000"></textarea>
-        <div id="strip"></div>
-        <div class="toolbar" id="toolbar"></div>
+        <div id="strip"><button class="pill settings" data-action="edit" aria-label="Settings 9:16 · 5s · 720p"><span class="seg"><svg class="ic i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.8"></rect></svg><span>9:16</span></span><span class="seg"><svg class="ic i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.8"></circle><path d="M12 7.4V12l3.4 2.1"></path></svg><span>5s</span></span><span class="seg"><svg class="ic i-tune" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"></path><circle cx="10.5" cy="7" r="2.5"></circle><circle cx="14.5" cy="17" r="2.5"></circle></svg><span>720p</span></span></button><button class="mini" data-action="edit:Characters"><svg class="ic i-people" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.4"></circle><path d="M3.2 19.5c.8-3.2 3-4.8 5.8-4.8s5 1.6 5.8 4.8"></path><path d="M15.6 5.6a3.4 3.4 0 0 1 0 6"></path><path d="M17.4 15c2 .6 3.2 2 3.8 4.5"></path></svg>Characters</button><button class="mini" data-action="source:Reference"><svg class="ic i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="8.5" cy="8.5" r="1.55"></circle><path d="m4 18 5-4 3 3 5-6 4 5"></path></svg>Refs</button><button class="mini more" data-action="guestmore"><svg class="ic i-dots" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"></circle><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"></circle><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"></circle></svg>More</button><div class="mf-held" hidden=""><button class="mini" data-action="source:Start"><svg class="ic i-start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5v14" stroke-width="3"></path><path d="m20 6-10 6 10 6z"></path></svg>Start</button><button class="mini" data-action="source:End"><svg class="ic i-end" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 10 6-10 6z"></path><path d="M19 5v14" stroke-width="3"></path></svg>End</button><button class="mini" data-action="source:Audio"><svg class="ic i-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"></path></svg>Audio guide</button><button class="mini" data-action="edit:Motion"><svg class="ic i-motion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"></rect><path d="m16 10 6-3v10l-6-3"></path></svg>Motion</button><button class="mini" data-action="edit:Look"><svg class="ic i-wand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 17 12-12 4 4L7 21H3zM12 8l4 4M6 3v5M3.5 5.5h5M19 14v6M16 17h6M20.5 2v3M19 3.5h3"></path></svg>Look</button><button class="mini" data-action="edit:Sound"><svg class="ic i-audio" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4"></path></svg>Music &amp; speech</button><button class="mini" data-action="soundtrack">Video sound tools</button></div></div>
+        <div class="toolbar" id="toolbar"><button class="pill add" data-action="source" aria-label="Add media"><svg class="ic i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span class="add-label">Add media</span></button><button class="pill model" data-action="model" aria-label="Model Seedance 2.5"><img src="/cinematic/logos/bytedance.svg" alt=""><span>Seedance 2.5</span><svg class="ic i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6.5 9 5.5 5.5L17.5 9"></path></svg></button><button class="primary generate" data-action="generate"><svg class="ic i-stars" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M9.4 3.4c1.5 7.7 2.2 8.4 9.1 9.9-6.9 1.6-7.6 2.4-9.1 10-1.6-7.6-2.2-8.4-9.2-10 7-1.5 7.6-2.2 9.2-9.9ZM18 0c.8 4 1.4 4.9 5.8 5.8-4.4.8-5 1.6-5.8 5.6-.9-4-1.6-4.8-5.7-5.6C16.4 4.9 17.1 4 18 0Z"></path></svg><strong>Generate</strong></button></div>
       </div>
       <div id="editor" hidden></div>
     </section>
@@ -60960,1093 +62066,6 @@ if ('serviceWorker' in navigator) {
 // End of the studio reorganization block.
 </script>
 """ r"""
-<style>
-/* Exact composer (2026-12-19): the approved reference studio.css,
-   ported rule for rule and scoped to the composer wrapper, the
-   sheet and the toast, so production chrome keeps its own styles.
-   Keep this block under 50KB: the split plan lifts exactly one
-   big style sheet and a second one would void it. */
-.mfx-hero, #sheet, #toast {
-  --page: #08080c; --edge: rgba(225,220,255,.125); --tint: #c5b1ff;
-  --text: #faf9ff; --muted: #b4b2bf; --panel: #16161f;
-  --pad: clamp(22px, 5vw, 90px); --sky: clamp(468px, 36vw, 635px);
-}
-.mfx-hero {
-  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
-  color: var(--text); -webkit-font-smoothing: antialiased;
-  display: flex; flex-direction: column; align-items: center;
-  padding: calc(var(--sky) * .36 - 64px) var(--pad) 0;
-  width: auto; box-sizing: border-box;
-  /* Production chrome compensation: the studio <main> pads its column
-     (6px top, clamp(18px,4vw,64px) inline) where the reference page pads
-     nothing, so the hero margins cancel that padding exactly. */
-  margin-top: -6px;
-  margin-inline: calc(-1 * clamp(18px, 4vw, 64px));
-}
-.mfx-hero *, #sheet *, #toast { box-sizing: border-box; }
-.mfx-hero button, .mfx-hero input, .mfx-hero textarea, .mfx-hero select,
-#sheet button, #sheet input, #sheet textarea, #sheet select {
-  font: inherit; letter-spacing: inherit; min-width: 0; color: inherit;
-}
-.mfx-hero button, #sheet button {
-  cursor: pointer; display: inline-flex; align-items: center;
-  justify-content: center; gap: 8px; border: 0; background: none;
-  padding: 0; touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: color .18s, background-color .18s, border-color .18s,
-    box-shadow .18s, transform .18s;
-}
-.mfx-hero button:active, #sheet button:active { transform: scale(.975); }
-.mfx-hero button[disabled], #sheet button[disabled] { opacity: .4; cursor: default; }
-.mfx-hero button svg, .mfx-hero svg.ic, #sheet button svg, #sheet svg.ic { flex: none; display: block; }
-.mfx-hero svg.ic, #sheet svg.ic { width: 1.2em; height: 1.2em; }
-.mfx-hero button:focus-visible, .mfx-hero textarea:focus-visible,
-#sheet button:focus-visible, #sheet input:focus-visible {
-  outline: 2px solid #d3beff; outline-offset: 3px;
-}
-.mfx-hero [hidden], #sheet [hidden] { display: none !important; }
-.mfx-hero h1, .mfx-hero h2, .mfx-hero h3, .mfx-hero p,
-#sheet h2, #sheet p { margin: 0; }
-.mfx-hero h1 {
-  font-size: clamp(2.6rem, 3.9vw, 4rem); line-height: 1.15; font-weight: 400;
-  letter-spacing: -.063em; text-align: center; white-space: nowrap;
-  text-shadow: 0 2px 28px #09051755; color: var(--text);
-}
-.mfx-hero h1 em {
-  font: italic 1.015em/1.15 Lora, Georgia, serif; color: #d1bdff;
-  letter-spacing: -.065em;
-}
-.mfx-hero .composer {
-  width: min(100%, 880px); margin-top: 32px; padding: 17px 20px 20px;
-  background: linear-gradient(125deg, rgba(33,32,45,.96), rgba(18,18,26,.97) 70%);
-  border: 1px solid #e2deff42; border-radius: 26px;
-  box-shadow: 0 18px 56px #03020b60, inset 0 1px 1px #ffffff0a, 0 0 0 4px #d6c6ff0a;
-  backdrop-filter: blur(22px);
-  transition: border-color .25s, box-shadow .25s; text-align: left;
-}
-.mfx-hero .composer:focus-within, .mfx-hero .composer.dragging {
-  border-color: #cdb4ff94; box-shadow: 0 8px 64px #4b248b36, 0 0 0 4px #bea6ff12;
-}
-.mfx-hero #mainCard, .mfx-hero #editor {
-  display: grid; gap: 10px; min-height: 0; grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 40px 79px 44px 47px;
-}
-.mfx-hero #mainCard { grid-template-rows: 40px 73px 42px auto; }
-.mfx-hero #mainCard > *, .mfx-hero #editor > * { min-width: 0; }
-.mfx-hero #editor { grid-template-rows: 36px 40px minmax(0, 1fr) auto 34px; gap: 6px; min-height: 245px; }
-.mfx-hero #editor #values { overflow-y: auto; min-height: 0; }
-.mfx-hero #editor .issues { margin: 0; }
-.mfx-hero #editor .foot { align-self: end; }
-.mfx-hero .bar, .mfx-hero #modes, .mfx-hero #improve, .mfx-hero #strip,
-.mfx-hero #tooltabs, .mfx-hero .pills, .mfx-hero .motionList {
-  display: flex; align-items: center;
-}
-.mfx-hero .bar { justify-content: space-between; gap: 8px; min-width: 0; }
-.mfx-hero #modes {
-  background: #09091260; padding: 3px; border-radius: 14px; gap: 1px;
-  border: 1px solid #ffffff0d;
-}
-.mfx-hero #modes button {
-  font-size: .9rem; color: #bdbcc9; min-height: 34px; padding: 0 14px;
-  border-radius: 11px; gap: 7px;
-}
-.mfx-hero #modes button[aria-pressed="true"] {
-  color: #ede5ff; background: #bda3ff25; box-shadow: inset 0 0 0 1px #dacaff27;
-}
-.mfx-hero #modes button[aria-pressed="true"] svg { color: #c7adff; }
-.mfx-hero #improve { color: #cfcad9; }
-.mfx-hero .enhance {
-  color: #c5c1d0; gap: 7px; padding: 6px 5px; font-size: .88rem;
-  border-radius: 8px; position: static;
-}
-.mfx-hero .enhance i { color: #d3bafa; }
-.mfx-hero .enhance svg.ic { width: 18px; height: 18px; }
-.mfx-hero .enhance:hover, .mfx-hero .extras button:hover { color: white; }
-.mfx-hero .toggle { min-width: 28px; height: 40px; }
-.mfx-hero .toggle svg.ic { width: 15px; height: 15px; }
-.mfx-hero .undo { font-size: .85rem; color: var(--tint); margin-right: 10px; }
-.mfx-hero #prompt {
-  border-radius: 0;
-  width: 100%; min-height: 0; height: 100%; align-self: stretch; resize: none;
-  margin: 0; padding: 7px 5px; outline: 0; background: none; border: none;
-  font-size: 1.14rem; line-height: 1.5; letter-spacing: -.02em;
-  scrollbar-width: thin; max-height: min(36svh, 220px);
-  scrollbar-color: #716b89 transparent; color: var(--text);
-}
-.mfx-hero textarea::placeholder, .mfx-hero input::placeholder { color: #a9a7b7; opacity: 1; }
-.mfx-hero #strip, .mfx-hero #tooltabs, .mfx-hero .pills {
-  gap: 7px; overflow: auto; scrollbar-width: none; min-width: 0; max-width: 100%;
-}
-.mfx-hero #strip {
-  align-self: center;
-  mask-image: linear-gradient(to right, #000 96%, transparent);
-}
-.mfx-hero #tooltabs {
-  mask-image: linear-gradient(to right, #000 96%, transparent);
-  -webkit-mask-image: linear-gradient(to right, #000 96%, transparent);
-}
-.mfx-hero .mini {
-  flex: none; min-height: 36px; background: #fff1; border: 1px solid var(--edge);
-  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7;
-  font-size: .89rem; white-space: nowrap;
-}
-.mfx-hero #strip .mini { background: #ffffff05; border-color: #ffffff14; }
-.mfx-hero #strip .mini:hover, .mfx-hero .mini:hover { background: #cfc2ff14; }
-.mfx-hero #strip .mini.filled, .mfx-hero .mini[aria-pressed="true"],
-.mfx-hero #strip .mini.task {
-  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
-}
-.mfx-hero #strip .mini svg { color: #c8bfdc; }
-.mfx-hero #strip .mini.note {
-  background: transparent; border-color: transparent; color: #a9a7b7;
-  cursor: default; display: inline-flex; align-items: center;
-}
-.mfx-hero .mini .ic { width: 17px; height: 17px; }
-.mfx-hero .thumb { width: 26px; height: 26px; object-fit: cover; border-radius: 7px; }
-.mfx-hero #toolbar {
-  display: flex; align-items: center; gap: 9px; border-top: 1px solid #ffffff0e;
-  padding-top: 12px; height: auto; min-height: 60px; align-self: end; margin-top: 10px;
-}
-.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; }
-.mfx-hero .pill {
-  font-size: .92rem; height: 44px; border-radius: 14px; padding: 0 15px; gap: 10px;
-  background: #ffffff0d; border: 1px solid #ffffff11; white-space: nowrap;
-  letter-spacing: -.02em; position: relative;
-}
-.mfx-hero .pill:hover { background-color: #ffffff17; }
-.mfx-hero .pill.add { padding: 0; width: 43px; border-radius: 50%; }
-.mfx-hero .pill.add .ic { width: 22px; height: 22px; }
-.mfx-hero .pill .i-down { opacity: .72; width: 15px; height: 15px; }
-.mfx-hero .pill.model, .mfx-hero .pill.settings { min-width: 0; }
-.mfx-hero .pill.model img { width: 21px; height: 21px; flex: none; display: block; }
-.mfx-hero .pill.model svg.symbol, .mfx-hero .symbol { display: block; width: 21px; height: 21px; flex: none; }
-.mfx-hero .pill.settings { gap: 9px; flex-shrink: .65; }
-.mfx-hero .pill.settings .ic { width: 17px; height: 17px; }
-.mfx-hero .pill > span, .mfx-hero .ellipsis {
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.mfx-hero .dot {
-  width: 6px; height: 6px; background: #c9aeff; border-radius: 50%;
-  position: absolute; top: 5px; right: 6px;
-}
-.mfx-hero .primary {
-  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
-  padding: 0 23px; gap: 10px; border-radius: 14px;
-  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
-  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
-  letter-spacing: -.025em; white-space: nowrap;
-}
-.mfx-hero .primary .ic { width: 20px; height: 20px; }
-.mfx-hero .primary:hover { box-shadow: 0 1px 26px #bf9bff50, inset 0 1px 1px #ffffffcc; filter: brightness(1.06); }
-.mfx-hero .generate { margin-left: auto; min-width: 148px; }
-/* Generate wears a cloud on this surface (Jack, 2026-12-22,
-   third pass): the silhouette is Jack's own uploaded cloud,
-   traced from his image (puffy lobes all around, a rounded
-   lobe dipping at the bottom, no flat base), viewBox
-   264x177 (aspect 1.49). The button box keeps that aspect
-   (aspect-ratio plus a taller min-height), so the shape is
-   never stretched into a wide smear; on narrow screens the
-   background is sized by height instead, so the cloud keeps
-   its outline inside the full width row. The label sits in
-   the cloud's body, the hover filter and the disabled fade
-   act on the whole button so the states cover the
-   silhouette, and the glow is a drop-shadow filter so it
-   follows the outline instead of the box. Fourth pass
-   (Jack, 2026-12-22): the third pass box (188x126) dwarfed
-   the label, with the lobes towering over it and a large
-   empty gap between the cloud border and the text. The box
-   is tightened to hug the content (min-width 148px, about
-   99px tall at the silhouette's aspect) and the padding is
-   balanced on all sides, so the sparkle and label sit
-   centered in the cloud's visual body with the empty space
-   between border and text minimized. */
-.mfx-hero .primary.generate{color:#160e2b;
-  background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27264%27%20height%3D%27177%27%20viewBox%3D%270%200%20264%20177%27%20preserveAspectRatio%3D%27none%27%3E%3Cdefs%3E%3ClinearGradient%20id%3D%27g%27%20x1%3D%270%27%20y1%3D%270%27%20x2%3D%271%27%20y2%3D%270.3%27%3E%3Cstop%20offset%3D%270.02%27%20stop-color%3D%27%23d6c6ff%27%2F%3E%3Cstop%20offset%3D%270.97%27%20stop-color%3D%27%23b89dff%27%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Cpath%20fill%3D%27url%28%23g%29%27%20d%3D%27M129.1%202.3%20L132.4%202.1%20L135.7%202.2%20L138.9%202.5%20L142.2%203.1%20L145.5%204.0%20L148.8%205.1%20L152.0%206.6%20L155.3%208.4%20L158.6%2010.7%20L161.7%2013.3%20L164.6%2016.4%20L167.2%2019.6%20L169.4%2022.8%20L171.6%2025.6%20L174.0%2027.3%20L177.0%2027.5%20L180.2%2027.2%20L183.5%2027.0%20L186.8%2027.1%20L190.1%2027.7%20L193.3%2028.6%20L196.6%2030.0%20L199.8%2031.9%20L203.0%2034.3%20L205.8%2037.1%20L208.4%2039.7%20L211.1%2041.0%20L214.2%2041.2%20L217.4%2041.0%20L220.7%2041.1%20L224.0%2041.5%20L227.3%2042.1%20L230.5%2042.9%20L233.8%2043.9%20L237.1%2045.2%20L240.3%2046.9%20L243.6%2048.9%20L246.8%2051.5%20L249.9%2054.4%20L252.7%2057.6%20L255.0%2060.9%20L256.8%2064.1%20L258.2%2067.4%20L259.4%2070.7%20L260.2%2073.9%20L260.8%2077.2%20L261.2%2080.5%20L261.3%2083.8%20L261.2%2087.0%20L260.8%2090.3%20L260.2%2093.6%20L259.4%2096.8%20L258.2%20100.1%20L256.8%20103.4%20L254.9%20106.7%20L252.7%20109.9%20L249.9%20113.1%20L246.8%20116.0%20L243.6%20118.5%20L240.3%20120.5%20L237.1%20122.2%20L233.8%20123.6%20L230.5%20124.6%20L227.3%20125.4%20L224.0%20126.0%20L220.7%20126.4%20L217.4%20126.6%20L214.3%20126.9%20L211.4%20127.8%20L209.1%20129.9%20L207.0%20132.8%20L204.7%20136.1%20L202.0%20139.2%20L199.0%20141.9%20L195.8%20144.2%20L192.5%20146.0%20L189.2%20147.5%20L186.0%20148.6%20L182.7%20149.3%20L179.4%20149.8%20L176.2%20149.9%20L172.9%20149.7%20L169.6%20149.1%20L166.3%20148.3%20L163.1%20147.1%20L159.8%20145.5%20L156.6%20143.7%20L153.7%20142.8%20L151.6%20143.8%20L150.2%20146.4%20L148.8%20149.6%20L147.1%20152.8%20L145.1%20156.1%20L142.6%20159.4%20L139.7%20162.5%20L136.5%20165.3%20L133.2%20167.6%20L130.0%20169.5%20L126.7%20171.0%20L123.4%20172.2%20L120.1%20173.2%20L116.9%20173.8%20L113.6%20174.2%20L110.3%20174.4%20L107.1%20174.4%20L103.8%20174.1%20L100.5%20173.5%20L97.3%20172.6%20L94.0%20171.4%20L90.7%20170.0%20L87.4%20168.1%20L84.2%20165.8%20L81.0%20163.1%20L78.1%20160.1%20L75.6%20156.9%20L73.4%20153.7%20L71.4%20150.9%20L69.0%20149.3%20L66.1%20149.2%20L62.9%20149.6%20L59.6%20149.9%20L56.4%20149.7%20L53.1%20149.2%20L49.8%20148.2%20L46.6%20146.9%20L43.4%20145.0%20L40.3%20142.7%20L37.6%20140.0%20L35.3%20136.9%20L33.5%20133.6%20L31.9%20130.5%20L30.1%20128.0%20L27.6%20126.5%20L24.5%20125.7%20L21.2%20124.8%20L17.9%20123.4%20L14.7%20121.6%20L11.6%20119.2%20L8.8%20116.3%20L6.5%20113.2%20L4.8%20109.9%20L3.6%20106.7%20L2.8%20103.4%20L2.4%20100.1%20L2.3%2096.8%20L2.6%2093.6%20L3.2%2090.3%20L4.3%2087.0%20L5.9%2083.8%20L8.1%2080.5%20L10.8%2077.5%20L13.9%2075.0%20L17.1%2073.1%20L20.4%2071.7%20L23.7%2070.6%20L26.7%2069.8%20L29.1%2068.4%20L30.1%2066.0%20L30.5%2062.9%20L30.7%2059.6%20L31.2%2056.4%20L32.0%2053.1%20L33.2%2049.8%20L34.6%2046.6%20L36.5%2043.3%20L38.8%2040.1%20L41.5%2037.0%20L44.6%2034.3%20L47.8%2032.0%20L51.1%2030.2%20L54.3%2028.8%20L57.6%2027.7%20L60.9%2027.1%20L64.1%2026.7%20L67.4%2026.7%20L70.7%2027.0%20L73.9%2027.6%20L77.2%2028.6%20L80.5%2030.0%20L83.8%2031.6%20L86.9%2033.3%20L89.7%2033.9%20L91.6%2032.5%20L93.0%2029.7%20L94.4%2026.5%20L96.1%2023.3%20L98.2%2020.0%20L100.8%2016.8%20L103.8%2013.7%20L107.1%2010.9%20L110.3%208.6%20L113.6%206.8%20L116.9%205.3%20L120.1%204.1%20L123.4%203.2%20L126.7%202.6%20Z%27%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
-  border:0;border-radius:0;padding:10px 20px;
-  aspect-ratio:264/177;min-height:92px;
-  box-shadow:none;filter:drop-shadow(0 4px 16px rgba(152,117,255,.30))}
-.mfx-hero .primary.generate:hover{
-  box-shadow:none;
-  filter:brightness(1.06) drop-shadow(0 4px 22px rgba(191,155,255,.45))}
-.mfx-hero .primary.generate:disabled{opacity:.45;cursor:default;box-shadow:none;filter:none}
-.mfx-hero .extras {
-  display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 14px;
-}
-.mfx-hero .extras button { min-height: 42px; font-size: .9rem; color: #c6c3d0; padding: 0 4px; }
-.mfx-hero .extras svg { width: 18px; height: 18px; }
-.mfx-hero .line { height: 15px; border-left: 1px solid #ffffff28; }
-.mfx-hero #editor .bar button { font-size: .93rem; min-height: 38px; flex: none; }
-.mfx-hero #editor .bar strong {
-  font-size: .97rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.mfx-hero #editor .foot { color: #bab5cf; font-size: .9rem; align-self: end; }
-.mfx-hero #editor .accent { color: var(--tint); }
-.mfx-hero #values {
-  display: grid; align-content: safe center; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px 12px; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: #474553 transparent;
-}
-.mfx-hero .unit .fhint {
-  margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.35;
-}
-.mfx-hero #values:has(>:only-child) { grid-template-columns: 1fr; }
-.mfx-hero #values:has(>:nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
-.mfx-hero #values:has(>:nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.mfx-hero #values .unit:only-child { grid-column: 1 / -1; }
-.mfx-hero .unit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.mfx-hero .unit > span {
-  color: #c3bfce; font-size: .875rem; overflow: hidden; white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button {
-  height: 44px; min-height: 0; padding: 0 10px;
-}
-.mfx-hero #values .fixedval {
-  height: 44px; display: flex; align-items: center; padding: 0 10px;
-  border: 1px solid var(--edge); border-radius: 13px; background: #0d0d15;
-  color: #c3bfce; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.mfx-hero #values button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mfx-hero #editor [type="range"] { height: 20px; min-height: 18px; padding: 0; cursor: pointer; }
-.mfx-hero #editor .unit .group { gap: 4px; display: flex; align-items: center; }
-.mfx-hero #values .charunit { grid-column: 1 / -1; }
-.mfx-hero #values .charpanel button {
-  height: auto; white-space: normal; overflow: visible; text-overflow: clip;
-}
-.mfx-hero #values .charpanel .charx, .mfx-hero #values .charpanel .charplus {
-  padding: 0; flex: none;
-}
-.mfx-hero #values .charpanel .charx { width: 26px; height: 26px; }
-.mfx-hero #values .charpanel .charplus { width: 28px; height: 28px; }
-.mfx-hero #values .charpanel .charfield,
-.mfx-hero #values .charpanel .charsearch {
-  height: auto; width: 100%; min-width: 0; padding: 11px 14px;
-  border: 1px solid var(--line-strong); border-radius: 13px;
-  background: #0d0d15; color: inherit; font-size: 1rem;
-}
-.mfx-hero #values .charpanel textarea.charfield { resize: vertical; }
-.mfx-hero #values .charpanel .charuse { padding: 10px 18px; }
-/* The panel's own button shapes (Jack, 2026-12-22):
-   the global .mfx-hero button reset (border: 0,
-   background: none, color: inherit) outranks the
-   panel's class rules, so the dashed Add another and
-   Upload areas, the lavender Create and Use buttons
-   and the round card buttons all rendered bare.
-   Restore the mockup's shapes here, where the
-   specificity wins. The borders inside the Create a
-   character form are part of the design; the section
-   divider lines Jack refused stay out. */
-.mfx-hero #values .charpanel .charadd,
-.mfx-hero #values .charpanel .charupload {
-  border: 1.5px dashed rgba(197,177,255,.55);
-  background: rgba(197,177,255,.05); color: #e6e0ff;
-}
-.mfx-hero #values .charpanel .charcreate,
-.mfx-hero #values .charpanel .charuse,
-.mfx-hero #values .charpanel .charplus {
-  background: linear-gradient(105deg,#d6c6ff,#b89dff); color: #160e2b;
-}
-.mfx-hero #values .charpanel .charx {
-  background: rgba(8,6,16,.62); color: #fff;
-}
-/* Clean panel scrolling (Jack, 2026-12-22): the
-   section heads stick to the top of the values
-   scroller instead of sliding half cut under its
-   edge, on the panel surface color so cards pass
-   under them cleanly, and the scroller keeps a
-   scroll padding so a heading scrolled into view
-   never parks underneath a stuck one. */
-.mfx-hero #values .charpanel .charhead {
-  position: sticky; top: 0; z-index: 3;
-  background: var(--card); padding: 4px 0 6px;
-}
-.mfx-hero #values:has(.charpanel) { scroll-padding-top: 42px; }
-/* Smooth panel scrolling (Jack, 2026-12-22): the
-   values scroller is a center-aligned grid with the
-   browser's scroll anchoring left on, and in a real
-   browser an animated scroll toward the create form
-   overshot to the bottom and snapped back — the
-   anchor kept re-solving the scroll position against
-   the centered grid origin while the section heads
-   stuck and unstuck. While the panel is open, the
-   scroller lays its one item out from the top like a
-   plain scroll box and anchoring is off, so the
-   scroll position moves only when the user moves it
-   and a stepped scroll lands exactly where it was
-   left. The card photos already sit in aspect-ratio
-   boxes, so nothing grows as they load. */
-.mfx-hero #values:has(.charpanel) {
-  align-content: start; overflow-anchor: none;
-}
-.mfx-hero #editor .unit .group button { min-width: 0; flex: 1; padding-inline: 4px; }
-.mfx-hero #editor .unit:has(.timing) { padding-bottom: 7px; }
-.mfx-hero .timing { position: relative; }
-.mfx-hero .timing input { position: absolute; left: 0; top: 33px; width: 100%; }
-.mfx-hero input:not([type="range"]), .mfx-hero select,
-#sheet input:not([type="range"]), #sheet select, #sheet .inputarea {
-  width: 100%; min-width: 0; border: 1px solid var(--edge); border-radius: 13px;
-  color: inherit; background: #0d0d15; padding: 11px 14px; font-size: 1rem;
-}
-.mfx-hero select, #sheet select, .mfx-hero #values select {
-  appearance: none;
-  background: #0d0d15 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='9'%3E%3Cpath d='M1 1L6 6L11 1' fill='none' stroke='%23cfc7e5' stroke-width='1.5'/%3E%3C/svg%3E") right 12px center no-repeat;
-  padding-right: 29px; text-overflow: ellipsis;
-}
-.mfx-hero .secondary, #sheet .secondary {
-  border-radius: 12px; border: 1px solid var(--edge); font-size: .94rem;
-  min-height: 42px; padding: 0 16px; background: none; color: var(--text);
-}
-.mfx-hero .secondary:hover, #sheet .secondary:hover { background-color: #ffffff17; }
-#sheet .primary {
-  font-size: .98rem; color: #160e2b; font-weight: 700; min-height: 47px;
-  padding: 0 23px; gap: 10px; border-radius: 14px;
-  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
-  box-shadow: inset 0 1px 1px #ffffff65, 0 3px 20px #9875ff18;
-  letter-spacing: -.025em; white-space: nowrap;
-}
-#sheet .primary:hover { filter: brightness(1.06); }
-.mfx-botchecks { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
-.mfx-status { text-align: center; color: #b4b2bf; min-height: 1.2em; margin-top: 10px; }
-
-/* Sheet (the reference dialog), scoped to #sheet. */
-#sheet {
-  width: min(480px, calc(100vw - 32px)); max-width: none;
-  max-height: min(90dvh, 890px); padding: 0; background: #181820;
-  box-shadow: 0 20px 100px #0009; color: var(--text);
-  border: 1px solid #ffffff24; border-radius: 24px;
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-  scrollbar-color: #474553 transparent;
-  font: 1rem/1.45 DM, Arial, sans-serif; letter-spacing: -.015em;
-}
-#sheet::backdrop { background: #04030bc2; backdrop-filter: blur(6px); }
-#sheet[open] { animation: mfxshow .19s ease-out; }
-@keyframes mfxshow { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-#sheet .sheethead {
-  position: sticky; top: 0; z-index: 2; background: #181820; display: flex;
-  align-items: center; justify-content: space-between; gap: 15px;
-  padding: 20px 23px 17px;
-}
-#sheet .sheethead h2 { font-size: 1.36rem; letter-spacing: -.045em; line-height: 1.2; }
-/* Picker sheets use the plain sheet layout (restored
-   2026-12-20): the dialog is a block box whose whole
-   body scrolls under the sticky title head, exactly as
-   shipped on 2026-12-19. The QA audit L8 flex pinning
-   (a flex column chain of flex:1 / min-height:0 wrappers
-   around an overflow:auto #results) was removed the next
-   day: on real iOS Safari the results content then
-   contributes nothing to the dialog's height, so the
-   sheet collapsed to its title bar with the search,
-   filters and model rows cut off below it. A working
-   sheet beats a pinned search row. */
-/* QA audit L9 (2026-12-19): filter chips are full-size
-   touch targets, and the selected one is unmistakable —
-   a filled lavender pill, not a one-pixel outline. */
-#sheet .pills button {
-  min-height: 44px; padding: 10px 15px; border-radius: 999px;
-  border: 1px solid var(--edge); background: #ffffff09;
-  color: var(--text); font-size: .9rem; white-space: nowrap;
-}
-#sheet .pills button[aria-pressed="true"] {
-  background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%);
-  border-color: transparent; color: #160e2b; font-weight: 700;
-}
-#sheet .round {
-  border-radius: 50%; width: 36px; height: 36px; flex: none;
-  background: #ffffff0b; position: relative;
-}
-#sheet .round:after { content: ""; position: absolute; inset: -4px; }
-#sheetBody { padding: 0 23px 24px; }
-#sheet .stack { display: flex; flex-direction: column; gap: 16px; }
-#sheet .stack p, #sheet .note { color: var(--muted); font-size: .94rem; line-height: 1.5; overflow-wrap: anywhere; }
-#sheet .stack .copy { font-size: 1rem; color: #e2dfeb; }
-#sheet .stack .hint { font-size: .85rem; }
-#sheet .group { display: flex; align-items: center; gap: 9px; }
-#sheet .split { justify-content: space-between; }
-/* Picker rows are compact YouArt rows (Jack, 2026-12-19):
-   logo left, name on one line, check at the right edge,
-   nothing else. flex-direction and margin-top are declared
-   here because the production sheet's generic .row rule
-   (flex-direction: column under 700px, margin-top 16px)
-   otherwise leaks into the sheet and stacks each row into
-   a giant centered card. */
-#sheet .row {
-  min-height: 48px; width: 100%; border: 1px solid var(--edge); border-radius: 14px;
-  display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px;
-  margin-top: 0; padding: 10px 14px; background: #ffffff04; text-align: left; color: var(--text);
-}
-#sheet .row:hover { background: #cfc2ff14; }
-#sheet .row .grow { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#sheet .row .symbol { width: 24px; height: 24px; margin: 0; }
-#sheet .row .logo { width: 24px; height: 24px; margin: 0; flex: none; }
-#sheet .row[aria-pressed="true"] { border-color: #c9b8ff8c; background-color: #b490ff14; }
-#sheet .row[aria-pressed="true"] > .ic, #sheet .accent { color: var(--tint); }
-/* Price tier separators in the pickers (Jack, 2026-12-19):
-   a slim muted group label with a hairline, never a row. */
-#sheet .tierhead {
-  color: var(--muted); font-size: .8rem; font-weight: 600;
-  letter-spacing: .07em; padding: 18px 4px 8px;
-  border-top: 1px solid var(--edge); margin-top: 14px;
-}
-#sheet .tierhead:first-child { border-top: none; margin-top: 0; padding-top: 2px; }
-#sheet .pills { display: flex; align-items: center; gap: 7px; overflow: auto; scrollbar-width: none; }
-#sheet .chip {
-  border-radius: 7px; color: #dccbff; background: #b293ff1a;
-  font-size: .82rem; padding: 4px 7px;
-}
-#sheet .key {
-  display: flex; gap: 12px; justify-content: space-between;
-  border-bottom: 1px solid var(--edge); padding: 8px 0; font-size: .95rem;
-}
-#sheet .key b { max-width: 70%; overflow-wrap: anywhere; text-align: right; }
-#sheet .key span { color: var(--muted); }
-#sheet .detail {
-  display: flex; justify-content: space-between; gap: 10px;
-  border-bottom: 1px solid var(--edge); padding: 12px 1px; align-items: center;
-  font-size: .95rem;
-}
-#sheet .detail span:first-child { color: var(--muted); }
-#sheet .notice { color: var(--muted); font-size: .94rem; line-height: 1.5; }
-#sheet .alert { font-size: .9rem; color: #ffbcb4; }
-#sheet .preview { width: 100%; border-radius: 15px; }
-#sheet audio, #sheet video { width: 100%; }
-#sheet .inputarea { resize: vertical; min-height: 105px; }
-#sheet .motionList { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-#sheet .motionList button {
-  flex: none; min-height: 36px; background: #ffffff05; border: 1px solid #ffffff14;
-  padding: 0 12px; gap: 7px; border-radius: 11px; color: #dad7e7; font-size: .89rem;
-}
-#sheet .motionList button[aria-pressed="true"] {
-  color: #ded1ff; background: #b893ff1f; border-color: #c6aeff55;
-}
-#sheet #results .row .logo { width: 24px; height: 24px; }
-#sheet .issue { display: block; color: #ffbcb4; font-size: .9rem; }
-#toast {
-  position: fixed; z-index: 120; bottom: 30px; left: 50%; transform: translateX(-50%);
-  width: max-content; max-width: 92%; background: #332f46; color: #f9f6ff;
-  border: 1px solid #ffffff20; box-shadow: 0 6px 40px #0007; font-size: .94rem;
-  border-radius: 14px; padding: 12px 20px; text-align: center; pointer-events: none;
-  font-family: DM, Arial, sans-serif; letter-spacing: -.015em;
-}
-#toast[hidden] { display: none !important; }
-
-/* Desktop reorganization (Jack, 2026-12-22: "reorganize
-   the desktop composer to match mobile functionality and
-   look but keep desktops current colors"). At desktop
-   widths the card takes the phone reference's own rows:
-   the mode track full width on its own row (its desktop
-   colors unchanged), the prompt, a plain text actions row
-   (Add media at the left, Enhance at the right, no filled
-   chips), a divider, the tool row as five icon over label
-   columns with the rest of the rail held under More, the
-   model bar and the settings bar side by side on one row
-   (Jack's follow up the same night: "lets make these
-   side by side rather than 2 different bars/pills"), and
-   the Generate cloud hanging beneath the card (Jack's
-   next follow up the same night: "on desktop, generate
-   button moves beneath composer not inside composer"),
-   still Jack's uploaded silhouette in the desktop
-   lavender gradient. On the shared row the model bar takes the
-   larger share in a 5fr track with the full name always
-   shown, and the settings pill takes a 3fr track, wide
-   enough for its divided segments to sit unclipped; both
-   tracks are minmax(0, ...) so the row can compress
-   without either bar overflowing. The bar and toolbar wrappers
-   dissolve (display: contents) so their controls take
-   direct places in the card grid; every control keeps
-   its own behavior, and the phone scopes (the guest block
-   below and the signed in phone rules) are untouched. */
-@media (min-width: 741px) {
-  /* The composer's bottom block (Jack, 2026-12-23, his
-     reference visual, superseding the stacked bars of
-     the same morning): the settings pill rides at the
-     left of the tool row (the guestRef pass moves it
-     into the strip, ahead of the Characters and Refs
-     columns, with Start, End and Motion under More),
-     the model bar sits beneath the tool row in the left
-     column, and the Generate button sits in the right
-     column centered against the model bar (his words,
-     on the signed in phone screenshot: the cloud
-     sitting alone under the bars "looks lonely"; "The
-     Generate button is moved and centered to the right
-     of Seedance 2.5 (the Model button)"). The model
-     bar takes the left track's width and the right
-     track takes the cloud's own width. */
-  .mfx-hero #mainCard { grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: 40px 73px 36px auto auto; gap: 10px 8px; }
-  .mfx-hero #mainCard > .bar { display: contents; }
-  .mfx-hero #toolbar { display: contents; }
-  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; }
-  .mfx-hero #modes button { flex: 1 1 0; justify-content: center; }
-  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
-  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
-    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
-    background: transparent; color: #c5c1d0; font-size: .98rem; font-weight: 600; gap: 7px; }
-  .mfx-hero #toolbar .pill.add:hover { background: transparent; color: #fff; }
-  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
-  .mfx-hero #improve { grid-column: 2 / -1; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
-  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
-    justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
-    border-top: 1px solid #ffffff0e; padding-top: 10px;
-    mask-image: none; -webkit-mask-image: none; }
-  .mfx-hero #strip .mini { flex: .5 1 0; flex-direction: column; justify-content: flex-start;
-    align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
-    border: 0; border-radius: 12px; color: #dad7e7; font-size: .85rem; white-space: normal;
-    text-align: center; line-height: 1.15; }
-  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #c8bfdc; }
-  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
-  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: #b893ff1f; color: #ded1ff; }
-  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #a9a7b7; font-size: .85rem; }
-  /* A prompt only image lane leaves the strip holding
-     one group chip plus the no input note, and the
-     note's full row basis starved the chip to its own
-     padding (2px wide), spilling the chip's icon and
-     label off the card's left edge while the note
-     floated center (Jack, 2026-12-22: "the output
-     setting in the image composer is glitching / not
-     spaced right"). When a note rides the strip the
-     row packs left instead: the chip sits at the
-     content inset as a plain chip, icon beside its
-     label, and the note reads beside it. Lanes with
-     a real tool rail keep the column layout above. */
-  .mfx-hero #strip:has(> .mini.note) { justify-content: flex-start; align-items: center; gap: 10px; }
-  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
-    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
-    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
-  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
-  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 0 1 auto; min-height: 0;
-    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; }
-  .mfx-hero #strip .mf-held { display: none; }
-  .mfx-hero #toolbar .pill.model { grid-column: 1; grid-row: 5; width: 100%; height: 52px;
-    align-self: center;
-    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
-    font-size: 1rem; letter-spacing: -.01em; }
-  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
-  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
-  /* The settings pill's desktop home is the tool row
-     now (the guestRef pass moves it into the strip):
-     it takes the row's largest share, at the bars' own
-     height, its three segments dividing it evenly.
-     The rail's columns ride on a tightened share so
-     the pill keeps the room its longest values need
-     (Jack, 2026-12-23: "closing some space between
-     Characters, Refs, and More would create more
-     space for this"). Round two the same morning:
-     still crammed, so the columns' share tightens
-     again (.8 to .5) and the pill's grows (2.9 to
-     3.4), closing the visible air between the pill
-     and Characters and between the columns
-     themselves (Jack, 2026-12-23: "remove more space
-     between the 9:16 | 120s | 1080p pill and
-     Characters. As well as the space between
-     Characters and Refs and Refs and ... More"). */
-  .mfx-hero #strip .pill.settings { flex: 3.4 1 0; height: 52px;
-    justify-content: flex-start; padding: 0 8px; border-radius: 15px;
-    font-size: .98rem; }
-  .mfx-hero #strip .pill.settings:has(.seg) { gap: 0; padding: 0 8px; }
-  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
-  /* The dividers between the segments are short
-     strokes floating at the segments' middle, not
-     full height borders (Jack, 2026-12-23: "the lines
-     on the 9:16 | 5s | 720p button dont need to touch
-     and make complete borders from each other"): each
-     one stands clear of the pill's top and bottom
-     edges, about the height of the icons beside it. */
-  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 20px; background: #ffffff14; }
-  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #c8bfdc; }
-  /* The Generate button sits in the bottom block's
-     right column (Jack, 2026-12-23, the arrangement
-     above): centered against the model bar, at the
-     cloud's own desktop size from the base rule (its
-     148px minimum width and 92px minimum height under
-     the native 264/177 aspect), so the silhouette
-     keeps its shape and the sparkle and the Generate
-     word sit in its body. The button stays inside
-     #mainCard's subtree, so the settings editor
-     opening (which hides the main card) still takes
-     the button with it and the two never collide. */
-  .mfx-hero .composer { position: relative; }
-  .mfx-hero #toolbar .primary.generate { grid-column: 2; grid-row: 5;
-    position: relative; align-self: center; justify-self: end; z-index: 5;
-    margin: 0; padding: 10px 20px; }
-  /* Desktop bot check spacing (Jack, 2026-12-22,
-     correcting his own 15 percent ask the same night:
-     "dint need this much spacing where it's black"):
-     a 15 percent of viewport height margin left a
-     giant empty black stretch under the card, so the
-     under composer stack stays a compact group on
-     desktop instead, a modest 16px of air above the
-     widget, even with the gaps around the extras row
-     and the fine print below it. Placement only: the
-     widget still renders and works, and the extras
-     row and the fine print keep their order. With the
-     Generate button back inside the card (2026-12-23)
-     nothing hangs between the card and this stack in
-     any state, so the plain 16px stands throughout. */
-  .mfx-hero .mfx-botchecks { margin-top: 16px; }
-}
-
-/* Reference responsive rules for the composer and sheet. */
-@media (max-width: 1100px) {
-  .mfx-hero .pill { padding: 0 12px; }
-  .mfx-hero .primary.generate { padding: 9px 15px; }
-}
-@media (max-width: 920px) {
-  .mfx-hero .pill { gap: 7px; }
-}
-@media (max-width: 800px) {
-  .mfx-hero { --pad: 4vw; }
-  .mfx-hero .pill { font-size: .9rem; }
-  .mfx-hero .extras { margin-top: 10px; }
-}
-@media (max-width: 850px) and (min-width: 741px) {
-  .mfx-hero .pill { padding: 0 10px; }
-  .mfx-hero .generate { min-width: 135px; }
-}
-@media (max-width: 740px) {
-  .mfx-hero { margin-top: -20px; }
-  .mfx-hero { --sky: clamp(365px, 101vw, 505px); --pad: clamp(14px, 4.58vw, 24px);
-    padding-top: calc(var(--sky) * .3 - 42px); }
-  .mfx-hero h1 { font-size: clamp(1.65rem, 7.95vw, 2.75rem); letter-spacing: -.065em; }
-  .mfx-hero .composer { margin-top: 22px; border-radius: 22px; padding: 12px; }
-  .mfx-hero #prompt { font-size: 1.055rem; min-height: 71px; line-height: 1.4; padding-right: 0; }
-  .mfx-hero .enhance { width: 34px; height: 34px; flex: none; margin: -3px 0 0 0; }
-  .mfx-hero .enhance svg.ic { width: 20px; height: 20px; }
-  .mfx-hero .enhance span { display: none; }
-  /* The phone composer is one design for signed in and
-     signed out alike (Jack, 2026-12-23: "The signed in
-     vs signed out composers should look the same to
-     this one not different versions like they are
-     now"): the reference layout block further down,
-     which used to scope to the signed out phone only,
-     now styles every phone view, and the pill sizing
-     here is the shared base it builds on. */
-  .mfx-hero #toolbar .pill { gap: 5px; font-size: .86rem; padding: 0 7px; height: 44px; }
-  .mfx-hero .pill.model img { width: 16px; height: 16px; }
-  .mfx-hero #improve button { margin: 0; min-width: 21px; }
-  .mfx-hero .pill { font-size: .895rem; height: 42px; padding: 0 8px; border-radius: 12px; gap: 7px; }
-  .mfx-hero .pill.add { width: 42px; }
-  .mfx-hero .pill.settings { gap: 8px; }
-  .mfx-hero .pill.settings .ic { width: 16px; height: 16px; }
-  .mfx-hero .pill.model { letter-spacing: -.035em; }
-  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 18px; height: 18px; }
-  .mfx-hero .extras { margin-top: 8px; gap: 15px; }
-  .mfx-hero .extras button { font-size: .88rem; min-height: 44px; gap: 7px; }
-  .mfx-hero #mainCard, .mfx-hero #editor {
-    min-height: 0; grid-template-rows: 39px 73px 42px auto; gap: 8px;
-  }
-  .mfx-hero #editor { grid-template-rows: 38px 40px minmax(0, 1fr) auto 36px; height: auto; min-height: 284px; max-height: min(82svh, 600px); gap: 4px; }
-  .mfx-hero #values, .mfx-hero #values:has(>:nth-child(3):last-child) {
-    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 9px;
-  }
-  .mfx-hero #values input, .mfx-hero #values select, .mfx-hero #values button { height: 42px; }
-  .mfx-hero #strip { gap: 5px; }
-  .mfx-hero #strip .mini { font-size: .83rem; gap: 4px; padding: 0 9px; }
-  /* A prompt only image lane leaves the strip holding
-     one group chip plus the no input note. The chip
-     keeps its natural width on this rail, but the
-     note's nowrap width ran past the strip's right
-     edge and the card clipped its tail (the guest
-     strip above starved the chip itself; Jack,
-     2026-12-22). When a note rides the strip the row
-     wraps and the note takes its own full line under
-     the chip, readable end to end. */
-  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; }
-  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; white-space: normal; }
-  .mfx-hero #modes button { font-size: .86rem; padding: 0 12px; }
-  .mfx-hero #modes button svg { display: none; }
-  .mfx-hero #editor .bar { font-size: .9rem; }
-  .mfx-hero #editor .foot { font-size: .79rem; }
-  #sheet { margin: auto 0 0; width: 100%; max-height: 91dvh; border-radius: 23px 23px 0 0; border-bottom: none; padding-bottom: env(safe-area-inset-bottom); }
-  #sheet .sheethead { padding: 19px 18px 15px; }
-  #sheetBody { padding: 0 18px 19px; }
-  #toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
-}
-@media (max-width: 510px) {
-  .mfx-hero .pill { padding: 0 5px; }
-}
-@media (max-width: 410px) {
-  .mfx-hero .pill.model .i-down { display: none; }
-  .mfx-hero .pill.settings { gap: 6px; }
-}
-@media (max-width: 390px) {
-  .mfx-hero .composer { padding: 12px; }
-  .mfx-hero .pill.model { gap: 5px; }
-  .mfx-hero .pill.settings { gap: 6px; }
-  .mfx-hero .pill.model img, .mfx-hero .pill.model .symbol { width: 16px; height: 16px; }
-  .mfx-hero .pill { font-size: .85rem; }
-  .mfx-hero #toolbar .settings svg.ic { display: none; }
-  .mfx-hero #toolbar .pill { font-size: .825rem; }
-  .mfx-hero #modes button { padding: 0 9px; }
-  .mfx-hero #strip .mini { padding: 0 7px; }
-  .mfx-hero #strip .mini svg { width: 15px; }
-}
-@media (max-width: 370px) {
-  .mfx-hero .pill.model .symbol, .mfx-hero .pill.model img { display: none; }
-  .mfx-hero .pill.model .i-down { display: block; width: 13px; }
-}
-@media (max-width: 360px) {
-  .mfx-hero h1 { font-size: 7.95vw; }
-  .mfx-hero .pill.add { width: 40px; height: 40px; }
-  .mfx-hero .extras { gap: 7px; }
-  .mfx-hero .extras button { font-size: .82rem; }
-}
-@media (max-width: 350px) {
-  .mfx-hero .pill.model .i-down { display: none; }
-  .mfx-hero #modes button { padding: 0 6px; }
-  .mfx-hero .undo { font-size: .72rem; }
-  .mfx-hero #toolbar .pill { font-size: .78rem; }
-  .mfx-hero #toolbar .pill.model svg { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mfx-hero *, #sheet * { animation: none !important; transition: none !important; }
-}
-
-#sheet .grow { flex: 1; min-width: 0; text-align: left; }
-
-.mfx-hero .mfx-status{max-width:640px;margin:10px auto 0;text-align:center;color:var(--faint)}
-.mfx-hero .mfx-status:empty{display:none}
-
-/* Mobile signed out redesign (Jack, 2026-12-22): the
-   composer in his phone mockups. Filled controls come in
-   lavender or white and their text contrasts with the
-   fill: the active mode tab takes the solid lavender
-   gradient with dark text, the Generate cloud is the
-   wide lavender bar under the card, and the quiet
-   controls sit transparent with white text and lavender
-   icons on the dark navy card. The bot check row moves
-   below the Surprise me row in the hero's flex order so
-   the first screenful is header, heading, composer and
-   Generate only; the widget itself is untouched, only
-   its place in the order changes. Every rule scopes to
-   body.mf-guest at phone width. */
-/* Reference restyle (Jack, 2026-12-22, second reference):
-   "this looks better than that. use it exactly as this
-   is." The card goes deeper navy with a thin pale
-   lavender border and the layout inside it becomes the
-   reference's own: the mode track full width on its own
-   row (active tab the pale lavender pill, quiet tabs
-   transparent with lavender icons and white text, thin
-   dividers between the groups), the prompt, then a plain
-   text actions row (Add media at the left, Enhance at
-   the right, both lavender, no filled chips), a divider,
-   the tool row as five icon over label columns (Start,
-   Characters, Refs, Motion and a More column the guest
-   pass adds, holding the tools that rode the wrapped
-   rail), the model bar full width with the full name,
-   and the settings bar full width in three divided
-   segments. The bar and toolbar wrappers dissolve
-   (display: contents) so their controls take direct
-   places in the card grid; every control keeps its own
-   behavior. The brand moon rides large and faint in the
-   sky above the heading, the Get started button takes
-   the reference's pale lavender pill (its rule rides in
-   the header block above), and the Generate cloud is
-   the reference's cloud shape in flat white (his
-   correction to the reference's glossy pale pink
-   lavender: "do white cloud not glossy pale but this
-   exact shape", the white cloud of his earlier mockup
-   pair), cloud-guest-v5.svg at card width with its own
-   proportions (the versioned file name exists only to
-   defeat stale edge and browser caches of the
-   earlier artwork at the old URLs, Jack 2026-12-22).
-   The v3 artwork is the same traced silhouette and
-   letterforms re-fitted as smooth potrace Bezier
-   curves: the v2 crack-following trace kept the
-   raster's staircase steps and read choppy at
-   display size (Jack, 2026-12-22: "why so choppy
-   looking fix it"), so v3 fits curves to the same
-   pixels (silhouette IoU 0.996 against the
-   reference mask) and regenerates the navy backing
-   from the smoothed outline. The v4 artwork keeps
-   the v3 letterforms, sparkle pair and backing
-   system, but its outline is not traced at all:
-   two tracing passes hit the limit of the small
-   reference crop, and the potrace fit followed the
-   low resolution silhouette's wobble (Jack,
-   2026-12-22: "this still looks terrible can you
-   see the edges"), so the v4 outline is a set of
-   designed clean Bezier curves fitted to the
-   reference's landmarks (the hump sequence along
-   the top, the scalloped bottom, the tapered
-   tips), with the reference's ragged right tip
-   replaced by a clean tapered arc. Silhouette IoU
-   0.992 against the reference mask in a real
-   render; the small delta against v3's figure is
-   the pixel noise being rounded away, which is
-   the point of the pass.
-   The v5 artwork replaces the reference-derived
-   outline with a shape Jack supplied himself as a
-   sprite (2026-12-22: "here is that cloud shape to
-   use instead. make it white tho"): the silhouette
-   is fitted with smooth Bezier curves from the
-   sprite's own alpha channel at its native
-   resolution (1825 by 339, silhouette IoU 0.999
-   against the sprite's mask), filled flat white,
-   with the v4 letterforms re-placed at the same
-   relative spot and scale and the lavender sparkle
-   moved to the sprite's own sparkle spot. The
-   letters are a true transparent knockout again:
-   the navy backing the v4 artwork carries is
-   dropped at Jack's explicit word (2026-12-22:
-   "transparent not navy"), so the letter holes
-   show whatever page backdrop sits behind the
-   button, exactly as a real cut out does. The navy backing is
-   regenerated from the new outline by the same
-   R=8 erosion. The original artwork was traced from
-   the reference's own pixels (Jack, 2026-12-22: "you havent
-   acheived this cloud buttons exact shape. required."):
-   the silhouette is the reference cloud's outline and
-   the word Generate with its sparkle pair is knocked
-   out of the fill (his follow up: white with transparent
-   text font color), and the button's own label and stars ride
-   invisible on top (color: transparent in the rule
-   below) while staying the accessible name. The plain
-   knockout washed out on the real page (Jack's own
-   screenshot: the button hangs below the card over the
-   bright scene, so the letters showed the scene and the
-   cloud read as a blank blob), so the artwork carries
-   a backing in the card's deep navy (#171b39) behind
-   the cloud, inset from the outline by erosion:
-   it can only show through the letter holes, and the
-   word reads solid navy the way it reads in the
-   reference, where the cloud sits on the navy card.
-   The pale
-   lavender sparkle stays baked in at the reference's
-   right hand spot. The 5 FREE CLIPS badge stays on Get
-   started, the bot check stays below the Surprise me
-   row, and the bottom tab bar is untouched. */
-/* Unification (Jack, 2026-12-23): "The signed in vs
-   signed out composers should look the same to this
-   one not different versions like they are now." This
-   block no longer scopes to the signed out phone: its
-   rules style every phone view, signed in and signed
-   out alike, so the composer in this block (mode
-   track, prompt, Add media and Enhance row, the tool
-   row with the settings pill at its left and the
-   Characters, Refs and More columns, Start, End and
-   Motion under More, the full width model bar, and
-   the white Generate cloud under the card) is the one
-   phone composer for everyone. The header keeps its
-   own signed in and signed out forms (its rules ride
-   in the header block above and stay scoped), and the
-   guest sky rule there stays as the scope's own
-   statement of the daytime treatment every phone
-   already shares. */
-@media (max-width: 740px) {
-  .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
-  .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
-  .mfx-hero h1 em { color: #e9ccff; }
-  .mfx-hero .composer { order: 2; position: relative; z-index: 1;
-    background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%);
-    border: 1.5px solid rgba(219, 182, 247, .5); border-radius: 28px;
-    box-shadow: 0 18px 56px rgba(3, 2, 20, .5), inset 0 1px 1px rgba(255, 255, 255, .07), 0 0 0 4px rgba(214, 198, 255, .05);
-    padding: 14px 14px 16px; }
-  .mfx-hero .composer:focus-within, .mfx-hero .composer.dragging { border-color: rgba(232, 203, 252, .8); }
-  .mfx-hero #mainCard { position: relative; display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 46px 76px 36px auto 52px; gap: 10px 8px; }
-  .mfx-hero #mainCard > .bar { display: contents; }
-  .mfx-hero #toolbar { display: contents; }
-  .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; min-width: 0;
-    background: rgba(13, 15, 34, .5); border: 1px solid rgba(255, 255, 255, .15);
-    border-radius: 16px; padding: 4px; gap: 2px; }
-  .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 6px; color: #fff; border-radius: 12px; }
-  .mfx-hero #modes button svg { display: block; color: #dbb4f8; }
-  .mfx-hero #modes button + button { border-left: 1px solid rgba(255, 255, 255, .09); }
-  .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(120deg, #eecffc, #dbb1f7); color: #231448; border-left-color: transparent; box-shadow: none; }
-  .mfx-hero #modes button[aria-pressed="true"] svg { color: #231448; }
-  .mfx-hero #modes button[aria-pressed="true"] + button { border-left-color: transparent; }
-  .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
-  .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
-    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
-    background: transparent; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; }
-  .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
-  .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
-  .mfx-hero .enhance { width: auto; height: 36px; margin: 0; padding: 0 4px; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; position: static; }
-  .mfx-hero .enhance span { display: inline; }
-  .mfx-hero .enhance svg.ic { width: 19px; height: 19px; color: #e9c9fb; }
-  .mfx-hero #improve .toggle { color: #cdbcf0; min-width: 24px; height: 36px; margin: 0; }
-  .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
-  .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
-  .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
-    justify-content: space-between; align-items: stretch; gap: 3px; overflow: visible;
-    border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
-    mask-image: none; -webkit-mask-image: none; }
-  /* The rail's columns hug their own labels (Jack,
-     2026-12-23: "closing some space between
-     Characters, Refs, and More would create more
-     space for this"): each column takes the width its
-     icon and word actually need, and the settings
-     pill at the row's left grows into the room that
-     frees up. Round two the same morning: still a
-     bit crammed, so the row's gap and the columns'
-     side padding close up further (7px to 3px, 6px
-     to 2px), leaving only a couple of px of air
-     between the pill and Characters and between the
-     columns, and every freed px goes to the pill
-     (Jack, 2026-12-23: "remove more space between
-     the 9:16 | 120s | 1080p pill and Characters. As
-     well as the space between Characters and Refs
-     and Refs and ... More"). */
-  .mfx-hero #strip .mini { flex: 0 1 auto; flex-direction: column; justify-content: flex-start;
-    align-items: center; gap: 5px; min-height: 0; padding: 5px 2px 3px; background: transparent;
-    border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
-    text-align: center; line-height: 1.15; }
-  .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
-  .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
-  .mfx-hero #strip .mini.filled, .mfx-hero #strip .mini[aria-pressed="true"], .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
-  .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
-  /* A prompt only image lane leaves the strip holding
-     one group chip plus the no input note, and the
-     note's full row basis starved the chip to its own
-     padding (2px wide), spilling the chip's icon and
-     label off the card's left edge while the note ran
-     over them (Jack, 2026-12-22: "bro still on
-     mobile"; the desktop strip got the same fix in
-     the wide block above). When a note rides the
-     guest strip the row wraps instead: the chip sits
-     at the content inset as a plain chip, icon beside
-     its label, and the note reads on its own line
-     under it, fully inside the card. Lanes with a
-     real tool rail keep the column layout above. */
-  .mfx-hero #strip:has(> .mini.note) { flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 10px; }
-  .mfx-hero #strip:has(> .mini.note) .mini { flex: 0 0 auto; flex-direction: row;
-    align-items: center; justify-content: center; gap: 7px; min-height: 36px;
-    padding: 0 12px; background: #ffffff05; border: 1px solid #ffffff14; white-space: nowrap; }
-  .mfx-hero #strip:has(> .mini.note) .mini svg { width: 17px; height: 17px; }
-  .mfx-hero #strip:has(> .mini.note) .mini.note { flex: 1 1 100%; min-height: 0;
-    padding: 0; background: transparent; border: 0; justify-content: flex-start; text-align: left; white-space: normal; }
-  .mfx-hero #strip .mf-held { display: none; }
-  .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
-    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
-    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
-    color: #fff; font-size: 1rem; letter-spacing: -.01em; }
-  .mfx-hero #toolbar .pill.model img, .mfx-hero #toolbar .pill.model .symbol { width: 22px; height: 22px; display: block; }
-  .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
-  .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
-  /* The settings pill's guest home is the tool row
-     (Jack, 2026-12-23, his reference visual: the
-     segmented pill at the row's left, where Start's
-     column was, ahead of Characters, Refs and More;
-     the guestRef pass moves it into the strip). It
-     grows into whatever room the rail's tightened
-     columns leave it and centers against them, with
-     real padding at its edges so its longest values
-     (9:16 | 120s | 1080p) read whole instead of
-     crammed (Jack, 2026-12-23: "these look a little
-     too crammed"). Its old full width row under the
-     model bar is gone from the grid above. */
-  .mfx-hero #strip .pill.settings { flex: 1 1 0; align-self: center; height: 44px;
-    justify-content: flex-start; padding: 0 8px; gap: 0; border-radius: 15px;
-    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
-    color: #fff; font-size: .98rem; }
-  /* The segments size to their contents first and
-     split what is left evenly, so the widest value
-     (1080p) is never the one squeezed, and the
-     dividers between them float at the segments'
-     middle like the desktop ones (Jack, 2026-12-23:
-     the full height lines "dont need to touch and
-     make complete borders from each other"). */
-  .mfx-hero #strip .pill.settings .seg { position: relative; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 4px; height: 100%; min-width: 0; font-size: .8rem; }
-  .mfx-hero #strip .pill.settings .seg + .seg::before { content: ""; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 18px; background: rgba(255, 255, 255, .13); }
-  .mfx-hero #strip .pill.settings .seg svg.ic { display: block; width: 14px; height: 14px; color: #e6d9ff; }
-  /* The cloud moves down 4 percent of the composer
-     card's width and stays centered under the card
-     (Jack, 2026-12-22): the added term is 4 percent of
-     the card width, the card spanning the viewport less
-     the hero's 4.58vw side padding on each side. The
-     cloud then shrank 14 percent skinnier (Jack,
-     2026-12-22: "Make generate button 14% smaller/
-     skinnier"): left and right inset 7 percent each
-     leave it 86 percent of the card width, height
-     following the artwork's own ratio so the shape
-     does not distort, and the equal insets keep its
-     center on the card's center. The top offset, and
-     with it the 4 percent gap, is unchanged. */
-  .mfx-hero #toolbar .primary.generate { position: absolute; left: 7%; right: 7%; top: calc(100% + 18px + (100vw - 2 * 4.58vw) * .04); width: auto; height: auto; min-height: 0; aspect-ratio: 1825 / 339; margin: 0; z-index: 5;
-    background: url(/cinematic/cloud-guest-v5.svg) center / 100% 100% no-repeat;
-    border: 0; border-radius: 0; color: transparent; font-size: 1.05rem;
-    filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
-  .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
-  /* The whole block under the cloud (this Surprise me
-     row, the bot check and the fine print under it)
-     first moved down 15 percent of the hero height as
-     one unit (Jack, 2026-12-22, the circled zone in
-     his screenshot), the move riding in this row's
-     margin top. The stacked 15 percent moves then
-     overshot and spread the lower hero across a tall
-     void (Jack, 2026-12-22: "dint need this much
-     spacing"), so the block's move was halved to
-     7.5 percent of the hero height (8.85svh of the
-     118svh hero). Even halved, a viewport height term
-     keeps growing with the window: on the tall narrow
-     window of his desktop screenshot (Jack, 2026-12-22:
-     "remove these big spaces") each svh margin
-     ballooned to about 128px and the stack stretched
-     across the tall black page again. The height term
-     is gone: the margin is now the cloud's own
-     clearance plus a fixed step at every window
-     height, so the stack hugs the composer and any
-     extra window height falls below the fine print
-     as backdrop. The first term of the margin is the
-     space the cloud itself takes above this row, at
-     its skinnier 86 percent width (291.54 is
-     339 x 0.86); the fixed 40px term leaves about
-     16px of air under the cloud once the cloud's
-     own top offset is counted, the same compact
-     step the rows below use. */
-  .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 291.54 / 1825 + 40px); }
-  /* The Surprise me and Make a movie pills carry the
-     composer card's own navy, not a black fill (Jack,
-     2026-12-22): the same gradient as the guest card
-     above them, so they read as part of the composer.
-     Border, size and placement are unchanged. */
-  .mfx-hero .extras button { background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
-  /* The gap between the Surprise me row and the bot
-     check was first set to 15 percent of the hero
-     height (Jack, 2026-12-22: "See no spacing between
-     surprise me pill and bot checker by 15%"): a
-     fixed 17.7svh margin replaced the auto margin
-     that let the widget ride up against the pills.
-     That gap overshot with the rest of the stacked
-     15 percent moves (Jack, 2026-12-22: "dint need
-     this much spacing"), so it was halved to
-     7.5 percent of the hero height (8.85svh). The
-     svh term still stretched with the window: on a
-     tall window it alone put about 128px of black
-     above the widget (Jack, 2026-12-22, on his
-     desktop screenshot: "remove these big spaces").
-     The gap is now a fixed 16px, the same compact
-     step the desktop stack uses above the widget,
-     at every window height. The widget itself is
-     untouched, only its place. */
-  .mfx-hero .mfx-botchecks { order: 4; margin-top: 16px; }
-  .mfx-hero #value-strip { order: 5; }
-  .mfx-hero #job-msg { order: 6; }
-}
-@media (max-width: 400px) {
-  .mfx-hero #modes button { font-size: .8rem; padding: 0 4px; gap: 4px; }
-  .mfx-hero #modes button svg { width: 15px; height: 15px; }
-  .mfx-hero #strip .mini { font-size: .74rem; }
-  .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
-}
-@media (max-width: 370px) {
-  /* The smallest phones tighten the tool row one
-     step further (Jack, 2026-12-23, the crammed
-     pill): slightly smaller type in the columns and
-     the pill's segments, so the longest values still
-     read whole with air around them at 360px. The
-     round two gap closing applies here too: the
-     row's gap and the columns' side padding match
-     the wider phones' couple of px. */
-  .mfx-hero #strip { gap: 3px; }
-  .mfx-hero #strip .mini { padding: 5px 2px 3px; font-size: .7rem; }
-  .mfx-hero #strip .pill.settings { padding: 0 7px; }
-  .mfx-hero #strip .pill.settings .seg { gap: 3px; font-size: .76rem; }
-  .mfx-hero #strip .pill.settings .seg svg.ic { width: 13px; height: 13px; }
-}
-
-</style>
 <dialog id="sheet" aria-labelledby="sheetTitle">
   <div class="sheethead"><h2 id="sheetTitle"></h2><button class="round" type="button" aria-label="Close" data-action="close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
   <div id="sheetBody"></div>
