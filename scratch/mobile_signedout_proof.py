@@ -2,7 +2,16 @@
 (Jack, 2026-12-22: the daytime sky mockups, the badge on
 the Get started button, the hamburger, the wide lavender
 cloud under the card, and the Cloudflare bot check moved
-below the Surprise me row).
+below the Surprise me row), plus the reference restyle
+(Jack, 2026-12-22, second reference: "use it exactly as
+this is"): the pale lavender Get started pill, the brand
+moon watermark in the sky, the deep navy card with its
+pale lavender border laid out as the reference's own
+rows (mode track, prompt, the plain Add media and
+Enhance text actions, the five icon over label tool
+columns with More holding the rest of the rail, the
+full width model bar, the three segment settings bar),
+and the glossy pale pink lavender cloud artwork.
 
 Builds the served studio shell from this tree, feeds it
 the live /api/config shape (saved at scratch/live-config.json,
@@ -213,11 +222,34 @@ const vis = async (page, sel) => {
     return { text: b.textContent.trim(), bg: cs.backgroundImage, color: cs.color };
   });
   if (!pressed) fail('guest phone: no pressed mode tab');
-  if (!/linear-gradient/.test(pressed.bg) || !/d6c6ff|184, 157, 255|b89dff/i.test(pressed.bg))
-    fail('guest phone: active mode tab is not the lavender gradient: ' + JSON.stringify(pressed));
-  if (pressed.color !== 'rgb(22, 14, 43)')
-    fail('guest phone: active mode tab text is not dark on lavender: ' + pressed.color);
-  ok('guest phone: active mode tab ' + pressed.text + ' is lavender with dark text');
+  if (!/linear-gradient/.test(pressed.bg) || !/238, 207, 252|219, 177, 247/.test(pressed.bg))
+    fail('guest phone: active mode tab is not the pale lavender pill: ' + JSON.stringify(pressed));
+  if (pressed.color !== 'rgb(35, 20, 72)')
+    fail('guest phone: active mode tab text is not dark navy on pale lavender: ' + pressed.color);
+  ok('guest phone: active mode tab ' + pressed.text + ' is the pale lavender pill with dark navy text');
+
+  const gs = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('#nav-get-started'));
+    return { bg: cs.backgroundImage, color: cs.color };
+  });
+  if (!/238, 207, 252|221, 182, 248/.test(gs.bg) || gs.color !== 'rgb(36, 21, 69)')
+    fail('guest phone: Get started is not the pale lavender pill with dark navy text: ' + JSON.stringify(gs));
+  ok('guest phone: Get started is the pale lavender pill with dark navy text');
+
+  const moon = await box(page, '.mf-moon');
+  const h1 = await box(page, '.mfx-hero h1');
+  if (!moon || !h1) fail('guest phone: moon watermark or heading has no box');
+  if (!(moon.y < h1.y + 12 && Math.abs((moon.x + moon.width / 2) - 195) < 34))
+    fail('guest phone: moon watermark is not centered above the heading: ' + JSON.stringify({ moon, h1 }));
+  ok('guest phone: brand moon watermark rides in the sky above the heading ' + JSON.stringify(moon));
+
+  const cardCs = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('.mfx-hero .composer'));
+    return { border: cs.borderTopColor, bg: cs.backgroundImage, radius: cs.borderTopLeftRadius };
+  });
+  if (cardCs.border !== 'rgba(219, 182, 247, 0.5)' || !/39, 44, 86/.test(cardCs.bg) || cardCs.radius !== '28px')
+    fail('guest phone: card is not deep navy with the pale lavender border: ' + JSON.stringify(cardCs));
+  ok('guest phone: card is deep navy with the thin pale lavender border');
 
   const sky = await page.evaluate(() =>
     getComputedStyle(document.querySelector('.mf-sky')).backgroundImage);
@@ -231,9 +263,70 @@ const vis = async (page, sel) => {
     fail('guest phone: cloud is not under the card: ' + JSON.stringify({ cloud, card }));
   if (Math.abs(cloud.width - card.width) > 2)
     fail('guest phone: cloud does not match the card width: ' + JSON.stringify({ cloud, card }));
-  if (Math.abs(cloud.height - cloud.width * 118 / 260) > 6)
+  if (Math.abs(cloud.height - cloud.width * 112 / 560) > 6)
     fail('guest phone: cloud artwork is stretched out of proportion: ' + JSON.stringify(cloud));
-  ok('guest phone: lavender cloud sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
+  const cloudBg = await page.evaluate(() =>
+    getComputedStyle(document.querySelector('#toolbar .primary.generate')).backgroundImage);
+  if (!/cloud-guest\.svg/.test(cloudBg))
+    fail('guest phone: cloud is not the glossy reference artwork: ' + cloudBg);
+  ok('guest phone: glossy pale pink lavender cloud sits under the card at card width, proportions kept ' + JSON.stringify(cloud));
+
+  // The reference's own rows inside the card: the plain
+  // Add media and Enhance text actions under the prompt,
+  // the five tool columns, the full width model bar with
+  // its name whole, and the three segment settings bar.
+  const crows = await page.evaluate(() => {
+    const r = s => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, bottom: b.bottom, right: b.right }; };
+    const add = document.querySelector('#toolbar .pill.add');
+    const addLabel = add ? add.querySelector('.add-label') : null;
+    const enh = document.querySelector('#improve .enhance span');
+    const cols = [...document.querySelectorAll('#strip > button.mini')]
+      .filter(m => m.getClientRects().length)
+      .map(m => m.textContent.trim().split(/\s+/)[0]);
+    const held = document.querySelectorAll('#strip .mf-held > button.mini').length;
+    const model = document.querySelector('#toolbar .pill.model');
+    const mspan = model ? model.querySelector(':scope > span') : null;
+    const chev = model ? model.querySelector('.i-down') : null;
+    const segs = [...document.querySelectorAll('#toolbar .pill.settings .seg')]
+      .map(sg => sg.textContent.trim());
+    return {
+      prompt: r('#prompt'), strip: r('#strip'),
+      add: add ? r('#toolbar .pill.add') : null,
+      addText: addLabel ? addLabel.textContent : '',
+      enh: enh ? { text: enh.textContent, vis: enh.getClientRects().length > 0 } : null,
+      imp: r('#improve'), cols, held,
+      model: model ? r('#toolbar .pill.model') : null,
+      nameWhole: mspan ? mspan.scrollWidth <= mspan.clientWidth + 1 : false,
+      name: mspan ? mspan.textContent : '',
+      chevVis: chev ? chev.getClientRects().length > 0 : false,
+      set: r('#toolbar .pill.settings'), segs,
+    };
+  });
+  if (!crows.add || crows.addText !== 'Add media')
+    fail('guest phone: Add media is not a plain text action under the prompt: ' + JSON.stringify(crows));
+  if (!(crows.add.y >= crows.prompt.bottom - 4 && crows.add.bottom <= crows.strip.y + 4))
+    fail('guest phone: Add media does not ride between the prompt and the tool row: ' + JSON.stringify(crows));
+  if (!crows.enh || !crows.enh.vis || crows.enh.text !== 'Enhance')
+    fail('guest phone: Enhance lost its words in the actions row: ' + JSON.stringify(crows.enh));
+  if (Math.abs(crows.imp.y - crows.add.y) > 12)
+    fail('guest phone: Enhance is not on the Add media row: ' + JSON.stringify(crows));
+  if (JSON.stringify(crows.cols) !== JSON.stringify(['Start', 'Characters', 'Refs', 'Motion', 'More']))
+    fail('guest phone: tool row is not the five reference columns: ' + JSON.stringify(crows.cols));
+  if (crows.held < 4)
+    fail('guest phone: More holds too few of the rail tools: held=' + crows.held);
+  if (!crows.model || Math.abs(crows.model.w - card.width) > 2)
+    fail('guest phone: model bar is not full width: ' + JSON.stringify(crows.model));
+  if (!crows.nameWhole || !crows.name)
+    fail('guest phone: model name is cut off in its bar: ' + JSON.stringify(crows.name));
+  if (!crows.chevVis) fail('guest phone: model bar chevron is missing');
+  if (crows.segs.length !== 3 || !/^\d+:\d+$/.test(crows.segs[0])
+      || !/s$/.test(crows.segs[1]) || !/p$/.test(crows.segs[2]))
+    fail('guest phone: settings bar is not the three divided segments: ' + JSON.stringify(crows.segs));
+  if (!crows.set || Math.abs(crows.set.w - card.width) > 2)
+    fail('guest phone: settings bar is not full width: ' + JSON.stringify(crows.set));
+  ok('guest phone: Add media and Enhance ride under the prompt, the tool row is '
+     + crows.cols.join(' / ') + ' with ' + crows.held + ' tools under More, model bar shows '
+     + crows.name + ' whole, settings read ' + crows.segs.join(' | '));
 
   const badgeT = await page.evaluate(() =>
     getComputedStyle(document.querySelector('#nav-pricing-badge')).transform);
@@ -243,6 +336,7 @@ const vis = async (page, sel) => {
   const fit = await page.evaluate((cardBox) => {
     const bad = [];
     const inside = (el, name) => {
+      if (!el.getClientRects().length) return;
       const r = el.getBoundingClientRect();
       if (r.left < cardBox.x - 1 || r.right > cardBox.x + cardBox.width + 1)
         bad.push(name + ' ' + JSON.stringify({ l: r.left, r: r.right }));
@@ -316,6 +410,24 @@ const vis = async (page, sel) => {
   await page.waitForTimeout(500);
   ok('guest phone: model picker opens with ' + rows + ' rows');
 
+  // More opens the rest of the rail, and a row in it
+  // still fires its own control: the Look row opens the
+  // settings editor at the Look group, and Cancel backs
+  // out of it.
+  await page.locator('[data-action="guestmore"]').first().click();
+  await page.waitForTimeout(700);
+  const moreRows = await page.locator('#sheetBody .guestrow').count();
+  if (moreRows < 4) fail('guest phone: More sheet holds too few tools: ' + moreRows);
+  await page.screenshot({ path: SHOTS + '/mobile-guest-more.png' });
+  const lookRow = page.locator('#sheetBody .guestrow', { hasText: 'Look' }).first();
+  await lookRow.click();
+  await page.waitForTimeout(900);
+  if (!await vis(page, '#editor')) fail('guest phone: the Look row under More did not open its editor');
+  await page.locator('#editor [data-action="cancel"]').first().click();
+  await page.waitForTimeout(700);
+  if (!await vis(page, '#mainCard')) fail('guest phone: Cancel did not bring the card back');
+  ok('guest phone: More opens ' + moreRows + ' held tools and its Look row opens the Look editor');
+
   // The hamburger reaches language and Pricing.
   await page.locator('#nav-burger').click();
   await page.waitForTimeout(500);
@@ -382,8 +494,8 @@ const vis = async (page, sel) => {
     const cs = getComputedStyle(b);
     return { bg: cs.backgroundImage, color: cs.color };
   });
-  if (/linear-gradient\(105deg, rgb\(214, 198, 255\)/.test(pressed.bg))
-    fail('signed in phone: active mode tab took the guest lavender fill: ' + JSON.stringify(pressed));
+  if (/rgb\(238, 207, 252\)/.test(pressed.bg))
+    fail('signed in phone: active mode tab took the guest pale lavender fill: ' + JSON.stringify(pressed));
   await page.screenshot({ path: SHOTS + '/mobile-signedin-phone.png' });
   ok('signed in phone: no guest class, no hamburger, night sky, current composer look');
   if (errs.length) fail('signed in phone page errors: ' + errs.join(' ; '));
@@ -410,6 +522,33 @@ const vis = async (page, sel) => {
   await page.screenshot({ path: SHOTS + '/desktop-guest.png' });
   ok('guest desktop: bar unchanged, badge hangs under Get started, night sky');
   if (errs.length) fail('guest desktop page errors: ' + errs.join(' ; '));
+  await page.close();
+}
+
+// ---------- Guest phone at 360 and 430: the reference
+// layout fits the screen and keeps its proportions ----
+for (const w of [360, 430]) {
+  const page = await browser.newPage({ viewport: { width: w, height: 844 }, hasTouch: true });
+  const errs = await wire(page, false);
+  await page.goto('http://mf.local/', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('body.mf-guest', { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const m = await page.evaluate(() => {
+    const doc = document.documentElement;
+    const cloud = document.querySelector('#toolbar .primary.generate').getBoundingClientRect();
+    const card = document.querySelector('#mainCard').getBoundingClientRect();
+    const cols = [...document.querySelectorAll('#strip > button.mini')]
+      .filter(x => x.getClientRects().length).length;
+    return { sw: doc.scrollWidth, iw: window.innerWidth,
+      cw: cloud.width, ch: cloud.height, cardW: card.width, cols };
+  });
+  if (m.sw > m.iw) fail('guest ' + w + ': page is wider than the screen: ' + JSON.stringify(m));
+  if (Math.abs(m.cw - m.cardW) > 2) fail('guest ' + w + ': cloud is not card width: ' + JSON.stringify(m));
+  if (Math.abs(m.ch - m.cw * 112 / 560) > 6) fail('guest ' + w + ': cloud proportions off: ' + JSON.stringify(m));
+  if (m.cols !== 5) fail('guest ' + w + ': tool row is not five columns: ' + JSON.stringify(m));
+  await page.screenshot({ path: SHOTS + '/mobile-guest-' + w + '.png' });
+  ok('guest ' + w + ': page fits the screen, cloud at card width in proportion, five tool columns');
+  if (errs.length) fail('guest ' + w + ' page errors: ' + errs.join(' ; '));
   await page.close();
 }
 

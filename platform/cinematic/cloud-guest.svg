@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="112" viewBox="0 0 560 112">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbe4fa"/>
+      <stop offset=".45" stop-color="#f0cdf7"/>
+      <stop offset="1" stop-color="#d7adf3"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="clip">
+      <path d="M12 84 C4 84 3 68 13 62 C15 48 31 43 43 48 C51 29 79 21 97 33 C111 11 151 7 173 23 C191 5 233 7 247 25 C265 13 297 19 305 35 C323 21 357 23 367 39 C385 27 417 31 425 45 C443 33 473 39 479 53 C497 43 525 49 531 63 C549 61 557 71 553 83 C551 95 539 99 521 97 C471 105 421 95 381 99 C321 107 261 95 211 100 C151 106 91 96 41 99 C22 100 14 94 12 84 Z"/>
+    </clipPath>
+  </defs>
+  <path fill="url(#g)" d="M12 84 C4 84 3 68 13 62 C15 48 31 43 43 48 C51 29 79 21 97 33 C111 11 151 7 173 23 C191 5 233 7 247 25 C265 13 297 19 305 35 C323 21 357 23 367 39 C385 27 417 31 425 45 C443 33 473 39 479 53 C497 43 525 49 531 63 C549 61 557 71 553 83 C551 95 539 99 521 97 C471 105 421 95 381 99 C321 107 261 95 211 100 C151 106 91 96 41 99 C22 100 14 94 12 84 Z"/>
+  <g clip-path="url(#clip)">
+    <ellipse cx="150" cy="16" rx="190" ry="34" fill="url(#gloss)"/>
+    <ellipse cx="70" cy="34" rx="60" ry="16" fill="url(#gloss)" opacity=".7"/>
+  </g>
+  <path fill="#ffffff" opacity=".92" d="M502 27 L505.6 35.4 L514 39 L505.6 42.6 L502 51 L498.4 42.6 L490 39 L498.4 35.4 Z"/>
+</svg>

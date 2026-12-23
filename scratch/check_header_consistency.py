@@ -712,29 +712,108 @@ check('"day-sky.webp": "image/webp"' in SRC
       "the daytime sky artwork is not served by the "
       "cinematic route or the file is missing")
 check('body.mf-guest .mfx-hero #modes button[aria-pressed="true"] '
-      '{ background: linear-gradient(105deg, #d6c6ff 2%, '
-      '#b89dff 97%); color: #160e2b;' in SRC,
-      "the active mode tab is not solid lavender with "
-      "dark text in the guest phone scope")
+      '{ background: linear-gradient(120deg, #eecffc, '
+      '#dbb1f7); color: #231448;' in SRC,
+      "the active mode tab is not the reference's pale "
+      "lavender pill with dark text in the guest phone scope")
 check("body.mf-guest .mfx-hero #toolbar .primary.generate "
       "{ position: absolute; left: 0; right: 0;" in SRC
       and "top: calc(100% + 18px)" in SRC
-      and "aspect-ratio: 260 / 118" in SRC
-      and "background-size: 100% 100%" in SRC,
-      "the Generate cloud is not the card width bar with "
-      "its artwork proportions kept in the guest phone scope")
-check("body.mf-guest .mfx-hero #modes { background: "
-      "rgba(255, 255, 255, .07);" in SRC
-      and "min-width: 0; flex: 1 1 auto; }" in SRC
-      and "body.mf-guest .mfx-hero #improve { flex: none; }"
+      and "aspect-ratio: 560 / 112" in SRC
+      and "url(/cinematic/cloud-guest.svg)" in SRC,
+      "the Generate cloud is not the reference's glossy "
+      "cloud at card width with its artwork proportions "
+      "kept in the guest phone scope")
+check('"cloud-guest.svg": "image/svg+xml"' in SRC
+      and (ROOT / "platform" / "cinematic" / "cloud-guest.svg").exists(),
+      "the glossy guest cloud artwork is not served by "
+      "the cinematic route or the file is missing")
+# The reference restyle (Jack, 2026-12-22, second
+# reference: "use it exactly as this is") supersedes the
+# first redesign's composer pins above and the fit pass
+# pins below: the modes row no longer flexes beside the
+# Enhance control and the chips no longer wrap, because
+# the card is now a grid whose rows are the reference's
+# own (track, prompt, plain text actions, divided tool
+# columns, model bar, segmented settings bar). The pins
+# below hold the new shapes.
+check("body.mf-guest .mfx-hero #mainCard { position: "
+      "relative; display: grid;" in SRC
+      and "grid-template-rows: 46px 76px 36px auto 52px "
+      "52px;" in SRC
+      and "body.mf-guest .mfx-hero #mainCard > .bar "
+      "{ display: contents; }" in SRC
+      and "body.mf-guest .mfx-hero #toolbar "
+      "{ display: contents; }" in SRC,
+      "the guest phone card is not the reference grid "
+      "(its bar and toolbar wrappers do not dissolve "
+      "into it)")
+check("body.mf-guest .mfx-hero .composer { order: 2; "
+      "position: relative; z-index: 1;" in SRC
+      and "border: 1.5px solid rgba(219, 182, 247, .5); "
+      "border-radius: 28px;" in SRC
+      and "linear-gradient(165deg, rgba(39, 44, 86, .97), "
+      "rgba(23, 27, 57, .98) 78%)" in SRC,
+      "the guest phone card is not the reference's deep "
+      "navy with the thin pale lavender border")
+check("body.mf-guest .mfx-hero #modes { grid-column: "
+      "1 / -1; grid-row: 1;" in SRC
+      and "body.mf-guest .mfx-hero #modes button + button "
+      "{ border-left: 1px solid rgba(255, 255, 255, .09); }"
       in SRC
-      and "body.mf-guest .mfx-hero #strip { flex-wrap: wrap; "
-      "overflow: visible;" in SRC
+      and "body.mf-guest .mfx-hero #strip "
+      "{ grid-column: 1 / -1; grid-row: 4;" in SRC
+      and "border-top: 1px solid rgba(255, 255, 255, .13);"
+      in SRC
       and "body.mf-guest .models .showcase-rail "
       ".mcard2{width:auto}" in SRC,
-      "the guest phone composer rows can still spill past "
-      "the card (modes row fixed, chips do not wrap), or "
-      "the fixed width showcase cards still widen the page")
+      "the guest phone composer rows lost the reference "
+      "track, its group dividers, the divided tool row, "
+      "or the showcase fit fix")
+check("body.mf-guest .mfx-hero #toolbar .pill.add "
+      "{ grid-column: 1; grid-row: 3;" in SRC
+      and "body.mf-guest .mfx-hero #improve "
+      "{ grid-column: 2; grid-row: 3;" in SRC
+      and "body.mf-guest .mfx-hero .enhance span "
+      "{ display: inline; }" in SRC
+      and "function guestRef()" in SRC
+      and "sp.textContent = mfSetT('Add media')" in SRC,
+      "the plain text Add media and Enhance actions do "
+      "not ride under the prompt in the guest phone scope")
+check("body.mf-guest .mfx-hero #strip .mini "
+      "{ flex: 1 1 0; flex-direction: column;" in SRC
+      and "function guestToolRow()" in SRC
+      and "function guestMoreSheet()" in SRC
+      and "case 'guestmore': guestMoreSheet(); break;"
+      in SRC
+      and "body.mf-guest .mfx-hero #strip .mf-held "
+      "{ display: none; }" in SRC,
+      "the tool row is not five icon over label columns "
+      "with the remaining tools held under More in the "
+      "guest phone scope")
+check("body.mf-guest .mfx-hero #toolbar .pill.model "
+      "{ grid-column: 1 / -1; grid-row: 5;" in SRC
+      and "body.mf-guest .mfx-hero #toolbar .pill.settings "
+      "{ grid-column: 1 / -1; grid-row: 6;" in SRC
+      and "body.mf-guest .mfx-hero #toolbar .pill.settings "
+      ".seg + .seg { border-left: 1px solid "
+      "rgba(255, 255, 255, .13); }" in SRC
+      and "'<span class=\"seg\">'" in SRC,
+      "the model and settings bars are not full width "
+      "rows, or the settings bar lost its divided "
+      "segments, in the guest phone scope")
+check('<div class="mf-moon" aria-hidden="true">' in SRC
+      and ".mf-moon { display: none; }" in SRC
+      and "body.mf-guest .mf-moon { display: block; "
+      "position: absolute;" in SRC,
+      "the brand moon watermark is missing from the "
+      "hero, shows outside the guest phone scope, or "
+      "lost its scoped placement above the heading")
+check("body.mf-guest #nav-get-started{background:"
+      "linear-gradient(120deg,#eecffc,#ddb6f8);"
+      "color:#241545;" in SRC,
+      "Get started is not the reference's pale lavender "
+      "pill with dark navy text in the guest phone scope")
 check("body.mf-guest .mfx-hero .extras { order: 3;" in SRC
       and "body.mf-guest .mfx-hero .mfx-botchecks "
       "{ order: 4; margin-top: auto; }" in SRC,

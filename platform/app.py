@@ -14786,6 +14786,7 @@ def api():
                  "sky.webp": "image/webp",
                  "sky-square.webp": "image/webp",
                  "day-sky.webp": "image/webp",
+                 "cloud-guest.svg": "image/svg+xml",
                  "scenes.webp": "image/webp",
                  "stills.webp": "image/webp",
                  "Surprise.mjs": "text/javascript"}
@@ -46425,6 +46426,7 @@ _CSS = """
     body.mf-guest #nav-burger{display:inline-flex;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:12px;background:transparent;color:#fff;align-items:center;justify-content:center;cursor:pointer;filter:drop-shadow(0 1px 5px rgba(23,32,84,.45))}
     body.mf-guest header #lang-wrap,body.mf-guest header #nav-signin,body.mf-guest header #nav-pricing{display:none}
     body.mf-guest #nav-pricing-badge{top:-7px;left:auto;right:10px;transform:none;margin-top:0}
+    body.mf-guest #nav-get-started{background:linear-gradient(120deg,#eecffc,#ddb6f8);color:#241545;box-shadow:0 4px 18px -6px rgba(190,140,250,.55)}
     body.mf-guest .models .showcase-rail .mcard2{width:auto}
     body.mf-guest header.mf-burger-open nav:not(.mast-nav){position:absolute;top:calc(100% + 8px);right:10px;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:216px;background:#14141d;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 22px 60px rgba(3,2,11,.55);z-index:80}
     body.mf-guest header.mf-burger-open #lang-wrap,body.mf-guest header.mf-burger-open #nav-signin,body.mf-guest header.mf-burger-open #nav-pricing{display:flex}
@@ -48644,6 +48646,7 @@ APP_HTML = (
 
   <div id="create-pane">
   <div class="mfx-hero">
+    <div class="mf-moon" aria-hidden="true"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#ffffff" opacity=".36" d="M23.3 8A16 16 0 1 0 32.6 37.5A16.5 16.5 0 0 1 23.3 8Z"/><path fill="#ffffff" opacity=".18" d="M24 18.5L24 27.5L31.5 23Z"/></svg></div>
     <h1>What will you <em>create?</em></h1>
     <section class="composer" id="composer" data-testid="composer" aria-label="Create">
       <div id="mainCard">
@@ -60705,28 +60708,105 @@ if ('serviceWorker' in navigator) {
    Generate only; the widget itself is untouched, only
    its place in the order changes. Every rule scopes to
    body.mf-guest at phone width. */
+.mf-moon { display: none; }
+/* Reference restyle (Jack, 2026-12-22, second reference):
+   "this looks better than that. use it exactly as this
+   is." The card goes deeper navy with a thin pale
+   lavender border and the layout inside it becomes the
+   reference's own: the mode track full width on its own
+   row (active tab the pale lavender pill, quiet tabs
+   transparent with lavender icons and white text, thin
+   dividers between the groups), the prompt, then a plain
+   text actions row (Add media at the left, Enhance at
+   the right, both lavender, no filled chips), a divider,
+   the tool row as five icon over label columns (Start,
+   Characters, Refs, Motion and a More column the guest
+   pass adds, holding the tools that rode the wrapped
+   rail), the model bar full width with the full name,
+   and the settings bar full width in three divided
+   segments. The bar and toolbar wrappers dissolve
+   (display: contents) so their controls take direct
+   places in the card grid; every control keeps its own
+   behavior. The brand moon rides large and faint in the
+   sky above the heading, the Get started button takes
+   the reference's pale lavender pill (its rule rides in
+   the header block above), and the Generate cloud is
+   the reference's glossy pale pink lavender artwork
+   (cloud-guest.svg) at card width with its own
+   proportions. The 5 FREE CLIPS badge stays on Get
+   started, the bot check stays below the Surprise me
+   row, and the bottom tab bar is untouched. */
 @media (max-width: 740px) {
-  body.mf-guest .mfx-hero { min-height: calc(118svh - 42px); }
-  body.mf-guest .mfx-hero h1 { order: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
+  body.mf-guest .mfx-hero { min-height: calc(118svh - 42px); position: relative; }
+  body.mf-guest .mf-moon { display: block; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 104px; height: 104px; z-index: 0; pointer-events: none; filter: drop-shadow(0 0 16px rgba(255, 255, 255, .35)); }
+  body.mf-guest .mf-moon svg { display: block; width: 100%; height: 100%; }
+  body.mf-guest .mfx-hero h1 { order: 1; position: relative; z-index: 1; filter: drop-shadow(0 2px 14px rgba(23, 38, 110, .45)); }
   body.mf-guest .mfx-hero h1 em { color: #e9ccff; }
-  body.mf-guest .mfx-hero .composer { order: 2; }
-  body.mf-guest .mfx-hero #modes { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .1); min-width: 0; flex: 1 1 auto; }
-  body.mf-guest .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 5px; }
-  body.mf-guest .mfx-hero #improve { flex: none; }
-  body.mf-guest .mfx-hero #strip { flex-wrap: wrap; overflow: visible; mask-image: none; -webkit-mask-image: none; }
-  body.mf-guest .mfx-hero #modes button { color: #fff; }
-  body.mf-guest .mfx-hero #modes button svg { display: block; }
-  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(105deg, #d6c6ff 2%, #b89dff 97%); color: #160e2b; box-shadow: none; }
-  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] svg { color: #160e2b; }
-  body.mf-guest .mfx-hero .enhance { color: #fff; }
-  body.mf-guest .mfx-hero #strip .mini { background: transparent; border-color: transparent; color: #fff; }
-  body.mf-guest .mfx-hero #strip .mini svg { color: #c9b4ff; }
-  body.mf-guest .mfx-hero #strip .mini.filled, body.mf-guest .mfx-hero #strip .mini[aria-pressed="true"], body.mf-guest .mfx-hero #strip .mini.task { background: #b893ff2b; border-color: #c6aeff55; color: #fff; }
-  body.mf-guest .mfx-hero #strip .mini.note { background: transparent; border-color: transparent; color: #cfc9dd; }
-  body.mf-guest .mfx-hero .pill { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .13); color: #fff; }
-  body.mf-guest .mfx-hero #toolbar { position: relative; }
-  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 260 / 118; background-size: 100% 100%; margin: 0; z-index: 5; }
-  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 62px) * 118 / 260 + 20px); }
+  body.mf-guest .mfx-hero .composer { order: 2; position: relative; z-index: 1;
+    background: linear-gradient(165deg, rgba(39, 44, 86, .97), rgba(23, 27, 57, .98) 78%);
+    border: 1.5px solid rgba(219, 182, 247, .5); border-radius: 28px;
+    box-shadow: 0 18px 56px rgba(3, 2, 20, .5), inset 0 1px 1px rgba(255, 255, 255, .07), 0 0 0 4px rgba(214, 198, 255, .05);
+    padding: 14px 14px 16px; }
+  body.mf-guest .mfx-hero .composer:focus-within, body.mf-guest .mfx-hero .composer.dragging { border-color: rgba(232, 203, 252, .8); }
+  body.mf-guest .mfx-hero #mainCard { position: relative; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: 46px 76px 36px auto 52px 52px; gap: 10px 8px; }
+  body.mf-guest .mfx-hero #mainCard > .bar { display: contents; }
+  body.mf-guest .mfx-hero #toolbar { display: contents; }
+  body.mf-guest .mfx-hero #modes { grid-column: 1 / -1; grid-row: 1; min-width: 0;
+    background: rgba(13, 15, 34, .5); border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: 16px; padding: 4px; gap: 2px; }
+  body.mf-guest .mfx-hero #modes button { flex: 1 1 0; min-width: 0; justify-content: center; padding: 0 6px; gap: 6px; color: #fff; border-radius: 12px; }
+  body.mf-guest .mfx-hero #modes button svg { display: block; color: #dbb4f8; }
+  body.mf-guest .mfx-hero #modes button + button { border-left: 1px solid rgba(255, 255, 255, .09); }
+  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] { background: linear-gradient(120deg, #eecffc, #dbb1f7); color: #231448; border-left-color: transparent; box-shadow: none; }
+  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] svg { color: #231448; }
+  body.mf-guest .mfx-hero #modes button[aria-pressed="true"] + button { border-left-color: transparent; }
+  body.mf-guest .mfx-hero #prompt { grid-column: 1 / -1; grid-row: 2; }
+  body.mf-guest .mfx-hero #toolbar .pill.add { grid-column: 1; grid-row: 3; justify-self: start; align-self: center;
+    width: auto; height: 36px; padding: 0 8px 0 4px; border: 0; border-radius: 10px;
+    background: transparent; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; }
+  body.mf-guest .mfx-hero #toolbar .pill.add .ic { width: 19px; height: 19px; }
+  body.mf-guest .mfx-hero #improve { grid-column: 2; grid-row: 3; justify-self: end; align-self: center; display: flex; align-items: center; gap: 2px; }
+  body.mf-guest .mfx-hero .enhance { width: auto; height: 36px; margin: 0; padding: 0 4px; color: #e9c9fb; font-size: .98rem; font-weight: 600; gap: 7px; position: static; }
+  body.mf-guest .mfx-hero .enhance span { display: inline; }
+  body.mf-guest .mfx-hero .enhance svg.ic { width: 19px; height: 19px; color: #e9c9fb; }
+  body.mf-guest .mfx-hero #improve .toggle { color: #cdbcf0; min-width: 24px; height: 36px; margin: 0; }
+  body.mf-guest .mfx-hero #improve .toggle svg.ic { width: 14px; height: 14px; }
+  body.mf-guest .mfx-hero #improve .undo { color: #cdbcf0; margin-right: 6px; }
+  body.mf-guest .mfx-hero #strip { grid-column: 1 / -1; grid-row: 4; display: flex; flex-wrap: nowrap;
+    justify-content: space-between; align-items: stretch; gap: 2px; overflow: visible;
+    border-top: 1px solid rgba(255, 255, 255, .13); padding-top: 10px;
+    mask-image: none; -webkit-mask-image: none; }
+  body.mf-guest .mfx-hero #strip .mini { flex: 1 1 0; flex-direction: column; justify-content: flex-start;
+    align-items: center; gap: 5px; min-height: 0; padding: 5px 1px 3px; background: transparent;
+    border: 0; border-radius: 12px; color: #fff; font-size: .79rem; white-space: normal;
+    text-align: center; line-height: 1.15; }
+  body.mf-guest .mfx-hero #strip .mini svg { width: 23px; height: 23px; color: #dbb4f8; }
+  body.mf-guest .mfx-hero #strip .mini .thumb { width: 25px; height: 25px; border-radius: 7px; }
+  body.mf-guest .mfx-hero #strip .mini.filled, body.mf-guest .mfx-hero #strip .mini[aria-pressed="true"], body.mf-guest .mfx-hero #strip .mini.task { background: rgba(184, 147, 255, .16); color: #fff; }
+  body.mf-guest .mfx-hero #strip .mini.note { flex: 1 1 100%; flex-direction: row; justify-content: center; background: transparent; color: #cfc9dd; font-size: .85rem; }
+  body.mf-guest .mfx-hero #strip .mf-held { display: none; }
+  body.mf-guest .mfx-hero #toolbar .pill.model { grid-column: 1 / -1; grid-row: 5; width: 100%; height: 52px;
+    justify-content: flex-start; padding: 0 16px; gap: 10px; border-radius: 15px;
+    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
+    color: #fff; font-size: 1rem; letter-spacing: -.01em; }
+  body.mf-guest .mfx-hero #toolbar .pill.model img, body.mf-guest .mfx-hero #toolbar .pill.model .symbol { width: 22px; height: 22px; display: block; }
+  body.mf-guest .mfx-hero #toolbar .pill.model > span { overflow: visible; text-overflow: clip; }
+  body.mf-guest .mfx-hero #toolbar .pill.model .i-down { display: block; margin-left: auto; width: 16px; height: 16px; opacity: .8; }
+  body.mf-guest .mfx-hero #toolbar .pill.settings { grid-column: 1 / -1; grid-row: 6; width: 100%; height: 52px;
+    justify-content: flex-start; padding: 0 8px; gap: 0; border-radius: 15px;
+    background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .16);
+    color: #fff; font-size: .98rem; }
+  body.mf-guest .mfx-hero #toolbar .pill.settings .seg { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 7px; height: 100%; min-width: 0; }
+  body.mf-guest .mfx-hero #toolbar .pill.settings .seg + .seg { border-left: 1px solid rgba(255, 255, 255, .13); }
+  body.mf-guest .mfx-hero #toolbar .pill.settings .seg svg.ic { display: block; width: 18px; height: 18px; color: #e6d9ff; }
+  body.mf-guest .mfx-hero #toolbar .primary.generate { position: absolute; left: 0; right: 0; top: calc(100% + 18px); width: auto; height: auto; min-height: 0; aspect-ratio: 560 / 112; margin: 0; z-index: 5;
+    background: url(/cinematic/cloud-guest.svg) center / 100% 100% no-repeat;
+    border: 0; border-radius: 0; color: #1d1440; font-size: 1.05rem;
+    filter: drop-shadow(0 6px 18px rgba(190, 140, 250, .35)); box-shadow: none; }
+  body.mf-guest .mfx-hero #toolbar .primary.generate:hover { box-shadow: none; filter: brightness(1.04) drop-shadow(0 6px 22px rgba(190, 140, 250, .5)); }
+  body.mf-guest .mfx-hero .extras { order: 3; margin-top: calc((100vw - 64px) * 112 / 560 + 26px); }
   body.mf-guest .mfx-hero .extras button { background: rgba(12, 12, 22, .55); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; color: #fff; padding: 0 14px; backdrop-filter: blur(6px); }
   body.mf-guest .mfx-hero .mfx-botchecks { order: 4; margin-top: auto; }
   body.mf-guest .mfx-hero #value-strip { order: 5; }
@@ -60735,6 +60815,8 @@ if ('serviceWorker' in navigator) {
 @media (max-width: 400px) {
   body.mf-guest .mfx-hero #modes button { font-size: .8rem; padding: 0 4px; gap: 4px; }
   body.mf-guest .mfx-hero #modes button svg { width: 15px; height: 15px; }
+  body.mf-guest .mfx-hero #strip .mini { font-size: .74rem; }
+  body.mf-guest .mfx-hero #strip .mini svg { width: 21px; height: 21px; }
 }
 
 </style>
@@ -60787,7 +60869,12 @@ const paths = {
   end: '<path d="m4 6 10 6-10 6z"/><path d="M19 5v14" stroke-width="3"/>',
   person: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/>',
   motion: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3"/>',
-  cube: '<path d="M12 2.7 20.5 7v10L12 21.3 3.5 17V7z"/><path d="M3.5 7 12 11.3 20.5 7M12 11.3v10"/>'
+  cube: '<path d="M12 2.7 20.5 7v10L12 21.3 3.5 17V7z"/><path d="M3.5 7 12 11.3 20.5 7M12 11.3v10"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.8"/>',
+  clock: '<circle cx="12" cy="12" r="8.8"/><path d="M12 7.4V12l3.4 2.1"/>',
+  dots: '<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
+  people: '<circle cx="9" cy="8.5" r="3.4"/><path d="M3.2 19.5c.8-3.2 3-4.8 5.8-4.8s5 1.6 5.8 4.8"/><path d="M15.6 5.6a3.4 3.4 0 0 1 0 6"/><path d="M17.4 15c2 .6 3.2 2 3.8 4.5"/>',
+  startframe: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="17.2" cy="17.2" r="4.4"/><path d="M15.9 15.2l3.2 2-3.2 2z"/>'
 };
 function icon(key) {
   return '<svg class="ic i-' + key + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[key] || '') + '</svg>';
@@ -61394,6 +61481,7 @@ function draw(focusPrompt) {
   p.setAttribute('aria-label', writingLabel());
   p.maxLength = promptCap();
   improve(); strip(); toolbar(); extras();
+  guestRef();
   saveDraft();
 }
 function improve() {
@@ -61631,6 +61719,105 @@ function toolbar() {
       + (Object.keys(s.values).length ? '<b class="dot"></b>' : ''),
       'pill settings', `aria-label="Settings ${esc(sum)}"`)
     + btn('generate', ic('stars') + '<strong>' + mfSetT('Generate') + '</strong>', 'primary generate');
+}
+// ------------------------------------------------------------------
+// Guest phone reference pass (Jack, 2026-12-22): inside
+// the signed out phone scope only (body.mf-guest at
+// 740px and under, the scope the guest CSS restyles),
+// the composer takes the reference's own shapes. The
+// add pill gains its Add media words, the settings pill
+// splits its summary into the reference's three divided
+// segments with an icon each, and the tool rail becomes
+// five icon over label columns: Start, Characters, Refs
+// and Motion stay out, and the rest of the rail's tools
+// ride under a More column that opens them in a sheet,
+// each row still firing its own control. Outside the
+// scope every function here is a no-op, and strip and
+// toolbar rebuild from scratch on every draw, so the
+// pass simply re-runs after them.
+// ------------------------------------------------------------------
+function guestOn() {
+  return document.body.classList.contains('mf-guest')
+    && window.matchMedia('(max-width: 740px)').matches;
+}
+function guestRef() {
+  if (!guestOn()) return;
+  const add = document.querySelector('#toolbar .pill.add');
+  if (add && !add.querySelector('.add-label')) {
+    const sp = document.createElement('span');
+    sp.className = 'add-label';
+    sp.textContent = mfSetT('Add media');
+    add.appendChild(sp);
+  }
+  const set = document.querySelector('#toolbar .pill.settings');
+  if (set && !set.querySelector('.seg')) {
+    const span = set.querySelector(':scope > span');
+    const parts = span ? span.textContent.split(' · ')
+      .map(t => t.trim()).filter(Boolean) : [];
+    if (parts.length >= 2) {
+      const dot = set.querySelector('.dot');
+      const icFor = p => /^\d+:\d+$/.test(p) ? 'phone'
+        : /^\d+(\.\d+)?s$/.test(p) ? 'clock' : 'tune';
+      set.innerHTML = parts.map(p =>
+        '<span class="seg">' + ic(icFor(p)) + '<span>'
+        + esc(p) + '</span></span>').join('')
+        + (dot ? '<b class="dot"></b>' : '');
+    }
+  }
+  guestToolRow();
+}
+function guestToolRow() {
+  const el = $('#strip');
+  if (!el) return;
+  if (el.querySelector(':scope > button.mini.more')) return;
+  const minis = [...el.querySelectorAll(':scope > button.mini')];
+  if (minis.length < 2) return;
+  const named = ['Start', 'Source', 'Characters', 'Refs', 'Motion'];
+  const label = m => m.textContent.trim();
+  let keep = minis.filter(m =>
+    named.some(n => label(m).startsWith(n)));
+  if (!keep.length) keep = minis.slice(0, 4);
+  const held = minis.filter(m => !keep.includes(m));
+  if (!held.length) return;
+  for (const m of keep) {
+    const svg = m.querySelector(':scope > svg');
+    if (!svg) continue;
+    if (/^(Start|Source)\b/.test(label(m))) svg.outerHTML = ic('startframe');
+    else if (label(m).startsWith('Characters')) svg.outerHTML = ic('people');
+  }
+  const holder = document.createElement('div');
+  holder.className = 'mf-held';
+  holder.hidden = true;
+  for (const m of held) holder.appendChild(m);
+  el.appendChild(holder);
+  const more = document.createElement('button');
+  more.className = 'mini more';
+  more.dataset.action = 'guestmore';
+  more.innerHTML = ic('dots') + mfT('setMore');
+  el.insertBefore(more, holder);
+}
+// The guest class lands when the session check resolves,
+// which can run after the composer's first draw; re-run
+// the pass when it arrives (the pass is idempotent).
+new MutationObserver(() => guestRef())
+  .observe(document.body, { attributes: true,
+    attributeFilter: ['class'] });
+function guestMoreSheet() {
+  const held = $$('#strip .mf-held > button.mini');
+  if (!held.length) return;
+  openSheet(mfT('setMore'), '<div class="stack">' + held.map(m => {
+    const c = m.cloneNode(true);
+    c.className = 'row guestrow';
+    c.removeAttribute('data-action');
+    return c.outerHTML;
+  }).join('') + '</div>');
+  $$('#sheetBody .guestrow').forEach((row, i) => {
+    row.addEventListener('click', () => {
+      const orig = held[i];
+      closeSheet();
+      if (orig) orig.click();
+    });
+  });
 }
 function extras() {
   $('#extras').innerHTML = btn('surprise', ic('dice') + mfSetT('Surprise me'))
@@ -64748,6 +64935,7 @@ function mfxAction(a, b, d) {
       break;
     }
     case 'close': closeSheet(); break;
+    case 'guestmore': guestMoreSheet(); break;
     case 'model': modelList(); break;
     case 'task': taskList(); break;
     case 'soundtrack': if ($('#sheet').open) closeSheet(); taskList(true); break;
