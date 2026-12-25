@@ -13,7 +13,11 @@ Higgsfield sells it only as subscription credits.
 
 BeatAPI's own docs for both models (read 2026-12-18) pin the
 sold surface: 4 to 30 whole seconds; flagship resolutions
-720p / 1080p / 4K, Flash 720p / 1080p; the aspect enum
+720p / 1080p / 4K, Flash 720p / 1080p at wiring and 480p
+added 2026-12-25 (BeatAPI added the tier 2026-12-23; its
+live card read 2026-12-25 prices it at $0.315005 per
+8-second clip with no video input, carried at 3.94c/s);
+the aspect enum
 adaptive / 21:9 / 16:9 / 4:3 / 1:1 / 3:4 / 9:16;
 generate_audio documented on both (default true, the price
 the same either way), so both lanes join
@@ -109,10 +113,10 @@ EXPECT = {
     "seedance26_flash": {
         "label": "Seedance 2.6 Flash",
         "beatapi_id": "seedance-2.6-flash",
-        "rates": {"720p": 12.85, "1080p": 32.05},
-        "costs": {"720p": 12.86, "1080p": 32.06},
-        "sells": {"720p": 16.188, "1080p": 40.188},
-        "resolutions": ("720p", "1080p"),
+        "rates": {"480p": 3.94, "720p": 12.85, "1080p": 32.05},
+        "costs": {"480p": 3.95, "720p": 12.86, "1080p": 32.06},
+        "sells": {"480p": 5.05, "720p": 16.188, "1080p": 40.188},
+        "resolutions": ("480p", "720p", "1080p"),
         "caps": (10, 5, 5),
     },
 }
@@ -223,6 +227,15 @@ check(round(est["raw_cost_cents"], 2) == 256.48
       and est["balance_debit_cents"] == 322,
       "seedance26_flash 1080p 8s estimate drifted (raw "
       "256.48 / debit 322)")
+# 480p tier (added by BeatAPI 2026-12-23, wired 2026-12-25):
+# the live card prices it at $0.315005 per 8-second clip with
+# no video input, carried at 3.94c/s.
+est = pricing.per_second_estimate("seedance26_flash", "480p",
+                                  8, 0.0)
+check(round(est["raw_cost_cents"], 2) == 31.6
+      and est["balance_debit_cents"] == 41,
+      "seedance26_flash 480p 8s estimate drifted (raw "
+      "31.6 / debit 41)")
 
 # -- BeatAPI route: model ids, audio switch, driven payload --------------
 
@@ -316,6 +329,11 @@ check(p["model"] == "seedance-2.6-flash"
       and p["generate_audio"] is True
       and p["resolution"] == "1080p",
       f"seedance26_flash text payload drifted: {p}")
+p = beat_drive("seedance26_flash", resolution="480p")
+check(p["model"] == "seedance-2.6-flash"
+      and p["generate_audio"] is True
+      and p["resolution"] == "480p",
+      f"seedance26_flash 480p payload drifted: {p}")
 
 if failures:
     print(f"FAIL ({len(failures)})")

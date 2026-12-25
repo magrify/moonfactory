@@ -636,7 +636,19 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # ($1.2474 / $3.1185 per 8 s) carry the same flag as the
     # flagship's above. No Higgsfield figure is recorded;
     # x1.25 minimum, owner raw.
-    "seedance26_flash": {"720p": 12.85, "1080p": 32.05},
+    # 480p tier added 2026-12-25 (frontier sweep): BeatAPI
+    # added 480p to seedance-2.6-flash on 2026-12-23; its
+    # live rate card (api.beatapi.io/v1/pricing, read
+    # 2026-12-25) prices the 480p no-video-input spec at
+    # $0.315005 per 8-second clip, carried per second at
+    # 3.94; the with-input 480p spec ($0.386694 per 8 s)
+    # carries the same flag as the other tiers. FLAG: the
+    # same 2026-12-25 card reads lower for the existing
+    # tiers ($0.653112 / $1.313172 per 8 s at 720p / 1080p)
+    # than the 2026-12-18 cells seeded above; the seeded
+    # cells were left unchanged this run (the customer sell
+    # stays above raw cost on either reading).
+    "seedance26_flash": {"480p": 3.94, "720p": 12.85, "1080p": 32.05},
     # Veo 3.1 Lite via Kie (rerouted 2026-11-25, Jack's
     # no-expiry wins): Kie bills the model FLAT PER CLIP, not
     # per second — 30 credits ($0.15) per 720p video and 35
@@ -1646,7 +1658,7 @@ MODEL_RESOLUTIONS = {
     "seedance": ("480p", "720p", "1080p", "4K"),
     "seedance2": ("480p", "720p", "1080p", "4K"),
     "seedance26": ("720p", "1080p", "4K"),
-    "seedance26_flash": ("720p", "1080p"),
+    "seedance26_flash": ("480p", "720p", "1080p"),
     "veo3": ("720p", "1080p", "4K"),
     "veo3_fast": ("720p", "1080p", "4K"),
     "kling3": ("720p", "1080p", "4K"),
