@@ -49144,7 +49144,7 @@ def _pricing_page() -> str:
       <p class="mf-pname">Pay as you go <span class="mf-ptag">No subscription</span></p>
       <p class="mf-pwho">For creating without a plan</p>
       <p class="mf-pprice">$5 <span>minimum top up</span></p>
-      <a class="mf-pcta" href="/">Top up</a>
+      <a class="mf-pcta" href="/?billing=1">Top up</a>
       <p class="mf-pfine">Add {packs}, or $5 or more. Balance never expires. Exact prices show first.</p>
     </div>
     <p class="mf-pcredits">{plus}<span><strong>Balance never expires</strong></span></p>
@@ -49157,7 +49157,7 @@ def _pricing_page() -> str:
       <p class="mf-pname">Creator</p>
       <p class="mf-pwho">For a set monthly budget</p>
       <p class="mf-pprice">${pricing.CREATOR_PRICE_CENTS // 100} <span>a month</span></p>
-      <a class="mf-pcta light" href="/">Get Creator</a>
+      <a class="mf-pcta light" href="/?billing=1&plan=creator">Get Creator</a>
       <p class="mf-pfine">Creator is ${pricing.CREATOR_PRICE_CENTS // 100} a month. It opens the full studio with a monthly budget. Top ups also work.</p>
     </div>
     <p class="mf-pcredits">{plus}<span><strong>A monthly budget</strong> <span class="mf-pmut">for the full studio</span></span></p>
@@ -49171,7 +49171,7 @@ def _pricing_page() -> str:
 </div>
 <div class="mf-pcompare">
   <h2>Against Higgsfield</h2>
-  <p class="mf-psub2">Dollars per second. Moonfactory shows the actual clip charge. Higgsfield uses its November 2026 Plus credits at $59 for 1200. Flash uses its published rate.</p>
+  <p class="mf-psub2">Prices are per second of video. Ours is the actual charge for your clip. Higgsfield is figured from its Plus credits, $59 for 1200 in November 2026. Flash is its published rate.</p>
   <div class="mf-tablewrap"><table class="mf-cmp">
   <thead><tr><th>Model</th><th>Moonfactory</th><th>Higgsfield</th></tr></thead>
   <tbody>{''.join(rows)}</tbody></table></div>
@@ -51805,6 +51805,32 @@ if (new URLSearchParams(location.search).get('signin') === '1') {
   authReturnNav = true;
   openAuthPanel();
 }
+// The pricing page's Top up and Get Creator buttons land
+// here as /?billing=1 (with &plan=creator for the plan).
+// The intent rides sessionStorage so it survives the
+// sign-in round trip: a signed in visitor gets the billing
+// panel open, a guest gets the sign in panel first and the
+// billing panel right after they sign in (Jack reported
+// Get Creator dumping him on the homepage, 2026-12-28).
+if (new URLSearchParams(location.search).get('billing') === '1') {
+  try {
+    sessionStorage.setItem('mf-billing',
+      new URLSearchParams(location.search).get('plan') === 'creator' ? 'creator' : 'topup');
+  } catch (e) {}
+}
+let mfBillingAsked = false;
+function mfBillingIntent() {
+  let want = null;
+  try { want = sessionStorage.getItem('mf-billing'); } catch (e) {}
+  if (!want) return;
+  if (!currentUser) {
+    if (!mfBillingAsked) { mfBillingAsked = true; openAuthPanel(); }
+    return;
+  }
+  try { sessionStorage.removeItem('mf-billing'); } catch (e) {}
+  openPanel('panel-billing');
+  if (want === 'creator') $('amount-creator').click();
+}
 
 // File payloads are the one thing a pending creation cannot
 // carry through the sign-up round trip: the fields below are
@@ -52271,6 +52297,7 @@ function showGuestStudio() {
   $('jobs').innerHTML = '<p class="muted">Your videos will show up here once you make one.</p>';
   showTab('create');
   updateModelUI();
+  mfBillingIntent();
 }
 
 // Profile menu: the header avatar opens the account menu. Account
@@ -52373,6 +52400,7 @@ function showStudio(u) {
   renderPlanCancel(u);
   renderCryptoBilling();
   refreshCryptoSub(u);
+  mfBillingIntent();
   const paidSurface = isPaidSurface();
   $('composer-note').textContent = paidSurface
     ? 'Every model, custom sound, longer clips.'
