@@ -7640,7 +7640,9 @@ MODEL_PROVIDER = {
     # (cheapest-route pass): Kie's text-to-video and
     # image-to-video endpoints undercut UnificAlly at
     # both tiers (pricing.py). The UnificAlly submit
-    # stays wired below as the spare.
+    # stays wired below as the spare. 1080p moved to
+    # FrameHush channel 53 (domination wave 3,
+    # 2026-12-28; override below).
     "kling45_preview": "kie",
     "seedance2": "beatapi",
     # Seedance 2.6 pair (2026-12-18 on BeatAPI; split
@@ -7859,6 +7861,12 @@ MODEL_PROVIDER_OVERRIDES = {
                        "720p": "cometapi"},
     # Kling 4.0 (2026-12-10): FrameHush has no 4K tier.
     "kling4": {"4K": "unifically"},
+    # Kling 4.5 Preview (domination wave 3, 2026-12-28):
+    # FrameHush channel 53 carries 1080p at $0.08/s against
+    # Kie's $0.177/s (account capture 2026-12-21, Studio
+    # estimates verified); 480p stays on Kie ($0.044/s
+    # against the channel's $0.05/s).
+    "kling45_preview": {"1080p": "framehush"},
     # 2026-12-15: only the new tiers move; the older
     # Vidu Q4 and Veo 3.1 Lite tiers stay on their route.
     "vidu_q4": {"1080p": "vidu", "2K": "unifically",
@@ -22912,6 +22920,12 @@ document.getElementById('go').onclick = async () => {{
         "wan3": "wan-3.0",
         "minimax_h3": "MiniMax-H3",
         "kling4": "kling-4.0",
+        # Kling 4.5 Preview (domination wave 3, 2026-12-28):
+        # channel 53's full display string is the model id
+        # (FrameHush capture rule for #-numbered channels);
+        # it serves only the lane's 1080p tier under the
+        # resolution override above, 480p stays on Kie.
+        "kling45_preview": "#53 · Kling 4.5 Preview · 480p–1080p",
         # Seedance 2.6 pair (domination wave 1, 2026-12-28):
         # the account's own FrameHush channels #60 (2.6) and
         # #58 (2.6 Flash), rates captured signed in on
@@ -23896,7 +23910,10 @@ document.getElementById('go').onclick = async () => {{
 
     def _submit_kie_kling45(job: dict, params: dict, prompt: str):
         """Kling 4.5 Preview on Kie (lane rerouted
-        2026-12-18, cheapest-route pass): POST
+        2026-12-18, cheapest-route pass; since domination
+        wave 3, 2026-12-28, this submit serves only the
+        480p tier and 1080p dispatches to FrameHush
+        channel 53): POST
         /api/v1/jobs/createTask with
         kling-4.5-preview/text-to-video or
         kling-4.5-preview/image-to-video, polled by the

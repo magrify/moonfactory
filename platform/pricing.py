@@ -490,7 +490,18 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # own platform comparison, read 2026-12-18) but its
     # account balance is $0, so Kie is the wired route.
     # No Higgsfield figure is recorded; x1.25, owner raw.
-    "kling45_preview": {"480p": 4.4, "1080p": 17.7},
+    # Domination wave 3 (2026-12-28): 1080p moved to
+    # FrameHush channel 53 at $0.08/s (signed-in account
+    # capture 2026-12-21, Studio estimates verified;
+    # output seconds only, first and last frame carried,
+    # no reference media, same as the Kie route's shape).
+    # That beats BeatAPI's $0.1576/s as well as Kie's
+    # $0.177/s; the Kie 1080p rate is recorded in
+    # DISPLACED_RATES below as kling45_preview_kie and
+    # its submit stays wired as the flip back. 480p
+    # stays on Kie: $0.044/s against the channel's
+    # $0.05/s.
+    "kling45_preview": {"480p": 4.4, "1080p": 8.0},
     # MAGI-2 by Sand.ai via FrameHush (rerouted 2026-11-26,
     # route rule: the cheapest verified route is primary):
     # FrameHush's catalog carries the model as magi-2-1080P at
@@ -1650,6 +1661,9 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     # Preview moved to Kie's cheaper endpoints (the
     # UnificAlly submit stays wired in app.py as the spare).
     "kling45_preview_unifically": {"480p": 5.5, "1080p": 20.6},
+    # Kling 4.5 Preview's Kie rate at 1080p, displaced by
+    # FrameHush channel 53 (domination wave 3, 2026-12-28).
+    "kling45_preview_kie": {"1080p": 17.7},
     # Cheapest-anywhere pass (2026-12-18): rates displaced
     # when the lanes below moved to their cheapest routes
     # (ToAPIs, Kie, Replicate, HotAPI, WaveSpeed, Vidu

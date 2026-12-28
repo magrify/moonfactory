@@ -569,21 +569,23 @@ check("ltx25 reference mode is classified unsupported",
 _r = REG.current_route("main", "ltx25", "text", "720p")
 check("ltx25 text at 720p resolves to kie",
       _r["provider"] == "kie", str(_r))
-# the full enumeration: 88 (lane, mode, resolution) shapes on
-# main across exactly the 11 override lanes. The count was 80
+# the full enumeration: 90 (lane, mode, resolution) shapes on
+# main across exactly the 12 override lanes. The count was 80
 # across 10 lanes until domination wave 1 (Dec 28, 2026) added
 # seedance26_flash's FrameHush resolution routes (4 modes x
-# 720p/1080p).
+# 720p/1080p), and domination wave 3 (Dec 28, 2026) added
+# kling45_preview's FrameHush 1080p route (2 modes x 1080p).
 _enum = [(lid, md, res)
          for lid, lane in REG.lanes["main"].items()
          if not lid.startswith("_")
          for md, per in (lane.get("resolution_routes") or {}).items()
          for res in per]
-check("resolution-routed configurations enumerate to 88 on main",
-      len(_enum) == 88, str(len(_enum)))
-check("resolution routing spans exactly the 11 override lanes",
+check("resolution-routed configurations enumerate to 90 on main",
+      len(_enum) == 90, str(len(_enum)))
+check("resolution routing spans exactly the 12 override lanes",
       {lid for lid, _, _ in _enum} ==
-      {"grok", "kling4", "ltx25", "minimax_h3_max", "seedance2",
+      {"grok", "kling4", "kling45_preview", "ltx25",
+       "minimax_h3_max", "seedance2",
        "seedance26_flash",
        "veo3_fast", "veo3_lite", "vidu_q3_mix", "vidu_q4",
        "wan25"}, str({lid for lid, _, _ in _enum}))

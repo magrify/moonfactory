@@ -37,18 +37,32 @@ def check(cond, msg):
         failures.append(msg)
 
 
-# -- Kling 4.5 Preview on Kie --------------------------------
+# -- Kling 4.5 Preview: Kie at 480p, FrameHush 53 at 1080p --
+# Domination wave 3 (2026-12-28): 1080p moved from Kie
+# ($0.177/s) to FrameHush channel 53 ($0.08/s, account
+# capture 2026-12-21); 480p stays on Kie ($0.044/s against
+# the channel's $0.05/s). The base route and the 480p pins
+# are unchanged from the 2026-12-18 pass; the Kie 1080p rate
+# is displaced, not deleted.
 check(app.provider_for("kling45_preview") == "kie", "kling45 route")
+check(app.provider_for("kling45_preview", resolution="480p") == "kie",
+      "kling45 480p route")
+check(app.provider_for("kling45_preview", resolution="1080p")
+      == "framehush", "kling45 1080p route")
 rates45 = pricing.PROVIDER_RATES_CENTS_PER_SECOND["kling45_preview"]
-check(rates45 == {"480p": 4.4, "1080p": 17.7}, f"kling45 rates {rates45}")
+check(rates45 == {"480p": 4.4, "1080p": 8.0}, f"kling45 rates {rates45}")
 check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling45_preview_unifically"]
       == {"480p": 5.5, "1080p": 20.6}, "kling45 displaced rates")
+check(pricing.DISPLACED_RATES_CENTS_PER_SECOND["kling45_preview_kie"]
+      == {"1080p": 17.7}, "kling45 displaced kie rate")
 check(pricing.frontier_lane("kling45_preview", "480p")
       ["sell_cents_per_second"] == 5.625, "kling45 480p sell")
 check(pricing.frontier_lane("kling45_preview", "1080p")
-      ["sell_cents_per_second"] == 22.25, "kling45 1080p sell")
+      ["sell_cents_per_second"] == 10.125, "kling45 1080p sell")
 check(pricing.frontier_lane("kling45_preview", "480p", owner=True)
       ["sell_cents_per_second"] == 4.41, "kling45 owner raw")
+check(pricing.frontier_lane("kling45_preview", "1080p", owner=True)
+      ["sell_cents_per_second"] == 8.01, "kling45 1080p owner raw")
 
 # Mock the exact Kie builder from app.py.
 SRC = (ROOT / "platform" / "app.py").read_text()

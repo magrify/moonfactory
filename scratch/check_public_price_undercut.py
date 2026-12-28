@@ -58,13 +58,17 @@ for model, res, old, new, public, raw, lengths in CELLS:
               f"{model} {res} {seconds}s debit {debit} "
               f"does not beat {public * seconds}")
 
-# Winning cells do not move.
+# Winning cells do not move. (kling45_preview 1080p is the
+# one deliberate exception: domination wave 3, 2026-12-28,
+# moved the tier to FrameHush channel 53 at $0.08/s raw, so
+# the cell's sell dropped from 22.25 to 10.125 with the
+# route. It still beats the same public figure.)
 for model, res, sell in [
         ("seedance", "4K", 133.537),
         ("happywan", "720p", 8.95),
         ("happywan", "1080p", 17.775),
         ("kling45_preview", "480p", 5.625),
-        ("kling45_preview", "1080p", 22.25)]:
+        ("kling45_preview", "1080p", 10.125)]:
     check(pricing.frontier_lane(model, res)
           ["sell_cents_per_second"] == sell,
           f"{model} {res} moved")
@@ -91,8 +95,12 @@ check(pricing.frontier_lane("magi2", "1080p", owner=True)
       ["sell_cents_per_second"] == 7.01, "magi2 owner raw")
 check(pricing.frontier_lane("kling45_preview", "480p")
       ["cost_cents_per_second"] == 4.41 < 4.48, "Kling draft raw")
+# Domination wave 3 (2026-12-28): the 1080p raw is now the
+# FrameHush channel 53 rate (8.01 with the owner uplift the
+# frontier table applies), further under the same public
+# figure; the Kie 17.71 raw is displaced, not deleted.
 check(pricing.frontier_lane("kling45_preview", "1080p")
-      ["cost_cents_per_second"] == 17.71 < 17.91, "Kling raw")
+      ["cost_cents_per_second"] == 8.01 < 17.91, "Kling raw")
 for res, public_run, sell in [("360p", 3.3, 1.501),
                               ("720p", 10.0, 4.292),
                               ("1080p", 15.0, 6.375),
