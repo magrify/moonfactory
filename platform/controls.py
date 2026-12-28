@@ -1782,39 +1782,164 @@ _BANNED_COPY = (":", ";", "-", "\u2013", "\u2014")
 # shape: the endpoint takes exactly one of words or one
 # picture per job, its prompt cap is the same 1024, and
 # no lane carries a settings pick in this pass either.
+def _t3_select(cid, label, options, default, field):
+    return {"id": cid, "type": "select", "label": label,
+            "options": options, "default": default,
+            "send_default": True,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "fal", "field": field}}
+
+
+def _t3_toggle(cid, label, default, field, help_text=None):
+    record = {"id": cid, "type": "toggle", "label": label,
+              "default": default, "send_default": True,
+              "billing": {"kind": "included"},
+              "submit": {"builder": "fal", "field": field}}
+    if help_text:
+        record["help"] = help_text
+    return record
+
+
+def _t3_face_int(cid, label, field, low, high, help_text):
+    return {"id": cid, "type": "int", "label": label,
+            "help": help_text, "optional": True,
+            "min": low, "max": high,
+            "billing": {"kind": "included"},
+            "submit": {"builder": "fal", "field": field}}
+
+
+def _tripo_shared():
+    return (
+        _t3_select("texture_quality", "Texture quality",
+                   (("standard", "Standard"), ("detailed", "Detailed"),
+                    ("extreme", "Extreme")),
+                   "standard", "texture_quality"),
+        _t3_select("geometry_quality", "Geometry quality",
+                   (("standard", "Standard"), ("detailed", "Detailed")),
+                   "standard", "geometry_quality"),
+        _t3_face_int("face_limit", "Face limit", "face_limit",
+                     1, 2000000,
+                     "The most faces the mesh can have. "
+                     "Leave it blank and the model chooses."),
+        _t3_toggle("pbr", "PBR materials", True, "pbr"),
+        _t3_toggle("texture", "Textures", True, "texture"),
+        _t3_toggle("auto_size", "Real world size", False, "auto_size",
+                   "Scales the model to real world size in meters."),
+    )
+
+
+def _hunyuan_shared():
+    return (
+        _t3_select("generate_type", "Generation type",
+                   (("Normal", "Normal"), ("LowPoly", "Low poly"),
+                    ("Geometry", "Bare geometry")),
+                   "Normal", "generate_type"),
+        _t3_face_int("face_count", "Face count", "face_count",
+                     40000, 1500000,
+                     "How many faces to aim for. "
+                     "Leave it blank and the model chooses."),
+        _t3_toggle("enable_pbr", "PBR materials", False, "enable_pbr"),
+    )
+
+
+def _rodin_shared(mesh_options, material_default):
+    return (
+        _t3_select("quality_mesh_option", "Mesh quality",
+                   tuple((v, v) for v in mesh_options),
+                   "Auto", "quality_mesh_option"),
+        _t3_select("material", "Material",
+                   (("PBR", "PBR"), ("Shaded", "Shaded"),
+                    ("All", "All"), ("None", "None")),
+                   material_default, "material"),
+        _t3_toggle("hd_texture", "HD textures", False, "hd_texture"),
+        _t3_toggle("texture_delight", "Remove baked lighting", False,
+                   "texture_delight",
+                   "Takes baked in light and highlights out of "
+                   "the textures."),
+        _t3_toggle("ta_pose", "Character pose", False, "TAPose",
+                   "Builds people in a T pose or A pose so they "
+                   "are easier to rig."),
+        _t3_toggle("enable_creative_mode", "Creative mode", False,
+                   "enable_creative_mode",
+                   "Gives the model more freedom when the words "
+                   "or the picture are rough."),
+    )
+
+
+_RODIN_MESH = ("Auto", "4K Quad", "8K Quad", "18K Quad", "50K Quad",
+               "100K Quad", "200K Quad", "2K Triangle", "20K Triangle",
+               "50K Triangle", "150K Triangle", "500K Triangle",
+               "1M Triangle", "2M Triangle")
+_RODIN_FAST_MESH = ("Auto", "1K Quad", "4K Quad", "8K Quad", "18K Quad",
+                    "20K Quad", "2K Triangle", "4K Triangle",
+                    "8K Triangle", "10K Triangle", "20K Triangle")
+
+# The 3D settings (Jack, 2026-12-28: Settings on the 3D tab
+# did nothing). Every fal lane now declares the picks its
+# own fal OpenAPI schema carries, read from those schemas
+# the same day. The builder forwards them through
+# apply_controls, so each pick lands in the payload under
+# its schema name. The APIMODELS lanes below still declare
+# nothing: their submit builds a fixed payload and takes
+# no settings today, so a pick there would be a lie.
 THREED_CONTROLS = {
     "tripo_h35_text": {
-        "controls": (),
+        "controls": _tripo_shared() + (
+            {"id": "negative_prompt", "type": "text",
+             "label": "Negative prompt",
+             "help": "Words for what to leave out of the model.",
+             "optional": True, "max_chars": 255,
+             "billing": {"kind": "included"},
+             "submit": {"builder": "fal",
+                        "field": "negative_prompt"}},
+        ),
         "prompt_max": 1024,
         "inputs": {},
     },
     "tripo_h35_image": {
-        "controls": (),
+        "controls": _tripo_shared() + (
+            _t3_select("texture_alignment", "Texture alignment",
+                       (("original_image", "Your picture"),
+                        ("geometry", "The model")),
+                       "original_image", "texture_alignment"),
+            _t3_select("orientation", "Orientation",
+                       (("default", "Standard"),
+                        ("align_image", "Match the picture")),
+                       "default", "orientation"),
+            _t3_toggle("upscale", "Upscale the picture first", False,
+                       "upscale"),
+        ),
         "prompt_max": 1024,
         "inputs": {"references": ["images"], "max_images": 1},
     },
     "hunyuan3d_v3_text": {
-        "controls": (),
+        "controls": _hunyuan_shared(),
         "prompt_max": 1024,
         "inputs": {},
     },
     "hunyuan3d_v3_image": {
-        "controls": (),
+        "controls": _hunyuan_shared(),
         "prompt_max": 1024,
         "inputs": {"references": ["images"], "max_images": 1},
     },
     "rodin25_text": {
-        "controls": (),
+        "controls": _rodin_shared(_RODIN_MESH, "All"),
         "prompt_max": 1024,
         "inputs": {},
     },
     "rodin25_image": {
-        "controls": (),
+        "controls": _rodin_shared(_RODIN_MESH, "All") + (
+            _t3_toggle("use_original_alpha", "Keep picture transparency",
+                       False, "use_original_alpha"),
+        ),
         "prompt_max": 1024,
         "inputs": {"references": ["images"], "max_images": 1},
     },
     "rodin25_fast": {
-        "controls": (),
+        "controls": _rodin_shared(_RODIN_FAST_MESH, "Shaded") + (
+            _t3_toggle("use_original_alpha", "Keep picture transparency",
+                       False, "use_original_alpha"),
+        ),
         "prompt_max": 1024,
         "inputs": {"references": ["images"], "max_images": 1},
     },
