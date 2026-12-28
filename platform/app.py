@@ -30935,7 +30935,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     detail="write what you want built first")
         try:
             picked = controls.validate_threed(
-                lane_id, body.get("controls"), {})
+                lane_id, body, {})
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc))
         return {"lane": lane_id, "prompt": prompt,
@@ -63657,11 +63657,10 @@ function dramaGroups() {
     { label: 'Captions', kind: 'toggle', key: 'captions', def: 'On', defRaw: true }] };
 }
 function threedGroups(x) {
-  // The 3D lanes carry no settings picks this pass, so
-  // the sheet holds only what a lane declares, which
-  // today is nothing. The group is built the same way
-  // the other modes build theirs, so the day a lane
-  // gains a real pick it renders with no new wiring.
+  // The sheet holds what the lane declares. The fal
+  // lanes declare their schema picks (2026-12-28); the
+  // APIMODELS lanes declare none, because their submit
+  // takes no settings today.
   const g = {};
   const fs = visibleControls(x).map(controlToField);
   if (fs.length) g.Model = fs;
