@@ -7643,9 +7643,17 @@ MODEL_PROVIDER = {
     # stays wired below as the spare.
     "kling45_preview": "kie",
     "seedance2": "beatapi",
-    # Seedance 2.6 pair (2026-12-18): BeatAPI is the
-    # cheapest verified route at every tier (see
-    # pricing.py); no per-resolution split.
+    # Seedance 2.6 pair (2026-12-18 on BeatAPI; split
+    # 2026-12-28, domination wave 1): the flagship's text
+    # and reference modes run on FrameHush channel #60 and
+    # Flash's 720p/1080p tiers run on FrameHush channel
+    # #58, both at the account rates captured signed in on
+    # 2026-12-22 (see pricing.py). The flagship's image
+    # mode stays on BeatAPI because #60 takes no first
+    # frame, and Flash's 480p tier stays on BeatAPI
+    # because #58 publishes no 480p tier; both splits ride
+    # the override maps below. BeatAPI's submits stay
+    # wired as the flip back for every shape.
     "seedance26": "beatapi",
     "seedance26_flash": "beatapi",
     # Seedance 2.0 Fast rerouted to VidLab 2026-11-23 the
@@ -7869,6 +7877,13 @@ MODEL_PROVIDER_OVERRIDES = {
     "ltx25": {"720p": "kie", "1080p": "kie"},
     "wan25": {"720p": "kie", "1080p": "kie"},
     "vidu_q3_mix": {"720p": "vidu"},
+    # Seedance 2.6 Flash (domination wave 1, 2026-12-28):
+    # 720p and 1080p run on FrameHush channel #58 at the
+    # account rates captured 2026-12-22 (pricing.py);
+    # 480p stays on BeatAPI, which is the base provider
+    # above, because #58 publishes no 480p tier.
+    "seedance26_flash": {"720p": "framehush",
+                         "1080p": "framehush"},
 }
 
 # Per-mode route overrides: a lane whose cheapest route covers
@@ -7915,6 +7930,15 @@ MODEL_PROVIDER_MODE_OVERRIDES = {
     "wan26_flash": {"image": "toapis",
                     "reference": "toapis"},
     "ltx25": {"reference": "spicyapi"},
+    # Seedance 2.6 (domination wave 1, 2026-12-28): text
+    # and reference modes run on FrameHush channel #60 at
+    # the account rates captured 2026-12-22 (pricing.py).
+    # Image mode stays on BeatAPI, the base provider
+    # above, because #60 takes no first frame; any video
+    # mode shape likewise stays on BeatAPI, whose route
+    # carries the lane's edit and extend shapes today.
+    "seedance26": {"text": "framehush",
+                   "reference": "framehush"},
 }
 
 
@@ -7999,9 +8023,9 @@ LANE_AUDIO = {
     "seedance2_mini": {"native_speech": True, "native_audio": True,
                        "note": "Seedance 2.0 Mini generates native audio incl. dialogue on the wired UnificAlly route; generate_audio on"},
     "seedance26": {"native_speech": True, "native_audio": True,
-                   "note": "Seedance native audio incl. dialogue; the wired BeatAPI route documents generate_audio (default on, same price either way) and the submit sends it"},
+                   "note": "Seedance native audio incl. dialogue; both wired routes document generate_audio (default on, same price either way) and the submits send it: BeatAPI for image mode, FrameHush channel #60 for text and reference modes"},
     "seedance26_flash": {"native_speech": True, "native_audio": True,
-                         "note": "Seedance native audio incl. dialogue; the wired BeatAPI route documents generate_audio (default on, same price either way) and the submit sends it"},
+                         "note": "Seedance native audio incl. dialogue; both wired routes document generate_audio (default on, same price either way) and the submits send it: BeatAPI at 480p, FrameHush channel #58 at 720p and 1080p"},
     "veo3_lite": {"native_speech": True, "native_audio": True,
                   "note": "Veo 3.1 Lite native audio incl. dialogue on the wired Kie route; the displaced Eachlabs route was the no-audio tier"},
     "omni12": {"native_speech": True, "native_audio": True,
@@ -22888,6 +22912,15 @@ document.getElementById('go').onclick = async () => {{
         "wan3": "wan-3.0",
         "minimax_h3": "MiniMax-H3",
         "kling4": "kling-4.0",
+        # Seedance 2.6 pair (domination wave 1, 2026-12-28):
+        # the account's own FrameHush channels #60 (2.6) and
+        # #58 (2.6 Flash), rates captured signed in on
+        # 2026-12-22 and recorded in pricing.py. The
+        # flagship's image mode and Flash's 480p tier stay
+        # on BeatAPI under the override maps above, so these
+        # ids serve only the shapes those channels carry.
+        "seedance26": "seedance-2-6",
+        "seedance26_flash": "seedance-2-6-flash",
         "happywan": "happywan-wan4",  # 2026-12-18 logged-in
         # sweep: this id no longer appears in the account's
         # model list (the studio replacements bill on
@@ -24122,7 +24155,14 @@ document.getElementById('go').onclick = async () => {{
         (seedance-2-5) at every tier, MAGI-2 (MAGI-2)
         since its 2026-11-26 reroute, and Wan 3.0 (wan-3.0)
         plus MiniMax H3 (MiniMax-H3) since the route audit
-        later that night.
+        later that night. Seedance 2.6 (seedance-2-6,
+        channel #60, text and reference modes only) and
+        Seedance 2.6 Flash (seedance-2-6-flash, channel
+        #58, 720p and 1080p only) joined 2026-12-28
+        (domination wave 1) at the account rates captured
+        2026-12-22; both lanes are payload-unverified on
+        this client, so their first live submits are the
+        envelope proof like the lanes before them.
         PAYLOAD-UNVERIFIED: the contract is FrameHush's own API
         guide, read from the signed-in account on 2026-11-26
         (submit returns a task id; statuses queued /

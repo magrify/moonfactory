@@ -16,9 +16,11 @@ Journeys:
      the quote carries the customer-safe routing summary with
      FrameHush #58 counted as a considered candidate and never
      a recommendation; the simulated submission dispatches to
-     BeatAPI exactly as before the registry existed (fallback
-     parity), and the job record carries the full shadow
-     decision whose selected route is the dispatched route.
+     FrameHush channel 58 at 720p (domination wave 1, Dec 28,
+     2026; before that wave it dispatched to BeatAPI and the
+     journey pinned fallback parity), and the job record
+     carries the full shadow decision whose selected route is
+     the dispatched route.
   B. LTX 2.3 (a lane the integration added): picker, quote and
      a simulated fal submission with the payload the wired
      branch builds (endpoint, duration, resolution mapping,
@@ -212,6 +214,8 @@ for name in (
         "_api_job_params", "_quote_for", "quote_job_core",
         "create_api_job", "submit_api_job", "submit_fal_job",
         "submit_beatapi_job", "submit_openrouter_job",
+        "submit_framehush_job", "_framehush_media_url",
+        "_framehush_upload", "apply_video_controls",
         "_api_headers", "_submit_post", "_data_uri",
         "_submit_failed", "_beatapi_headers", "_fal_token",
         "_submit_failed", "fail_fal_job", "release_hold",
@@ -242,6 +246,27 @@ ns["_startup_store"] = lambda key, value: value
 # extracted OpenRouter submit cannot read it from vars(app);
 # the harness supplies the same literal the closure defines.
 ns["OPENROUTER_BASE"] = "https://openrouter.ai"
+
+# Same closure situation for the FrameHush submit (extracted
+# since domination wave 1, Dec 28, 2026, when Seedance 2.6
+# text/reference and Flash 720p/1080p began dispatching to
+# it): the harness supplies the closure's base literal and
+# video-model map verbatim, plus the controls module the
+# extracted apply_video_controls delegates to.
+ns["FRAMEHUSH_BASE"] = "https://www.framehush.com"
+ns["FRAMEHUSH_VIDEO_MODELS"] = {
+    "seedance": "seedance-2-5",
+    "magi2": "dmc-magi-2",
+    "wan3": "wan-3.0",
+    "minimax_h3": "MiniMax-H3",
+    "kling4": "kling-4.0",
+    "seedance26": "seedance-2-6",
+    "seedance26_flash": "seedance-2-6-flash",
+    "happywan": "happywan-wan4",
+}
+import controls as _controls_mod
+ns["controls"] = _controls_mod
+ns["ControlError"] = _controls_mod.ControlError
 
 # The unproven-lane submission gate (Dec 22, 2026) refuses
 # real customer submissions on the eleven doc-wired lanes.
@@ -305,11 +330,11 @@ resp = ns["create_api_job"](user, dict(body), "seedance26_flash",
 import json as _json
 _pub = _json.loads(resp.body)
 job = JOBS[_pub["id"]]
-check(job["provider"] == "beatapi",
-      "A: dispatch stayed on today's route (fallback parity)")
+check(job["provider"] == "framehush",
+      "A: dispatch follows the wave 1 route (FrameHush at 720p)")
 dec = job.get("routing") or {}
 check(dec.get("posture") == "shadow"
-      and dec.get("selected", {}).get("provider") == "beatapi",
+      and dec.get("selected", {}).get("provider") == "framehush",
       "A: the job record's shadow decision selects the "
       "dispatched route")
 alts = {(a.get("provider"), a.get("endpoint"), a.get("status"))

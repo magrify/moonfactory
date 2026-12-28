@@ -271,14 +271,26 @@ check("fallback parity: selection == current dispatch everywhere",
       not parity_bad, str(parity_bad[:5]))
 
 # ------------------------------------------------------------------
-# 3. Seedance on main: BeatAPI preserved, FrameHush disabled
+# 3. Seedance on main: wave 1 dispatch (FrameHush text/reference
+#    and Flash 720p/1080p; BeatAPI keeps the rest), channels stay
+#    disabled candidates
 # ------------------------------------------------------------------
 d = pr.route_request(REG, req())
-check("seedance26 current route is BeatAPI with code cost 4.846",
-      d.current["route_key"] == "beatapi::seedance-2.6" and
+# Domination wave 1 (Dec 28, 2026): seedance26 text and
+# reference modes dispatch FrameHush channel 60 in the code now,
+# and the registry's main record was updated to match (the
+# builder's derivation applied to the new dispatch maps). The
+# code-cost basis stays the BeatAPI row (the lane's pricing
+# basis follows its most expensive sold mode, the image mode),
+# so the recorded cost is unchanged at 4.846.
+check("seedance26 current route is FrameHush with code cost 4.846",
+      d.current["route_key"] == "framehush::seedance-2-6" and
       abs(d.current["price_usd"] - 4.846) < 1e-9)
-check("seedance26 selection stays on BeatAPI (shadow)",
-      d.selected["route_key"] == "beatapi::seedance-2.6")
+check("seedance26 selection stays on the dispatch route (shadow)",
+      d.selected["route_key"] == "framehush::seedance-2-6")
+d_img = pr.route_request(REG, req(mode="image"))
+check("seedance26 image mode still dispatches BeatAPI",
+      d_img.current["route_key"] == "beatapi::seedance-2.6")
 fh60 = [a for a in d.alternatives if a["route_key"] == "framehush::#60"]
 check("channel 60 present as disabled candidate at $1.00-equiv tier",
       len(fh60) == 1 and fh60[0]["status"] == "disabled_candidate" and
@@ -292,8 +304,12 @@ fh58 = [a for a in d.alternatives if a["route_key"] == "framehush::#58"]
 check("channel 58 disabled candidate prices 720p 10s at $0.16",
       len(fh58) == 1 and abs(fh58[0]["price_usd"] - 0.16) < 1e-9 and
       fh58[0]["status"] == "disabled_candidate", str(fh58))
-check("seedance26_flash selection stays on BeatAPI",
-      d.selected["route_key"] == "beatapi::seedance-2.6-flash")
+# Domination wave 1 (Dec 28, 2026): flash 720p and 1080p
+# dispatch FrameHush channel 58 in the code; the registry's
+# main record carries the resolution routes to match.
+check("seedance26_flash selection follows the FrameHush "
+      "resolution route",
+      d.selected["route_key"] == "framehush::seedance-2-6-flash")
 
 # channel 58 with-video rate: input seconds are free, rate doubles
 d = pr.route_request(REG, req(lane_id="seedance26_flash", mode="video",
@@ -553,18 +569,22 @@ check("ltx25 reference mode is classified unsupported",
 _r = REG.current_route("main", "ltx25", "text", "720p")
 check("ltx25 text at 720p resolves to kie",
       _r["provider"] == "kie", str(_r))
-# the full enumeration: 80 (lane, mode, resolution) shapes on
-# main across exactly the 10 override lanes Jack named.
+# the full enumeration: 88 (lane, mode, resolution) shapes on
+# main across exactly the 11 override lanes. The count was 80
+# across 10 lanes until domination wave 1 (Dec 28, 2026) added
+# seedance26_flash's FrameHush resolution routes (4 modes x
+# 720p/1080p).
 _enum = [(lid, md, res)
          for lid, lane in REG.lanes["main"].items()
          if not lid.startswith("_")
          for md, per in (lane.get("resolution_routes") or {}).items()
          for res in per]
-check("resolution-routed configurations enumerate to 80 on main",
-      len(_enum) == 80, str(len(_enum)))
-check("resolution routing spans exactly the 10 override lanes",
+check("resolution-routed configurations enumerate to 88 on main",
+      len(_enum) == 88, str(len(_enum)))
+check("resolution routing spans exactly the 11 override lanes",
       {lid for lid, _, _ in _enum} ==
       {"grok", "kling4", "ltx25", "minimax_h3_max", "seedance2",
+       "seedance26_flash",
        "veo3_fast", "veo3_lite", "vidu_q3_mix", "vidu_q4",
        "wan25"}, str({lid for lid, _, _ in _enum}))
 # route_request carries the resolution through to the record
@@ -661,10 +681,13 @@ if _inp:
 # 14. defect fix: a recommendation must beat the current route
 # ------------------------------------------------------------------
 # Jack's exact case: an $80 synthetic account quote against
-# Seedance 2.6 Flash's $1.285 current cost at 720p must never
+# Seedance 2.6 Flash's current cost at 720p must never
 # be recommended, regardless of funding. The first build
 # recommended the cheapest compatible candidate without ever
-# comparing it to the current route's price.
+# comparing it to the current route's price. (The current
+# cost was $1.285 on the BeatAPI route; domination wave 1,
+# Dec 28, 2026, moved 720p dispatch to FrameHush channel 58
+# and the recorded current cost is now $0.32.)
 _synth = {"id": "synthetic-80", "product": "seedance-2-6-flash",
           "provider": "Synthetic",
           "endpoint": "synthetic/seedance-flash",
@@ -687,9 +710,9 @@ d = pr.route_request(REG, pr.Request(
     lane_id="seedance26_flash", mode="text", resolution="720p",
     audio="off", output_seconds=10, reference_kind="none",
     has_image_input=False), balances=_rich)
-check("seedance26_flash current cost is the $1.285 BeatAPI route",
-      abs(d.current["price_usd"] - 1.285) < 1e-9
-      and d.current["provider"] == "beatapi", str(d.current))
+check("seedance26_flash current cost is the $0.32 FrameHush route",
+      abs(d.current["price_usd"] - 0.32) < 1e-9
+      and d.current["provider"] == "framehush", str(d.current))
 # Second fix pass (Jack's review of 79f1448): the gate is
 # stricter than price. The $80 synthetic names an endpoint
 # no route inventory carries, so it is disqualified as an
@@ -704,7 +727,12 @@ check("the funded $80 alternative is never recommended",
 # The positive control: a genuinely cheaper account quote on
 # a REGISTERED route, verified, with established funding, IS
 # recommended -- the gate is a gate, not a block. The route
-# is UnificAlly's real seedance-2.6-flash inventory key.
+# is UnificAlly's real seedance-2.6-flash inventory key. The
+# control price must undercut the CURRENT route: it was
+# $0.05/s against the $0.1285/s BeatAPI route, and domination
+# wave 1 (Dec 28, 2026) repriced the current 720p route to
+# $0.032/s on FrameHush, so the control now sits at $0.02/s
+# ($0.20 for the 10-second shape).
 _gate = {"id": "gate-control", "product": "seedance-2-6-flash",
          "provider": "UnificAlly",
          "endpoint": "bytedance/seedance-2.6-flash",
@@ -713,7 +741,7 @@ _gate = {"id": "gate-control", "product": "seedance-2-6-flash",
          "reference_kind": "image",
          "duration_basis": "per_second",
          "input_billing": "output_only",
-         "charge_unit": "per_second", "unit_price_usd": 0.05,
+         "charge_unit": "per_second", "unit_price_usd": 0.02,
          "minimum_usd": None, "ref_billing_min_ratio": None,
          "ref_billing_rounding": "", "requires_image": False,
          "evidence_class": "account_quote",
@@ -730,7 +758,7 @@ check("a cheaper quote on a registered, verified, funded "
       "route is recommended",
       d.recommended is not None
       and d.recommended["provider"] == "UnificAlly"
-      and abs(d.recommended["price_usd"] - 0.50) < 1e-9,
+      and abs(d.recommended["price_usd"] - 0.20) < 1e-9,
       str(d.recommended))
 # Each disqualifier independently (Jack's finding 4): the
 # same control quote, one defect at a time. The clean

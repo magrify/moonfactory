@@ -31,7 +31,7 @@ CONTROLS_VERSION = 1
 # Lane id to {"controls": (record, ...)}. Records are a tuple
 # with an id in each one, so a duplicate id is a test failure
 # instead of a silent overwrite.
-def _seed(builder, maximum=None, resolutions=None):
+def _seed(builder, maximum=None, resolutions=None, modes=None):
     record = {
         "id": "seed", "type": "int", "label": "Seed",
         "help": "Enter any number to lock the result. "
@@ -46,6 +46,8 @@ def _seed(builder, maximum=None, resolutions=None):
         record["max"] = maximum
     if resolutions:
         record["resolutions"] = resolutions
+    if modes:
+        record["modes"] = modes
     return record
 
 
@@ -301,12 +303,27 @@ VIDEO_CONTROLS = {
     # define generate_audio and seed for both models, so
     # the sound toggle and the seed ride the beatapi
     # builder; counts stay in the app's lane cap table.
+    # Domination wave 1 (2026-12-28): the FrameHush
+    # channels #60/#58 that now serve the flagship's text
+    # and reference modes and Flash's 720p/1080p tiers
+    # document a generate_audio field too (signed-in
+    # capture, 2026-12-22), so the sound toggle rides the
+    # framehush builder as well. No seed field is
+    # documented on those channels, so the seed stays on
+    # the beatapi builder and is scoped to the shapes
+    # BeatAPI still serves: the flagship's image and
+    # video modes, and Flash's 480p tier. Outside those
+    # shapes the pick refuses plainly at create time
+    # instead of riding a job the FrameHush submit would
+    # reject.
     "seedance26": {
-        "controls": (_sound("beatapi"), _seed("beatapi")),
+        "controls": (_sound(("beatapi", "framehush")),
+                     _seed("beatapi", modes=("image", "video"))),
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios")}},
     "seedance26_flash": {
-        "controls": (_sound("beatapi"), _seed("beatapi")),
+        "controls": (_sound(("beatapi", "framehush")),
+                     _seed("beatapi", resolutions=("480p",))),
         "inputs": {"end_frame": True,
                    "references": ("images", "videos", "audios")}},
     "seedance25_flash": {

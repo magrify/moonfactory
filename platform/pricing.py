@@ -627,6 +627,20 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # The BeatAPI account balance is $0, so the lane is
     # dark-safe like the other unfunded lanes: a submit
     # fails clean and releases the hold.
+    # Domination wave 1 (2026-12-28): text and reference
+    # modes dispatch to FrameHush channel #60 under
+    # app.py's per-mode override, at the account rates
+    # captured signed in on 2026-12-22 (the Dec 22 audit's
+    # account quotes): $0.05 / $0.08 / $0.10 per second at
+    # 720p / 1080p / 4K, output seconds only, no doubled
+    # with-video rate. This row stays the BeatAPI basis on
+    # the Kling 3.0 precedent: the rate table is per lane,
+    # not per mode, and the basis follows the most
+    # expensive sold mode (image mode, which #60 cannot
+    # serve because it takes no first frame), so quotes,
+    # holds and the cost ceiling stay honest for image
+    # jobs and the FrameHush saving lands as margin on
+    # text and reference jobs.
     "seedance26": {"720p": 19.63, "1080p": 48.46, "4K": 78.17},
     # Seedance 2.6 Flash via BeatAPI (2026-12-18, frontier
     # auto-wire): the same live rate card prices
@@ -648,7 +662,24 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # than the 2026-12-18 cells seeded above; the seeded
     # cells were left unchanged this run (the customer sell
     # stays above raw cost on either reading).
-    "seedance26_flash": {"480p": 3.94, "720p": 12.85, "1080p": 32.05},
+    # Domination wave 1 (2026-12-28): the 720p and 1080p
+    # tiers rerouted to FrameHush channel #58 under
+    # app.py's per-resolution override, at the account
+    # rates captured signed in on 2026-12-22 (the Dec 22
+    # audit's account quotes): $0.016 / $0.069 per second
+    # base, doubling to $0.032 / $0.14 when a reference
+    # video rides the job, output seconds only either
+    # way. This row is per lane and resolution, so the
+    # two tiers are seeded at the with-video rates (the
+    # worst case those tiers can bill, the FLUX 3.1
+    # precedent): never below raw cost on any job shape,
+    # and plain jobs land the difference as margin. The
+    # customer sell follows the row down at the lane's
+    # x1.25 minimum. 480p stays on BeatAPI at its seeded
+    # 3.94 because #58 publishes no 480p tier; the
+    # displaced BeatAPI 720p/1080p rates are recorded in
+    # DISPLACED_RATES below as seedance26_flash_beatapi.
+    "seedance26_flash": {"480p": 3.94, "720p": 3.2, "1080p": 14.0},
     # Veo 3.1 Lite via Kie (rerouted 2026-11-25, Jack's
     # no-expiry wins): Kie bills the model FLAT PER CLIP, not
     # per second — 30 credits ($0.15) per 720p video and 35
@@ -1482,6 +1513,13 @@ DISPLACED_RATES_CENTS_PER_SECOND = {
     # longer serves the lane's text and image modes.)
     "kling3_spicyapi": {"720p": 10.08, "1080p": 13.44, "4K": 33.6},
     "kling4": {"720p": 18.0, "1080p": 28.0},
+    # BeatAPI's Seedance 2.6 Flash rates at 720p / 1080p,
+    # displaced 2026-12-28 (domination wave 1) by the
+    # FrameHush #58 move recorded at the lane's row above.
+    # BeatAPI's submit stays wired in app.py: it still
+    # serves the lane's 480p tier and is the flip back for
+    # the two moved tiers.
+    "seedance26_flash_beatapi": {"720p": 12.85, "1080p": 32.05},
     "seedance": {"720p": 19.4},
     "seedance2_fast": {"480p": 6.072, "720p": 12.251},
     # VidLab rates displaced by the 2026-11-26 route audit's

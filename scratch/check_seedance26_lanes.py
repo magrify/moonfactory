@@ -28,16 +28,36 @@ Seedance 2.0 family's audio-needs-media guard does NOT ride
 these lanes. The docs publish no prompt limit, so both lanes
 keep the 2,000 house cap; no per-model figure is invented.
 
+Domination wave 1 (2026-12-28): the flagship's text and
+reference modes rerouted to FrameHush channel #60 and
+Flash's 720p / 1080p tiers to FrameHush channel #58, at the
+account rates captured signed in on 2026-12-22 (the Dec 22
+audit's account quotes: #60 at $0.05 / $0.08 / $0.10 per
+second, output seconds only; #58 at $0.016 / $0.069 base,
+doubling with a reference video). The flagship's image
+mode stays on BeatAPI (#60 takes no first frame) and its
+rate row stays the BeatAPI basis on the Kling 3.0
+precedent, so its sells do not move; Flash's two moved
+tiers are seeded at #58's with-video rates (the worst
+case those tiers can bill), so its sells follow the row
+down. The pins below were updated for exactly this split,
+each changed value read back from the pricing machinery;
+no assertion was dropped.
+
 Pinned facts:
 - both lanes are their own picker entries (Seedance 2.6,
-  Seedance 2.6 Flash, paid only), per-second lanes on
-  BeatAPI at every tier, selling at the standard machinery's
-  x1.25 minimum with can_undercut unanswered (no Higgsfield
-  figure recorded) and the owner at raw cost;
+  Seedance 2.6 Flash, paid only), per-second lanes selling
+  at the standard machinery's x1.25 minimum with
+  can_undercut unanswered (no Higgsfield figure recorded)
+  and the owner at raw cost; the base provider of both
+  lanes stays BeatAPI, with the FrameHush shapes riding
+  app.py's per-mode and per-resolution override maps;
 - rates are the rate card's no-video-input figures carried
   per second (the with-input specs bill over reference plus
   output seconds and are not separately seeded, flagged in
-  pricing.py like Seedance 2.0 Fast's reference mode);
+  pricing.py like Seedance 2.0 Fast's reference mode),
+  except Flash's 720p / 1080p cells, which carry #58's
+  with-video rates as the seeded worst case;
 - lengths are every whole second 4 to 30 native, and the
   universal longer lengths chain valid segments through the
   image mode (45 = 23 + 22, 60 = 30 + 30);
@@ -113,9 +133,12 @@ EXPECT = {
     "seedance26_flash": {
         "label": "Seedance 2.6 Flash",
         "beatapi_id": "seedance-2.6-flash",
-        "rates": {"480p": 3.94, "720p": 12.85, "1080p": 32.05},
-        "costs": {"480p": 3.95, "720p": 12.86, "1080p": 32.06},
-        "sells": {"480p": 5.05, "720p": 16.188, "1080p": 40.188},
+        # 720p / 1080p reseeded 2026-12-28 (domination
+        # wave 1) at FrameHush #58's with-video rates;
+        # 480p stays the BeatAPI cell.
+        "rates": {"480p": 3.94, "720p": 3.2, "1080p": 14.0},
+        "costs": {"480p": 3.95, "720p": 3.21, "1080p": 14.01},
+        "sells": {"480p": 5.05, "720p": 4.125, "1080p": 17.625},
         "resolutions": ("480p", "720p", "1080p"),
         "caps": (10, 5, 5),
     },
@@ -129,10 +152,40 @@ for mid, exp in EXPECT.items():
     check(mid not in pricing.SHELF_PROVIDER_RATES_CENTS_PER_SECOND,
           f"{mid} carries a shelf freeze it never had")
     check(app.MODEL_PROVIDER.get(mid) == "beatapi",
-          f"{mid} does not route to beatapi")
-    for res in exp["rates"]:
-        check(app.provider_for(mid, res) == "beatapi",
-              f"{mid} {res} does not resolve to beatapi")
+          f"{mid} base provider is not beatapi")
+
+# Route split (domination wave 1, 2026-12-28): the
+# flagship's text and reference modes resolve to FrameHush
+# (#60) at every tier while image and video shapes stay on
+# BeatAPI; Flash resolves to FrameHush (#58) at 720p and
+# 1080p in every mode and stays on BeatAPI at 480p.
+for res in ("720p", "1080p", "4K"):
+    check(app.provider_for("seedance26", res) == "beatapi",
+          f"seedance26 {res} modeless does not resolve to "
+          "the beatapi base")
+    for mode in ("text", "reference"):
+        check(app.provider_for("seedance26", res, mode)
+              == "framehush",
+              f"seedance26 {res} {mode} does not resolve "
+              "to framehush")
+    for mode in ("image", "video"):
+        check(app.provider_for("seedance26", res, mode)
+              == "beatapi",
+              f"seedance26 {res} {mode} does not stay on "
+              "beatapi")
+check(app.provider_for("seedance26_flash", "480p")
+      == "beatapi",
+      "seedance26_flash 480p does not stay on beatapi")
+for res in ("720p", "1080p"):
+    check(app.provider_for("seedance26_flash", res)
+          == "framehush",
+          f"seedance26_flash {res} does not resolve to "
+          "framehush")
+    for mode in ("text", "image", "reference"):
+        check(app.provider_for("seedance26_flash", res, mode)
+              == "framehush",
+              f"seedance26_flash {res} {mode} does not "
+              "resolve to framehush")
     rates = {mid: pricing.PROVIDER_RATES_CENTS_PER_SECOND[mid]}
     check(app.offered_resolutions(mid, rates)
           == list(exp["resolutions"]),
@@ -223,10 +276,18 @@ check(est_o["balance_debit_cents"] == 197,
       "seedance26 owner debit is not the raw cost rounded up")
 est = pricing.per_second_estimate("seedance26_flash", "1080p",
                                   8, 0.0)
-check(round(est["raw_cost_cents"], 2) == 256.48
-      and est["balance_debit_cents"] == 322,
+check(round(est["raw_cost_cents"], 2) == 112.08
+      and est["balance_debit_cents"] == 141,
       "seedance26_flash 1080p 8s estimate drifted (raw "
-      "256.48 / debit 322)")
+      "112.08 / debit 141; reseeded 2026-12-28 at the "
+      "FrameHush #58 with-video rate)")
+est = pricing.per_second_estimate("seedance26_flash", "720p",
+                                  10, 0.0)
+check(round(est["raw_cost_cents"], 2) == 32.1
+      and est["balance_debit_cents"] == 42,
+      "seedance26_flash 720p 10s estimate drifted (raw "
+      "32.1 / debit 42; reseeded 2026-12-28 at the "
+      "FrameHush #58 with-video rate)")
 # 480p tier (added by BeatAPI 2026-12-23, wired 2026-12-25):
 # the live card prices it at $0.315005 per 8-second clip with
 # no video input, carried at 3.94c/s.
@@ -334,6 +395,115 @@ check(p["model"] == "seedance-2.6-flash"
       and p["generate_audio"] is True
       and p["resolution"] == "480p",
       f"seedance26_flash 480p payload drifted: {p}")
+
+# -- FrameHush route: model ids, audio switch, driven payload ------------
+# (domination wave 1, 2026-12-28; the shared FrameHush
+# client serves both lanes on their override shapes)
+
+fh_captured = {}
+
+
+def _fh_post(job, url, headers, payload):
+    fh_captured.update(url=url, json=payload)
+    return {"id": "fh-pin-26"}
+
+
+fh_ns = {
+    "FRAMEHUSH_VIDEO_MODELS": literal_assign(
+        "FRAMEHUSH_VIDEO_MODELS"),
+    "FRAMEHUSH_BASE": "https://www.framehush.com",
+    "jobs": {}, "controls": app.controls,
+    "apply_video_controls": app.apply_video_controls,
+    "_framehush_media_url": lambda v, kind: (
+        "https://media.example/" + kind + ".png"),
+    "_api_headers": lambda provider: {
+        "Authorization": "Bearer <redacted>"},
+    "_submit_post": _fh_post,
+    "_submit_failed": _boom,
+}
+exec(func_src("submit_framehush_job"), fh_ns)
+fh_submit = fh_ns["submit_framehush_job"]
+
+check(fh_ns["FRAMEHUSH_VIDEO_MODELS"].get("seedance26")
+      == "seedance-2-6",
+      "framehush model id for seedance26 drifted")
+check(fh_ns["FRAMEHUSH_VIDEO_MODELS"].get("seedance26_flash")
+      == "seedance-2-6-flash",
+      "framehush model id for seedance26_flash drifted")
+check(app.PROVIDER_KEY_ENV.get("framehush")
+      == "FRAMEHUSH_API_KEY", "framehush key env missing")
+
+
+def fh_drive(model, body=None, **over):
+    params = dict(BASE_PARAMS)
+    params.update(over)
+    job = {"id": f"fh-pin-{model}", "model": model,
+           "status": "queued"}
+    fh_submit(job, body or {}, params, "a test prompt")
+    return fh_captured["json"]
+
+
+p = fh_drive("seedance26")
+check(p["model"] == "seedance-2-6"
+      and p["generate_audio"] is True
+      and p["resolution"] == "720p" and p["duration"] == 10
+      and p["aspect_ratio"] == "16:9",
+      f"seedance26 framehush text payload drifted: {p}")
+p = fh_drive("seedance26", controls={"audio": False})
+check(p["generate_audio"] is False,
+      f"seedance26 framehush sound toggle did not reach "
+      f"the payload: {p}")
+p = fh_drive("seedance26")
+check("seed" not in p,
+      f"seedance26 framehush payload carries a seed the "
+      f"channel does not document: {p}")
+# The seed pick is scoped to the shapes BeatAPI still
+# serves, so a FrameHush-bound job can never carry one:
+# validation refuses it plainly at create time.
+for lane, bad_facts, good_facts in (
+        ("seedance26",
+         {"mode": "text", "resolution": "720p"},
+         {"mode": "image", "resolution": "720p"}),
+        ("seedance26_flash",
+         {"mode": "text", "resolution": "720p"},
+         {"mode": "text", "resolution": "480p"})):
+    try:
+        app.controls.validate_video(
+            lane, {"controls": {"seed": 42}}, bad_facts)
+        check(False, f"{lane} seed pick accepted on a "
+              "framehush shape")
+    except app.controls.ControlError:
+        pass
+    picked = app.controls.validate_video(
+        lane, {"controls": {"seed": 42}}, good_facts)
+    check(picked.get("seed") == 42,
+          f"{lane} seed pick lost on its beatapi shape")
+p = fh_drive("seedance26", mode="reference",
+             reference_image_urls=["https://x/a.png"],
+             reference_video_urls=["https://x/b.mp4"],
+             reference_audio_urls=["https://x/c.mp3"])
+check(p["image_refs"] == ["https://media.example/"
+                          "reference-image.png"]
+      and p["video_refs"] == ["https://media.example/"
+                              "reference-video.png"]
+      and p["audio_refs"] == ["https://media.example/"
+                              "reference-audio.png"],
+      f"seedance26 framehush reference payload drifted: {p}")
+p = fh_drive("seedance26_flash", resolution="720p")
+check(p["model"] == "seedance-2-6-flash"
+      and p["generate_audio"] is True
+      and p["resolution"] == "720p",
+      f"seedance26_flash framehush payload drifted: {p}")
+p = fh_drive("seedance26_flash", resolution="1080p",
+             mode="image",
+             start_image="https://x/first.png",
+             end_image="https://x/last.png")
+check(p["first_frame"] == "https://media.example/"
+      "first-frame.png"
+      and p["last_frame"] == "https://media.example/"
+      "last-frame.png",
+      f"seedance26_flash framehush frame payload "
+      f"drifted: {p}")
 
 if failures:
     print(f"FAIL ({len(failures)})")
