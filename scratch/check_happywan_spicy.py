@@ -73,9 +73,10 @@ if entries:
     check(entries[0]["label"] == "HappyWan Spicy",
           "the lane is named HappyWan Spicy")
     check(entries[0]["paid_only"] is True, "the lane is paid only")
-check(len(app.MODELS) == 134,
-      "the picker shelf holds 134 video models (HappyWan Spicy "
-      "added 2026-12-22; was 133)")
+check(len(app.MODELS) == 135,
+      "the picker shelf holds 135 video models (MAGI-2.5 "
+      "added 2026-12-29; was 134 after HappyWan Spicy "
+      "added 2026-12-22)")
 check(app.MODEL_PROVIDER[MID] == "spicyapi",
       "the lane routes to SpicyAPI")
 check(MID in app.PER_SECOND_MODELS, "the lane bills per second")

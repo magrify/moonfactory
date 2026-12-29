@@ -703,6 +703,15 @@ VIDEO_CONTROLS = {
                      "inputs": {"references": ("images",)}},
     "magi2": {"controls": (), "inputs": {"end_frame": True,
               "references": ("images", "videos", "audios")}},
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs for
+    # magi-2.5-beta publish no seed, no negative prompt
+    # and no sound switch (generate_audio is always true
+    # and the shared submit sends it), so the lane is
+    # strict with no controls; its inputs are references
+    # only, with no end frame (the route takes no frames).
+    "magi25": {"controls": (),
+               "inputs": {"references": ("images", "videos",
+                                          "audios")}},
     # Video uncensored wave, exact wired routes read
     # 2026-12-15. Conflicting, unpriced or structured
     # systems are absent. House uncensored lanes stay on

@@ -5357,6 +5357,14 @@ VIDEO_ASPECTS = {
                        for m in ("text", "image", "reference")},
     "happywan_prime": {m: _ADAPTIVE_ASPECTS
                        for m in ("text", "image", "reference")},
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs publish
+    # 16:9, 9:16, 1:1, 4:3, 3:4 and 21:9 (exactly
+    # _SIX_ASPECTS) for its text and reference modes.
+    # There is no image mode: the route takes no first
+    # or last frame, and a frame input is refused at
+    # validation below rather than dropped.
+    "magi25": {"text": _SIX_ASPECTS, "image": (),
+               "reference": _SIX_ASPECTS},
     "flux31_video": {m: HOUSE_ASPECTS + (
         "21:9", "2:1", "4:3", "3:4", "9:21", "auto")
         for m in ("text", "image", "reference")},
@@ -5815,6 +5823,10 @@ PROMPT_MAX_CHARS_BY_MODEL = {
     # the model is 20,000 characters, both editions.
     "happywan": 20000,
     "happywan_prime": 20000,
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs cap the
+    # prompt at 15,000 characters, the same budget as
+    # MAGI-2's.
+    "magi25": 15000,
     # HappyWan Spicy (2026-12-22): SpicyAPI's own schema
     # publishes a 25,000 character prompt limit for this
     # family (its API pages, read 2026-12-22).
@@ -6306,6 +6318,11 @@ MODELS = [
     # MAGI-2 by Sand.ai (2026-11-25): listed individually
     # under its own name, on Higgsfield's own API route.
     {"id": "magi2", "label": "MAGI-2", "paid_only": True},
+    # MAGI-2.5 by Sand AI (2026-12-29, frontier auto-wire):
+    # the next MAGI generation, released 2026-12-28, on
+    # BeatAPI at one flat price per video, listed
+    # individually under its own name like every lane.
+    {"id": "magi25", "label": "MAGI-2.5", "paid_only": True},
     # HunyuanVideo 1.5 (2026-11-26, Jack's order): Tencent's
     # 8.3B open video model as a house lane on the Kaggle
     # worker (the 480p FP8 distilled builds), listed under
@@ -6463,6 +6480,7 @@ MODEL_TAGLINES = {
     "happyhorse10": "HappyHorse 1.0. The first HappyHorse generation.",
     "veo3_lite_relaxed": "Veo 3.1 Lite, second route. Same model, another way in.",
     "magi2": "MAGI 2 for cinematic clips with sound.",
+    "magi25": "MAGI-2.5. Sand AI's newest, 1080p clips with sound at one flat price.",
     "hunyuan15": "HunyuanVideo 1.5, served on Moonfactory's own workers.",
     # Image lanes.
     "house": "Moonfactory's own image lane. Free to start.",
@@ -7530,6 +7548,10 @@ PER_SECOND_MODELS = (
     # MAGI-2 via FrameHush (wired via Higgsfield 2026-11-25,
     # rerouted 2026-11-26).
     "magi2",
+    # MAGI-2.5 via BeatAPI (2026-12-29): a per-second-list
+    # lane whose governing cost is flat per clip, exactly
+    # like the Veo lanes above.
+    "magi25",
 )
 # Motion transfer lanes: the subject image performs the
 # motion from exactly one reference video, and the output
@@ -7806,6 +7828,11 @@ MODEL_PROVIDER = {
     # stays wired below as the spare, its rate recorded in
     # pricing.py's DISPLACED_RATES as magi2_higgsfield.
     "magi2": "framehush",
+    # MAGI-2.5 (2026-12-29): BeatAPI is the only compliant
+    # route; the maker's own hosting is Higgsfield
+    # subscription credits, which the money rules bar, and
+    # BeatAPI's key is already held.
+    "magi25": "beatapi",
 }
 # The secret env var each supplier's key lives under in the
 # moonfactory-providers Modal secret. Lane state checks the
@@ -8253,6 +8280,8 @@ LANE_AUDIO = {
                           "note": "Veo 3.1 Lite native audio incl. dialogue, as the standard Lite lane"},
     "magi2": {"native_speech": True, "native_audio": True,
               "note": "MAGI-2 generates lip-synced dialogue, sound effects and music natively; audio included in the rate"},
+    "magi25": {"native_speech": True, "native_audio": True,
+               "note": "MAGI-2.5 always generates its soundtrack in the same pass (BeatAPI's own docs, read 2026-12-29: generate_audio false is refused upstream); the wired submit sends generate_audio on every job and the flat rate includes the sound"},
     "runway_gen45": {"native_speech": False, "native_audio": False,
                      "note": "Gen-4.5 is silent; its maker sells audio as separate models"},
     # Uncensored lanes (2026-11-17): audio capability follows
@@ -11812,6 +11841,10 @@ MODEL_DURATION_BOUNDS = {
     # MAGI-2 (2026-11-25): Higgsfield's API reference bounds
     # duration at 4 to 30 whole seconds, any value in range.
     "magi2": (4, 12),  # FrameHush card 2026-12-10
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs bound
+    # duration at 4 to 30 whole seconds, any value in
+    # range, at one flat price per video.
+    "magi25": (4, 30),
     # UnificAlly catalog wiring (2026-11-27): range-bound
     # lanes (stepped lanes live in MODEL_DURATION_STEPS).
     # Kling O1 also lands here: its UnificAlly schema
@@ -11998,10 +12031,16 @@ UNIVERSAL_LONG_LENGTHS = (30, 45, 60, 90, 120)
 # model's own takes cap at 15 seconds on its SpicyAPI
 # schema, so the lane offers its native 2 to 15 second
 # lengths and nothing chained past them.
+# MAGI-2.5 is single clip only too (2026-12-29): its
+# BeatAPI route takes no first frame at all, so a
+# continuation segment has no way to start from the
+# previous segment's last frame; the lane offers its
+# native 4 to 30 second lengths and nothing chained
+# past them.
 CHAIN_CONTINUATION_MODELS = tuple(
     m for m in PER_SECOND_MODELS
     if m not in ("magi2", "grok_unc", "grok15_lite",
-                 "happywan_spicy"))
+                 "happywan_spicy", "magi25"))
 
 # Per-lane reference caps (images, videos, audios), raised from
 # the old flat platform cap to what each model actually supports
@@ -12209,6 +12248,10 @@ MODEL_REF_CAPS = {
     "grok15_unc": (7, 0, 0),
     "minimax_h3_unc": (4, 1, 0),
     "minimax_h3": (9, 3, 3), "magi2": (10, 5, 5),
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs take up
+    # to 10 reference images, 5 reference videos and 5
+    # reference audios, the same caps as MAGI-2.
+    "magi25": (10, 5, 5),
     "vidlab15": (15, 0, 0),
     **{m: (0, 0, 0) for m in (
         "hailuo23", "luma_ray32", "ltx25", "ltx25_fast",
@@ -12245,6 +12288,11 @@ MODEL_REF_VIDEO_SECONDS_CAP = {
     # MAGI-2 (2026-11-25): Higgsfield's docs cap the total
     # reference video across all clips at 30 seconds.
     "magi2": 30.0,
+    # MAGI-2.5 (2026-12-29): BeatAPI's own docs cap the
+    # reference videos at 30 seconds in total per kind,
+    # and the reference audios the same; the video figure
+    # is the one this table carries.
+    "magi25": 30.0,
     # PixVerse V7 (2026-12-15): reference videos total at
     # most 30 seconds.
     "pixverse_v7": 30.0,
@@ -13336,6 +13384,9 @@ BEATAPI_MODEL_IDS = {
     "grok15": "grok-imagine-video-1.5",
     "happyhorse": "happyhorse-1.1",
     "minimax_h3": "minimax-h3",
+    # MAGI-2.5 (2026-12-29): BeatAPI's own model id for
+    # Sand AI's MAGI-2.5, posted to /v1/videos/tasks.
+    "magi25": "magi-2.5-beta",
 }
 # This supplier's model schemas are closed (additionalProperties:
 # false): only these models define a generate_audio flag at all.
@@ -13352,7 +13403,14 @@ BEATAPI_AUDIO_MODELS = ("seedance", "seedance2", "seedance2_fast",
                         # BeatAPI's own docs define
                         # generate_audio for both, default
                         # true, the price the same either way.
-                        "seedance26", "seedance26_flash")
+                        "seedance26", "seedance26_flash",
+                        # MAGI-2.5 (2026-12-29): generate_audio
+                        # is a documented field for this model
+                        # on BeatAPI and false is refused
+                        # upstream (the video always has
+                        # sound), so the lane sends it true on
+                        # every job like HappyWan above.
+                        "magi25")
 # Resolutions whose value on this supplier differs from the
 # platform's resolution name for the same output size.
 BEATAPI_RESOLUTION_MAP = {
@@ -21274,6 +21332,18 @@ document.getElementById('go').onclick = async () => {{
                 status_code=422,
                 detail="this model takes no end frame",
             )
+        if model == "magi25" and (start_image or end_image):
+            # MAGI-2.5 (2026-12-29): the BeatAPI route has
+            # no first or last frame field at all (text or
+            # references only), so a frame input is refused
+            # rather than silently dropped, like the lanes
+            # above; a start frame alone is refused too,
+            # because this route cannot carry one in any
+            # mode.
+            raise HTTPException(
+                status_code=422,
+                detail="this model takes no start or end frame",
+            )
         if model in ("heygen_video", "pixverse_c1",
                      "hailuo02_fast", "framepack_f1",
                      "kandinsky6_pro", "ltxv13b_distilled") \
@@ -22808,7 +22878,17 @@ document.getElementById('go').onclick = async () => {{
         submit with BeatAPI's own model id "happywan" and its
         documented generate_audio field (BEATAPI_AUDIO_MODELS
         above); its payload shape is PAYLOAD-UNVERIFIED until
-        a proof job runs (MODAL SPEND: NONE AUTHORIZED)."""
+        a proof job runs (MODAL SPEND: NONE AUTHORIZED).
+
+        MAGI-2.5 (2026-12-29): the lane rides this shared
+        submit with BeatAPI's own model id "magi-2.5-beta"
+        and its documented generate_audio field (always
+        true; false is refused upstream). The route takes
+        no first or last frame, so frame inputs are refused
+        at validation in _api_job_params and this submit
+        never sees an image mode for the lane; its payload
+        shape is PAYLOAD-UNVERIFIED until a proof job runs
+        (MODAL SPEND: NONE AUTHORIZED)."""
         model = job["model"]
         payload = {
             "model": BEATAPI_MODEL_IDS[model],

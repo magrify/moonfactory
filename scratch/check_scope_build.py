@@ -160,8 +160,9 @@ for mid in app.PER_SECOND_MODELS:
 # --- video shelf count ------------------------------------------------
 # Shelf pin updated Dec 22, 2026: three registry integration
 # lanes joined; was 109.
-check(len(app.MODELS) == 134,
-      "video shelf has 134 models (HappyWan Spicy added "
+check(len(app.MODELS) == 135,
+      "video shelf has 135 models (MAGI-2.5 added "
+      "2026-12-29; was 134 after HappyWan Spicy added "
       "2026-12-22; was 133 after catalog expansion wave "
       "3 added nine fal video lanes 2026-12-22; was 124 "
       "after catalog expansion added six VidLab lanes "

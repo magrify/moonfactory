@@ -61,7 +61,10 @@ check(controls.validate_schema() and len(LANES)==37
 # Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
 # lane grew VIDEO_CONTROLS (127 -> 128); the image shelf
 # is unchanged.
-check(len(controls.VIDEO_CONTROLS)==128
+# Pin updated Dec 29, 2026 (MAGI-2.5): the BeatAPI lane
+# grew VIDEO_CONTROLS (128 -> 129); the image shelf is
+# unchanged.
+check(len(controls.VIDEO_CONTROLS)==129
       and len(controls.IMAGE_CONTROLS)==91,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:

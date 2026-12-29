@@ -70,8 +70,11 @@ house = set(app.HOUSE_MODEL_PRICING_LANE)
 # Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
 # lane joined the shelf with a controls entry the same
 # way, 133 -> 134 and 127 -> 128.
-check(len(models) == 134 and len(set(models)) == 134, "video lane count")
-check(len(strict) == 128 and len(hard) == 2 and len(house) == 4,
+# Pin updated Dec 29, 2026 (MAGI-2.5): the BeatAPI lane
+# joined the shelf with a controls entry the same way,
+# 134 -> 135 and 128 -> 129.
+check(len(models) == 135 and len(set(models)) == 135, "video lane count")
+check(len(strict) == 129 and len(hard) == 2 and len(house) == 4,
       "video coverage counts")
 check(set(models) == strict | hard | house
       and not (strict & hard) and not (strict & house)
@@ -90,7 +93,10 @@ check(set(models) == strict | hard | house
 # their flat costs governing, like Vidu Q2.
 # Pin updated Dec 22, 2026 (HappyWan Spicy): the SpicyAPI
 # lane is a per-second lane too (129 -> 130).
-check(len(app.PER_SECOND_MODELS) == 130
+# Pin updated Dec 29, 2026 (MAGI-2.5): the BeatAPI lane
+# is a per-second lane too (130 -> 131); it rides the
+# shelf with its flat cost governing, like Vidu Q2.
+check(len(app.PER_SECOND_MODELS) == 131
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
 check(len(pricing.IMAGE_LANES) == 90
@@ -174,7 +180,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 134 and len(config["image_models"]) == 91,
+check(len(config["models"]) == 135 and len(config["image_models"]) == 91,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

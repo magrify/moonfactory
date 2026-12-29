@@ -539,6 +539,24 @@ PROVIDER_RATES_CENTS_PER_SECOND = {
     # public sell cap still governs the customer rate; only
     # the true cost (owner price, cost accounting) moves.
     "magi2": {"1080p": 7.0},
+    # MAGI-2.5 by Sand AI via BeatAPI (2026-12-29, frontier
+    # auto-wire): BeatAPI's pricing card (read 2026-12-29)
+    # sells magi-2.5-beta at a flat $1.20 per video at any
+    # duration (4 to 30 seconds, 1080p only, always with
+    # sound; a failed task costs nothing and references
+    # add nothing). The governing cost is
+    # FLAT_CLIP_COST_CENTS below; this row carries only
+    # the worst-case per-second ceiling, the flat cost at
+    # the lane's shortest sold length (120c / 4s = 30.0c/s),
+    # for the displays and pause logic that need a
+    # per-second figure. The maker's own hosting is
+    # Higgsfield subscription credits, which fails the
+    # pay-as-you-go money rules, and no honest per-second
+    # Higgsfield comparison figure exists for it, so none
+    # is recorded; the lane prices at the standard x1.25
+    # minimum and the owner pays the raw cost. BeatAPI's
+    # key is already held.
+    "magi25": {"1080p": 30.0},
     # Kling 3.0 Omni via Kie (follow-up pass, 2026-11-16): from
     # $0.0755/s (the from-price does not split standard/pro;
     # carried flat pending console confirmation). fal's with-audio
@@ -1860,6 +1878,9 @@ MODEL_RESOLUTIONS = {
     # MAGI-2 (2026-11-25): 1080p is the model's only
     # resolution on Higgsfield's API.
     "magi2": ("1080p",),
+    # MAGI-2.5 (2026-12-29): 1080p is the model's only
+    # resolution on the BeatAPI route too.
+    "magi25": ("1080p",),
     # UnificAlly catalog wiring (2026-11-27).
     "kling21": ("720p", "1080p"),
     "kling21_master": ("1080p",),
@@ -1958,6 +1979,13 @@ FLAT_CLIP_COST_CENTS = {
     # upscale fields that would raise the price are not
     # exposed as controls, so no job can cost more.
     "kandinsky6_pro": {"480p": 140.0},
+    # MAGI-2.5 via BeatAPI (2026-12-29): flat $1.20 per
+    # video at any duration (BeatAPI's pricing card, spec
+    # magi-2.5-beta-call, read 2026-12-29), 1080p only,
+    # sound always included, references add nothing and a
+    # failed task costs nothing. One price buys one
+    # native-length video (4 to 30 seconds).
+    "magi25": {"1080p": 120.0},
 }
 
 # Per-second companions to a flat per-clip cost, in cents
@@ -2005,6 +2033,12 @@ FLAT_CLIP_STEPS = {
     # native length either lane sells.
     "vidu_q1": (5,),
     "kandinsky6_pro": (5,),
+    # MAGI-2.5 (2026-12-29): one generation is any whole
+    # length from 4 to 30 seconds, so every sold native
+    # length is a step and one flat price buys any of them.
+    "magi25": (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+               16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+               27, 28, 29, 30),
 }
 
 
