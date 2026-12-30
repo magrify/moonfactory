@@ -109,8 +109,8 @@ check('id="auth-telegram" style="display:none"' in auth
       and 'id="auth-telegram-slot"' in auth,
       "the Telegram row exists under the X row and starts "
       "hidden (the widget renders into its slot)")
-check('<a href="mailto:support@magrify.com">Need help?</a>' in auth,
-      "Need help? mails the support address")
+check('<a href="mailto:help@moonfactory.app">Need help?</a>' in auth,
+      "Need help? mails the Moonfactory help address")
 check("Secure passwordless authentication" not in auth
       and 'id="auth-secure"' not in auth,
       "the shield line is deleted (text trim, 2026-12-04)")

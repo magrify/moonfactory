@@ -62,7 +62,7 @@ def act():
                          ("/cookie-settings", "ck-save"),
                          ("/affiliate-terms", "does not run an affiliate program today"),
                          ("/security", "Report a vulnerability"),
-                         ("/.well-known/security.txt", "mailto:support@magrify.com")):
+                         ("/.well-known/security.txt", "mailto:help@moonfactory.app")):
         rr = requests.get(BASE + path, headers=UA_PC, timeout=120)
         pages[path] = {"http": rr.status_code, "marker": marker in rr.text}
     out["pages"] = pages

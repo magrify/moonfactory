@@ -241,6 +241,48 @@ check(visible(app.HELP_PAGES["faq"][2])
       .count("help@moonfactory.app") == 1,
       "a help page contact did not move to help@moonfactory.app")
 
+# -- Contact move extended (Jack, 2026-12-30): every remaining
+# Moonfactory-owned surface moved from support@magrify.com to
+# help@moonfactory.app — the /support, /security, and
+# /affiliate-terms pages, the security.txt contact line, the help
+# contact form delivery recipient, the studio auth Need help?
+# mailto, and the billing failure messages. The only
+# support@magrify.com occurrences left in app.py are the SMTP
+# sending identity defaults (SMTP_FROM / SMTP_USER fallbacks) and
+# the owner account comment; sending identities do not move.
+SUPPORT = visible(app.SUPPORT_HTML)
+SECURITY = visible(app.SECURITY_HTML)
+AFFILIATE = visible(app.AFFILIATE_TERMS_HTML)
+for name, page in (("support", SUPPORT), ("security", SECURITY),
+                   ("affiliate terms", AFFILIATE)):
+    check("help@moonfactory.app" in page
+          and "support@magrify.com" not in page,
+          f"the {name} page contact did not move to "
+          "help@moonfactory.app")
+check('"Contact: mailto:help@moonfactory.app' in SRC
+      and "mailto:support@magrify.com" not in SRC,
+      "security.txt or another mailto still names "
+      "support@magrify.com")
+_contact_fn = SRC.split("async def support_contact", 1)[1] \
+    .split("\n    @web.", 1)[0]
+check('"help@moonfactory.app",' in _contact_fn
+      and "support@magrify.com" not in _contact_fn,
+      "the help contact form does not deliver to "
+      "help@moonfactory.app")
+check('<a href="mailto:help@moonfactory.app">Need help?</a>' in SRC,
+      "the studio auth Need help? mailto did not move")
+check("Try again or email help@moonfactory.app." in SRC
+      and '"help@moonfactory.app.")' in SRC,
+      "a billing failure message still names support@magrify.com")
+check('"Could not send. Email help@moonfactory.app instead."' in SRC
+      and "Could not send. Email support@magrify.com instead."
+      not in SRC,
+      "the help form fallback i18n keys still name the old address")
+check(SRC.count("support@magrify.com") == 3,
+      "app.py carries support@magrify.com somewhere besides the "
+      "SMTP sending identity defaults and the owner account "
+      "comment")
+
 if failures:
     print("FAIL")
     for f in failures:
