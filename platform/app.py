@@ -14119,6 +14119,10 @@ def nowpayments_signature_ok(body_obj, sig, ipn_secret) -> bool:
         modal.Secret.from_name("moonfactory-providers"),
         modal.Secret.from_name("moonfactory-kaggle"),
         modal.Secret.from_name("moonfactory-r2"),
+        # The balance watch's scoped Cloudflare token (D1
+        # Write on the watch database only), for the provider
+        # event rows written near _submit_post.
+        modal.Secret.from_name("moonfactory-balance-watch"),
     ],
     volumes={"/worker-models": worker_models, "/data": data_volume},
     timeout=1200,
@@ -23144,6 +23148,55 @@ document.getElementById('go').onclick = async () => {{
         return {"Authorization": f"Bearer {key}",
                 "Content-Type": "application/json"}
 
+    # -- Provider balance watch events (2026-12-30) ----------
+    # The balance watch Worker keeps its state in a Cloudflare
+    # D1 database. Two signals only the app can see are written
+    # there as event rows: a HotAPI 402 refusal (that wallet is
+    # empty at that moment) and the Replicate ledger movements
+    # (routed spend, recorded top ups, insufficient credit).
+    # Writes ride the watch's own scoped Cloudflare token and
+    # are best effort: a failed write never touches a job.
+    BALANCE_WATCH_D1_ID = "abb5249c-c344-49f8-a0da-f2bca945d30b"
+
+    def _balance_watch_sql(sql: str, params: list) -> bool:
+        token = os.environ.get("CF_BALANCE_WATCH_TOKEN", "")
+        account = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
+        if not token or not account:
+            return False
+        try:
+            resp = requests.post(
+                "https://api.cloudflare.com/client/v4/accounts/"
+                f"{account}/d1/database/{BALANCE_WATCH_D1_ID}/query",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"sql": sql, "params": params}, timeout=10)
+            return resp.status_code == 200
+        except Exception:
+            return False
+
+    def _balance_watch_event(provider: str, kind: str,
+                             amount_usd=None) -> bool:
+        return _balance_watch_sql(
+            "INSERT INTO provider_events "
+            "(provider, kind, amount_usd, created_at) "
+            "VALUES (?, ?, ?, ?)",
+            [provider, kind, amount_usd, int(_now())])
+
+    def _note_balance_watch_refusal(url: str, status_code: int,
+                                    text: str):
+        """A provider refusal that is really a balance signal:
+        the watch hears about it now instead of at the next
+        poll. HotAPI documents its empty wallet refusal as a
+        402 carrying insufficient_credits; a Replicate refusal
+        naming insufficient credit zeroes the ledger estimate
+        the same way."""
+        body = (text or "").lower()
+        if "api.hotapi.ai" in url and status_code == 402 \
+                and "insufficient_credits" in body:
+            _balance_watch_event("hotapi", "zero")
+        elif "api.replicate.com" in url and (
+                status_code == 402 or "insufficient" in body):
+            _balance_watch_event("replicate", "zero")
+
     def _submit_post(job: dict, url: str, headers: dict, payload: dict):
         """The shared submit POST for the poll-based suppliers: any
         refusal fails the job cleanly through _submit_failed."""
@@ -23153,6 +23206,8 @@ document.getElementById('go').onclick = async () => {{
         except Exception as exc:
             _submit_failed(job, f"submit unreachable: {exc}")
         if resp.status_code not in (200, 201, 202):
+            _note_balance_watch_refusal(
+                url, resp.status_code, resp.text)
             _submit_failed(
                 job, f"submit http {resp.status_code}: {resp.text[:150]}")
         try:
@@ -26772,6 +26827,16 @@ document.getElementById('go').onclick = async () => {{
                     params["end_image"], "last-frame")
         except Exception as exc:
             _submit_failed(job, f"media upload failed: {exc}")
+        # The balance watch ledger prices this job now, at the
+        # registry raw rate for its lane and resolution times
+        # the requested seconds. The spend is recorded only
+        # when the prediction succeeds (see the mirror below).
+        rates = pricing.PROVIDER_RATES_CENTS_PER_SECOND.get(
+            job["model"]) or {}
+        rate = rates.get(params["resolution"])
+        if rate is not None:
+            job["ledger_cost_usd"] = round(
+                float(rate) * int(params["duration"]) / 100.0, 4)
         data = _submit_post(
             job, f"{REPLICATE_BASE}/v1/models/"
             "lightricks/ltx-2.5-fast/predictions",
@@ -26781,6 +26846,20 @@ document.getElementById('go').onclick = async () => {{
             _submit_failed(job, "submit returned no task id")
         job["provider_task_id"] = task_id
         jobs[job["id"]] = job
+
+    def _record_replicate_spend(job: dict):
+        """One successful Replicate prediction spends from the
+        topped up balance: write the registry priced cost
+        stamped on the job at submit into the balance watch
+        ledger, once per job."""
+        if job.get("ledger_recorded"):
+            return
+        amount = job.get("ledger_cost_usd")
+        if amount is None:
+            return
+        job["ledger_recorded"] = True
+        jobs[job["id"]] = job
+        _balance_watch_event("replicate", "spend", float(amount))
 
     def mirror_replicate_status(job: dict) -> dict:
         if not _poll_gate(job):
@@ -26800,12 +26879,19 @@ document.getElementById('go').onclick = async () => {{
                     if isinstance(url, dict):
                         url = url.get("url")
                     if url:
+                        _record_replicate_spend(job)
                         _poll_done(job, url)
                     else:
                         _poll_retry_or_fail(job)
                 elif status in ("failed", "canceled", "cancelled",
                                 "error"):
-                    _poll_fail(job, str(data.get("error"))[:200])
+                    error_text = str(data.get("error") or "")
+                    if "insufficient" in error_text.lower():
+                        # The ledger estimate is fiction from
+                        # this moment: zero it and let the
+                        # watch alert on its next run.
+                        _balance_watch_event("replicate", "zero")
+                    _poll_fail(job, error_text[:200])
                 elif status in ("starting", "processing"):
                     job["status"] = "running"
                     jobs[job["id"]] = job
@@ -47008,6 +47094,61 @@ document.getElementById('login').addEventListener('submit', async event => {{
         hold["released_at"] = _now()
         legal_holds[job_id] = hold
         return {"status": "released"}
+
+    @web.post("/api/admin/balance-watch/replicate/anchor")
+    async def admin_balance_watch_replicate_anchor(
+            request: Request, x_admin_key: str = Header(default="")):
+        """Set the Replicate balance watch ledger's anchor from
+        a dashboard read (Replicate's API documents no balance
+        read, so the anchor is the one manual figure the
+        ledger needs). Recording a fresh anchor after a top
+        up restarts the ledger from the true balance."""
+        require_admin(x_admin_key)
+        body = await request.json()
+        try:
+            balance = float(body.get("balance_usd"))
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=400, detail="balance_usd is required")
+        if balance < 0:
+            raise HTTPException(
+                status_code=400, detail="balance_usd cannot be negative")
+        now = int(_now())
+        if not _balance_watch_sql(
+                "INSERT INTO replicate_ledger "
+                "(provider, anchor_balance_usd, anchor_at, updated_at) "
+                "VALUES ('replicate', ?, ?, ?) "
+                "ON CONFLICT(provider) DO UPDATE SET "
+                "anchor_balance_usd = excluded.anchor_balance_usd, "
+                "anchor_at = excluded.anchor_at, "
+                "updated_at = excluded.updated_at",
+                [balance, now, now]):
+            raise HTTPException(
+                status_code=503,
+                detail="the balance watch store did not answer")
+        return {"status": "anchored", "balance_usd": balance}
+
+    @web.post("/api/admin/balance-watch/replicate/topup")
+    async def admin_balance_watch_replicate_topup(
+            request: Request, x_admin_key: str = Header(default="")):
+        """Record a Replicate top up the anchor does not yet
+        cover (a top up between dashboard reads). The ledger
+        adds it to the estimate until the next anchor."""
+        require_admin(x_admin_key)
+        body = await request.json()
+        try:
+            amount = float(body.get("amount_usd"))
+        except (TypeError, ValueError):
+            raise HTTPException(
+                status_code=400, detail="amount_usd is required")
+        if amount <= 0:
+            raise HTTPException(
+                status_code=400, detail="amount_usd must be positive")
+        if not _balance_watch_event("replicate", "topup", amount):
+            raise HTTPException(
+                status_code=503,
+                detail="the balance watch store did not answer")
+        return {"status": "recorded", "amount_usd": amount}
 
     return web
 

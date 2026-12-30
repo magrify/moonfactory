@@ -15,12 +15,25 @@ loop. No Muse, no Modal schedule, no third party service.
   and thresholds come from the 2026-12-30 balance inventory
   (workspace `sinclip/provider-balance-watch.md`).
 - Checkable today: WaveSpeed, EachLabs, UnificAlly, Kie,
-  Novita, CometAPI, BeatAPI, Wiro, SpicyAPI, OpenRouter.
-- Not checkable (no balance read in their APIs, listed in
-  the code and skipped): fal, Monid, Replicate, HotAPI,
-  plus the key holders whose balance method was not
-  verified in the inventory (Higgsfield, FrameHush, ToAPIs,
-  YouArt, Vidu, MiniMax, Runway, PiAPI, VidLab).
+  Novita, CometAPI, BeatAPI, Wiro, SpicyAPI, OpenRouter,
+  HotAPI, Monid, fal.
+- Replicate documents no balance read anywhere, so it is
+  watched by ledger in the same D1: an anchor balance
+  (recorded through the app's admin route after a dashboard
+  read), plus recorded top ups, minus the registry priced
+  spend of routed Replicate jobs, which the app writes as
+  event rows. Its alert level is $15, higher than the fleet
+  default, to absorb ledger drift. Until the first anchor
+  is recorded the ledger is inactive and silent.
+- The app also writes two instant signals into the event
+  table: a HotAPI 402 refusal (that wallet is empty at that
+  moment; the next run reads HotAPI as zero) and a
+  Replicate insufficient credit error (the ledger estimate
+  is zero from that moment).
+- Not checkable (listed in the code and skipped): the key
+  holders whose balance method was not verified in the
+  inventory (Higgsfield, FrameHush, ToAPIs, YouArt, Vidu,
+  MiniMax, Runway, PiAPI, VidLab).
 - State lives in the D1 database `moonfactory-balance-watch`
   (table `provider_state`, one row per provider). The
   alerted flag is written only after an email sends, so a
@@ -45,8 +58,13 @@ They are never in this repo and never logged. Names:
 WAVESPEED_API_KEY, EACHLABS_API_KEY, UNIFICALLY_API_KEY,
 KIE_API_KEY, NOVITA_API_KEY, COMETAPI_API_KEY, BEATAPI_KEY,
 WIRO_API_KEY, WIRO_API_SECRET, SPICYAPI_API_KEY,
-OPENROUTER_API_KEY, and RUN_KEY (guards the on-demand run
-route below).
+OPENROUTER_API_KEY, HOTAPI_API_KEY,
+MOONFACTORY_MONID_API_KEY, FAL_BILLING_KEY (a fal BILLING
+or READONLY preset key, separate from the inference key),
+and RUN_KEY (guards the on-demand run route below). The
+app writes its event rows with the scoped Cloudflare token
+in the moonfactory-balance-watch Modal secret (Workers
+Editor and D1 Write on this account only).
 
 ## Running it by hand
 

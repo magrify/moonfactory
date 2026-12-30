@@ -18,6 +18,20 @@
 // balance and never alerts. Providers with no documented
 // balance read are listed in UNCHECKABLE and skipped.
 //
+// The second pass (2026-12-30) added the four providers the
+// first inventory misclassified. HotAPI, Monid and fal do
+// document balance reads after all (fal's needs a separate
+// billing scoped key, held as FAL_BILLING_KEY). Replicate
+// genuinely documents none, so it is watched by ledger
+// instead: an anchor balance recorded in D1, minus the
+// registry priced cost of the Replicate jobs Moonfactory
+// routes, which the app writes into the same D1 as spend
+// events. Two app side signals ride the same event table:
+// a HotAPI 402 refusal (that wallet is empty at that
+// moment, whatever the next poll reads) and a Replicate
+// insufficient credit error (the ledger estimate is zero
+// from that moment, whatever it said before).
+//
 // Alert state lives in D1, one row per provider. The
 // alerted flag is written only after an email sends, so a
 // failed send retries on the next run instead of being
@@ -35,6 +49,10 @@ const ALERT_FROM = { email: "noreply@moonfactory.app", name: "Moonfactory" };
 const THRESHOLD_USD = 10.0;
 const KIE_USD_PER_CREDIT = 0.005;
 const WIRO_USD_PER_CREDIT = 0.01;
+const HOTAPI_USD_PER_CREDIT = 0.001;
+// The Replicate ledger is an estimate, so its alert level
+// sits higher than the fleet default to absorb drift.
+const REPLICATE_THRESHOLD_USD = 15.0;
 
 async function getJson(url, options) {
   try {
@@ -177,6 +195,44 @@ const READERS = {
     return dig(data, [["available"], ["data", "available"]]);
   },
 
+  async hotapi(env) {
+    // HotAPI's documented balance read reports the wallet in
+    // dollars and in credits (1,000 credits = $1). The
+    // dollar figure is the spendable one; credits are the
+    // fallback. The response also names the key, so the body
+    // is never logged, only the figures are read.
+    const data = await getJson(
+      "https://api.hotapi.ai/v1/balance",
+      bearer(env.HOTAPI_API_KEY));
+    const usd = dig(data, [["remaining_usd"]]);
+    if (usd !== null) return usd;
+    const credits = dig(data, [["remaining_credits"]]);
+    return credits === null ? null : credits * HOTAPI_USD_PER_CREDIT;
+  },
+
+  async monid(env) {
+    // Monid's wallet read returns the live spendable
+    // balance, net of amounts held for in flight runs. The
+    // Moonfactory key carries the wallet read scope.
+    const data = await getJson(
+      "https://api.monid.ai/v1/wallet/balance",
+      bearer(env.MOONFACTORY_MONID_API_KEY));
+    return dig(data, [["balance", "value"]]);
+  },
+
+  async fal(env) {
+    // fal's billing read needs a key carrying the
+    // billing:usage:read permission (a BILLING or READONLY
+    // preset key), held separately from the inference key,
+    // which gets a 403 here. Auth is the Key scheme, not
+    // Bearer.
+    if (!env.FAL_BILLING_KEY) return null;
+    const data = await getJson(
+      "https://api.fal.ai/v1/account/billing?expand=credits",
+      { headers: { Authorization: `Key ${env.FAL_BILLING_KEY}` } });
+    return dig(data, [["credits", "current_balance"]]);
+  },
+
   async openrouter(env) {
     const data = await getJson(
       "https://openrouter.ai/api/v1/credits",
@@ -209,17 +265,31 @@ const PROVIDERS = [
     topup: "Top up at spicyapi.ai under Billing." },
   { id: "openrouter", name: "OpenRouter", keyEnv: "OPENROUTER_API_KEY",
     topup: "Top up at openrouter.ai under Credits." },
+  { id: "hotapi", name: "HotAPI", keyEnv: "HOTAPI_API_KEY",
+    topup: "Top up at hotapi.ai under Billing. HotAPI has no auto top up, so this alert is the only warning." },
+  { id: "monid", name: "Monid", keyEnv: "MOONFACTORY_MONID_API_KEY",
+    topup: "Top up at app.monid.ai under Wallet." },
+  { id: "fal", name: "fal", keyEnv: "FAL_BILLING_KEY",
+    topup: "Top up at fal.ai under Billing." },
 ];
+
+// Replicate is watched by ledger, not by a balance read
+// (its API documents none). The estimate is the anchor
+// recorded in D1 plus top ups recorded since, minus the
+// registry priced spend the app writes as events. It takes
+// part in the same alert machinery with its own higher
+// level, and stays silent until the first anchor is set.
+const REPLICATE_CFG = {
+  id: "replicate", name: "Replicate",
+  thresholdUsd: REPLICATE_THRESHOLD_USD,
+  topup: "Top up at replicate.com under Billing, then record the new balance as a fresh anchor so the ledger restarts from it.",
+};
 
 // Providers held in the same key store whose APIs document
 // no balance read (checked 2026-12-30). They are watched
 // by hand in the provider balance notes, never by this
 // Worker, and no balance is ever guessed for them.
 const UNCHECKABLE = [
-  { id: "fal", reason: "No balance endpoint in fal's API docs. Dashboard only." },
-  { id: "monid", reason: "No balance field in the Monid API. Dashboard only." },
-  { id: "replicate", reason: "The account API returns no balance field." },
-  { id: "hotapi", reason: "No documented balance endpoint. Console only." },
   { id: "higgsfield", reason: "Balance method not verified in the 2026-12-30 inventory." },
   { id: "framehush", reason: "Balance method not verified in the 2026-12-30 inventory." },
   { id: "toapis", reason: "Balance method not verified in the 2026-12-30 inventory." },
@@ -248,7 +318,7 @@ function buildEmail(crossings) {
   for (const c of crossings) {
     lines.push(
       `${c.name} is down to ${money(c.balanceUsd)}. `
-      + `The alert level is ${money(THRESHOLD_USD)}, so there is `
+      + `The alert level is ${money(c.thresholdUsd ?? THRESHOLD_USD)}, so there is `
       + "still time to top up before it runs out.");
     lines.push(c.topup);
     lines.push("");
@@ -269,6 +339,63 @@ async function ensureTable(env) {
     + "alerted INTEGER NOT NULL DEFAULT 0, "
     + "last_balance_usd REAL, "
     + "updated_at INTEGER NOT NULL DEFAULT 0)").run();
+  // App side signals and ledger movements. The Moonfactory
+  // app writes rows here (HotAPI 402 refusals, Replicate
+  // spend and top ups, Replicate insufficient credit); the
+  // Worker reads them each run. Zero rows are one shot
+  // signals and are marked processed once a run has acted
+  // on them; spend and top up rows stay as the ledger's
+  // permanent movement record since the anchor.
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS provider_events ("
+    + "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+    + "provider TEXT NOT NULL, "
+    + "kind TEXT NOT NULL, "
+    + "amount_usd REAL, "
+    + "created_at INTEGER NOT NULL, "
+    + "processed_at INTEGER)").run();
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS replicate_ledger ("
+    + "provider TEXT PRIMARY KEY, "
+    + "anchor_balance_usd REAL, "
+    + "anchor_at INTEGER, "
+    + "updated_at INTEGER NOT NULL DEFAULT 0)").run();
+}
+
+// The Replicate ledger estimate: the anchor, plus top ups
+// recorded since it, minus spend recorded since it. Any
+// insufficient credit signal since the anchor zeroes the
+// estimate outright. Returns null while no anchor has been
+// recorded (nothing to watch yet), with the reason carried
+// on the second field.
+async function replicateEstimate(env) {
+  const row = await env.DB.prepare(
+    "SELECT anchor_balance_usd, anchor_at FROM replicate_ledger "
+    + "WHERE provider = 'replicate'").first();
+  if (!row || row.anchor_balance_usd === null
+      || row.anchor_at === null) {
+    return { estimate: null, anchored: false };
+  }
+  const sums = await env.DB.prepare(
+    "SELECT kind, COALESCE(SUM(amount_usd), 0) AS total "
+    + "FROM provider_events WHERE provider = 'replicate' "
+    + "AND created_at >= ? GROUP BY kind")
+    .bind(row.anchor_at).all();
+  let spent = 0;
+  let topped = 0;
+  for (const r of sums.results || []) {
+    if (r.kind === "spend") spent = r.total;
+    if (r.kind === "topup") topped = r.total;
+  }
+  const zero = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM provider_events "
+    + "WHERE provider = 'replicate' AND kind = 'zero' "
+    + "AND created_at >= ?").bind(row.anchor_at).first();
+  if (zero && zero.n > 0) return { estimate: 0, anchored: true };
+  const estimate = row.anchor_balance_usd + topped - spent;
+  // The estimate only ever falls between anchors, so a
+  // negative figure reads as empty, never as credit.
+  return { estimate: Math.max(0, estimate), anchored: true };
 }
 
 async function readProvider(env, cfg) {
@@ -283,7 +410,7 @@ async function readProvider(env, cfg) {
 
 async function runCheck(env, dryRun) {
   await ensureTable(env);
-  // Ten balance reads in two groups of five, inside the
+  // Thirteen balance reads in groups of five, inside the
   // free plan's six simultaneous connection limit.
   const readings = [];
   for (let i = 0; i < PROVIDERS.length; i += 5) {
@@ -291,6 +418,26 @@ async function runCheck(env, dryRun) {
     readings.push(...await Promise.all(
       batch.map((cfg) => readProvider(env, cfg))));
   }
+
+  // One shot zero signals the app recorded since the last
+  // run. A HotAPI 402 means that wallet refused a charge
+  // for lack of credit, so this run reads HotAPI as empty
+  // whatever the poll just read. Replicate's zero signal
+  // acts inside its ledger estimate instead.
+  const zeroRows = await env.DB.prepare(
+    "SELECT id, provider FROM provider_events "
+    + "WHERE kind = 'zero' AND processed_at IS NULL").all();
+  const zeroEvents = zeroRows.results || [];
+  if (zeroEvents.some((e) => e.provider === "hotapi")) {
+    const hot = readings.find((r) => r.id === "hotapi");
+    if (hot) hot.balanceUsd = 0;
+  }
+
+  // The Replicate ledger estimate joins the readings as a
+  // synthetic provider, so crossings, flags and the email
+  // treat it exactly like a polled balance.
+  const ledger = await replicateEstimate(env);
+  readings.push({ ...REPLICATE_CFG, balanceUsd: ledger.estimate });
 
   const rows = await env.DB.prepare(
     "SELECT provider, alerted FROM provider_state").all();
@@ -303,7 +450,7 @@ async function runCheck(env, dryRun) {
   const rearms = [];
   for (const r of readings) {
     if (r.balanceUsd === null) continue;
-    const isLow = r.balanceUsd <= THRESHOLD_USD;
+    const isLow = r.balanceUsd <= (r.thresholdUsd ?? THRESHOLD_USD);
     if (isLow && !alerted[r.id]) crossings.push(r);
     if (!isLow && alerted[r.id]) rearms.push(r);
   }
@@ -314,6 +461,8 @@ async function runCheck(env, dryRun) {
       readings.map((r) => [r.id, r.balanceUsd])),
     crossings: crossings.map((c) => c.id),
     emailed: false,
+    replicate_ledger_anchored: ledger.anchored,
+    zero_events_seen: zeroEvents.map((e) => e.provider),
   };
 
   let email = null;
@@ -359,6 +508,16 @@ async function runCheck(env, dryRun) {
         .bind(r.id, flag, r.balanceUsd, now));
     }
     if (stmts.length) await env.DB.batch(stmts);
+    // Zero signals are spent once a run has acted on them,
+    // but only when no alert email is still owed: a failed
+    // send leaves them unprocessed, so the next run reads
+    // the signal again and retries the alert.
+    if (zeroEvents.length && (!email || sent)) {
+      const marks = zeroEvents.map((e) => env.DB.prepare(
+        "UPDATE provider_events SET processed_at = ? WHERE id = ?")
+        .bind(now, e.id));
+      await env.DB.batch(marks);
+    }
   }
   return summary;
 }
