@@ -42369,7 +42369,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # on the Threads app credentials inside that app, all
     # gated the same honest way. Wave 4 adds Pinterest
     # below that on Moonfactory's own Pinterest app
-    # credentials (API v5), gated the same way.
+    # credentials (API v5), gated the same way. Wave 5
+    # adds TikTok below that on Moonfactory's own TikTok
+    # app credentials (the client key and secret), gated
+    # the same way.
 
     def _factory_routes(state: dict) -> dict:
         return factory.routes_status(_factory_env,
@@ -42451,6 +42454,20 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # can post at volume).
         return bool(os.environ.get("PINTEREST_APP_ID")
                     and os.environ.get("PINTEREST_APP_SECRET"))
+
+    def _tiktok_configured() -> bool:
+        # Wave 5: the TikTok flow gates on Moonfactory's
+        # own TikTok app credentials, which TikTok names
+        # the client key and the client secret, the same
+        # honest-gate pattern as LinkedIn: unconfigured,
+        # the start route 404s and the picker names the
+        # steps (create the TikTok app, Login Kit plus the
+        # Content Posting API with Direct Post on, the
+        # video.publish scope review, and TikTok's
+        # separate Direct Post audit before posts can be
+        # public).
+        return bool(os.environ.get("TIKTOK_CLIENT_KEY")
+                    and os.environ.get("TIKTOK_CLIENT_SECRET"))
 
     def factory_discover_core(user: dict, body: dict) -> dict:
         state = _factory_load(user)
@@ -43254,6 +43271,88 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return RedirectResponse(url="/factory?connected=pinterest",
                                 status_code=303)
 
+    # -- TikTok connect flow (Wave 5, 2026-12-30) --------
+    # Its own flow on Moonfactory's TikTok app (the client
+    # key and secret; Login Kit is the connect, the Content
+    # Posting API is the posting), SEPARATE from sign-in.
+    # The callback exchanges the code, reads the account's
+    # open id and display name for the label, and seals the
+    # token set: TikTok access tokens live a day and its
+    # refresh tokens 180 days, and a refresh hands back a
+    # new refresh token. Unconfigured, the start route
+    # 404s and the picker names the Moonfactory steps
+    # (create the TikTok app, Login Kit plus the Content
+    # Posting API with Direct Post on, the video.publish
+    # scope review, and the separate Direct Post audit).
+
+    @web.get("/api/factory/connect/tiktok/start")
+    def factory_connect_tiktok_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _tiktok_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "tiktok")
+        query = urllib.parse.urlencode({
+            "client_key": os.environ["TIKTOK_CLIENT_KEY"],
+            "scope": factory.TIKTOK_SCOPES,
+            "response_type": "code",
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/tiktok/callback",
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.tiktok.com/v2/auth/authorize/?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/tiktok/callback")
+    def factory_connect_tiktok_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _tiktok_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "tiktok", user):
+            return fail()
+        import requests
+
+        try:
+            tokens = social_post.exchange_tiktok_code(
+                requests, os.environ["TIKTOK_CLIENT_KEY"],
+                os.environ["TIKTOK_CLIENT_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/tiktok/callback")
+            access = tokens.get("access_token")
+            if not access:
+                return fail()
+            profile = social_post.tiktok_user(requests,
+                                              access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        open_id = str(tokens.get("open_id")
+                      or profile.get("open_id") or "")
+        if not open_id:
+            return fail()
+        label = str(profile.get("display_name") or "")
+        fstate = _factory_load(user)
+        _factory_store_token(fstate, "tiktok", {
+            "access_token": access,
+            "refresh_token": tokens.get("refresh_token") or "",
+            "expires_at": time.time()
+            + float(tokens.get("expires_in") or 86400),
+            "refresh_expires_at": time.time()
+            + float(tokens.get("refresh_expires_in")
+                    or 15552000),
+            "open_id": open_id,
+            "display_name": label,
+        }, label)
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=tiktok",
+                                status_code=303)
+
     @web.post("/api/factory/connections/{platform}/disconnect")
     def factory_connection_disconnect(platform: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -43621,6 +43720,82 @@ document.getElementById('login').addEventListener('submit', async event => {{
             requests, token["access_token"], plan, data,
             cover_url)
 
+    def _publish_tiktok(user: dict, state: dict,
+                        draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "tiktok")
+        if not token:
+            raise social_post.PublishError(
+                "the stored TikTok connection could not be "
+                "opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            if not token.get("refresh_token"):
+                raise social_post.PublishError(
+                    "the TikTok connection expired and holds "
+                    "no refresh token; connect the account "
+                    "again")
+            fresh = social_post.refresh_tiktok_token(
+                requests, os.environ["TIKTOK_CLIENT_KEY"],
+                os.environ["TIKTOK_CLIENT_SECRET"],
+                token["refresh_token"])
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            # TikTok rotates refresh tokens too: keep the
+            # new one and its fresh 180 day window.
+            if fresh.get("refresh_token"):
+                token["refresh_token"] = fresh["refresh_token"]
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 86400)
+            if fresh.get("refresh_expires_in"):
+                token["refresh_expires_at"] = time.time() \
+                    + float(fresh["refresh_expires_in"])
+            record = (state.get("connections") or {}).get(
+                "tiktok") or {}
+            _factory_store_token(state, "tiktok", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        # Direct Post requires the creator info query
+        # before every post: it returns the privacy levels
+        # this account may use right now, and the plan's
+        # privacy is clamped to them (an unaudited app
+        # only ever gets the private level back, so the
+        # post lands private, never faked public).
+        creator = social_post.tiktok_creator_info(
+            requests, token["access_token"])
+        media = draft.get("media") or {}
+        kind = str(media.get("kind") or "video")
+        if kind == "image":
+            # Photo mode: TikTok pulls the image from its
+            # public link; the link's domain must be
+            # verified in TikTok's developer portal, and
+            # when it is not, TikTok refuses with that
+            # named error and the draft says so.
+            url = _factory_media_url(draft)
+            plan = factory.tiktok_photo_plan(
+                draft, creator, [url])
+            if not plan["post_info"]["privacy_level"]:
+                raise social_post.PublishError(
+                    "TikTok returned no privacy level this "
+                    "account may use, so there is no honest "
+                    "level to post under; connect the "
+                    "account again")
+            return social_post.tiktok_publish_photo(
+                requests, token["access_token"], plan)
+        _kind, data, content_type = _factory_media_bytes(
+            draft)
+        plan = factory.tiktok_video_plan(
+            draft, creator, len(data))
+        if not plan["post_info"]["privacy_level"]:
+            raise social_post.PublishError(
+                "TikTok returned no privacy level this "
+                "account may use, so there is no honest "
+                "level to post under; connect the account "
+                "again")
+        return social_post.tiktok_publish_video(
+            requests, token["access_token"], plan, data,
+            content_type)
+
     @web.post("/api/factory/queue/{draft_id}/publish")
     def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -43636,9 +43811,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     raise HTTPException(status_code=422,
                                         detail=blocker)
                 # Connected: the real platform call runs now
-                # (every platform whose connect flow exists:
-                # YouTube, LinkedIn, X, Instagram, Facebook,
-                # Threads, Pinterest). The
+                # (every platform in the picker: YouTube,
+                # LinkedIn, X, Instagram, Facebook, Threads,
+                # Pinterest, TikTok). The
                 # platform's post id and URL land on the
                 # draft; a refusal names the platform's own
                 # answer on the draft instead of pretending.
@@ -43664,6 +43839,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             user, state, draft)
                     elif platform == "pinterest":
                         result = _publish_pinterest(
+                            user, state, draft)
+                    elif platform == "tiktok":
+                        result = _publish_tiktok(
                             user, state, draft)
                     else:
                         raise social_post.PublishError(
@@ -51312,9 +51490,9 @@ service.</li>
 </ul>
 
 <h2>Connected social accounts</h2>
-<p>You can connect your own social accounts to Moonfactory,
-starting with YouTube, LinkedIn, and X, with Instagram, Facebook,
-Threads, Pinterest, and TikTok to follow as each one opens.</p>
+<p>You can connect your own social accounts to Moonfactory:
+YouTube, LinkedIn, X, Instagram, Facebook, Threads, Pinterest,
+and TikTok.</p>
 <p>When you connect an account, the platform gives us an access
 token, and a refresh token where the platform offers one. We store
 those tokens encrypted.</p>

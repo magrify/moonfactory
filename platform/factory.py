@@ -106,7 +106,15 @@ Rules held here:
   per user in the factory record, never in plaintext. A
   publish attempt on a platform whose connection step is
   missing answers with that exact blocked step instead of
-  pretending.
+  pretending. Wave 5 (2026-12-30) completes the set with
+  TikTok: a connect on Moonfactory's own TikTok app
+  (client key and secret; Login Kit plus the Content
+  Posting API), Direct Post for video (creator info first,
+  then init, chunked upload, status poll) and photo posts
+  through the same API's photo mode (TikTok pulls the
+  image from its public link). Until TikTok's audit of the
+  app passes, TikTok itself restricts every post to
+  private viewing, and the platform note says so plainly.
 """
 
 import json
@@ -608,9 +616,19 @@ POST_PLATFORMS = {
         "label": "TikTok", "logo": "tiktok",
         "caption_max": 2200, "title_max": 0,
         "route": "direct", "media_kinds": ("video", "image"),
-        "connect": None,
-        "note": "Video and images both post here. The caption "
-                "carries the hashtags.",
+        "connect": "tiktok",
+        "note": "Videos post here through Direct Post, and "
+                "images post as photo posts: TikTok pulls a "
+                "photo from its public link, and only from "
+                "a domain verified in TikTok's developer "
+                "portal. Until TikTok's audit of "
+                "Moonfactory's app passes, TikTok limits "
+                "posting hard: every post is private "
+                "(visible only to you), your account must "
+                "be set to private when you post, and at "
+                "most 5 people can post through the app in "
+                "a day. Public posting opens only after "
+                "the audit passes.",
     },
     "instagram": {
         "label": "Instagram", "logo": "instagram",
@@ -834,7 +852,12 @@ def providers_status(env) -> list:
 # on Moonfactory's own Pinterest app credentials (API v5;
 # the app starts on Trial access and needs Pinterest's
 # Standard access review before real users can post at
-# volume). A platform is
+# volume). Wave 5 adds TikTok on Moonfactory's own TikTok
+# app credentials (TikTok calls them the client key and
+# client secret; the app needs Login Kit plus the Content
+# Posting API, the video.publish scope review, and
+# TikTok's separate Direct Post audit before posts can be
+# public). A platform is
 # "configured" when Moonfactory's own developer app for it
 # exists (YouTube rides the platform's Google app, LinkedIn
 # needs its own app's credentials in the platform secret),
@@ -863,6 +886,10 @@ PLATFORM_ENV = {
     "facebook": ("META_APP_ID", "META_APP_SECRET"),
     "threads": ("THREADS_APP_ID", "THREADS_APP_SECRET"),
     "pinterest": ("PINTEREST_APP_ID", "PINTEREST_APP_SECRET"),
+    # Wave 5: TikTok names its app credentials the client
+    # key and the client secret; the gate follows TikTok's
+    # own naming.
+    "tiktok": ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"),
 }
 
 # The console step a not-configured platform names instead
@@ -922,6 +949,16 @@ PLATFORM_SETUP_STEPS = {
                   "Moonfactory's platform secret. Those "
                   "are Moonfactory steps, named here "
                   "instead of faked."),
+    "tiktok": ("TikTok posting is not switched on yet: "
+               "Moonfactory still needs its own TikTok app "
+               "with Login Kit and the Content Posting API "
+               "added and Direct Post turned on, approval "
+               "of the video.publish scope, and TikTok's "
+               "separate Direct Post audit before posts "
+               "can be public, with the TikTok client key "
+               "and secret added to Moonfactory's "
+               "platform secret. Those are Moonfactory "
+               "steps, named here instead of faked."),
 }
 
 # The exact permission sets the Meta connect flows ask
@@ -956,6 +993,28 @@ THREADS_SCOPES = "threads_basic,threads_content_publish"
 # media uploads).
 PINTEREST_SCOPES = ("user_accounts:read,boards:read,"
                     "boards:write,pins:read,pins:write")
+
+# The exact permission set the TikTok connect flow asks
+# for, per TikTok's Content Posting API docs (checked
+# 2026-12-30 against developers.tiktok.com): user.info.
+# basic reads the connected account's open id and display
+# name for the account label, video.publish is the Direct
+# Post scope (it also covers querying creator info, which
+# Direct Post requires before every post), and video.
+# upload is the inbox (draft) scope the same API offers;
+# the connect asks for it now so a draft-mode post never
+# needs a second connect, while the publish flow below
+# runs Direct Post only.
+TIKTOK_SCOPES = "user.info.basic,video.publish,video.upload"
+
+# TikTok's privacy levels, most open first. A post's
+# privacy must be one of the options the creator info
+# query returns for that account at that moment; anything
+# else is refused by TikTok as a mismatch.
+TIKTOK_PRIVACY_LEVELS = ("PUBLIC_TO_EVERYONE",
+                         "MUTUAL_FOLLOW_FRIENDS",
+                         "FOLLOWER_OF_CREATOR",
+                         "SELF_ONLY")
 
 TOKEN_PURPOSE = "factory-social-tokens"
 
@@ -1338,6 +1397,163 @@ def pinterest_pin_plan(draft: dict, media: dict,
     return plan
 
 
+# -- TikTok publish payloads (Wave 5) ---------------------------------------
+#
+# TikTok's Content Posting API, per its docs (checked
+# 2026-12-30). Before every Direct Post the app queries
+# creator info: the privacy level a post may use must be
+# one of the options that query returns for the account,
+# so the privacy choice below is clamped to those options
+# and never invented. An unaudited app gets SELF_ONLY as
+# its only real option (TikTok restricts unaudited posts
+# to private viewing), so a draft that asks for public
+# lands private until the audit passes, with the platform
+# note saying so, instead of pretending otherwise.
+# A video post initializes with post_info (the caption as
+# the title, the privacy level, interaction switches) and
+# a FILE_UPLOAD source whose chunking follows TikTok's
+# own example: at 64 MB or under the file rides as one
+# chunk; above that, chunks of 10 MB with the last chunk
+# carrying the remainder. A photo post goes through the
+# content init endpoint in photo mode instead: TikTok
+# pulls the image from its public link (PULL_FROM_URL
+# only; the link's domain must be verified in TikTok's
+# developer portal), the caption rides as the description,
+# and a title rides when the draft carries one.
+
+# Friendly draft values for the privacy a TikTok post
+# asks for, mapped to TikTok's own level names. A raw
+# TikTok level name passes through untouched.
+TIKTOK_PRIVACY_ALIASES = {
+    "public": "PUBLIC_TO_EVERYONE",
+    "friends": "MUTUAL_FOLLOW_FRIENDS",
+    "followers": "FOLLOWER_OF_CREATOR",
+    "private": "SELF_ONLY",
+    "self_only": "SELF_ONLY",
+}
+
+TIKTOK_SINGLE_CHUNK_MAX = 64_000_000
+TIKTOK_CHUNK_BYTES = 10_000_000
+
+
+def tiktok_privacy_level(draft: dict, creator_info: dict) -> str:
+    """The privacy level one TikTok post actually uses:
+    the draft's ask (its ``privacy`` field, friendly or
+    raw; default public) when the creator info options
+    allow it, otherwise SELF_ONLY when that is offered,
+    otherwise the first option the query returned. An
+    empty options list answers "" and the caller refuses
+    plainly: no option means no honest level to post
+    under."""
+    options = [str(o) for o in
+               ((creator_info or {}).get(
+                   "privacy_level_options") or [])]
+    if not options:
+        return ""
+    want = str((draft or {}).get("privacy") or "").strip()
+    want = TIKTOK_PRIVACY_ALIASES.get(want.lower(), want)
+    if want in options:
+        return want
+    if not want and "PUBLIC_TO_EVERYONE" in options:
+        return "PUBLIC_TO_EVERYONE"
+    if "SELF_ONLY" in options:
+        return "SELF_ONLY"
+    return options[0]
+
+
+def tiktok_chunking(video_size: int):
+    """(chunk_size, total_chunk_count) for one video
+    upload, TikTok's documented shape: a file of 64 MB
+    or less rides as a single chunk the size of the
+    file (TikTok's docs bless exactly that: chunk_size
+    equal to video_size, total_chunk_count 1); a larger
+    file rides in 10 MB chunks (inside TikTok's 5 MB to
+    64 MB chunk window) counted by floor division, with
+    the last chunk carrying the remainder past the even
+    split, the same arithmetic as TikTok's own init
+    example (50,000,123 bytes at a 10,000,000 chunk size
+    is 5 chunks, the last one 10,000,123 bytes)."""
+    size = max(0, int(video_size or 0))
+    if size <= TIKTOK_SINGLE_CHUNK_MAX:
+        return size, 1
+    count = size // TIKTOK_CHUNK_BYTES
+    return TIKTOK_CHUNK_BYTES, max(1, count)
+
+
+def tiktok_video_plan(draft: dict, creator_info: dict,
+                      video_size: int) -> dict:
+    """The Direct Post video init body for one approved
+    draft: post_info carries the caption as the title
+    (2200 characters, TikTok's own limit, enforced at
+    draft time; a draft title wins when present), the
+    clamped privacy level, and the interaction switches
+    opened unless the creator info says the account has
+    them disabled; source_info carries the FILE_UPLOAD
+    chunking for the file's size."""
+    caption = str((draft or {}).get("caption") or "")
+    title = str((draft or {}).get("title") or "").strip() \
+        or caption
+    info = creator_info or {}
+    chunk_size, chunk_count = tiktok_chunking(video_size)
+    return {
+        "post_info": {
+            "title": title[:2200],
+            "privacy_level": tiktok_privacy_level(
+                draft, creator_info),
+            "disable_duet": bool(
+                info.get("duet_disabled")),
+            "disable_comment": bool(
+                info.get("comment_disabled")),
+            "disable_stitch": bool(
+                info.get("stitch_disabled")),
+            "video_cover_timestamp_ms": 1000,
+        },
+        "source_info": {
+            "source": "FILE_UPLOAD",
+            "video_size": int(video_size or 0),
+            "chunk_size": chunk_size,
+            "total_chunk_count": chunk_count,
+        },
+    }
+
+
+def tiktok_photo_plan(draft: dict, creator_info: dict,
+                      photo_urls: list) -> dict:
+    """The photo-mode content init body for one approved
+    image draft: DIRECT_POST with media_type PHOTO, the
+    draft's title (90 characters, the photo post limit;
+    the caption's first line when no title was given),
+    the caption as the description, the clamped privacy
+    level, and the image's public link as the one photo
+    TikTok pulls (its domain must be verified in
+    TikTok's developer portal, an app-side setup step
+    the platform note names)."""
+    caption = str((draft or {}).get("caption") or "")
+    title = str((draft or {}).get("title") or "").strip()
+    if not title:
+        title = caption.strip().split("\n")[0] \
+            if caption.strip() else ""
+    return {
+        "post_mode": "DIRECT_POST",
+        "media_type": "PHOTO",
+        "post_info": {
+            "title": title[:90],
+            "description": caption[:4000],
+            "privacy_level": tiktok_privacy_level(
+                draft, creator_info),
+            "disable_comment": bool(
+                (creator_info or {}).get(
+                    "comment_disabled")),
+        },
+        "source_info": {
+            "source": "PULL_FROM_URL",
+            "photo_cover_index": 0,
+            "photo_images": [str(u) for u in
+                             (photo_urls or [])][:35],
+        },
+    }
+
+
 # -- X publish payload and cost ---------------------------------------------
 #
 # X's API is pay-per-use (since February 2026): X bills
@@ -1564,7 +1780,7 @@ async function load() {
 }
 function renderConnections() {
   const conns = STATE.connections || {};
-  $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads', 'pinterest'].map(k => {
+  $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads', 'pinterest', 'tiktok'].map(k => {
     const c = conns[k] || {};
     const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
     if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +

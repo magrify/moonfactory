@@ -2,12 +2,18 @@
 YouTube and LinkedIn), Wave 2 (X connect + posting with
 chunked media upload), Wave 3 (the Meta bundle:
 Instagram via Instagram Login, Facebook Pages via
-Facebook Login, Threads on its own app credentials), and
+Facebook Login, Threads on its own app credentials),
 Wave 4 (Pinterest Pins on the API v5: OAuth connect with
 Basic-auth token exchange, boards read at connect, image
 Pins by public link, video Pins through the media upload
-flow with a required cover image), all against stubbed
-platform HTTP.
+flow with a required cover image), and Wave 5 (TikTok
+Direct Post on the Content Posting API: OAuth connect on
+the client key and secret, creator info before every
+post, privacy clamped to the options the account may
+use (an unaudited app lands SELF_ONLY, never faked
+public), video init plus chunked upload plus status
+poll, and photo posts through the content init endpoint
+in photo mode), all against stubbed platform HTTP.
 Covers the sealed per-user token storage (never
 plaintext), the token refresh, the publish blocker matrix,
 the YouTube insert payload (privacy default unlisted), the
@@ -87,6 +93,7 @@ FULL_ENV = env_of(
     META_APP_ID="maid", META_APP_SECRET="masec",
     THREADS_APP_ID="thid", THREADS_APP_SECRET="thsec",
     PINTEREST_APP_ID="paid", PINTEREST_APP_SECRET="pasec",
+    TIKTOK_CLIENT_KEY="tkkey", TIKTOK_CLIENT_SECRET="tksec",
     MOONFACTORY_MONID_API_KEY="hostkey")
 
 # -- sealed token storage: never plaintext -----------------------------------
@@ -150,9 +157,10 @@ check(factory.publish_blocker(draft("linkedin"), connected) == "",
 check(connected["direct"] is True, "direct reads true once connected")
 check(connected["platforms"]["youtube"]["account"] == "My Channel",
       "connection view carries the account label")
-check("per-user account connection" in factory.publish_blocker(
-    draft("tiktok"), connected),
-    "tiktok (connect not built) names the missing connection")
+check("connect your TikTok account first" in
+      factory.publish_blocker(draft("tiktok"), connected),
+      "tiktok configured, not connected: connect first "
+      "(its full matrix sits in the Wave 5 section below)")
 check("not approved" in factory.publish_blocker(
     draft("youtube", status="draft"), connected),
     "unapproved draft blocked before any route check")
@@ -1137,6 +1145,359 @@ except social_post.PublishError as exc:
           "failed Pinterest media processing names the "
           "platform answer")
 
+# -- TikTok blocker matrix (Wave 5) -------------------------------------------------
+
+check("TikTok app" in factory.publish_blocker(
+    draft("tiktok"), no_env),
+    "tiktok unconfigured names the TikTok app step")
+check("client key" in factory.publish_blocker(
+    draft("tiktok"), no_env),
+    "tiktok unconfigured names the client key step")
+check("Direct Post audit" in factory.publish_blocker(
+    draft("tiktok"), no_env),
+    "tiktok unconfigured names the Direct Post audit")
+check(configured["platforms"]["tiktok"]["status"]
+      == "not_connected",
+      "tiktok view reads not_connected when configured")
+
+tt_payload = {"access_token": "tt-secret-access",
+              "refresh_token": "tt-secret-refresh",
+              "expires_at": 9999999999.0,
+              "refresh_expires_at": 9999999999.0,
+              "open_id": "tt-open-1",
+              "display_name": "Maker One"}
+tt_sealed = factory.seal_token("session-secret-1",
+                               tt_payload)
+check("tt-secret-access" not in tt_sealed
+      and "tt-secret-refresh" not in tt_sealed,
+      "sealed TikTok record carries no plaintext token")
+check(factory.open_token("session-secret-1", tt_sealed)
+      == tt_payload, "sealed TikTok record opens whole")
+tt_connected = factory.routes_status(FULL_ENV, {
+    "tiktok": {"sealed": tt_sealed, "account": "Maker One"}})
+check(factory.publish_blocker(draft("tiktok"),
+                              tt_connected) == "",
+      "tiktok connected: no blocker")
+check(tt_connected["platforms"]["tiktok"]["account"]
+      == "Maker One",
+      "tiktok view carries the account label")
+check(factory.TIKTOK_SCOPES
+      == "user.info.basic,video.publish,video.upload",
+      "tiktok scopes are the profile, Direct Post, and "
+      "inbox set")
+tt_note = configured["platforms"]["tiktok"]["note"]
+check("audit" in tt_note and "private" in tt_note
+      and "5 people" in tt_note
+      and "verified" in tt_note,
+      "tiktok note names the audit limits and the "
+      "verified-domain rule for photos")
+
+# -- TikTok privacy choice and chunking ----------------------------------------------
+
+AUDITED = {"privacy_level_options": [
+    "PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS",
+    "FOLLOWER_OF_CREATOR", "SELF_ONLY"],
+    "comment_disabled": False, "duet_disabled": False,
+    "stitch_disabled": True, "creator_username": "maker"}
+UNAUDITED = {"privacy_level_options": ["SELF_ONLY"],
+             "comment_disabled": False,
+             "duet_disabled": False,
+             "stitch_disabled": False}
+check(factory.tiktok_privacy_level({}, AUDITED)
+      == "PUBLIC_TO_EVERYONE",
+      "an audited account with no ask posts public")
+check(factory.tiktok_privacy_level(
+    {"privacy": "public"}, UNAUDITED) == "SELF_ONLY",
+    "an unaudited app lands a public ask on SELF_ONLY, "
+    "never faked public")
+check(factory.tiktok_privacy_level(
+    {"privacy": "private"}, AUDITED) == "SELF_ONLY",
+    "a private ask reads SELF_ONLY")
+check(factory.tiktok_privacy_level(
+    {"privacy": "FOLLOWER_OF_CREATOR"}, AUDITED)
+      == "FOLLOWER_OF_CREATOR",
+      "a raw TikTok level passes through when offered")
+check(factory.tiktok_privacy_level(
+    {"privacy": "public"}, {}) == "",
+    "no creator options means no honest level")
+check(factory.tiktok_chunking(50000123)
+      == (50000123, 1),
+      "a file under 64 MB rides as one chunk its own "
+      "size, as TikTok's docs bless")
+check(factory.tiktok_chunking(500001230)
+      == (10000000, 50),
+      "a large file splits into 10 MB chunks counted by "
+      "floor division, TikTok's example arithmetic")
+check(factory.tiktok_chunking(1234) == (1234, 1),
+      "a small file rides as one chunk its own size")
+check(factory.tiktok_chunking(64000000) == (64000000, 1),
+      "a file at the 64 MB line still rides as one chunk")
+check(factory.tiktok_chunking(64000001)
+      == (10000000, 6),
+      "one byte past the line splits into chunks")
+
+# -- TikTok payload plans ---------------------------------------------------------------
+
+vid_plan = factory.tiktok_video_plan(
+    {"caption": "my clip #fyp", "title": ""}, AUDITED,
+    500001230)
+check(vid_plan == {
+    "post_info": {"title": "my clip #fyp",
+                  "privacy_level": "PUBLIC_TO_EVERYONE",
+                  "disable_duet": False,
+                  "disable_comment": False,
+                  "disable_stitch": True,
+                  "video_cover_timestamp_ms": 1000},
+    "source_info": {"source": "FILE_UPLOAD",
+                    "video_size": 500001230,
+                    "chunk_size": 10000000,
+                    "total_chunk_count": 50}},
+    "tiktok video plan shape: caption as title, switches "
+    "from creator info, documented chunking")
+vid_plan = factory.tiktok_video_plan(
+    {"caption": "cap", "title": "Named",
+     "privacy": "public"}, UNAUDITED, 100)
+check(vid_plan["post_info"]["title"] == "Named"
+      and vid_plan["post_info"]["privacy_level"]
+      == "SELF_ONLY",
+      "a video plan under an unaudited app carries the "
+      "draft title and the private level")
+ph_plan = factory.tiktok_photo_plan(
+    {"caption": "look at this", "title": ""}, AUDITED,
+    ["https://cdn.example/i.png"])
+check(ph_plan == {
+    "post_mode": "DIRECT_POST", "media_type": "PHOTO",
+    "post_info": {"title": "look at this",
+                  "description": "look at this",
+                  "privacy_level": "PUBLIC_TO_EVERYONE",
+                  "disable_comment": False},
+    "source_info": {"source": "PULL_FROM_URL",
+                    "photo_cover_index": 0,
+                    "photo_images":
+                        ["https://cdn.example/i.png"]}},
+    "tiktok photo plan shape: photo mode, title from the "
+    "caption's first line, the image link pulled")
+
+# -- TikTok token exchange, refresh, and reads over stub HTTP ----------------------------
+
+def tt_wrap(data):
+    return {"data": data,
+            "error": {"code": "ok", "message": "",
+                      "log_id": "log-1"}}
+
+
+def tt_token_handler(method, url, kw):
+    if url == social_post.TIKTOK_TOKEN_URL:
+        check(kw["data"]["client_key"] == "tkkey"
+              and kw["data"]["client_secret"] == "tksec",
+              "tiktok token calls carry the client key "
+              "and secret in the form")
+        if kw["data"].get("grant_type") == "refresh_token":
+            check(kw["data"]["refresh_token"]
+                  == "tt-secret-refresh",
+                  "tiktok refresh sends the refresh token")
+            return Resp(200, tt_wrap({
+                "access_token": "tt-fresh",
+                "refresh_token": "tt-fresh-r",
+                "expires_in": 86400,
+                "refresh_expires_in": 15552000}))
+        check(kw["data"]["grant_type"]
+              == "authorization_code"
+              and kw["data"]["code"] == "code-7"
+              and kw["data"]["redirect_uri"].endswith(
+                  "/api/factory/connect/tiktok/callback"),
+              "tiktok code exchange posts the code and "
+              "the callback")
+        return Resp(200, tt_wrap({
+            "access_token": "tt-access",
+            "refresh_token": "tt-refresh",
+            "expires_in": 86400,
+            "refresh_expires_in": 15552000,
+            "open_id": "tt-open-1",
+            "scope": "user.info.basic,video.publish,"
+                     "video.upload"}))
+    if url == social_post.TIKTOK_USER_URL:
+        check(kw["headers"]["Authorization"]
+              == "Bearer tt-access",
+              "tiktok account read carries the token")
+        check(kw["params"]["fields"]
+              == "open_id,display_name",
+              "tiktok account read asks for the basic "
+              "profile fields")
+        return Resp(200, tt_wrap({"user": {
+            "open_id": "tt-open-1",
+            "display_name": "Maker One"}}))
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(tt_token_handler)
+tokens = social_post.exchange_tiktok_code(
+    http, "tkkey", "tksec", "code-7",
+    "https://moonfactory.app/api/factory/connect/tiktok/callback")
+prof = social_post.tiktok_user(http,
+                               tokens["access_token"])
+check(tokens["open_id"] == "tt-open-1"
+      and prof["display_name"] == "Maker One",
+      "tiktok connect exchanges and reads the account")
+fresh = social_post.refresh_tiktok_token(
+    http, "tkkey", "tksec", "tt-secret-refresh")
+check(fresh["access_token"] == "tt-fresh"
+      and fresh["refresh_token"] == "tt-fresh-r",
+      "tiktok refresh returns the fresh token pair")
+
+# -- TikTok publish flows over stub HTTP -------------------------------------------------
+
+CREATOR_OK = {"creator_username": "maker",
+              "creator_nickname": "Maker One",
+              "privacy_level_options": ["SELF_ONLY"],
+              "comment_disabled": False,
+              "duet_disabled": False,
+              "stitch_disabled": False,
+              "max_video_post_duration_sec": 600}
+
+
+def tt_creator_handler(method, url, kw):
+    if url.endswith("/post/publish/creator_info/query/"):
+        check(kw["headers"]["Authorization"]
+              == "Bearer tt-access",
+              "creator info carries the token")
+        return Resp(200, tt_wrap(CREATOR_OK))
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+creator = social_post.tiktok_creator_info(
+    FakeHTTP(tt_creator_handler), "tt-access")
+check(creator["privacy_level_options"] == ["SELF_ONLY"],
+      "creator info returns the account's privacy options")
+
+CHUNKS = []
+POLLS = {"n": 0}
+
+
+def tt_vid_handler(method, url, kw):
+    if url.endswith("/post/publish/video/init/"):
+        check(kw["json"]["source_info"]["chunk_size"]
+              == 10,
+              "video init carries the plan chunking")
+        return Resp(200, tt_wrap({
+            "publish_id": "pub-1",
+            "upload_url": "https://upload.example/tt-1"}))
+    if url == "https://upload.example/tt-1":
+        CHUNKS.append((kw["headers"]["Content-Range"],
+                       kw["data"]))
+        return Resp(206, {})
+    if url.endswith("/post/publish/status/fetch/"):
+        check(kw["json"] == {"publish_id": "pub-1"},
+              "status fetch carries the publish id")
+        POLLS["n"] += 1
+        if POLLS["n"] == 1:
+            return Resp(200, tt_wrap(
+                {"status": "PROCESSING_UPLOAD"}))
+        return Resp(200, tt_wrap({
+            "status": "PUBLISH_COMPLETE",
+            "publicaly_available_post_id": [777001]}))
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+small_plan = {"post_info": {"title": "clip",
+                            "privacy_level": "SELF_ONLY"},
+              "source_info": {"source": "FILE_UPLOAD",
+                              "video_size": 25,
+                              "chunk_size": 10,
+                              "total_chunk_count": 2}}
+out = social_post.tiktok_publish_video(
+    FakeHTTP(tt_vid_handler), "tt-access", small_plan,
+    b"v" * 25, username="maker", poll_delay=0)
+check(CHUNKS == [("bytes 0-9/25", b"v" * 10),
+                 ("bytes 10-24/25", b"v" * 15)],
+      "video upload PUTs the chunks in order with their "
+      "Content-Range headers, the last carrying the "
+      "remainder")
+check(out == {"id": "777001",
+              "url": "https://www.tiktok.com/@maker/"
+                     "video/777001"},
+      "video publish polls to PUBLISH_COMPLETE and "
+      "returns the public post id and url")
+check(POLLS["n"] == 2,
+      "the status poll rode through PROCESSING_UPLOAD "
+      "before completing")
+
+
+def tt_vid_fail_handler(method, url, kw):
+    if url.endswith("/post/publish/video/init/"):
+        return Resp(200, tt_wrap({
+            "publish_id": "pub-2",
+            "upload_url": "https://upload.example/tt-2"}))
+    if url == "https://upload.example/tt-2":
+        return Resp(200, {})
+    if url.endswith("/post/publish/status/fetch/"):
+        return Resp(200, tt_wrap({
+            "status": "FAILED",
+            "fail_reason": "frame_rate_check_failed"}))
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+one_plan = {"post_info": {"title": "clip",
+                          "privacy_level": "SELF_ONLY"},
+            "source_info": {"source": "FILE_UPLOAD",
+                            "video_size": 4,
+                            "chunk_size": 4,
+                            "total_chunk_count": 1}}
+try:
+    social_post.tiktok_publish_video(
+        FakeHTTP(tt_vid_fail_handler), "tt-access",
+        one_plan, b"v" * 4, poll_delay=0)
+    check(False, "a FAILED publish status must raise")
+except social_post.PublishError as exc:
+    check("frame_rate_check_failed" in str(exc),
+          "a FAILED publish names TikTok's fail reason")
+
+
+def tt_refuse_handler(method, url, kw):
+    # TikTok answers some refusals as HTTP 200 with a
+    # non-ok error code; the client must still refuse.
+    return Resp(200, {"data": {}, "error": {
+        "code": "unaudited_client_can_only_post_to_"
+                "private_accounts",
+        "message": "Unaudited clients can only post to "
+                   "private accounts.",
+        "log_id": "log-9"}})
+
+
+try:
+    social_post.tiktok_publish_video(
+        FakeHTTP(tt_refuse_handler), "tt-access", one_plan,
+        b"v" * 4, poll_delay=0)
+    check(False, "a non-ok TikTok error code must raise")
+except social_post.PublishError as exc:
+    check("unaudited_client_can_only_post_to_private_"
+          "accounts" in str(exc),
+          "an HTTP 200 refusal still names TikTok's error")
+
+
+def tt_photo_handler(method, url, kw):
+    if url.endswith("/post/publish/content/init/"):
+        check(kw["json"]["media_type"] == "PHOTO"
+              and kw["json"]["post_mode"] == "DIRECT_POST",
+              "photo init carries photo mode and Direct "
+              "Post")
+        check(kw["json"]["source_info"]["photo_images"]
+              == ["https://cdn.example/i.png"],
+              "photo init carries the image link to pull")
+        return Resp(200, tt_wrap({"publish_id": "pub-3"}))
+    if url.endswith("/post/publish/status/fetch/"):
+        return Resp(200, tt_wrap(
+            {"status": "PUBLISH_COMPLETE"}))
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+out = social_post.tiktok_publish_photo(
+    FakeHTTP(tt_photo_handler), "tt-access", ph_plan,
+    poll_delay=0)
+check(out == {"id": "pub-3", "url": ""},
+      "a private photo post completes with the publish "
+      "id and no public link to fake")
+
 # -- app.py wiring pins -------------------------------------------------------------
 
 SRC = (ROOT / "platform" / "app.py").read_text()
@@ -1206,13 +1567,33 @@ for marker in (
         "factory.pinterest_image_source",
         '"/api/factory/connect/pinterest/start"',
         '"/api/factory/connect/pinterest/callback"',
-        '"https://www.pinterest.com/oauth/'):
+        '"https://www.pinterest.com/oauth/',
+        "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
+        "factory.TIKTOK_SCOPES",
+        "social_post.exchange_tiktok_code",
+        "social_post.refresh_tiktok_token",
+        "social_post.tiktok_user",
+        "social_post.tiktok_creator_info",
+        "social_post.tiktok_publish_video",
+        "social_post.tiktok_publish_photo",
+        "_publish_tiktok",
+        "factory.tiktok_video_plan",
+        "factory.tiktok_photo_plan",
+        '"/api/factory/connect/tiktok/start"',
+        '"/api/factory/connect/tiktok/callback"',
+        '"https://www.tiktok.com/v2/auth/authorize'):
     check(marker in SRC, f"app.py carries: {marker}")
 SP_SRC = (ROOT / "platform" / "social_post.py").read_text()
 check("pinterest_video_source" in SP_SRC
       and "cover_url" in SP_SRC,
       "social_post builds the video Pin source with its "
       "cover image")
+check("post/publish/video/init/" in SP_SRC
+      and "post/publish/content/init/" in SP_SRC
+      and "post/publish/creator_info/query/" in SP_SRC
+      and "post/publish/status/fetch/" in SP_SRC,
+      "social_post carries the four Content Posting API "
+      "endpoints")
 # The X sign-in flow stays read-only and untouched.
 signin = SRC.split('"/api/auth/x/start"')[1].split(
     '"/api/auth/x/callback"')[0]
@@ -1223,7 +1604,8 @@ PAGE = factory.FACTORY_PAGE
 for marker in ("Your accounts", "renderConnections",
                "disconnectPlatform", "Connect", "post_url",
                "['youtube', 'linkedin', 'x', 'instagram', "
-               "'facebook', 'threads', 'pinterest']",
+               "'facebook', 'threads', 'pinterest', "
+               "'tiktok']",
                "cost_note"):
     check(marker in PAGE, f"factory page carries: {marker}")
 for banned in ("Monid", "VideoNest", "Instagram Reels",

@@ -16,7 +16,7 @@ and quote shapes only).
 | 1. Discovery | Missing: no outlier search, no corpus, no swipe file | Built: `platform/factory.py` + `/api/factory` endpoints + MCP tools + CLI |
 | 2. Scripting | Partial: `plan_scenes`, the drama draft, the shorts topic writer, prompt help — no voice profile, nothing corpus-fed | Built: voice/business profile (business.md), corpus-fed deterministic script builder on the same endpoints/tools |
 | 3. Production | Have: Create/Clip/Clone/3D, Shorts, Drama, templates (HyperFrames lane is Moonfactory's own), the full generation catalog, Characters/Soul, MCP/CLI workflows | Wired in: `factory_plan` turns a script's beats into per-scene job bodies on the live catalog and quotes each through the shared quote core |
-| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, and direct publish to the user's own accounts: YouTube and LinkedIn connect flows live (Wave 1), X (Wave 2), Instagram, Facebook, and Threads (Wave 3, gated on Moonfactory's Meta app existing), Pinterest (Wave 4, gated on Moonfactory's Pinterest app existing); TikTok's connection not built yet; the $0 hosting route is ready |
+| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, and direct publish to the user's own accounts: YouTube and LinkedIn connect flows live (Wave 1), X (Wave 2), Instagram, Facebook, and Threads (Wave 3, gated on Moonfactory's Meta app existing), Pinterest (Wave 4, gated on Moonfactory's Pinterest app existing), TikTok (Wave 5, gated on Moonfactory's TikTok app existing and its Direct Post audit for public posts); the $0 hosting route is ready |
 
 ## Layer 1: Discovery (cost $0)
 
@@ -213,6 +213,25 @@ any of them.
        for the app owner's own linked Pinterest account;
        Standard access is Pinterest's review, and until
        it lands the picker note says so plainly.
+     - **TikTok** (Wave 5): the Content Posting API on
+       Moonfactory's own TikTok app (client key + secret;
+       scopes `user.info.basic`, `video.publish`,
+       `video.upload`). Videos post through Direct Post:
+       the creator info query runs before every post (it
+       returns the privacy levels the account may use,
+       and the post's privacy is clamped to them), then
+       init, a chunked upload to TikTok's upload URL,
+       and a status poll to PUBLISH_COMPLETE. Images
+       post through the same API's photo mode: TikTok
+       pulls the image from its public link, and only
+       from a domain verified in TikTok's developer
+       portal. Until TikTok's audit of the app passes,
+       TikTok itself restricts every post to private
+       viewing (SELF_ONLY), the account must be private
+       when it posts, and at most 5 users can post
+       through the app in a day; the picker note and the
+       clamped privacy say so plainly, and nothing is
+       ever faked public.
      Instagram, Facebook, and Threads gate on Moonfactory's
      Meta app credentials in the platform secret
      (`META_APP_ID` / `META_APP_SECRET`; Threads on
@@ -224,10 +243,16 @@ any of them.
      `PINTEREST_APP_ID` / `PINTEREST_APP_SECRET`: until
      the Pinterest app exists (created under Trial access,
      then approved for Standard access), its connect route
-     404s and the picker names those steps. TikTok still
-     needs its per-user connection built; an approved
-     draft's publish for it answers with exactly that
-     blocked step, named, instead of pretending.
+     404s and the picker names those steps. TikTok gates
+     the same way on `TIKTOK_CLIENT_KEY` /
+     `TIKTOK_CLIENT_SECRET`: until the TikTok app exists
+     (created, with Login Kit and the Content Posting API
+     added, Direct Post turned on, the video.publish
+     scope approved, and TikTok's separate Direct Post
+     audit passed for public posts), its connect route
+     404s and the picker names those steps. With Wave 5,
+     every platform in the picker has its per-user
+     connection built.
 
 No live post was made in these builds: the publish calls
 are proven against stubbed platform HTTP in
@@ -241,7 +266,7 @@ post waits for Jack connecting his own account.
   `POST /api/factory/discover|judge|swipe|script|plan|post`,
   `GET /api/factory/corpus.jsonl`,
   `POST /api/factory/queue/{id}/approve|publish`,
-  `GET /api/factory/connect/youtube|linkedin|x|instagram|facebook|threads|pinterest/start|callback`,
+  `GET /api/factory/connect/youtube|linkedin|x|instagram|facebook|threads|pinterest|tiktok/start|callback`,
   `POST /api/factory/connections/{platform}/disconnect`
 - MCP tools: `find_content`, `judge_content`, `list_corpus`,
   `factory_script`, `factory_plan`, `make_post_drafts`,
@@ -269,7 +294,7 @@ post waits for Jack connecting his own account.
 | Posting to a user's own X account | Direct X API on the user's own connected token, chunked media upload | X bills Moonfactory's developer account $0.015 per post, $0.20 with a link |
 | Posting to a user's own Instagram / Facebook Page / Threads account | Meta Graph APIs on the user's own connected tokens | $0 per post; gated on Moonfactory's Meta app (App Review + Business Verification) until it exists |
 | Posting to a user's own Pinterest account | Pinterest API v5 on the user's own connected token | $0 per post; gated on Moonfactory's Pinterest app (Trial access first, Standard access review for volume) until it exists |
-| Posting to TikTok | Per-user account connection | Not built yet; publish names the blocked step |
+| Posting to a user's own TikTok account | Content Posting API (Direct Post) on the user's own connected token | $0 per post; gated on Moonfactory's TikTok app (Login Kit + Content Posting API, video.publish scope approval) until it exists, and TikTok's audit until posts can be public (unaudited posts are private only, private accounts only, 5 posting users a day) |
 
 No other paid dependency exists in the factory. Any layer
 that only worked through a paid tool would count as not

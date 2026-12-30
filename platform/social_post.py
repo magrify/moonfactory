@@ -2,8 +2,10 @@
 YouTube uploads and LinkedIn member posts; Wave 2 adds X
 posts with chunked media upload; Wave 3 adds the Meta
 bundle: Instagram, Facebook Pages, and Threads; Wave 4
-adds Pinterest Pins on the Pinterest API v5), the live
-HTTP half of the video factory's distribution.
+adds Pinterest Pins on the Pinterest API v5; Wave 5 adds
+TikTok Direct Post video and photo posts on the Content
+Posting API), the live HTTP half of the video factory's
+distribution.
 
 factory.py shapes the status, the blockers, and the exact
 payloads; this module performs the calls. It takes an
@@ -895,3 +897,232 @@ def pinterest_publish_video(http, access_token: str,
     plan["media_source"] = _factory.pinterest_video_source(
         media_id, cover_url)
     return pinterest_create_pin(http, access_token, plan)
+
+
+# -- TikTok (Wave 5) ----------------------------------------------------------
+#
+# The Content Posting API on Moonfactory's own TikTok app
+# (client key + client secret; Login Kit is the connect).
+# Direct Post runs in four steps per TikTok's docs: query
+# creator info (required before every post; it returns the
+# privacy levels this account may use, and an unaudited
+# app's posts are restricted to private viewing by
+# TikTok itself), initialize the post, transfer the file
+# when there is one, then poll the publish status until
+# PUBLISH_COMPLETE or FAILED. A video initializes on the
+# video init endpoint with a FILE_UPLOAD source and rides
+# chunked PUTs to the returned upload URL; a photo post
+# initializes on the content init endpoint in photo mode
+# and TikTok pulls the image from its public link (no
+# bytes move). TikTok wraps every answer in a data object
+# plus an error object whose code reads "ok" on success,
+# sometimes under an HTTP 200, so the checks below read
+# both. Every call here is free.
+
+TIKTOK_TOKEN_URL = ("https://open.tiktokapis.com/v2/"
+                    "oauth/token/")
+TIKTOK_API = "https://open.tiktokapis.com/v2"
+TIKTOK_USER_URL = ("https://open.tiktokapis.com/v2/"
+                   "user/info/")
+
+
+def _tiktok_data(step: str, resp) -> dict:
+    """One TikTok answer's data object, or a PublishError
+    naming the step and TikTok's own error: TikTok answers
+    some refusals as HTTP 200 with a non-ok error code, so
+    both are read."""
+    try:
+        body = resp.json() or {}
+    except Exception:
+        body = {}
+    error = body.get("error") or {}
+    code = str(error.get("code") or "")
+    if resp.status_code != 200 or (code and code != "ok"):
+        detail = json.dumps(error)[:300] if error else (
+            getattr(resp, "text", "") or "")[:300]
+        raise PublishError(
+            f"{step} answered {resp.status_code}: {detail}")
+    return body.get("data") or {}
+
+
+def _tiktok_headers(access_token: str) -> dict:
+    return {"Authorization": f"Bearer {access_token}",
+            "Content-Type": "application/json; charset=UTF-8"}
+
+
+def exchange_tiktok_code(http, client_key: str,
+                         client_secret: str, code: str,
+                         redirect_uri: str) -> dict:
+    """The TikTok connect flow's code exchange (the app
+    credentials ride the form; TikTok names the id the
+    client key). Returns the token data: access token,
+    refresh token, both lifetimes, the open id, and the
+    granted scope."""
+    resp = http.post(TIKTOK_TOKEN_URL, data={
+        "client_key": client_key,
+        "client_secret": client_secret,
+        "code": code,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+    }, headers={"Content-Type":
+                "application/x-www-form-urlencoded"},
+        timeout=30)
+    return _tiktok_data("TikTok token exchange", resp)
+
+
+def refresh_tiktok_token(http, client_key: str,
+                         client_secret: str,
+                         refresh_token: str) -> dict:
+    """Trade a stored TikTok refresh token for a fresh
+    access token (the response carries a new refresh
+    token as well; refresh tokens live 180 days)."""
+    resp = http.post(TIKTOK_TOKEN_URL, data={
+        "client_key": client_key,
+        "client_secret": client_secret,
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }, headers={"Content-Type":
+                "application/x-www-form-urlencoded"},
+        timeout=30)
+    return _tiktok_data("TikTok token refresh", resp)
+
+
+def tiktok_user(http, access_token: str) -> dict:
+    """The connected TikTok account's open id and display
+    name (the user.info.basic fields), for the sealed
+    record and the account label."""
+    resp = http.get(TIKTOK_USER_URL, params={
+        "fields": "open_id,display_name",
+    }, headers={"Authorization": f"Bearer {access_token}"},
+        timeout=30)
+    data = _tiktok_data("TikTok account read", resp)
+    return data.get("user") or {}
+
+
+def tiktok_creator_info(http, access_token: str) -> dict:
+    """The creator info Direct Post requires before
+    every post: the account's name, the privacy levels
+    it may use right now, its interaction switches, and
+    its maximum video duration."""
+    resp = http.post(
+        f"{TIKTOK_API}/post/publish/creator_info/query/",
+        headers=_tiktok_headers(access_token), data=b"{}",
+        timeout=30)
+    return _tiktok_data("TikTok creator info", resp)
+
+
+def _tiktok_poll_status(http, access_token: str,
+                        publish_id: str,
+                        poll_delay: float,
+                        max_polls: int) -> dict:
+    """Poll one publish until TikTok reads it
+    PUBLISH_COMPLETE (the final status data rides back)
+    or FAILED (a plain refusal naming TikTok's fail
+    reason)."""
+    polls = 0
+    while True:
+        resp = http.post(
+            f"{TIKTOK_API}/post/publish/status/fetch/",
+            headers=_tiktok_headers(access_token),
+            json={"publish_id": publish_id}, timeout=30)
+        data = _tiktok_data("TikTok publish status", resp)
+        status = str(data.get("status") or "")
+        if status == "PUBLISH_COMPLETE":
+            return data
+        if status == "FAILED":
+            raise PublishError(
+                "TikTok publishing failed: "
+                + str(data.get("fail_reason") or "unknown"))
+        polls += 1
+        if polls > max_polls:
+            raise PublishError(
+                "TikTok publishing did not finish in time")
+        if poll_delay:
+            time.sleep(poll_delay)
+
+
+def _tiktok_result(publish_id: str, status_data: dict,
+                   username: str = "") -> dict:
+    """The stored draft's result: the public post id when
+    TikTok hands one back (its status answer spells the
+    field publicaly_available_post_id; a private post has
+    none, and then the publish id is the record and there
+    is no public link to show)."""
+    post_ids = status_data.get(
+        "publicaly_available_post_id") or []
+    post_id = str(post_ids[0]) if post_ids else ""
+    if post_id and username:
+        return {"id": post_id,
+                "url": f"https://www.tiktok.com/"
+                       f"@{username}/video/{post_id}"}
+    return {"id": post_id or publish_id, "url": ""}
+
+
+def tiktok_publish_video(http, access_token: str,
+                         plan: dict, media_bytes: bytes,
+                         content_type: str = "video/mp4",
+                         username: str = "",
+                         poll_delay: float = 2.0,
+                         max_polls: int = 60) -> dict:
+    """Publish one video by Direct Post: initialize from
+    factory.tiktok_video_plan, PUT the file to the
+    returned upload URL in the plan's chunks (each with
+    its Content-Range; the upload URL lives one hour),
+    then poll the publish status to its end. Returns
+    {"id", "url"} for the stored draft."""
+    resp = http.post(
+        f"{TIKTOK_API}/post/publish/video/init/",
+        headers=_tiktok_headers(access_token), json=plan,
+        timeout=60)
+    data = _tiktok_data("TikTok video init", resp)
+    publish_id = str(data.get("publish_id") or "")
+    upload_url = str(data.get("upload_url") or "")
+    if not publish_id or not upload_url:
+        raise PublishError("TikTok video init answered "
+                           "without a publish id or "
+                           "upload URL")
+    source = (plan or {}).get("source_info") or {}
+    chunk_size = int(source.get("chunk_size")
+                     or len(media_bytes))
+    chunk_count = int(source.get("total_chunk_count") or 1)
+    total = len(media_bytes)
+    for index in range(chunk_count):
+        start = index * chunk_size
+        end = total - 1 if index == chunk_count - 1 \
+            else start + chunk_size - 1
+        chunk = media_bytes[start:end + 1]
+        put = http.put(upload_url, headers={
+            "Content-Type": content_type,
+            "Content-Length": str(len(chunk)),
+            "Content-Range": f"bytes {start}-{end}/{total}",
+        }, data=chunk, timeout=900)
+        if put.status_code not in (200, 201, 206):
+            raise _fail("TikTok video upload", put)
+    status = _tiktok_poll_status(http, access_token,
+                                 publish_id, poll_delay,
+                                 max_polls)
+    return _tiktok_result(publish_id, status, username)
+
+
+def tiktok_publish_photo(http, access_token: str,
+                         plan: dict, username: str = "",
+                         poll_delay: float = 2.0,
+                         max_polls: int = 60) -> dict:
+    """Publish one photo post by Direct Post: initialize
+    from factory.tiktok_photo_plan on the content init
+    endpoint (TikTok pulls the image from its public
+    link itself; no bytes move), then poll the publish
+    status to its end. Returns {"id", "url"}."""
+    resp = http.post(
+        f"{TIKTOK_API}/post/publish/content/init/",
+        headers=_tiktok_headers(access_token), json=plan,
+        timeout=60)
+    data = _tiktok_data("TikTok photo init", resp)
+    publish_id = str(data.get("publish_id") or "")
+    if not publish_id:
+        raise PublishError("TikTok photo init answered "
+                           "without a publish id")
+    status = _tiktok_poll_status(http, access_token,
+                                 publish_id, poll_delay,
+                                 max_polls)
+    return _tiktok_result(publish_id, status, username)
