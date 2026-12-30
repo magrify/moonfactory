@@ -1783,8 +1783,8 @@ function renderConnections() {
   $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads', 'pinterest', 'tiktok'].map(k => {
     const c = conns[k] || {};
     const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
-    if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +
-      esc(c.account || '') +
+    if (c.connected) return '<p>' + head + '<span class="badge">Connected</span> ' +
+      (c.account ? '&ldquo;' + esc(c.account) + '&rdquo; ' : '') +
       ' <button class="secondary" onclick="disconnectPlatform(\\'' + k + '\\')">Disconnect</button><br>' +
       '<span class="muted">' + esc(c.note || '') + '</span></p>';
     if (c.configured) return '<p>' + head +
