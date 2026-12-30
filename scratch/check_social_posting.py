@@ -1,6 +1,9 @@
 """Checks for direct social posting, Wave 1 (2026-12-30:
-YouTube and LinkedIn) and Wave 2 (X connect + posting with
-chunked media upload), all against stubbed platform HTTP.
+YouTube and LinkedIn), Wave 2 (X connect + posting with
+chunked media upload), and Wave 3 (the Meta bundle:
+Instagram via Instagram Login, Facebook Pages via
+Facebook Login, Threads on its own app credentials), all
+against stubbed platform HTTP.
 Covers the sealed per-user token storage (never
 plaintext), the token refresh, the publish blocker matrix,
 the YouTube insert payload (privacy default unlisted), the
@@ -77,6 +80,8 @@ FULL_ENV = env_of(
     GOOGLE_OAUTH_CLIENT_ID="gid", GOOGLE_OAUTH_CLIENT_SECRET="gsec",
     LINKEDIN_CLIENT_ID="lid", LINKEDIN_CLIENT_SECRET="lsec",
     X_CLIENT_ID="xid", X_CLIENT_SECRET="xsec",
+    META_APP_ID="maid", META_APP_SECRET="masec",
+    THREADS_APP_ID="thid", THREADS_APP_SECRET="thsec",
     MOONFACTORY_MONID_API_KEY="hostkey")
 
 # -- sealed token storage: never plaintext -----------------------------------
@@ -525,6 +530,382 @@ try:
 except social_post.PublishError as exc:
     check("403" in str(exc), "a refused tweet names the answer")
 
+# -- Meta bundle blocker matrix (Wave 3) -------------------------------------------
+
+check("Meta app" in factory.publish_blocker(
+    draft("instagram"), no_env),
+    "instagram unconfigured names the Meta app step")
+check("Meta app" in factory.publish_blocker(
+    draft("facebook"), no_env),
+    "facebook unconfigured names the Meta app step")
+check("Threads use case" in factory.publish_blocker(
+    draft("threads"), no_env),
+    "threads unconfigured names the Threads app step")
+for plat, label in (("instagram", "Instagram"),
+                    ("facebook", "Facebook"),
+                    ("threads", "Threads")):
+    check(f"connect your {label} account first" in
+          factory.publish_blocker(draft(plat), configured),
+          f"{plat} configured, not connected: connect first")
+    check(configured["platforms"][plat]["status"]
+          == "not_connected",
+          f"{plat} view reads not_connected when configured")
+
+meta_payload = {"access_token": "meta-secret-access",
+                "expires_at": 9999999999.0,
+                "user_id": "ig-1", "username": "maker",
+                "account_type": "BUSINESS",
+                "pages": [{"id": "pg-1", "name": "Maker Page",
+                           "access_token": "page-secret"}]}
+meta_sealed = factory.seal_token("session-secret-1",
+                                 meta_payload)
+check("meta-secret-access" not in meta_sealed
+      and "page-secret" not in meta_sealed,
+      "sealed Meta record carries no plaintext token, "
+      "Page tokens included")
+check(factory.open_token("session-secret-1", meta_sealed)
+      == meta_payload, "sealed Meta record opens whole")
+meta_connected = factory.routes_status(FULL_ENV, {
+    "instagram": {"sealed": meta_sealed, "account": "@maker"},
+    "facebook": {"sealed": meta_sealed,
+                 "account": "Maker Page"},
+    "threads": {"sealed": meta_sealed, "account": "@maker"}})
+for plat in ("instagram", "facebook", "threads"):
+    check(factory.publish_blocker(draft(plat),
+                                  meta_connected) == "",
+          f"{plat} connected: no blocker")
+
+# A personal Instagram account is refused at connect time:
+# the record carries the reason, not a token.
+ig_personal = factory.routes_status(FULL_ENV, {
+    "instagram": {"account": "@maker", "problem":
+                  "Instagram only lets professional accounts "
+                  "(Business or Creator) publish through its "
+                  "API; this account is a personal account"}})
+check(ig_personal["platforms"]["instagram"]["status"]
+      == "refused"
+      and ig_personal["platforms"]["instagram"]["connected"]
+      is False,
+      "personal Instagram account reads refused, not connected")
+check("professional accounts" in factory.publish_blocker(
+    draft("instagram"), ig_personal),
+    "personal Instagram publish names the refusal")
+fb_nopage = factory.routes_status(FULL_ENV, {
+    "facebook": {"account": "", "problem":
+                 "the connected Facebook account manages no "
+                 "Page. Facebook posting goes to Pages only"}})
+check("manages no Page" in factory.publish_blocker(
+    draft("facebook"), fb_nopage),
+    "a Facebook account with no Page names that at publish")
+check("personal profiles" in configured["platforms"]
+      ["facebook"]["note"],
+      "facebook note says Pages only, no personal profiles")
+check("professional accounts" in configured["platforms"]
+      ["instagram"]["note"],
+      "instagram note names the professional-account rule")
+check(factory.META_INSTAGRAM_SCOPES
+      == "instagram_business_basic,"
+         "instagram_business_content_publish",
+      "instagram scopes are the Instagram Login publish set")
+check("pages_manage_posts" in factory.META_FACEBOOK_SCOPES
+      and "pages_show_list" in factory.META_FACEBOOK_SCOPES
+      and "pages_read_engagement"
+      in factory.META_FACEBOOK_SCOPES,
+      "facebook scopes carry the Page publish set")
+check(factory.THREADS_SCOPES
+      == "threads_basic,threads_content_publish",
+      "threads scopes are basic plus content publish")
+
+# -- Meta payload plans --------------------------------------------------------------
+
+ig_img = factory.instagram_container_plan(
+    {"caption": "look"}, {"kind": "image"},
+    "https://cdn.example/i.png")
+check(ig_img == {"image_url": "https://cdn.example/i.png",
+                 "caption": "look"},
+      "instagram photo container is image_url plus caption")
+ig_vid = factory.instagram_container_plan(
+    {"caption": "watch"}, {"kind": "video"},
+    "https://cdn.example/v.mp4")
+check(ig_vid["media_type"] == "REELS"
+      and ig_vid["video_url"] == "https://cdn.example/v.mp4",
+      "instagram video container is a Reel by video_url")
+car = factory.instagram_carousel_plan({"caption": "set"},
+                                      ["c1", "c2", "c3"])
+check(car["media_type"] == "CAROUSEL"
+      and car["children"] == "c1,c2,c3"
+      and car["caption"] == "set",
+      "carousel parent joins the child container ids")
+fb_img = factory.facebook_post_plan({"caption": "look"},
+                                    {"kind": "image"})
+check(fb_img == {"caption": "look"},
+      "facebook photo plan carries the caption")
+fb_vid = factory.facebook_post_plan({"caption": "watch"},
+                                    {"kind": "video"})
+check(fb_vid == {"description": "watch"},
+      "facebook video plan carries the description")
+th_img = factory.threads_container_plan(
+    {"caption": "look"}, {"kind": "image"},
+    "https://cdn.example/i.png")
+check(th_img == {"media_type": "IMAGE",
+                 "image_url": "https://cdn.example/i.png",
+                 "text": "look"},
+      "threads image container shape")
+th_vid = factory.threads_container_plan(
+    {"caption": "watch"}, {"kind": "video"},
+    "https://cdn.example/v.mp4")
+check(th_vid["media_type"] == "VIDEO"
+      and th_vid["video_url"] == "https://cdn.example/v.mp4",
+      "threads video container shape")
+th_txt = factory.threads_container_plan({"caption": "words"},
+                                        {"kind": ""})
+check(th_txt == {"media_type": "TEXT", "text": "words"},
+      "threads text container shape")
+
+# -- Meta token exchanges over stub HTTP ----------------------------------------------
+
+def ig_token_handler(method, url, kw):
+    if url == social_post.IG_TOKEN_URL:
+        check(kw["data"]["grant_type"]
+              == "authorization_code"
+              and kw["data"]["client_id"] == "maid",
+              "instagram code exchange posts the app id")
+        return Resp(200, {"access_token": "ig-short",
+                          "user_id": 4242})
+    if url == f"{social_post.IG_API}/access_token":
+        check(kw["params"]["grant_type"] == "ig_exchange_token",
+              "instagram long exchange uses ig_exchange_token")
+        return Resp(200, {"access_token": "ig-long",
+                          "expires_in": 5184000})
+    if url == f"{social_post.IG_API}/me":
+        return Resp(200, {"user_id": "4242",
+                          "username": "maker",
+                          "account_type": "CREATOR"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(ig_token_handler)
+short = social_post.exchange_instagram_code(
+    http, "maid", "masec", "code-1",
+    "https://moonfactory.app/api/factory/connect/instagram/callback")
+long = social_post.exchange_instagram_long(
+    http, "masec", short["access_token"])
+prof = social_post.instagram_profile(http,
+                                     long["access_token"])
+check(long["access_token"] == "ig-long"
+      and prof["account_type"] == "CREATOR",
+      "instagram connect reads back a professional account")
+
+
+def fb_token_handler(method, url, kw):
+    if url == f"{social_post.FB_API}/oauth/access_token":
+        if kw["params"].get("grant_type") == "fb_exchange_token":
+            return Resp(200, {"access_token": "fb-long",
+                              "expires_in": 5184000})
+        check(kw["params"]["code"] == "code-2",
+              "facebook code exchange sends the code")
+        return Resp(200, {"access_token": "fb-short"})
+    if url == f"{social_post.FB_API}/me/accounts":
+        return Resp(200, {"data": [
+            {"id": "pg-1", "name": "Maker Page",
+             "access_token": "page-tok"}]})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(fb_token_handler)
+short = social_post.exchange_facebook_code(
+    http, "maid", "masec", "code-2",
+    "https://moonfactory.app/api/factory/connect/facebook/callback")
+long = social_post.exchange_facebook_long(
+    http, "maid", "masec", short["access_token"])
+pages = social_post.facebook_pages(http, long["access_token"])
+check(pages[0]["id"] == "pg-1"
+      and pages[0]["access_token"] == "page-tok",
+      "facebook connect derives the Page tokens")
+
+
+def th_token_handler(method, url, kw):
+    if url == social_post.THREADS_TOKEN_URL:
+        check(kw["data"]["client_id"] == "thid",
+              "threads exchange uses the Threads app id")
+        return Resp(200, {"access_token": "th-short",
+                          "user_id": 777})
+    if url == social_post.THREADS_LONG_URL:
+        check(kw["params"]["grant_type"] == "th_exchange_token",
+              "threads long exchange uses th_exchange_token")
+        return Resp(200, {"access_token": "th-long",
+                          "expires_in": 5184000})
+    if url == f"{social_post.THREADS_API}/me":
+        return Resp(200, {"id": "777", "username": "maker"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(th_token_handler)
+short = social_post.exchange_threads_code(
+    http, "thid", "thsec", "code-3",
+    "https://moonfactory.app/api/factory/connect/threads/callback")
+long = social_post.exchange_threads_long(
+    http, "thsec", short["access_token"])
+prof = social_post.threads_profile(http, long["access_token"])
+check(long["access_token"] == "th-long"
+      and prof["username"] == "maker",
+      "threads connect exchanges and reads the account")
+
+# -- Instagram publish flow over stub HTTP ----------------------------------------------
+
+def ig_pub_handler(method, url, kw):
+    if url == f"{social_post.IG_API}/ig-1/media":
+        return Resp(200, {"id": "cont-1"})
+    if url == f"{social_post.IG_API}/cont-1":
+        return Resp(200, {"status_code": "FINISHED"})
+    if url == f"{social_post.IG_API}/ig-1/media_publish":
+        check(kw["data"]["creation_id"] == "cont-1",
+              "instagram publish sends the container id")
+        return Resp(200, {"id": "media-9"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(ig_pub_handler)
+out = social_post.instagram_publish(
+    http, "tok", "ig-1",
+    [factory.instagram_container_plan(
+        {"caption": "look"}, {"kind": "image"},
+        "https://cdn.example/i.png")], "look",
+    poll_delay=0)
+check(out["id"] == "media-9"
+      and "instagram.com/p/media-9" in out["url"],
+      "instagram photo publish returns the media id and url")
+sent = http.calls[0][2]["data"]
+check(sent["image_url"] == "https://cdn.example/i.png"
+      and sent["caption"] == "look",
+      "instagram photo container carries url and caption")
+
+http = FakeHTTP(ig_pub_handler)
+out = social_post.instagram_publish(
+    http, "tok", "ig-1",
+    [factory.instagram_container_plan(
+        {"caption": "watch"}, {"kind": "video"},
+        "https://cdn.example/v.mp4")], "watch",
+    poll_delay=0)
+sent = http.calls[0][2]["data"]
+check(sent["media_type"] == "REELS"
+      and sent["video_url"] == "https://cdn.example/v.mp4",
+      "instagram video container is a Reel")
+check(out["id"] == "media-9", "instagram Reel publishes")
+
+
+def ig_car_handler(method, url, kw):
+    if url == f"{social_post.IG_API}/ig-1/media":
+        data = kw["data"]
+        if data.get("media_type") == "CAROUSEL":
+            check(data["children"] == "kid-1,kid-2",
+                  "carousel parent names its children")
+            return Resp(200, {"id": "cont-car"})
+        n = ig_car_handler.n = getattr(ig_car_handler, "n", 0) + 1
+        check(data.get("is_carousel_item") is True
+              and "caption" not in data,
+              "carousel children are items without captions")
+        return Resp(200, {"id": f"kid-{n}"})
+    if url.endswith("/media_publish"):
+        return Resp(200, {"id": "media-car"})
+    if method == "GET":
+        return Resp(200, {"status_code": "FINISHED"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(ig_car_handler)
+out = social_post.instagram_publish(
+    http, "tok", "ig-1",
+    [factory.instagram_container_plan(
+        {"caption": "set"}, {"kind": "image"},
+        "https://cdn.example/1.png"),
+     factory.instagram_container_plan(
+        {"caption": "set"}, {"kind": "image"},
+        "https://cdn.example/2.png")], "set",
+    poll_delay=0)
+check(out["id"] == "media-car", "instagram carousel publishes")
+
+# -- Facebook publish flow over stub HTTP -------------------------------------------------
+
+def fb_pub_handler(method, url, kw):
+    if url == f"{social_post.FB_API}/pg-1/photos":
+        check(kw["files"]["source"] == b"img-bytes",
+              "facebook photo sends the bytes")
+        check(kw["data"]["caption"] == "look"
+              and kw["data"]["published"] == "true",
+              "facebook photo carries caption and published")
+        return Resp(200, {"id": "ph-1", "post_id": "pg-1_ph-1"})
+    if url == f"{social_post.FB_API}/pg-1/videos":
+        check(kw["files"]["source"] == b"vid-bytes",
+              "facebook video sends the bytes")
+        check(kw["data"]["description"] == "watch",
+              "facebook video carries the description")
+        return Resp(201, {"id": "vid-1"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(fb_pub_handler)
+out = social_post.facebook_publish(
+    http, "page-tok", "pg-1",
+    factory.facebook_post_plan({"caption": "look"},
+                               {"kind": "image"}),
+    b"img-bytes", "image")
+check(out["id"] == "pg-1_ph-1", "facebook photo post id")
+out = social_post.facebook_publish(
+    http, "page-tok", "pg-1",
+    factory.facebook_post_plan({"caption": "watch"},
+                               {"kind": "video"}),
+    b"vid-bytes", "video")
+check(out == {"id": "vid-1",
+              "url": "https://www.facebook.com/watch/?v=vid-1"},
+      "facebook video post returns the watch url")
+
+# -- Threads publish flow over stub HTTP ----------------------------------------------------
+
+def th_pub_handler(method, url, kw):
+    if url == f"{social_post.THREADS_API}/777/threads":
+        return Resp(200, {"id": "tc-1"})
+    if url == f"{social_post.THREADS_API}/tc-1":
+        return Resp(200, {"status": "FINISHED"})
+    if url == f"{social_post.THREADS_API}/777/threads_publish":
+        check(kw["data"]["creation_id"] == "tc-1",
+              "threads publish sends the container id")
+        return Resp(200, {"id": "tp-1"})
+    if url == f"{social_post.THREADS_API}/tp-1":
+        return Resp(200, {"permalink":
+                          "https://www.threads.net/@maker/post/ABC"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+for kind, url_file in (("image", "https://cdn.example/i.png"),
+                       ("video", "https://cdn.example/v.mp4")):
+    http = FakeHTTP(th_pub_handler)
+    plan = factory.threads_container_plan(
+        {"caption": "hi"}, {"kind": kind}, url_file)
+    out = social_post.threads_publish(
+        http, "tok", "777", plan, poll_delay=0)
+    check(out["id"] == "tp-1"
+          and out["url"].endswith("/post/ABC"),
+          f"threads {kind} publish returns id and permalink")
+    sent = http.calls[0][2]["data"]
+    key = "image_url" if kind == "image" else "video_url"
+    check(sent[key] == url_file and sent["text"] == "hi",
+          f"threads {kind} container carries url and text")
+
+
+def th_expired_handler(method, url, kw):
+    return Resp(400, {"error": {"message": "token expired"}})
+
+
+try:
+    social_post.refresh_threads_token(
+        FakeHTTP(th_expired_handler), "old-tok")
+    check(False, "an expired threads refresh must raise")
+except social_post.PublishError as exc:
+    check("400" in str(exc),
+          "an expired threads token names the platform answer, "
+          "so the caller can prompt the reconnect")
+
 # -- app.py wiring pins -------------------------------------------------------------
 
 SRC = (ROOT / "platform" / "app.py").read_text()
@@ -548,7 +929,39 @@ for marker in (
         "_publish_x", "factory.x_tweet_plan",
         '"/api/factory/connect/x/start"',
         '"/api/factory/connect/x/callback"',
-        '"https://x.com/i/oauth2/authorize'):
+        '"https://x.com/i/oauth2/authorize',
+        "META_APP_ID", "META_APP_SECRET",
+        "THREADS_APP_ID", "THREADS_APP_SECRET",
+        "factory.META_INSTAGRAM_SCOPES",
+        "factory.META_FACEBOOK_SCOPES",
+        "factory.THREADS_SCOPES",
+        "social_post.exchange_instagram_code",
+        "social_post.exchange_instagram_long",
+        "social_post.instagram_profile",
+        "social_post.instagram_publish",
+        "social_post.exchange_facebook_code",
+        "social_post.exchange_facebook_long",
+        "social_post.facebook_pages",
+        "social_post.facebook_publish",
+        "social_post.exchange_threads_code",
+        "social_post.exchange_threads_long",
+        "social_post.refresh_threads_token",
+        "social_post.threads_profile",
+        "social_post.threads_publish",
+        "_publish_instagram", "_publish_facebook",
+        "_publish_threads", "_factory_media_url",
+        "factory.instagram_container_plan",
+        "factory.facebook_post_plan",
+        "factory.threads_container_plan",
+        '"/api/factory/connect/instagram/start"',
+        '"/api/factory/connect/instagram/callback"',
+        '"/api/factory/connect/facebook/start"',
+        '"/api/factory/connect/facebook/callback"',
+        '"/api/factory/connect/threads/start"',
+        '"/api/factory/connect/threads/callback"',
+        '"https://www.instagram.com/oauth/authorize',
+        '"https://www.facebook.com/dialog/oauth',
+        '"https://www.threads.net/oauth/authorize'):
     check(marker in SRC, f"app.py carries: {marker}")
 # The X sign-in flow stays read-only and untouched.
 signin = SRC.split('"/api/auth/x/start"')[1].split(
@@ -559,7 +972,8 @@ check('"scope": "tweet.read users.read"' in signin
 PAGE = factory.FACTORY_PAGE
 for marker in ("Your accounts", "renderConnections",
                "disconnectPlatform", "Connect", "post_url",
-               "['youtube', 'linkedin', 'x']", "cost_note"):
+               "['youtube', 'linkedin', 'x', 'instagram', "
+               "'facebook', 'threads']", "cost_note"):
     check(marker in PAGE, f"factory page carries: {marker}")
 for banned in ("Monid", "VideoNest", "Instagram Reels",
                "YouTube Shorts"):

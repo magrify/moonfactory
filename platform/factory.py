@@ -616,8 +616,14 @@ POST_PLATFORMS = {
         "label": "Instagram", "logo": "instagram",
         "caption_max": 2200, "title_max": 0,
         "route": "direct", "media_kinds": ("video", "image"),
-        "connect": None,
-        "note": "Video and images both post here.",
+        "connect": "meta",
+        "note": "Video and images both post here. Instagram "
+                "only lets professional accounts (Business "
+                "or Creator) publish through its API: a "
+                "personal Instagram account cannot post "
+                "this way, so switch the account to a "
+                "professional one in Instagram's own "
+                "settings first.",
     },
     "youtube": {
         "label": "YouTube", "logo": "youtube",
@@ -657,8 +663,13 @@ POST_PLATFORMS = {
         "label": "Facebook", "logo": "facebook",
         "caption_max": 63206, "title_max": 0,
         "route": "direct", "media_kinds": ("video", "image"),
-        "connect": None,
-        "note": "Video and images both post here, as made.",
+        "connect": "meta",
+        "note": "Video and images both post here, to a "
+                "Facebook Page you manage: Facebook's API "
+                "publishes to Pages, not to personal "
+                "profiles, so there is no personal-profile "
+                "posting here. Posts land on the first Page "
+                "the connection finds on your account.",
     },
     "linkedin": {
         "label": "LinkedIn", "logo": "linkedin",
@@ -674,8 +685,11 @@ POST_PLATFORMS = {
         "label": "Threads", "logo": "threads",
         "caption_max": 500, "title_max": 0,
         "route": "direct", "media_kinds": ("video", "image"),
-        "connect": None,
-        "note": "Video and images both post here.",
+        "connect": "threads",
+        "note": "Text, images, and video all post here. A "
+                "Threads connection runs out when its "
+                "long-lived grant expires; when that "
+                "happens, connecting again takes one click.",
     },
 }
 
@@ -796,7 +810,10 @@ def providers_status(env) -> list:
 # Wave 1 (2026-12-30): YouTube and LinkedIn. Wave 2 adds X
 # on Moonfactory's own X app credentials (the same app the
 # read-only sign-in uses; the posting connect is separate
-# and asks for the write scopes). A platform is
+# and asks for the write scopes). Wave 3 adds the Meta
+# bundle: Instagram and Facebook on one Meta app's
+# credentials, Threads on the Threads app credentials
+# Meta issues inside that same app. A platform is
 # "configured" when Moonfactory's own developer app for it
 # exists (YouTube rides the platform's Google app, LinkedIn
 # needs its own app's credentials in the platform secret),
@@ -815,6 +832,15 @@ PLATFORM_ENV = {
                 "GOOGLE_OAUTH_CLIENT_SECRET"),
     "linkedin": ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
     "x": ("X_CLIENT_ID", "X_CLIENT_SECRET"),
+    # Wave 3 (Meta bundle): one Meta app carries the
+    # Instagram and Facebook use cases, so both gate on the
+    # app id and secret. Threads is a use case inside the
+    # same Meta app but Meta issues it its own app id and
+    # secret (in the app dashboard's Threads settings), so
+    # Threads gates on those names instead.
+    "instagram": ("META_APP_ID", "META_APP_SECRET"),
+    "facebook": ("META_APP_ID", "META_APP_SECRET"),
+    "threads": ("THREADS_APP_ID", "THREADS_APP_SECRET"),
 }
 
 # The console step a not-configured platform names instead
@@ -838,7 +864,54 @@ PLATFORM_SETUP_STEPS = {
           "to Read and write in the X developer console. "
           "Those are Moonfactory console steps, named here "
           "instead of faked."),
+    "instagram": ("Instagram posting is not switched on "
+                  "yet: Moonfactory still needs its own "
+                  "Meta app with the Instagram use case, "
+                  "App Review approval for the publish "
+                  "permissions, and Business Verification, "
+                  "with the Meta app id and secret added "
+                  "to Moonfactory's platform secret. Those "
+                  "are Moonfactory steps, named here instead "
+                  "of faked."),
+    "facebook": ("Facebook posting is not switched on yet: "
+                 "Moonfactory still needs its own Meta app "
+                 "with the Facebook use case, App Review "
+                 "approval for the publish permissions, and "
+                 "Business Verification, with the Meta app "
+                 "id and secret added to Moonfactory's "
+                 "platform secret. Those are Moonfactory "
+                 "steps, named here instead of faked."),
+    "threads": ("Threads posting is not switched on yet: "
+                "Moonfactory still needs its own Meta app "
+                "with the Threads use case and App Review "
+                "approval for the publish permissions, with "
+                "the Threads app id and secret (issued "
+                "inside that Meta app) added to "
+                "Moonfactory's platform secret. Those are "
+                "Moonfactory steps, named here instead of "
+                "faked."),
 }
+
+# The exact permission sets the Meta connect flows ask
+# for, per Meta's current docs (checked 2026-12-30).
+# Instagram rides the Instagram API with Instagram Login
+# (graph.instagram.com): the user signs in with Instagram
+# itself, no Facebook Page is forced into the flow, and
+# the publish permission is instagram_business_content_
+# publish on top of instagram_business_basic. Facebook
+# rides Facebook Login for Pages: pages_show_list finds
+# the Pages, pages_read_engagement is the dependency the
+# publish permission stands on, and pages_manage_posts is
+# the publish permission itself. Threads rides its own
+# login on the Threads app credentials inside the Meta
+# app: threads_basic plus threads_content_publish.
+META_INSTAGRAM_SCOPES = (
+    "instagram_business_basic,"
+    "instagram_business_content_publish")
+META_FACEBOOK_SCOPES = (
+    "public_profile,pages_show_list,pages_read_engagement,"
+    "pages_manage_posts")
+THREADS_SCOPES = "threads_basic,threads_content_publish"
 
 TOKEN_PURPOSE = "factory-social-tokens"
 
@@ -873,7 +946,15 @@ def connection_view(platform: str, env, record) -> dict:
         "account": (record or {}).get("account") or "",
         "note": spec.get("note") or "",
     }
-    if connected:
+    if record and record.get("problem"):
+        # The connect ran and the platform refused this
+        # account itself (a personal Instagram account, a
+        # Facebook account that manages no Page): the
+        # record carries the plain reason instead of a
+        # token, and it is named here, never faked past.
+        view["status"] = "refused"
+        view["blocker"] = str(record["problem"])
+    elif connected:
         view["status"] = "connected"
         view["blocker"] = ""
     elif not view["connect_built"]:
@@ -959,6 +1040,8 @@ def publish_blocker(draft: dict, routes: dict) -> str:
         return (f"connect your {label} account first: use "
                 f"the Connect button by {label} in Your "
                 f"accounts on this page, then publish")
+    if view.get("blocker"):
+        return view["blocker"]
     return (f"no posting route is connected for {label} yet: "
             f"posting to your own {label} account needs the "
             f"per-user account connection, which is not "
@@ -1095,6 +1178,67 @@ def linkedin_post_plan(draft: dict, media: dict, author_urn: str,
             "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC",
         },
     }
+
+
+# -- Meta publish payloads (Wave 3) -----------------------------------------
+#
+# Instagram and Threads containers are built from a
+# public media URL (their APIs fetch the file by link;
+# app.py hands over a signed store link for the finished
+# file). Facebook takes the bytes themselves, like
+# LinkedIn and X. The plans below are pure shapes;
+# platform/social_post.py performs the calls.
+
+def instagram_container_plan(draft: dict, media: dict,
+                             media_url: str) -> dict:
+    """One Instagram container for one item: a photo by
+    image_url, a video as a Reel by video_url, the draft
+    caption riding on the container."""
+    caption = str((draft or {}).get("caption") or "")[:2200]
+    if str((media or {}).get("kind") or "video") == "video":
+        return {"media_type": "REELS", "video_url": media_url,
+                "caption": caption}
+    return {"image_url": media_url, "caption": caption}
+
+
+def instagram_carousel_plan(draft: dict,
+                            child_ids: list) -> dict:
+    """The parent container of an Instagram carousel: the
+    child container ids joined, the caption on the
+    parent."""
+    return {
+        "media_type": "CAROUSEL",
+        "children": ",".join(str(c) for c in child_ids),
+        "caption": str((draft or {}).get("caption")
+                       or "")[:2200],
+    }
+
+
+def facebook_post_plan(draft: dict, media: dict) -> dict:
+    """The form fields of one Facebook Page post: the
+    caption is the photo caption, or the video
+    description."""
+    caption = str((draft or {}).get("caption") or "")
+    if str((media or {}).get("kind") or "video") == "video":
+        return {"description": caption}
+    return {"caption": caption}
+
+
+def threads_container_plan(draft: dict, media: dict,
+                           media_url: str = "") -> dict:
+    """One Threads container: TEXT when the draft carries
+    no file, IMAGE or VIDEO with the file's public link,
+    the caption as the post text (500 characters, the
+    platform's own limit, enforced at draft time)."""
+    text = str((draft or {}).get("caption") or "")[:500]
+    kind = str((media or {}).get("kind") or "")
+    if media_url and kind == "video":
+        return {"media_type": "VIDEO", "video_url": media_url,
+                "text": text}
+    if media_url:
+        return {"media_type": "IMAGE", "image_url": media_url,
+                "text": text}
+    return {"media_type": "TEXT", "text": text}
 
 
 # -- X publish payload and cost ---------------------------------------------
@@ -1323,7 +1467,7 @@ async function load() {
 }
 function renderConnections() {
   const conns = STATE.connections || {};
-  $('connections').innerHTML = ['youtube', 'linkedin', 'x'].map(k => {
+  $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads'].map(k => {
     const c = conns[k] || {};
     const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
     if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +

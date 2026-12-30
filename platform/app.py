@@ -42364,6 +42364,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # adds X below: its own posting connect on the platform's
     # X app (write scopes, PKCE, sealed per-user tokens),
     # separate from the read-only X sign-in at /api/auth/x.
+    # Wave 3 adds the Meta bundle further down: Instagram
+    # and Facebook on one Meta app's credentials, Threads
+    # on the Threads app credentials inside that app, all
+    # gated the same honest way.
 
     def _factory_routes(state: dict) -> dict:
         return factory.routes_status(_factory_env,
@@ -42415,6 +42419,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
     def _linkedin_configured() -> bool:
         return bool(os.environ.get("LINKEDIN_CLIENT_ID")
                     and os.environ.get("LINKEDIN_CLIENT_SECRET"))
+
+    def _meta_configured() -> bool:
+        # Wave 3: one Meta app carries the Instagram and
+        # Facebook use cases; both flows gate on its id
+        # and secret, the same honest-gate pattern as
+        # LinkedIn: unconfigured, the start routes 404 and
+        # the picker names the step (create the Meta app,
+        # App Review for the publish permissions, Business
+        # Verification).
+        return bool(os.environ.get("META_APP_ID")
+                    and os.environ.get("META_APP_SECRET"))
+
+    def _threads_configured() -> bool:
+        # Threads is a use case inside the same Meta app,
+        # but Meta issues it its own app id and secret in
+        # the app's Threads settings; the Threads flow
+        # gates on those.
+        return bool(os.environ.get("THREADS_APP_ID")
+                    and os.environ.get("THREADS_APP_SECRET"))
 
     def factory_discover_core(user: dict, body: dict) -> dict:
         state = _factory_load(user)
@@ -42856,6 +42879,267 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return RedirectResponse(url="/factory?connected=x",
                                 status_code=303)
 
+    # -- Meta bundle connect flows (Wave 3, 2026-12-30) ----
+    # Three flows on one Meta app, each SEPARATE from
+    # sign-in and from each other: Instagram rides the
+    # Instagram API with Instagram Login (the user signs
+    # in with Instagram itself; only professional
+    # accounts can publish), Facebook rides Facebook
+    # Login and posts to the user's Pages, and Threads
+    # rides its own login on the Threads app credentials
+    # inside the Meta app. Unconfigured, each start route
+    # 404s and the picker names the Moonfactory step
+    # (create the Meta app, App Review, Business
+    # Verification), the same honest gate as LinkedIn.
+
+    @web.get("/api/factory/connect/instagram/start")
+    def factory_connect_instagram_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _meta_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "instagram")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["META_APP_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/instagram/callback",
+            "response_type": "code",
+            "scope": factory.META_INSTAGRAM_SCOPES,
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.instagram.com/oauth/authorize?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/instagram/callback")
+    def factory_connect_instagram_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _meta_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "instagram", user):
+            return fail()
+        import requests
+
+        try:
+            short = social_post.exchange_instagram_code(
+                requests, os.environ["META_APP_ID"],
+                os.environ["META_APP_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/instagram/callback")
+            access = short.get("access_token")
+            if not access:
+                return fail()
+            long = social_post.exchange_instagram_long(
+                requests, os.environ["META_APP_SECRET"], access)
+            profile = social_post.instagram_profile(
+                requests, long.get("access_token") or access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        access = long.get("access_token") or access
+        ig_id = str(profile.get("user_id") or "")
+        if not ig_id:
+            return fail()
+        username = str(profile.get("username") or "")
+        account_type = str(profile.get("account_type")
+                           or "").upper()
+        fstate = _factory_load(user)
+        if account_type == "PERSONAL":
+            # Instagram's API cannot publish for a personal
+            # account at all: no token is stored, and the
+            # record carries the plain refusal so the
+            # picker and the publish blocker name it.
+            fstate.setdefault("connections", {})["instagram"] = {
+                "account": f"@{username}" if username else "",
+                "connected_at": time.time(),
+                "problem": ("Instagram only lets professional "
+                            "accounts (Business or Creator) "
+                            "publish through its API; this "
+                            "account is a personal account, so "
+                            "it cannot post this way. Switch "
+                            "it to a professional account in "
+                            "Instagram's own settings, then "
+                            "connect again."),
+            }
+            _factory_save(user, fstate)
+            return RedirectResponse(
+                url="/factory?connect=instagram-personal",
+                status_code=303)
+        _factory_store_token(fstate, "instagram", {
+            "access_token": access,
+            "expires_at": time.time()
+            + float(long.get("expires_in") or 5184000),
+            "user_id": ig_id,
+            "username": username,
+            "account_type": account_type,
+        }, f"@{username}" if username else "")
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=instagram",
+                                status_code=303)
+
+    @web.get("/api/factory/connect/facebook/start")
+    def factory_connect_facebook_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _meta_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "facebook")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["META_APP_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/facebook/callback",
+            "response_type": "code",
+            "scope": factory.META_FACEBOOK_SCOPES,
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.facebook.com/dialog/oauth?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/facebook/callback")
+    def factory_connect_facebook_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _meta_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "facebook", user):
+            return fail()
+        import requests
+
+        try:
+            short = social_post.exchange_facebook_code(
+                requests, os.environ["META_APP_ID"],
+                os.environ["META_APP_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/facebook/callback")
+            access = short.get("access_token")
+            if not access:
+                return fail()
+            long = social_post.exchange_facebook_long(
+                requests, os.environ["META_APP_ID"],
+                os.environ["META_APP_SECRET"], access)
+            access = long.get("access_token") or access
+            pages = social_post.facebook_pages(requests, access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        fstate = _factory_load(user)
+        if not pages:
+            # Posting goes to Pages only; an account that
+            # manages none has nothing to post to, and the
+            # record says so plainly instead of storing a
+            # connection that can never publish.
+            fstate.setdefault("connections", {})["facebook"] = {
+                "account": "",
+                "connected_at": time.time(),
+                "problem": ("the connected Facebook account "
+                            "manages no Page. Facebook posting "
+                            "goes to Pages only (its API does "
+                            "not publish to personal profiles), "
+                            "so connect an account that "
+                            "manages a Page."),
+            }
+            _factory_save(user, fstate)
+            return RedirectResponse(
+                url="/factory?connect=facebook-nopage",
+                status_code=303)
+        # Page tokens ride inside the sealed payload, so
+        # the factory Dict never holds one in plaintext.
+        keep = [{"id": str(p.get("id") or ""),
+                 "name": str(p.get("name") or ""),
+                 "access_token": str(p.get("access_token")
+                                     or "")}
+                for p in pages if p.get("id")
+                and p.get("access_token")]
+        if not keep:
+            return fail()
+        _factory_store_token(fstate, "facebook", {
+            "access_token": access,
+            "expires_at": time.time()
+            + float(long.get("expires_in") or 5184000),
+            "pages": keep,
+        }, keep[0]["name"])
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=facebook",
+                                status_code=303)
+
+    @web.get("/api/factory/connect/threads/start")
+    def factory_connect_threads_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _threads_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "threads")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["THREADS_APP_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/threads/callback",
+            "response_type": "code",
+            "scope": factory.THREADS_SCOPES,
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.threads.net/oauth/authorize?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/threads/callback")
+    def factory_connect_threads_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _threads_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "threads", user):
+            return fail()
+        import requests
+
+        try:
+            short = social_post.exchange_threads_code(
+                requests, os.environ["THREADS_APP_ID"],
+                os.environ["THREADS_APP_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/threads/callback")
+            access = short.get("access_token")
+            if not access:
+                return fail()
+            long = social_post.exchange_threads_long(
+                requests, os.environ["THREADS_APP_SECRET"],
+                access)
+            access = long.get("access_token") or access
+            profile = social_post.threads_profile(requests,
+                                                  access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        user_id = str(profile.get("id")
+                      or short.get("user_id") or "")
+        if not user_id:
+            return fail()
+        username = str(profile.get("username") or "")
+        fstate = _factory_load(user)
+        _factory_store_token(fstate, "threads", {
+            "access_token": access,
+            "expires_at": time.time()
+            + float(long.get("expires_in") or 5184000),
+            "user_id": user_id,
+            "username": username,
+        }, f"@{username}" if username else "")
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=threads",
+                                status_code=303)
+
     @web.post("/api/factory/connections/{platform}/disconnect")
     def factory_connection_disconnect(platform: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -42992,6 +43276,136 @@ document.getElementById('login').addEventListener('submit', async event => {{
             requests, token["access_token"], plan,
             str(token.get("username") or ""))
 
+    def _factory_media_url(draft: dict) -> str:
+        """A public link Meta's servers can fetch for a
+        draft's finished file: Instagram and Threads take
+        media by URL only, never by upload. The link is a
+        signed URL on the R2 media store (the same store
+        the file routes serve from), good for six hours.
+        A file with no store mirror is a plain refusal,
+        never a fake post."""
+        kind = str((draft.get("media") or {}).get("kind")
+                   or "video")
+        job_id = str(draft.get("job_id") or "")
+        path = FILES_DIR / (f"{job_id}.mp4" if kind == "video"
+                            else f"{job_id}.png")
+        if not job_id or not path.is_file():
+            raise social_post.PublishError(
+                "the finished file is not on this server "
+                "anymore, so there is nothing to post")
+        key = _r2_mirror(path)
+        url = _r2_presign_get(
+            key, 6 * 3600,
+            content_type=("video/mp4" if kind == "video"
+                          else "image/png")) if key else None
+        if not url:
+            raise social_post.PublishError(
+                "this file has no public link yet: "
+                "Instagram and Threads fetch the file by "
+                "link, and this file is not in the public "
+                "media store, so there is nothing for "
+                "them to fetch")
+        return url
+
+    def _publish_instagram(user: dict, state: dict,
+                           draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "instagram")
+        if not token or not token.get("user_id"):
+            raise social_post.PublishError(
+                "the stored Instagram connection could not "
+                "be opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            try:
+                fresh = social_post.refresh_instagram_token(
+                    requests, token["access_token"])
+            except social_post.PublishError:
+                raise social_post.PublishError(
+                    "the Instagram connection expired; "
+                    "connect the account again")
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 5184000)
+            record = (state.get("connections") or {}).get(
+                "instagram") or {}
+            _factory_store_token(state, "instagram", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        url = _factory_media_url(draft)
+        plan = factory.instagram_container_plan(
+            draft, draft.get("media") or {}, url)
+        return social_post.instagram_publish(
+            requests, token["access_token"],
+            str(token["user_id"]), [plan],
+            str(draft.get("caption") or ""))
+
+    def _publish_facebook(user: dict, state: dict,
+                          draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "facebook")
+        if not token:
+            raise social_post.PublishError(
+                "the stored Facebook connection could not "
+                "be opened; connect the account again")
+        if token.get("expires_at", 0) \
+                and token["expires_at"] < time.time():
+            raise social_post.PublishError(
+                "the Facebook connection expired; connect "
+                "the account again")
+        pages = token.get("pages") or []
+        if not pages:
+            raise social_post.PublishError(
+                "the connected Facebook account manages no "
+                "Page; Facebook posting goes to Pages only")
+        page = pages[0]
+        kind, data, _ctype = _factory_media_bytes(draft)
+        plan = factory.facebook_post_plan(
+            draft, draft.get("media") or {})
+        return social_post.facebook_publish(
+            requests, str(page.get("access_token") or ""),
+            str(page.get("id") or ""), plan, data, kind)
+
+    def _publish_threads(user: dict, state: dict,
+                         draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "threads")
+        if not token or not token.get("user_id"):
+            raise social_post.PublishError(
+                "the stored Threads connection could not "
+                "be opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            # Threads long-lived grants run out; a token
+            # still inside its refresh window refreshes in
+            # place, and one past it names the reconnect.
+            try:
+                fresh = social_post.refresh_threads_token(
+                    requests, token["access_token"])
+            except social_post.PublishError:
+                raise social_post.PublishError(
+                    "the Threads connection expired; "
+                    "connect the account again")
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 5184000)
+            record = (state.get("connections") or {}).get(
+                "threads") or {}
+            _factory_store_token(state, "threads", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        kind = str((draft.get("media") or {}).get("kind")
+                   or "video")
+        url = _factory_media_url(draft)
+        plan = factory.threads_container_plan(
+            draft, draft.get("media") or {}, url)
+        return social_post.threads_publish(
+            requests, token["access_token"],
+            str(token["user_id"]), plan)
+
     @web.post("/api/factory/queue/{draft_id}/publish")
     def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -43007,8 +43421,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     raise HTTPException(status_code=422,
                                         detail=blocker)
                 # Connected: the real platform call runs now
-                # (Wave 1: YouTube and LinkedIn, the two
-                # platforms whose connect flows exist). The
+                # (every platform whose connect flow exists:
+                # YouTube, LinkedIn, X, Instagram, Facebook,
+                # Threads). The
                 # platform's post id and URL land on the
                 # draft; a refusal names the platform's own
                 # answer on the draft instead of pretending.
@@ -43023,6 +43438,15 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                                    draft)
                     elif platform == "x":
                         result = _publish_x(user, state, draft)
+                    elif platform == "instagram":
+                        result = _publish_instagram(
+                            user, state, draft)
+                    elif platform == "facebook":
+                        result = _publish_facebook(
+                            user, state, draft)
+                    elif platform == "threads":
+                        result = _publish_threads(
+                            user, state, draft)
                     else:
                         raise social_post.PublishError(
                             "no live publish call is built "

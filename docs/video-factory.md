@@ -16,7 +16,7 @@ and quote shapes only).
 | 1. Discovery | Missing: no outlier search, no corpus, no swipe file | Built: `platform/factory.py` + `/api/factory` endpoints + MCP tools + CLI |
 | 2. Scripting | Partial: `plan_scenes`, the drama draft, the shorts topic writer, prompt help — no voice profile, nothing corpus-fed | Built: voice/business profile (business.md), corpus-fed deterministic script builder on the same endpoints/tools |
 | 3. Production | Have: Create/Clip/Clone/3D, Shorts, Drama, templates (HyperFrames lane is Moonfactory's own), the full generation catalog, Characters/Soul, MCP/CLI workflows | Wired in: `factory_plan` turns a script's beats into per-scene job bodies on the live catalog and quotes each through the shared quote core |
-| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, and direct publish to the user's own accounts: YouTube and LinkedIn connect flows live (Wave 1), the other platforms' connections not built yet; the $0 hosting route is ready |
+| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, and direct publish to the user's own accounts: YouTube and LinkedIn connect flows live (Wave 1), X (Wave 2), Instagram, Facebook, and Threads (Wave 3, gated on Moonfactory's Meta app existing); TikTok's connection not built yet; the $0 hosting route is ready |
 
 ## Layer 1: Discovery (cost $0)
 
@@ -170,15 +170,50 @@ any of them.
        app exists the connect route 404s and the picker
        names the console step. Company Page posting is a
        separate program and is not part of this connection.
-     TikTok, Instagram, X, Facebook, and Threads still need
-     their per-user connections built; an approved draft's
-     publish for those answers with exactly that blocked
-     step, named per platform, instead of pretending.
+     - **X** (Wave 2): a posting connect on Moonfactory's
+       own X app, separate from the read-only sign-in,
+       asking for the write scopes; media rides X's chunked
+       upload, images and video through one path. X bills
+       Moonfactory's developer account per post ($0.015,
+       $0.20 with a link), named on the platform note and
+       on each draft.
+     - **Instagram** (Wave 3): the Instagram API with
+       Instagram Login — the user signs in with Instagram
+       itself, no Facebook Page is forced into the flow.
+       Photos, carousels, and Reels video publish through
+       the container flow. Only professional accounts
+       (Business or Creator) can publish; a personal
+       account is refused at connect time with the reason
+       named, and no token is stored.
+     - **Facebook** (Wave 3): Facebook Login, publishing
+       to the user's Pages with Page tokens derived from
+       the user token (photos and video, bytes uploaded
+       directly). Facebook's API does not publish to
+       personal profiles, so posting is Pages only, and
+       an account that manages no Page is refused at
+       connect time with the reason named.
+     - **Threads** (Wave 3): its own login on the Threads
+       app credentials Meta issues inside the same Meta
+       app. Text, image, and video posts publish through
+       the container flow. The long-lived grant expires;
+       a token inside its refresh window refreshes in
+       place, and one past it names the reconnect.
+     Instagram, Facebook, and Threads gate on Moonfactory's
+     Meta app credentials in the platform secret
+     (`META_APP_ID` / `META_APP_SECRET`; Threads on
+     `THREADS_APP_ID` / `THREADS_APP_SECRET`). Until that
+     app exists — created, through App Review for the
+     publish permissions, with Business Verification
+     complete — their connect routes 404 and the picker
+     names those steps. TikTok still needs its per-user
+     connection built; an approved draft's publish for it
+     answers with exactly that blocked step, named,
+     instead of pretending.
 
-No live post was made in this build: the publish calls are
-proven against stubbed platform HTTP in
-`scratch/check_social_posting.py`, and the first live post
-waits for Jack connecting his own account.
+No live post was made in these builds: the publish calls
+are proven against stubbed platform HTTP in
+`scratch/check_social_posting.py`, and the first live
+post waits for Jack connecting his own account.
 
 ## Surfaces
 
@@ -187,7 +222,7 @@ waits for Jack connecting his own account.
   `POST /api/factory/discover|judge|swipe|script|plan|post`,
   `GET /api/factory/corpus.jsonl`,
   `POST /api/factory/queue/{id}/approve|publish`,
-  `GET /api/factory/connect/youtube|linkedin/start|callback`,
+  `GET /api/factory/connect/youtube|linkedin|x|instagram|facebook|threads/start|callback`,
   `POST /api/factory/connections/{platform}/disconnect`
 - MCP tools: `find_content`, `judge_content`, `list_corpus`,
   `factory_script`, `factory_plan`, `make_post_drafts`,
@@ -212,7 +247,9 @@ waits for Jack connecting his own account.
 | Post drafts + queue | In-house | $0 |
 | Hosting (shareable link, metadata edits, views) | Platform hosting route | $0: first 3 videos up to 2 GB free, then $0.02/GB/month storage |
 | Posting to a user's own YouTube / LinkedIn account | Direct platform APIs on the user's own connected tokens | $0 per post; YouTube uploads share a 100/day project pool |
-| Posting to TikTok / Instagram / X / Facebook / Threads | Per-user account connection | Not built yet; publish names the blocked step |
+| Posting to a user's own X account | Direct X API on the user's own connected token, chunked media upload | X bills Moonfactory's developer account $0.015 per post, $0.20 with a link |
+| Posting to a user's own Instagram / Facebook Page / Threads account | Meta Graph APIs on the user's own connected tokens | $0 per post; gated on Moonfactory's Meta app (App Review + Business Verification) until it exists |
+| Posting to TikTok | Per-user account connection | Not built yet; publish names the blocked step |
 
 No other paid dependency exists in the factory. Any layer
 that only worked through a paid tool would count as not

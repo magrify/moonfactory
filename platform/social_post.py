@@ -1,7 +1,8 @@
 """Direct social posting clients (Wave 1, 2026-12-30:
 YouTube uploads and LinkedIn member posts; Wave 2 adds X
-posts with chunked media upload), the live HTTP half of
-the video factory's distribution.
+posts with chunked media upload; Wave 3 adds the Meta
+bundle: Instagram, Facebook Pages, and Threads), the
+live HTTP half of the video factory's distribution.
 
 factory.py shapes the status, the blockers, and the exact
 payloads; this module performs the calls. It takes an
@@ -357,6 +358,367 @@ def x_media_upload(http, access_token: str, media_bytes: bytes,
             "X media processing failed: "
             + json.dumps(info.get("error") or info)[:300])
     return media_id
+
+
+# -- Meta bundle (Wave 3) -----------------------------------------------------
+#
+# One Meta app carries three connect flows. Instagram
+# rides the Instagram API with Instagram Login
+# (graph.instagram.com): the user signs in with Instagram
+# itself, no Facebook Page is forced into the flow, and
+# only professional accounts (Business or Creator) can
+# publish. Facebook rides Facebook Login (graph.facebook
+# .com) and publishes to the user's Pages with Page
+# tokens derived from the user token; personal-profile
+# publishing is not something the API offers. Threads
+# rides its own login (graph.threads.net) on the Threads
+# app credentials Meta issues inside the same Meta app.
+# Instagram and Threads fetch media by public URL;
+# Facebook takes the bytes. Long-lived grants: Instagram
+# and Threads tokens refresh in place; a Facebook user
+# token that runs out needs a fresh connect.
+
+IG_TOKEN_URL = "https://api.instagram.com/oauth/access_token"
+IG_API = "https://graph.instagram.com"
+FB_API = "https://graph.facebook.com"
+THREADS_API = "https://graph.threads.net/v1.0"
+THREADS_TOKEN_URL = "https://graph.threads.net/oauth/access_token"
+THREADS_LONG_URL = "https://graph.threads.net/access_token"
+THREADS_REFRESH_URL = ("https://graph.threads.net/"
+                       "refresh_access_token")
+
+
+def exchange_instagram_code(http, app_id: str,
+                            app_secret: str, code: str,
+                            redirect_uri: str) -> dict:
+    """The Instagram Login flow's code exchange (short
+    lived token plus the Instagram user id)."""
+    resp = http.post(IG_TOKEN_URL, data={
+        "client_id": app_id,
+        "client_secret": app_secret,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+        "code": code,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Instagram token exchange", resp)
+    return resp.json()
+
+
+def exchange_instagram_long(http, app_secret: str,
+                            short_token: str) -> dict:
+    """Trade the short Instagram token for the long-lived
+    one (about 60 days, refreshable)."""
+    resp = http.get(f"{IG_API}/access_token", params={
+        "grant_type": "ig_exchange_token",
+        "client_secret": app_secret,
+        "access_token": short_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Instagram long token exchange", resp)
+    return resp.json()
+
+
+def refresh_instagram_token(http, access_token: str) -> dict:
+    """Refresh a long-lived Instagram token in place."""
+    resp = http.get(f"{IG_API}/refresh_access_token", params={
+        "grant_type": "ig_refresh_token",
+        "access_token": access_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Instagram token refresh", resp)
+    return resp.json()
+
+
+def instagram_profile(http, access_token: str) -> dict:
+    """The connected Instagram account: user_id, username,
+    and account_type (PERSONAL, BUSINESS, or CREATOR)."""
+    resp = http.get(f"{IG_API}/me", params={
+        "fields": "user_id,username,account_type",
+        "access_token": access_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Instagram account read", resp)
+    return resp.json()
+
+
+def _meta_container_ready(http, base: str, container_id: str,
+                          access_token: str, label: str,
+                          poll_delay: float,
+                          max_polls: int) -> None:
+    """Poll one container until it reads FINISHED (the
+    Instagram and Threads shape); an ERROR status or a
+    timeout is a plain refusal naming the platform."""
+    polls = 0
+    while True:
+        resp = http.get(f"{base}/{container_id}", params={
+            "fields": "status_code,status",
+            "access_token": access_token,
+        }, timeout=30)
+        if resp.status_code != 200:
+            raise _fail(f"{label} container status", resp)
+        body = resp.json() or {}
+        status = str(body.get("status_code")
+                     or body.get("status") or "")
+        if status == "FINISHED":
+            return
+        if status in ("ERROR", "EXPIRED"):
+            raise PublishError(
+                f"{label} container ended {status}: "
+                + json.dumps(body.get("error_message")
+                             or body)[:300])
+        polls += 1
+        if polls > max_polls:
+            raise PublishError(
+                f"{label} container did not finish in time")
+        if poll_delay:
+            time.sleep(poll_delay)
+
+
+def instagram_publish(http, access_token: str, ig_id: str,
+                      plans: list, caption: str,
+                      poll_delay: float = 2.0,
+                      max_polls: int = 30) -> dict:
+    """Publish one Instagram post from one or more
+    container plans (factory.instagram_container_plan):
+    one plan is a photo or a Reel through its own
+    container; several plans become child containers
+    under a CAROUSEL parent. Every container is polled
+    to FINISHED before publish. Returns {"id", "url"}."""
+    import factory as _factory
+
+    if len(plans) > 1:
+        child_ids = []
+        for item_plan in plans:
+            plan = {**item_plan, "is_carousel_item": True}
+            plan.pop("caption", None)
+            resp = http.post(f"{IG_API}/{ig_id}/media",
+                             data={**plan,
+                                   "access_token": access_token},
+                             timeout=60)
+            if resp.status_code not in (200, 201):
+                raise _fail("Instagram carousel child", resp)
+            child_id = str((resp.json() or {}).get("id") or "")
+            if not child_id:
+                raise PublishError(
+                    "Instagram carousel child answered "
+                    "without a container id")
+            _meta_container_ready(http, IG_API, child_id,
+                                  access_token, "Instagram",
+                                  poll_delay, max_polls)
+            child_ids.append(child_id)
+        plan = _factory.instagram_carousel_plan(
+            {"caption": caption}, child_ids)
+    else:
+        plan = plans[0]
+    resp = http.post(f"{IG_API}/{ig_id}/media",
+                     data={**plan,
+                           "access_token": access_token},
+                     timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Instagram container create", resp)
+    container_id = str((resp.json() or {}).get("id") or "")
+    if not container_id:
+        raise PublishError("Instagram container create "
+                           "answered without a container id")
+    _meta_container_ready(http, IG_API, container_id,
+                          access_token, "Instagram",
+                          poll_delay, max_polls)
+    resp = http.post(f"{IG_API}/{ig_id}/media_publish",
+                     data={"creation_id": container_id,
+                           "access_token": access_token},
+                     timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Instagram publish", resp)
+    media_id = str((resp.json() or {}).get("id") or "")
+    if not media_id:
+        raise PublishError("Instagram publish answered "
+                           "without a media id")
+    return {"id": media_id,
+            "url": f"https://www.instagram.com/p/{media_id}/"}
+
+
+def exchange_facebook_code(http, app_id: str,
+                           app_secret: str, code: str,
+                           redirect_uri: str) -> dict:
+    """The Facebook Login flow's code exchange."""
+    resp = http.get(f"{FB_API}/oauth/access_token", params={
+        "client_id": app_id,
+        "client_secret": app_secret,
+        "redirect_uri": redirect_uri,
+        "code": code,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Facebook token exchange", resp)
+    return resp.json()
+
+
+def exchange_facebook_long(http, app_id: str,
+                           app_secret: str,
+                           short_token: str) -> dict:
+    """Trade the short Facebook user token for the
+    long-lived one (about 60 days)."""
+    resp = http.get(f"{FB_API}/oauth/access_token", params={
+        "grant_type": "fb_exchange_token",
+        "client_id": app_id,
+        "client_secret": app_secret,
+        "fb_exchange_token": short_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Facebook long token exchange", resp)
+    return resp.json()
+
+
+def facebook_pages(http, access_token: str) -> list:
+    """The Pages this user token can post to, each with
+    its own Page access token (derived from the user
+    token at read time)."""
+    resp = http.get(f"{FB_API}/me/accounts", params={
+        "fields": "name,id,access_token",
+        "access_token": access_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Facebook Page list", resp)
+    return (resp.json() or {}).get("data") or []
+
+
+def facebook_publish(http, page_token: str, page_id: str,
+                     plan: dict, media_bytes: bytes,
+                     kind: str) -> dict:
+    """One Facebook Page post with the file's bytes: a
+    photo to /photos, a video to /videos, the plan's
+    fields riding along. Returns {"id", "url"}."""
+    if kind == "video":
+        resp = http.post(f"{FB_API}/{page_id}/videos",
+                         data=dict(plan),
+                         files={"source": media_bytes},
+                         headers={"Authorization":
+                                  f"Bearer {page_token}"},
+                         timeout=900)
+        if resp.status_code not in (200, 201):
+            raise _fail("Facebook video post", resp)
+        video_id = str((resp.json() or {}).get("id") or "")
+        if not video_id:
+            raise PublishError("Facebook video post answered "
+                               "without a video id")
+        return {"id": video_id,
+                "url": f"https://www.facebook.com/watch/"
+                       f"?v={video_id}"}
+    resp = http.post(f"{FB_API}/{page_id}/photos",
+                     data={**plan, "published": "true"},
+                     files={"source": media_bytes},
+                     headers={"Authorization":
+                              f"Bearer {page_token}"},
+                     timeout=900)
+    if resp.status_code not in (200, 201):
+        raise _fail("Facebook photo post", resp)
+    body = resp.json() or {}
+    post_id = str(body.get("post_id") or body.get("id") or "")
+    if not post_id:
+        raise PublishError("Facebook photo post answered "
+                           "without a post id")
+    return {"id": post_id,
+            "url": f"https://www.facebook.com/{post_id}"}
+
+
+def exchange_threads_code(http, app_id: str,
+                          app_secret: str, code: str,
+                          redirect_uri: str) -> dict:
+    """The Threads flow's code exchange (short token plus
+    the Threads user id), on the Threads app
+    credentials."""
+    resp = http.post(THREADS_TOKEN_URL, data={
+        "client_id": app_id,
+        "client_secret": app_secret,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+        "code": code,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Threads token exchange", resp)
+    return resp.json()
+
+
+def exchange_threads_long(http, app_secret: str,
+                          short_token: str) -> dict:
+    """Trade the short Threads token for the long-lived
+    one (about 60 days, refreshable)."""
+    resp = http.get(THREADS_LONG_URL, params={
+        "grant_type": "th_exchange_token",
+        "client_secret": app_secret,
+        "access_token": short_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Threads long token exchange", resp)
+    return resp.json()
+
+
+def refresh_threads_token(http, access_token: str) -> dict:
+    """Refresh a long-lived Threads token in place; an
+    expired-past-refresh token answers with an error and
+    the caller names the reconnect."""
+    resp = http.get(THREADS_REFRESH_URL, params={
+        "grant_type": "th_refresh_token",
+        "access_token": access_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Threads token refresh", resp)
+    return resp.json()
+
+
+def threads_profile(http, access_token: str) -> dict:
+    """The connected Threads account: id and username, for
+    the sealed record and the account label."""
+    resp = http.get(f"{THREADS_API}/me", params={
+        "fields": "id,username,name",
+        "access_token": access_token,
+    }, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Threads account read", resp)
+    return resp.json()
+
+
+def threads_publish(http, access_token: str, user_id: str,
+                    plan: dict, poll_delay: float = 2.0,
+                    max_polls: int = 30) -> dict:
+    """Publish one Threads post: create the container,
+    poll it to FINISHED, publish it, then read the new
+    post's permalink. Returns {"id", "url"}."""
+    resp = http.post(f"{THREADS_API}/{user_id}/threads",
+                     data={**plan,
+                           "access_token": access_token},
+                     timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Threads container create", resp)
+    container_id = str((resp.json() or {}).get("id") or "")
+    if not container_id:
+        raise PublishError("Threads container create "
+                           "answered without a container id")
+    _meta_container_ready(http, THREADS_API, container_id,
+                          access_token, "Threads",
+                          poll_delay, max_polls)
+    resp = http.post(f"{THREADS_API}/{user_id}/threads_publish",
+                     data={"creation_id": container_id,
+                           "access_token": access_token},
+                     timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Threads publish", resp)
+    post_id = str((resp.json() or {}).get("id") or "")
+    if not post_id:
+        raise PublishError("Threads publish answered "
+                           "without a post id")
+    url = ""
+    try:
+        got = http.get(f"{THREADS_API}/{post_id}", params={
+            "fields": "permalink",
+            "access_token": access_token,
+        }, timeout=30)
+        if got.status_code == 200:
+            url = str((got.json() or {}).get("permalink")
+                      or "")
+    except Exception:
+        url = ""
+    return {"id": post_id, "url": url}
 
 
 def x_create_tweet(http, access_token: str, plan: dict,
