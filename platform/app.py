@@ -50471,7 +50471,7 @@ TERMS_HTML = _info_page(
     "The terms for using Moonfactory, covering accounts, eligibility, your content, the blanket ban on illegal content, the public gallery, payments, copyright, and liability.",
     """
 <h1 style="font-size:34px">Terms of service</h1>
-<p>Last updated: November 23, 2026. These Terms of Service
+<p>Last updated: December 30, 2026. These Terms of Service
 (&quot;Terms&quot;) are an agreement between you and Magrify LLC, a
 Texas limited liability company, doing business as Moonfactory
 (&quot;Moonfactory,&quot; &quot;we,&quot; &quot;us&quot;). By
@@ -50552,6 +50552,14 @@ make of Output</strong>, including any harm or liability that
 follows from publishing or distributing it. You may not use Output
 that relates to a real person to make decisions that could have a
 legal or material impact on that person.</li>
+<li>You may connect your own social media accounts and post your
+own content to them through Moonfactory.</li>
+<li>Moonfactory posts only the content you approve, only to the
+account you connected, and only when you tell it to publish.</li>
+<li>You are responsible for everything you post through Moonfactory
+and for following the rules of each platform you post to.</li>
+<li>Each platform runs its own service and can change, limit, or
+end its posting access at any time.</li>
 </ul>
 
 <h2>4. The blanket rule: nothing illegal</h2>
@@ -50787,7 +50795,7 @@ counter-notices go to our designated agent:</p>
 <ul>
 <li>Magrify LLC, 539 W Commerce St, Suite 4805, Dallas, TX
 75208</li>
-<li>Email: <a href="mailto:support@magrify.com">support@magrify.com</a></li>
+<li>Email: <a href="mailto:help@moonfactory.app">help@moonfactory.app</a></li>
 <li>Phone: (469) 269-0355</li>
 </ul>
 
@@ -50852,7 +50860,7 @@ termination.</p>
 <p><strong>Informal resolution first.</strong> Before filing any
 claim in arbitration or in court, you must send us a written notice
 describing the claim and the relief you seek, to
-<a href="mailto:support@magrify.com">support@magrify.com</a> or to
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a> or to
 the address in Section 19, and both sides will try in good faith to
 resolve it informally for 30 days. The time limit in Section 17 is
 paused during that 30-day period. If the claim is not resolved,
@@ -50895,7 +50903,7 @@ later batches will be stayed pending resolution of earlier
 batches.</p>
 <p>You may opt out of this arbitration agreement within 30 days of
 first accepting these Terms by written notice to
-<a href="mailto:support@magrify.com">support@magrify.com</a>. Claims
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a>. Claims
 for child-safety reporting, DMCA matters, and requests for
 injunctive relief are not subject to this section. Individual
 claims that qualify for small claims court in Dallas County, Texas
@@ -50981,12 +50989,12 @@ law.</p>
 <p><strong>Notices.</strong> Notices to us under these Terms must be
 sent to Magrify LLC, 539 W Commerce St, Suite 4805, Dallas, TX
 75208, and by email to
-<a href="mailto:support@magrify.com">support@magrify.com</a>, and are
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a>, and are
 effective when received. Notices to you may be sent to the email
 address on your account or posted on the service, and are effective
 when sent or posted.</p>
 <p>Questions about these Terms:
-<a href="mailto:support@magrify.com">support@magrify.com</a> or the
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a> or the
 <a href="/support">support page</a>.</p>
 """,
 )
@@ -51048,7 +51056,7 @@ PRIVACY_HTML = _info_page(
     "What Moonfactory collects, why, who processes it, and how to get your data deleted.",
     """
 <h1 style="font-size:34px">Privacy policy</h1>
-<p>Last updated: November 23, 2026. This page says what we collect,
+<p>Last updated: December 30, 2026. This page says what we collect,
 why, and what you can do about it, in plain language.</p>
 
 <h2>What we collect</h2>
@@ -51085,6 +51093,28 @@ Modal.</li>
 service.</li>
 </ul>
 
+<h2>Connected social accounts</h2>
+<p>You can connect your own social accounts to Moonfactory,
+starting with YouTube, LinkedIn, and X, with Instagram, Facebook,
+Threads, Pinterest, and TikTok to follow as each one opens.</p>
+<p>When you connect an account, the platform gives us an access
+token, and a refresh token where the platform offers one. We store
+those tokens encrypted.</p>
+<p>We use a connected account for one thing only. We post content
+you made in Moonfactory to your own account when you approve a post
+and tell us to publish it.</p>
+<p>We do not read your feeds, your messages, or your followers, and
+we never post anything you did not approve.</p>
+<p>You can disconnect a platform at any time from the Your accounts
+card on the factory page. Disconnecting deletes the stored tokens
+for that platform.</p>
+<p>When you connect YouTube, we ask only for the permission needed
+to upload videos, and we use it only to upload your own videos to
+your own channel at your request. Moonfactory's use and transfer to
+any other app of information received from Google APIs will adhere
+to the Google API Services User Data Policy, including the Limited
+Use requirements.</p>
+
 <h2>The gallery</h2>
 <p>Finished clips are public by default and show your handle only,
 never your email or real name. Paying customers can opt out in the
@@ -51098,7 +51128,7 @@ if something should not be there.</p>
 <ul>
 <li>Delete your own clips at any time in the studio.</li>
 <li>Ask us to delete your account and its data by emailing
-<a href="mailto:support@magrify.com">support@magrify.com</a> from
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a> from
 your account email. We will confirm when it is done. Some records,
 such as payment receipts, may be kept where the law requires, and
 records connected to illegal content may be preserved and shared
@@ -51107,7 +51137,7 @@ with law enforcement.</li>
 </ul>
 
 <h2>Contact</h2>
-<p>Privacy questions: <a href="mailto:support@magrify.com">support@magrify.com</a>
+<p>Privacy questions: <a href="mailto:help@moonfactory.app">help@moonfactory.app</a>
 or the <a href="/support">support page</a>.</p>
 """,
 )
@@ -51223,7 +51253,7 @@ shows both prices in the review before anything runs. Turning
 a finished piece into a WAV file costs a quarter of a cent.</p>
 <h2>Refunds and receipts</h2>
 <p>We never see your full card number. For payment help, email
-<a href="mailto:support@magrify.com">support@magrify.com</a> with
+<a href="mailto:help@moonfactory.app">help@moonfactory.app</a> with
 the Stripe date and amount.</p>
 """,
     ),
@@ -51332,6 +51362,35 @@ show price class.</p>
 one.</p>
 """,
     ),
+    "posting": (
+        "Posting to your social accounts",
+        "Connect your own social accounts, post what you make, and disconnect any time.",
+        """
+<h1 style="font-size:34px">Posting to your social accounts</h1>
+<p>Anything you make in Moonfactory can go to your own social
+accounts. A video, an image, or an audio piece.</p>
+<h2>Connect an account</h2>
+<p>Open the factory page and find the Your accounts card. Choose
+Connect next to a platform. The platform's own screen asks you to
+approve the connection. Moonfactory never sees your password for
+that platform.</p>
+<h2>Post something</h2>
+<p>Finish a video or an image, then choose Post. Pick the
+platforms, write the caption, and approve the draft. Choose Publish
+and Moonfactory posts it to your account. Nothing posts before the
+approve step.</p>
+<h2>Disconnect</h2>
+<p>Use Disconnect on the same card. Disconnecting deletes the
+stored tokens for that platform, and Moonfactory can no longer post
+to it.</p>
+<h2>When a platform shows a message</h2>
+<p>The message on the platform row says what is missing. It may say
+an account is not connected yet, or that a platform has not opened
+yet. YouTube takes video only, because YouTube is a video platform.
+LinkedIn posting works for member profiles, and page posting is not
+open yet.</p>
+""",
+    ),
     "faq": (
         "FAQ",
         "Quick answers about Moonfactory. Free clips, refunds, the gallery, and 4K.",
@@ -51356,7 +51415,7 @@ sizes.</p>
 <p>The terms of service cover what you can do with what you make.
 See the <a href="/terms">terms</a>.</p>
 <h2>How do I reach a person?</h2>
-<p>Email <a href="mailto:support@magrify.com">support@magrify.com</a>.
+<p>Email <a href="mailto:help@moonfactory.app">help@moonfactory.app</a>.
 Support answers the same business day.</p>
 """,
     ),
@@ -51377,10 +51436,11 @@ day.</p>
 <li><a href="/help/characters">Characters</a></li>
 <li><a href="/help/motion-transfer">Motion transfer</a></li>
 <li><a href="/help/images">Images</a></li>
+<li><a href="/help/posting">Posting to your social accounts</a></li>
 <li><a href="/help/faq">FAQ</a></li>
 </ul>
 <h2>Contact support</h2>
-<p>Email <a href="mailto:support@magrify.com">support@magrify.com</a>,
+<p>Email <a href="mailto:help@moonfactory.app">help@moonfactory.app</a>,
 or use this form.</p>
 <form id="help-contact" style="max-width:520px">
 <label>Your email</label>
@@ -51406,7 +51466,7 @@ document.getElementById('help-contact').addEventListener('submit', async (e) => 
     if (!r.ok) throw new Error(data.detail || 'send failed');
     note.textContent = 'Sent. Support answers the same business day.';
     document.getElementById('hc-message').value = '';
-  } catch (err) { note.textContent = 'Could not send. Email support@magrify.com instead.'; }
+  } catch (err) { note.textContent = 'Could not send. Email help@moonfactory.app instead.'; }
 });
 </script>
 """,

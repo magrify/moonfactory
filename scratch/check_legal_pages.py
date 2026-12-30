@@ -10,7 +10,8 @@ serves, exactly as Jack decided them:
   its owners, members, managers, and officers personally;
 - child safety naming NCMEC and law enforcement reporting;
 - the DMCA notice procedure naming Magrify LLC at
-  support@magrify.com as the designated agent contact, with NO
+  help@moonfactory.app as the designated agent contact (moved
+  from support@magrify.com by Jack, 2026-12-30), with NO
   claim anywhere that an agent is registered with the U.S.
   Copyright Office (Jack deferred that filing until Moonfactory
   has 5+ customers, so claiming it would be false);
@@ -81,7 +82,7 @@ check("indemnify, and hold harmless Moonfactory, Magrify LLC, and "
 check("National Center for Missing & Exploited Children (NCMEC) "
       "and to law enforcement" in TERMS,
       "terms no longer name NCMEC and law enforcement reporting")
-check("Designated agent" in TERMS and "support@magrify.com" in TERMS,
+check("Designated agent" in TERMS and "help@moonfactory.app" in TERMS,
       "terms lost the DMCA designated agent contact")
 check("Copyright Office" not in TERMS,
       "terms mention the Copyright Office; the agent registration "
@@ -108,7 +109,7 @@ check("never appear in the public gallery" in TERMS,
 
 # -- Acceptable Use: reachable, linked, plain words --
 check('@web.get("/acceptable-use"' in SRC
-      and "return HTMLResponse(AUP_HTML)" in SRC,
+      and "AUP_HTML, _info_lang(request), legal=True" in SRC,
       "the /acceptable-use route is not wired to AUP_HTML")
 check(SRC.count('href="/acceptable-use"') >= 3,
       "acceptable use is not linked from the footers")
@@ -126,7 +127,9 @@ aup_body = AUP.split("What is not allowed on Moonfactory", 1)[1]
 # tag-stripper (tags become spaces) renders it "Moon
 # factory". The end marker follows the stripped form; the
 # rendered text a reader sees is unchanged.
-aup_body = aup_body.split("Moon factory Pricing Help Terms Privacy", 1)[0]
+# Mega footer rebuild (2026-12-22): the footer's first words are
+# now the brand tagline, so the body slice ends there instead.
+aup_body = aup_body.split("Moon factory What will you create?", 1)[0]
 for ch in (":", ";", "-", "‐", "‑", "–", "—"):
     check(ch not in aup_body,
           f"acceptable use body text contains a forbidden {ch!r}")
@@ -183,6 +186,60 @@ check("never appear in the gallery" in PRIVACY,
       "privacy lost the uncensored gallery exception")
 check("shared with law enforcement" in PRIVACY,
       "privacy lost the law enforcement preservation line")
+
+# -- Social posting launch (2026-12-30): contact address, connected
+# accounts disclosure, Terms posting lines, posting help page --
+# Contact: help@moonfactory.app everywhere on privacy, terms, help.
+# The Terms DMCA designated agent contact moved too (Jack's decision
+# 2026-12-30, superseding his 2026-11-23 pin of support@magrify.com).
+check(PRIVACY.count("help@moonfactory.app") == 2
+      and "support@magrify.com" not in PRIVACY,
+      "privacy contact is not help@moonfactory.app throughout")
+check(TERMS.count("help@moonfactory.app") == 5
+      and "support@magrify.com" not in TERMS,
+      "terms contact lines (including the DMCA designated agent) "
+      "did not all move to help@moonfactory.app")
+check("Last updated: December 30, 2026" in PRIVACY
+      and "Last updated: December 30, 2026" in TERMS,
+      "privacy or terms lost the December 30, 2026 update date")
+check("Connected social accounts" in PRIVACY
+      and "We store those tokens encrypted" in PRIVACY
+      and "we never post anything you did not approve" in PRIVACY
+      and "Disconnecting deletes the stored tokens" in PRIVACY,
+      "privacy lost the connected social accounts section")
+check("Moonfactory's use and transfer to any other app of "
+      "information received from Google APIs will adhere to the "
+      "Google API Services User Data Policy, including the Limited "
+      "Use requirements" in PRIVACY,
+      "privacy lost the Google API Limited Use sentence")
+check("You may connect your own social media accounts and post "
+      "your own content to them through Moonfactory" in TERMS
+      and "Moonfactory posts only the content you approve, only to "
+      "the account you connected" in TERMS
+      and "You are responsible for everything you post through "
+      "Moonfactory" in TERMS
+      and "can change, limit, or end its posting access at any time"
+      in TERMS,
+      "terms lost the section 3 social posting lines")
+HELP = visible(app.HELP_INDEX_HTML)
+check("posting" in app.HELP_PAGES
+      and app.HELP_PAGES["posting"][0]
+      == "Posting to your social accounts",
+      "the posting help page is missing")
+POSTING = visible(app.HELP_PAGES["posting"][2])
+check("Connect next to a platform" in POSTING
+      and "Nothing posts before the approve step" in POSTING
+      and "Disconnecting deletes the stored tokens" in POSTING,
+      "the posting help page lost its connect, post, or "
+      "disconnect guidance")
+check('href="/help/posting"' in app.HELP_INDEX_HTML
+      and HELP.count("help@moonfactory.app") == 2,
+      "help index lost the posting link or its contact address")
+check(visible(app.HELP_PAGES["faq"][2])
+      .count("help@moonfactory.app") == 1
+      and visible(app.HELP_PAGES["pricing"][2])
+      .count("help@moonfactory.app") == 1,
+      "a help page contact did not move to help@moonfactory.app")
 
 if failures:
     print("FAIL")
