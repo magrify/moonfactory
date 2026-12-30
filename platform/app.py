@@ -68,6 +68,7 @@ import drama  # noqa: E402
 import mcp_server  # noqa: E402
 import mcp_oauth  # noqa: E402
 import factory  # noqa: E402
+import social_post  # noqa: E402
 
 app = modal.App("moonfactory")
 
@@ -1049,6 +1050,7 @@ image = (
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
     .add_local_file(str(Path(__file__).parent / "factory.py"), "/platform/factory.py")
+    .add_local_file(str(Path(__file__).parent / "social_post.py"), "/platform/social_post.py")
     .add_local_file(
         str(
             Path(__file__).parent.parent
@@ -1148,6 +1150,7 @@ clip_image = (
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
     .add_local_file(str(Path(__file__).parent / "factory.py"), "/platform/factory.py")
+    .add_local_file(str(Path(__file__).parent / "social_post.py"), "/platform/social_post.py")
     .add_local_dir(str(Path(__file__).parent / "clip_fonts"), "/platform/clip_fonts")
 )
 
@@ -42324,8 +42327,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # the /factory page, and the MCP factory tools, the same
     # one-core rule as every other surface. Nothing here
     # charges anything: production plans quote through the
-    # shared quote cores only, and distribution stops at
-    # approved drafts until a posting route is connected.
+    # shared quote cores only, and distribution publishes
+    # only approved drafts, only to a platform the user has
+    # connected (Wave 1: YouTube and LinkedIn, direct).
 
     def _factory_load(user: dict) -> dict:
         state = factory_store.get(f"user:{user['id']}") or {}
@@ -42335,6 +42339,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
         state.setdefault("swipe", [])
         state.setdefault("scripts", [])
         state.setdefault("queue", [])
+        state.setdefault("connections", {})
         return state
 
     def _factory_save(user: dict, state: dict):
@@ -42342,6 +42347,71 @@ document.getElementById('login').addEventListener('submit', async event => {{
 
     def _factory_env(name: str):
         return os.environ.get(name)
+
+    # -- direct posting connections (Wave 1, 2026-12-30) ----
+    # Per-user platform tokens live in the user's factory
+    # record under "connections", sealed with
+    # factory.seal_token (PyNaCl SecretBox, key derived from
+    # SESSION_SECRET for this one purpose): the Dict never
+    # holds a plaintext token. The connect flows are SEPARATE
+    # from sign-in: YouTube rides the platform's Google app
+    # but asks only for the upload scope on its own start and
+    # callback; sign-in's scopes and routes are untouched.
+    # LinkedIn is gated on its own app credentials in the
+    # platform secret, the same honest-gate pattern as the
+    # other sign-ins: unconfigured, the start route 404s and
+    # the picker names the console step.
+
+    def _factory_routes(state: dict) -> dict:
+        return factory.routes_status(_factory_env,
+                                     state.get("connections"))
+
+    def _factory_token(state: dict, platform: str):
+        record = (state.get("connections") or {}).get(platform) \
+            or {}
+        if not record.get("sealed"):
+            return None
+        return factory.open_token(_session_secret(),
+                                  record["sealed"])
+
+    def _factory_store_token(state: dict, platform: str,
+                             payload: dict, account: str):
+        state.setdefault("connections", {})[platform] = {
+            "sealed": factory.seal_token(_session_secret(),
+                                         payload),
+            "account": account or "",
+            "connected_at": time.time(),
+        }
+
+    def _connect_begin(user: dict, platform: str):
+        state = pysecrets.token_urlsafe(24)
+        bind = pysecrets.token_urlsafe(24)
+        meta[f"factory-connect:{state}"] = {
+            "user_id": user["id"], "platform": platform,
+            "expires": _now() + 10 * 60,
+            "bind_hash": hashlib.sha256(bind.encode()).hexdigest()}
+        return state, bind
+
+    def _connect_take(request: Request, state: str,
+                      platform: str, user: dict) -> bool:
+        record = meta.get(f"factory-connect:{state}")
+        if not record or record.get("expires", 0) < _now():
+            return False
+        if record.get("platform") != platform \
+                or record.get("user_id") != user["id"]:
+            return False
+        bind = request.cookies.get("mf_factory_bind") or ""
+        want = record.get("bind_hash") or ""
+        if not bind or not want or not hmac.compare_digest(
+                hashlib.sha256(bind.encode()).hexdigest(), want):
+            return False
+        # One time: the state is spent whatever happens next.
+        meta[f"factory-connect:{state}"] = {"expires": 0}
+        return True
+
+    def _linkedin_configured() -> bool:
+        return bool(os.environ.get("LINKEDIN_CLIENT_ID")
+                    and os.environ.get("LINKEDIN_CLIENT_SECRET"))
 
     def factory_discover_core(user: dict, body: dict) -> dict:
         state = _factory_load(user)
@@ -42489,7 +42559,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "scripts": state["scripts"],
             "queue": state["queue"],
             "providers": factory.providers_status(_factory_env),
-            "routes": factory.routes_status(_factory_env),
+            "routes": _factory_routes(state),
+            "connections": factory.connections_view(
+                _factory_env, state.get("connections")),
             "platforms": {
                 key: {"label": spec["label"], "logo": spec["logo"],
                       "note": spec["note"],
@@ -42572,11 +42644,219 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 return {"draft": draft}
         raise HTTPException(status_code=404, detail="draft not found")
 
+    @web.get("/api/factory/connect/youtube/start")
+    def factory_connect_youtube_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _google_oauth_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "youtube")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["GOOGLE_OAUTH_CLIENT_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/youtube/callback",
+            "response_type": "code",
+            "scope": ("https://www.googleapis.com/auth/youtube.upload "
+                      "https://www.googleapis.com/auth/youtube.readonly"),
+            "access_type": "offline",
+            "prompt": "consent",
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://accounts.google.com/o/oauth2/v2/auth?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/youtube/callback")
+    def factory_connect_youtube_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _google_oauth_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "youtube", user):
+            return fail()
+        import requests
+
+        try:
+            tokens = social_post.exchange_google_code(
+                requests, os.environ["GOOGLE_OAUTH_CLIENT_ID"],
+                os.environ["GOOGLE_OAUTH_CLIENT_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/youtube/callback")
+        except Exception:  # noqa: BLE001
+            return fail()
+        access = tokens.get("access_token")
+        if not access:
+            return fail()
+        label = social_post.youtube_channel_label(requests, access)
+        fstate = _factory_load(user)
+        _factory_store_token(fstate, "youtube", {
+            "access_token": access,
+            "refresh_token": tokens.get("refresh_token") or "",
+            "expires_at": time.time()
+            + float(tokens.get("expires_in") or 3600),
+        }, label)
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=youtube",
+                                status_code=303)
+
+    @web.get("/api/factory/connect/linkedin/start")
+    def factory_connect_linkedin_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _linkedin_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "linkedin")
+        query = urllib.parse.urlencode({
+            "response_type": "code",
+            "client_id": os.environ["LINKEDIN_CLIENT_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/linkedin/callback",
+            "scope": "openid profile w_member_social",
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.linkedin.com/oauth/v2/authorization?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/linkedin/callback")
+    def factory_connect_linkedin_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _linkedin_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "linkedin", user):
+            return fail()
+        import requests
+
+        try:
+            tokens = social_post.exchange_linkedin_code(
+                requests, os.environ["LINKEDIN_CLIENT_ID"],
+                os.environ["LINKEDIN_CLIENT_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/linkedin/callback")
+            access = tokens.get("access_token")
+            if not access:
+                return fail()
+            member = social_post.linkedin_member(requests, access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        member_id = str(member.get("sub") or "")
+        if not member_id:
+            return fail()
+        fstate = _factory_load(user)
+        _factory_store_token(fstate, "linkedin", {
+            "access_token": access,
+            "expires_at": time.time()
+            + float(tokens.get("expires_in") or 0),
+            "member_id": member_id,
+        }, str(member.get("name") or ""))
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=linkedin",
+                                status_code=303)
+
+    @web.post("/api/factory/connections/{platform}/disconnect")
+    def factory_connection_disconnect(platform: str, request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if platform not in factory.POST_PLATFORMS:
+            raise HTTPException(status_code=404,
+                                detail="platform not found")
+        state = _factory_load(user)
+        (state.get("connections") or {}).pop(platform, None)
+        _factory_save(user, state)
+        return {"connections": factory.connections_view(
+            _factory_env, state.get("connections"))}
+
+    # -- publish: the real calls, per connected platform -----
+
+    def _factory_media_bytes(draft: dict):
+        """The finished file for a draft, from the data volume:
+        (kind, bytes, content type). A missing file is a plain
+        refusal, never a fake post."""
+        kind = str((draft.get("media") or {}).get("kind")
+                   or "video")
+        job_id = str(draft.get("job_id") or "")
+        path = FILES_DIR / (f"{job_id}.mp4" if kind == "video"
+                            else f"{job_id}.png")
+        if not job_id or not path.is_file():
+            raise social_post.PublishError(
+                "the finished file is not on this server "
+                "anymore, so there is nothing to post")
+        return kind, path.read_bytes(), (
+            "video/mp4" if kind == "video" else "image/png")
+
+    def _publish_youtube(user: dict, state: dict,
+                         draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "youtube")
+        if not token:
+            raise social_post.PublishError(
+                "the stored YouTube connection could not be "
+                "opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            if not token.get("refresh_token"):
+                raise social_post.PublishError(
+                    "the YouTube connection expired and holds "
+                    "no refresh token; connect the account "
+                    "again")
+            fresh = social_post.refresh_google_token(
+                requests, os.environ["GOOGLE_OAUTH_CLIENT_ID"],
+                os.environ["GOOGLE_OAUTH_CLIENT_SECRET"],
+                token["refresh_token"])
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 3600)
+            record = (state.get("connections") or {}).get(
+                "youtube") or {}
+            _factory_store_token(state, "youtube", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        _kind, data, content_type = _factory_media_bytes(draft)
+        plan = factory.youtube_insert_plan(
+            draft, draft.get("media") or {})
+        return social_post.youtube_upload(
+            requests, token["access_token"], plan, data,
+            content_type)
+
+    def _publish_linkedin(user: dict, state: dict,
+                          draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "linkedin")
+        if not token or not token.get("member_id"):
+            raise social_post.PublishError(
+                "the stored LinkedIn connection could not be "
+                "opened; connect the account again")
+        if token.get("expires_at", 0) \
+                and token["expires_at"] < time.time():
+            raise social_post.PublishError(
+                "the LinkedIn connection expired; connect "
+                "the account again")
+        kind, data, _ctype = _factory_media_bytes(draft)
+        urn = factory.linkedin_author_urn(token["member_id"])
+        register = factory.linkedin_register_body(urn, kind)
+        plan = factory.linkedin_post_plan(
+            draft, draft.get("media") or {}, urn, "ASSET")
+        return social_post.linkedin_publish(
+            requests, token["access_token"], urn, register,
+            plan, data)
+
     @web.post("/api/factory/queue/{draft_id}/publish")
     def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
         state = _factory_load(user)
-        routes = factory.routes_status(_factory_env)
+        routes = _factory_routes(state)
         for draft in state["queue"]:
             if draft.get("id") == draft_id:
                 blocker = factory.publish_blocker(draft, routes)
@@ -42586,17 +42866,38 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     _factory_save(user, state)
                     raise HTTPException(status_code=422,
                                         detail=blocker)
-                # A configured direct route lands here; the
-                # live publish call is deliberately not run
-                # until the per-user account connection is
-                # built and Jack gives the go for the account,
-                # so the draft is marked ready and the step is
-                # named.
-                draft["status"] = "ready"
-                draft["blocker"] = ("route connected; live "
-                                    "posting runs only on "
-                                    "Jack's explicit go for "
-                                    "this account")
+                # Connected: the real platform call runs now
+                # (Wave 1: YouTube and LinkedIn, the two
+                # platforms whose connect flows exist). The
+                # platform's post id and URL land on the
+                # draft; a refusal names the platform's own
+                # answer on the draft instead of pretending.
+                platform = draft.get("platform") or ""
+                label = draft.get("platform_label") or platform
+                try:
+                    if platform == "youtube":
+                        result = _publish_youtube(user, state,
+                                                  draft)
+                    elif platform == "linkedin":
+                        result = _publish_linkedin(user, state,
+                                                   draft)
+                    else:
+                        raise social_post.PublishError(
+                            "no live publish call is built "
+                            f"for {label} yet")
+                except social_post.PublishError as exc:
+                    draft["status"] = "blocked"
+                    draft["blocker"] = (
+                        f"{label} refused the post: {exc}")
+                    _factory_save(user, state)
+                    raise HTTPException(
+                        status_code=422,
+                        detail=draft["blocker"])
+                draft["status"] = "posted"
+                draft["post_id"] = result.get("id") or ""
+                draft["post_url"] = result.get("url") or ""
+                draft["posted_at"] = time.time()
+                draft["blocker"] = ""
                 _factory_save(user, state)
                 return {"draft": draft}
         raise HTTPException(status_code=404, detail="draft not found")

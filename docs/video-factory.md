@@ -16,7 +16,7 @@ and quote shapes only).
 | 1. Discovery | Missing: no outlier search, no corpus, no swipe file | Built: `platform/factory.py` + `/api/factory` endpoints + MCP tools + CLI |
 | 2. Scripting | Partial: `plan_scenes`, the drama draft, the shorts topic writer, prompt help — no voice profile, nothing corpus-fed | Built: voice/business profile (business.md), corpus-fed deterministic script builder on the same endpoints/tools |
 | 3. Production | Have: Create/Clip/Clone/3D, Shorts, Drama, templates (HyperFrames lane is Moonfactory's own), the full generation catalog, Characters/Soul, MCP/CLI workflows | Wired in: `factory_plan` turns a script's beats into per-scene job bodies on the live catalog and quotes each through the shared quote core |
-| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, publish gated on the per-user account connection (not built yet); the $0 hosting route is ready |
+| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, and direct publish to the user's own accounts: YouTube and LinkedIn connect flows live (Wave 1), the other platforms' connections not built yet; the $0 hosting route is ready |
 
 ## Layer 1: Discovery (cost $0)
 
@@ -130,7 +130,10 @@ any of them.
   that confirm click, and confirming only makes drafts.
 - Anything made in Moonfactory can be drafted to every
   platform: video, image, or any other finished output, with
-  no format gating at draft time. The only per-platform
+  no format gating at draft time — one platform-nature
+  exception: YouTube takes video only, so an image draft to
+  YouTube is refused plainly at draft time (the same image
+  drafts fine everywhere else). The only other per-platform
   adaptation is the caption and title limits; an over-limit
   caption makes a `needs_edit` draft with the exact overage,
   which cannot be approved until fixed.
@@ -147,16 +150,35 @@ any of them.
      plan — not included, not bought, parked by Jack's call.
      No TV, streaming, or syndication destination is offered
      in the picker or implied to work.
-  2. **The user's own social accounts** (not built): posting
-     to a user's own TikTok, Instagram, YouTube, X, Facebook,
-     LinkedIn, or Threads account needs the per-user account
-     connection, which does not exist in Moonfactory yet. An
-     approved draft's publish answers with exactly that
-     blocked step, named per platform, instead of pretending.
+  2. **The user's own social accounts** (direct, per-user
+     connections): each user connects their own account and
+     the publish call runs on their tokens, stored sealed
+     (encrypted) in their factory record, never in
+     plaintext. Wave 1 (2026-12-30) builds two:
+     - **YouTube**: a connect flow separate from sign-in,
+       riding Moonfactory's Google app with the YouTube
+       upload scope only. Posts default to unlisted unless
+       the draft says public. YouTube takes video only, by
+       the platform's own nature; an image draft to YouTube
+       is refused plainly at draft time while the same image
+       drafts fine everywhere else. Uploads share one pool:
+       100 uploads a day across every Moonfactory customer
+       on the project.
+     - **LinkedIn**: member posting (your own profile), for
+       image and video shares alike, gated on a LinkedIn
+       app's credentials in the platform secret; until that
+       app exists the connect route 404s and the picker
+       names the console step. Company Page posting is a
+       separate program and is not part of this connection.
+     TikTok, Instagram, X, Facebook, and Threads still need
+     their per-user connections built; an approved draft's
+     publish for those answers with exactly that blocked
+     step, named per platform, instead of pretending.
 
-No live post was made in this build, and no live publish
-call runs until the per-user account connection is built
-and Jack gives the go for the account.
+No live post was made in this build: the publish calls are
+proven against stubbed platform HTTP in
+`scratch/check_social_posting.py`, and the first live post
+waits for Jack connecting his own account.
 
 ## Surfaces
 
@@ -164,14 +186,17 @@ and Jack gives the go for the account.
 - REST: `/api/factory` (state), `PUT /api/factory/profile`,
   `POST /api/factory/discover|judge|swipe|script|plan|post`,
   `GET /api/factory/corpus.jsonl`,
-  `POST /api/factory/queue/{id}/approve|publish`
+  `POST /api/factory/queue/{id}/approve|publish`,
+  `GET /api/factory/connect/youtube|linkedin/start|callback`,
+  `POST /api/factory/connections/{platform}/disconnect`
 - MCP tools: `find_content`, `judge_content`, `list_corpus`,
   `factory_script`, `factory_plan`, `make_post_drafts`,
   `list_post_queue` — all charge nothing.
 - CLI: `moonfactory factory find|judge|corpus|script|plan|post|queue`
 - Storage: one per-user record in the `moonfactory-factory`
   Modal Dict.
-- Checks: `scratch/check_factory.py` (plus `check_mcp_cli`
+- Checks: `scratch/check_factory.py`,
+  `scratch/check_social_posting.py` (plus `check_mcp_cli`
   and `check_agent_plans` updated/passing).
 
 ## Cost ledger
@@ -186,7 +211,8 @@ and Jack gives the go for the account.
 | Production generation | Moonfactory lanes (Seedance 2.5, Nano Banana Pro, Kokoro, house bed, Clip/Clone) | Normal lane prices, only on approved creates — none run in this build |
 | Post drafts + queue | In-house | $0 |
 | Hosting (shareable link, metadata edits, views) | Platform hosting route | $0: first 3 videos up to 2 GB free, then $0.02/GB/month storage |
-| Posting to a user's own social accounts | Per-user account connection | Not built yet; publish names the blocked step |
+| Posting to a user's own YouTube / LinkedIn account | Direct platform APIs on the user's own connected tokens | $0 per post; YouTube uploads share a 100/day project pool |
+| Posting to TikTok / Instagram / X / Facebook / Threads | Per-user account connection | Not built yet; publish names the blocked step |
 
 No other paid dependency exists in the factory. Any layer
 that only worked through a paid tool would count as not

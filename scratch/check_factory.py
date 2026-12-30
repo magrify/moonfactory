@@ -205,12 +205,18 @@ check(any(p["id"] == "social_search" for p in status),
 check(factory.clean_provider_id("monid_free_social")
       == "social_search",
       "pre-rename provider ids still resolve for stored logs")
-check(factory.routes_status(lambda name: None)
-      == {"hosting": False, "direct": False},
+_routes = factory.routes_status(lambda name: None)
+check(_routes["hosting"] is False and _routes["direct"] is False,
       "routes dark without the key")
-check(factory.routes_status(lambda name: "k")
-      == {"hosting": True, "direct": False},
+check(_routes["platforms"]["youtube"]["status"] == "not_configured"
+      and _routes["platforms"]["linkedin"]["status"]
+      == "not_configured",
+      "wave 1 platforms name their console step when unconfigured")
+_routes = factory.routes_status(lambda name: "k")
+check(_routes["hosting"] is True and _routes["direct"] is False,
       "hosting reads ready with the platform key present")
+check(_routes["platforms"]["youtube"]["status"] == "not_connected",
+      "youtube reads connect-first once the Google app exists")
 
 # -- MCP factory tools over stub cores ---------------------------------------
 
@@ -286,6 +292,15 @@ check(SRC.count('"/platform/factory.py"') == 2,
       "factory.py ships in both image file lists")
 check('modal.Dict.from_name("moonfactory-factory"' in SRC,
       "factory store exists")
+for route in ('"/api/factory/connect/youtube/start"',
+              '"/api/factory/connect/youtube/callback"',
+              '"/api/factory/connect/linkedin/start"',
+              '"/api/factory/connect/linkedin/callback"',
+              '"/api/factory/connections/{platform}/disconnect"'):
+    check(route in SRC, f"route {route} is wired")
+check(SRC.count('"/platform/social_post.py"') == 2,
+      "social_post.py ships in both image file lists")
+check("import social_post" in SRC, "social_post is imported")
 check("factory.FACTORY_PAGE" in SRC, "factory page is served")
 check("/factory?post=" in SRC and "post-btn" in SRC,
       "the Post action rides beside Save on finished items")

@@ -90,9 +90,16 @@ Rules held here:
   the 110+ platform distribution sometimes bundled with it
   is a separate paid plan, not included, not bought, parked
   by Jack's call. Posting to a user's own social accounts
-  needs the per-user account connection, which is not built
-  into Moonfactory yet; a publish attempt answers with that
-  exact blocked step instead of pretending.
+  runs on direct per-user account connections (Wave 1,
+  2026-12-30): YouTube (the platform's own Google app, the
+  youtube.upload scope on a separate connect flow from
+  sign-in) and LinkedIn (member posting, gated on a LinkedIn
+  app's credentials in the platform secret). Each user
+  connects their own account; tokens are stored encrypted
+  per user in the factory record, never in plaintext. A
+  publish attempt on a platform whose connection step is
+  missing answers with that exact blocked step instead of
+  pretending.
 """
 
 import json
@@ -593,46 +600,62 @@ POST_PLATFORMS = {
     "tiktok": {
         "label": "TikTok", "logo": "tiktok",
         "caption_max": 2200, "title_max": 0,
-        "route": "direct",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": None,
         "note": "Video and images both post here. The caption "
                 "carries the hashtags.",
     },
     "instagram": {
         "label": "Instagram", "logo": "instagram",
         "caption_max": 2200, "title_max": 0,
-        "route": "direct",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": None,
         "note": "Video and images both post here.",
     },
     "youtube": {
         "label": "YouTube", "logo": "youtube",
         "caption_max": 5000, "title_max": 100,
-        "route": "direct",
-        "note": "Video and images both post here; the title "
-                "is its own field.",
+        "route": "direct", "media_kinds": ("video",),
+        "connect": "google",
+        "note": "YouTube takes video only, by the platform's "
+                "own nature: images have no YouTube "
+                "destination (that blocks nothing anywhere "
+                "else). The title is its own field. Uploads "
+                "share one pool: 100 uploads a day across "
+                "every Moonfactory customer on the project. "
+                "Posts land unlisted unless a draft says "
+                "public.",
     },
     "x": {
         "label": "X", "logo": "x",
         "caption_max": 280, "title_max": 0,
-        "route": "direct",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": None,
         "note": "One post, 280 characters; longer text needs a "
                 "thread, which a draft here will not fake.",
     },
     "facebook": {
         "label": "Facebook", "logo": "facebook",
         "caption_max": 63206, "title_max": 0,
-        "route": "direct",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": None,
         "note": "Video and images both post here, as made.",
     },
     "linkedin": {
         "label": "LinkedIn", "logo": "linkedin",
         "caption_max": 3000, "title_max": 0,
-        "route": "direct",
-        "note": "Video and images both post here.",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": "linkedin",
+        "note": "Video and images both post here, as posts "
+                "on your own member profile. Company Page "
+                "posting is a separate program and is not "
+                "part of this connection.",
     },
     "threads": {
         "label": "Threads", "logo": "threads",
         "caption_max": 500, "title_max": 0,
-        "route": "direct",
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": None,
         "note": "Video and images both post here.",
     },
 }
@@ -665,8 +688,13 @@ def build_post_drafts(media: dict, platforms: list,
     One caption for all platforms, per-platform overrides where
     given. Anything made in Moonfactory can be drafted to
     every social platform here, whatever its kind or shape:
-    there is no format gating at draft time (Jack, 2026-12-30).
-    A draft whose caption or title runs over the platform's
+    there is no format gating at draft time (Jack, 2026-12-30),
+    with exactly one platform-nature exception: a platform
+    that takes one media kind only (YouTube takes video only)
+    refuses the other kind plainly in ``refused`` at draft
+    time, with the reason named, while the same item drafts
+    fine everywhere else. A draft whose caption or title runs
+    over the platform's
     own limit is created as ``needs_edit`` with the exact
     overage named; an unknown platform is refused plainly in
     ``refused``. Nothing here posts anything: drafts wait for
@@ -675,6 +703,7 @@ def build_post_drafts(media: dict, platforms: list,
     caption = str(caption or "")[:TEXT_MAX]
     title = str(title or "")[:TITLE_MAX]
     drafts, refused = [], []
+    kind = str((media or {}).get("kind") or "video")
     for platform in platforms or []:
         spec = POST_PLATFORMS.get(platform)
         if not spec:
@@ -682,6 +711,19 @@ def build_post_drafts(media: dict, platforms: list,
                             "reason": f"{platform} is not one of "
                                       f"the social platforms in "
                                       f"the picker"})
+            continue
+        kinds = spec.get("media_kinds") or ("video", "image")
+        if kind not in kinds:
+            article = "an" if kind[:1] in "aeiou" else "a"
+            refused.append({
+                "platform": platform,
+                "reason": f"{spec['label']} takes "
+                          f"{' and '.join(kinds)} only; this "
+                          f"item is {article} {kind}, and "
+                          f"{article} {kind} has no "
+                          f"{spec['label']} destination. Every "
+                          f"other platform in the picker takes "
+                          f"it as made."})
             continue
         own = overrides.get(platform) or {}
         own_caption = str(own.get("caption") or caption)[:TEXT_MAX]
@@ -710,32 +752,6 @@ def build_post_drafts(media: dict, platforms: list,
     return {"drafts": drafts, "refused": refused}
 
 
-def publish_blocker(draft: dict, routes: dict) -> str:
-    """Why a publish cannot run for this draft right now, or
-    "" when a real route is configured. Routes is the status
-    map app.py builds from the platform secret: hosting (the
-    $0 hosted share link route, ready when the platform key
-    is present) and direct (posting to the user's own social
-    accounts, which needs the per-user account connection,
-    not built in-app today)."""
-    if draft.get("status") not in ("approved", "ready"):
-        return ("this draft is not approved yet; publishing "
-                "needs the approve step first")
-    if draft.get("problems"):
-        return "fix the named problems before publishing"
-    if routes.get("direct"):
-        return ""
-    spec = POST_PLATFORMS.get(draft.get("platform") or {}) or {}
-    label = spec.get("label") or draft.get("platform") or "it"
-    return (f"no posting route is connected for {label} yet: "
-            f"posting to your own {label} account needs the "
-            "per-user account connection, which is not built "
-            "into Moonfactory yet. That step is named here "
-            "instead of faked. The hosting route is ready, so "
-            "the file itself can be hosted with a shareable "
-            "link today.")
-
-
 def providers_status(env) -> list:
     """Discovery providers with live status from an env
     lookup callable (os.environ.get in app.py, a dict in
@@ -750,13 +766,294 @@ def providers_status(env) -> list:
     return out
 
 
-def routes_status(env) -> dict:
-    """Distribution route status from an env lookup: hosting
-    is ready when the platform's own key is present; direct
-    posting to a user's own accounts is not built yet."""
+# -- direct posting: connections, tokens, publish plans ---------------------
+#
+# Wave 1 (2026-12-30): YouTube and LinkedIn. A platform is
+# "configured" when Moonfactory's own developer app for it
+# exists (YouTube rides the platform's Google app, LinkedIn
+# needs its own app's credentials in the platform secret),
+# and "connected" when this user has run the connect flow
+# and a token record sits, encrypted, in their factory
+# record. Everything below is pure: app.py owns the OAuth
+# round trips, the storage, and the live HTTP (through
+# platform/social_post.py), and this module shapes the
+# status, the blockers, the sealed token records, and the
+# exact payloads.
+
+# Env names each connectable platform needs before its
+# connect flow can answer at all.
+PLATFORM_ENV = {
+    "youtube": ("GOOGLE_OAUTH_CLIENT_ID",
+                "GOOGLE_OAUTH_CLIENT_SECRET"),
+    "linkedin": ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
+}
+
+# The console step a not-configured platform names instead
+# of pretending. Operator steps, Moonfactory's to do.
+PLATFORM_SETUP_STEPS = {
+    "youtube": ("YouTube posting is not switched on yet: "
+                "Moonfactory's Google app still needs the "
+                "YouTube Data API enabled and the YouTube "
+                "upload scope added in the Google Cloud "
+                "console. That is a Moonfactory console step, "
+                "named here instead of faked."),
+    "linkedin": ("LinkedIn posting is not switched on yet: "
+                 "a LinkedIn developer app still needs to be "
+                 "created and its client id and secret added "
+                 "to Moonfactory's platform secret. That is a "
+                 "Moonfactory console step, named here instead "
+                 "of faked."),
+}
+
+TOKEN_PURPOSE = "factory-social-tokens"
+
+
+def platform_configured(platform: str, env) -> bool:
+    """Whether Moonfactory's own app for a connectable
+    platform exists, from an env lookup callable."""
+    needs = PLATFORM_ENV.get(platform)
+    if needs is None:
+        return False
+    return all(env(name) for name in needs)
+
+
+def connection_view(platform: str, env, record) -> dict:
+    """One platform's connection state for one user: is the
+    platform configured, is this user connected, under what
+    account label, and (when not connected) the exact next
+    step. ``record`` is the stored connection entry (with
+    the sealed token) or None; only its public fields are
+    read here."""
+    spec = POST_PLATFORMS.get(platform) or {}
+    label = spec.get("label") or platform
+    configured = platform_configured(platform, env)
+    connected = bool(record and record.get("sealed"))
+    view = {
+        "platform": platform,
+        "label": label,
+        "logo": spec.get("logo") or platform,
+        "connect_built": platform in PLATFORM_ENV,
+        "configured": configured,
+        "connected": connected,
+        "account": (record or {}).get("account") or "",
+        "note": spec.get("note") or "",
+    }
+    if connected:
+        view["status"] = "connected"
+        view["blocker"] = ""
+    elif not view["connect_built"]:
+        view["status"] = "not_built"
+        view["blocker"] = (
+            f"posting to your own {label} account needs the "
+            f"per-user account connection, which is not built "
+            f"into Moonfactory yet")
+    elif not configured:
+        view["status"] = "not_configured"
+        view["blocker"] = PLATFORM_SETUP_STEPS[platform]
+    else:
+        view["status"] = "not_connected"
+        view["blocker"] = f"connect your {label} account first"
+    return view
+
+
+def connections_view(env, records: dict) -> dict:
+    """Every picker platform's connection state for one
+    user. ``records`` maps platform -> stored connection
+    entry (or None)."""
+    records = records or {}
+    return {platform: connection_view(platform, env,
+                                      records.get(platform))
+            for platform in POST_PLATFORMS}
+
+
+def routes_status(env, records: dict = None) -> dict:
+    """Distribution route status: hosting is ready when the
+    platform's own key is present; direct posting is
+    per-platform now, so the map carries each platform's
+    connection view, and ``direct`` reads True when at
+    least one platform is connected for this user."""
+    platforms = connections_view(env, records or {})
     return {
         "hosting": bool(env("MOONFACTORY_MONID_API_KEY")),
-        "direct": False,
+        "direct": any(v["connected"] for v in platforms.values()),
+        "platforms": platforms,
+    }
+
+
+def publish_blocker(draft: dict, routes: dict) -> str:
+    """Why a publish cannot run for this draft right now, or
+    "" when the draft's platform is connected for this user.
+    Routes is the routes_status map: per platform it knows
+    whether Moonfactory's app exists (not configured names
+    the console step), whether this user is connected (not
+    connected says connect first), or whether the connect
+    flow itself is not built yet."""
+    if draft.get("status") not in ("approved", "ready"):
+        return ("this draft is not approved yet; publishing "
+                "needs the approve step first")
+    if draft.get("problems"):
+        return "fix the named problems before publishing"
+    platform = draft.get("platform") or ""
+    spec = POST_PLATFORMS.get(platform) or {}
+    label = spec.get("label") or platform or "it"
+    views = (routes or {}).get("platforms") or {}
+    view = views.get(platform)
+    if view is None:
+        # A routes map with no per-platform view (older
+        # callers): fall back to the flat direct flag.
+        if (routes or {}).get("direct"):
+            return ""
+        return (f"no posting route is connected for {label} "
+                f"yet: posting to your own {label} account "
+                f"needs the per-user account connection, "
+                f"which is not built into Moonfactory yet. "
+                f"That step is named here instead of faked. "
+                f"The hosting route is ready, so the file "
+                f"itself can be hosted with a shareable link "
+                f"today.")
+    if view["connected"]:
+        return ""
+    if view["status"] == "not_configured":
+        return PLATFORM_SETUP_STEPS[platform]
+    if view["status"] == "not_connected":
+        return (f"connect your {label} account first: use "
+                f"the Connect button by {label} in Your "
+                f"accounts on this page, then publish")
+    return (f"no posting route is connected for {label} yet: "
+            f"posting to your own {label} account needs the "
+            f"per-user account connection, which is not "
+            f"built into Moonfactory yet. That step is named "
+            f"here instead of faked. The hosting route is "
+            f"ready, so the file itself can be hosted with "
+            f"a shareable link today.")
+
+
+# -- sealed per-user token records ------------------------------------------
+#
+# Tokens are sealed with PyNaCl's SecretBox under a key
+# derived from the platform session secret for exactly this
+# purpose (SHA-256 of SESSION_SECRET + the purpose string),
+# so the factory Dict never holds a plaintext token and the
+# sealed bytes are useless under any other purpose or
+# secret. app.py owns reading SESSION_SECRET and the Dict;
+# these helpers only seal and open payloads.
+
+def _token_box(session_secret: str):
+    import hashlib
+
+    from nacl.secret import SecretBox
+
+    key = hashlib.sha256(
+        (str(session_secret) + ":" + TOKEN_PURPOSE).encode()
+    ).digest()
+    return SecretBox(key)
+
+
+def seal_token(session_secret: str, payload: dict) -> str:
+    """Seal one platform token payload (access token,
+    refresh token, expiry, account identity) for storage.
+    Returns base64 text; the payload never appears in it."""
+    import base64
+
+    box = _token_box(session_secret)
+    raw = json.dumps(payload or {}, separators=(",", ":")).encode()
+    return base64.b64encode(box.encrypt(raw)).decode()
+
+
+def open_token(session_secret: str, sealed: str):
+    """Open a sealed token payload, or None when the sealed
+    text is missing, malformed, or was sealed under another
+    secret or purpose."""
+    import base64
+
+    if not sealed:
+        return None
+    try:
+        box = _token_box(session_secret)
+        raw = box.decrypt(base64.b64decode(sealed))
+        out = json.loads(raw.decode())
+        return out if isinstance(out, dict) else None
+    except Exception:
+        return None
+
+
+# -- publish payloads ---------------------------------------------------------
+
+def youtube_privacy(draft: dict) -> str:
+    """A YouTube post's privacy: unlisted unless the draft
+    itself says public (Jack's default, 2026-12-30)."""
+    return "public" if (draft or {}).get("privacy") == "public"         else "unlisted"
+
+
+def youtube_insert_plan(draft: dict, media: dict) -> dict:
+    """The videos.insert body for one approved draft: title
+    (the draft's title, else the caption's first line, else
+    a plain fallback), the caption as the description, and
+    the privacy from youtube_privacy."""
+    caption = str((draft or {}).get("caption") or "")
+    title = str((draft or {}).get("title") or "").strip()
+    if not title:
+        title = (caption.strip().split("\n")[0] if caption.strip()
+                 else "Made with Moonfactory")[:100]
+    return {
+        "snippet": {
+            "title": title[:100],
+            "description": caption[:5000],
+            "categoryId": "22",
+        },
+        "status": {
+            "privacyStatus": youtube_privacy(draft),
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+
+
+def linkedin_author_urn(member_id: str) -> str:
+    return f"urn:li:person:{member_id}"
+
+
+def linkedin_register_body(author_urn: str, kind: str) -> dict:
+    """The registerUpload body that opens a LinkedIn media
+    upload for one image or video share."""
+    recipe = ("urn:li:digitalmediaRecipe:feedshare-video"
+              if kind == "video" else
+              "urn:li:digitalmediaRecipe:feedshare-image")
+    return {
+        "registerUploadRequest": {
+            "recipes": [recipe],
+            "owner": author_urn,
+            "serviceRelationships": [{
+                "relationshipType": "OWNER",
+                "identifier": "urn:li:userGeneratedContent",
+            }],
+        },
+    }
+
+
+def linkedin_post_plan(draft: dict, media: dict, author_urn: str,
+                       asset_urn: str) -> dict:
+    """The UGC post body for one approved draft: the caption
+    as the commentary, the uploaded asset as the one media
+    item, image and video through the same shape."""
+    kind = str((media or {}).get("kind") or "video")
+    return {
+        "author": author_urn,
+        "lifecycleState": "PUBLISHED",
+        "specificContent": {
+            "com.linkedin.ugc.ShareContent": {
+                "shareCommentary": {
+                    "text": str((draft or {}).get("caption")
+                                or "")[:3000],
+                },
+                "shareMediaCategory": ("VIDEO" if kind == "video"
+                                       else "IMAGE"),
+                "media": [{"status": "READY",
+                           "media": asset_urn}],
+            },
+        },
+        "visibility": {
+            "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC",
+        },
     }
 
 
@@ -874,7 +1171,9 @@ in your voice, make it with Moonfactory's own models, then post it everywhere.
   <p class="muted">Pick anything you finished making, choose the platforms,
   write one caption for all (or per platform), and confirm. Confirming
   makes per-platform drafts in the queue below. Nothing posts until a
-  draft is approved and a posting route is connected.</p>
+  draft is approved and that platform is connected under Your accounts.</p>
+  <h3>Your accounts</h3>
+  <div id="connections"></div>
   <div id="jobs-list"></div>
   <div id="picker" style="display:none">
     <h3 id="picker-title"></h3>
@@ -928,17 +1227,38 @@ async function load() {
     '<br><span class="muted">' + esc(e.why || '') + '</span></p>').join('');
   $('swipe-list').innerHTML = STATE.swipe.slice(-10).reverse().map(c =>
     '<p>' + esc(c.platform) + ' ' + esc(c.title || c.url) + '</p>').join('');
+  renderConnections();
   renderQueue();
   loadJobs();
   const wanted = new URLSearchParams(location.search).get('post');
   if (wanted) openPicker(wanted);
 }
+function renderConnections() {
+  const conns = STATE.connections || {};
+  $('connections').innerHTML = ['youtube', 'linkedin'].map(k => {
+    const c = conns[k] || {};
+    const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
+    if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +
+      esc(c.account || '') +
+      ' <button class="secondary" onclick="disconnectPlatform(\\'' + k + '\\')">Disconnect</button><br>' +
+      '<span class="muted">' + esc(c.note || '') + '</span></p>';
+    if (c.configured) return '<p>' + head +
+      '<a class="btn" href="/api/factory/connect/' + k + '/start">Connect</a><br>' +
+      '<span class="muted">' + esc(c.note || '') + '</span></p>';
+    return '<p>' + head + '<br><span class="err">' + esc(c.blocker || '') + '</span></p>';
+  }).join('');
+}
+window.disconnectPlatform = async k => {
+  try { await api('/api/factory/connections/' + k + '/disconnect', {method:'POST'}); await load(); }
+  catch (e) { alert(e.message); }
+};
 function renderQueue() {
   $('queue-list').innerHTML = STATE.queue.length ? STATE.queue.slice().reverse().map(d =>
     '<div class="card"><img src="/cinematic/logos/' + esc((STATE.platforms[d.platform]||{}).logo || '') + '.svg" width="16" height="16" alt=""> <b>' + esc(d.platform_label) + '</b> <span class="badge">' + esc(d.status) + '</span>' +
     (d.title ? '<br>' + esc(d.title) : '') + '<br>' + esc(d.caption) +
     ((d.problems||[]).length ? '<br><span class="err">' + esc(d.problems.join('; ')) + '</span>' : '') +
     (d.blocker ? '<br><span class="err">' + esc(d.blocker) + '</span>' : '') +
+    (d.post_url ? '<br><a href="' + esc(d.post_url) + '" target="_blank" rel="noopener" style="color:#b7aaff">Posted: ' + esc(d.post_url) + '</a>' : '') +
     '<br><button class="secondary" onclick="approveDraft(\\'' + d.id + '\\')">Approve</button> ' +
     '<button onclick="publishDraft(\\'' + d.id + '\\')">Publish</button></div>').join('')
     : '<p class="muted">No drafts yet.</p>';
