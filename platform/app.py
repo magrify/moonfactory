@@ -51389,6 +51389,8 @@ an account is not connected yet, or that a platform has not opened
 yet. YouTube takes video only, because YouTube is a video platform.
 LinkedIn posting works for member profiles, and page posting is not
 open yet.</p>
+<h2>Questions about posting</h2>
+<p>Email <a href="mailto:help@moonfactory.app">help@moonfactory.app</a>.</p>
 """,
     ),
     "faq": (
