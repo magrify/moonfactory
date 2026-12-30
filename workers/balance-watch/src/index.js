@@ -4,10 +4,10 @@
 // providers behind its lanes. When one runs out, every lane
 // riding that provider stops at once, so this Worker polls
 // the checkable balances every thirty minutes on a Cron
-// Trigger and emails help@moonfactory.app the first time a
-// balance drops to its alert level. It is fully self
-// contained. No person and no other service sits in the
-// loop.
+// Trigger and emails help@moonfactory.app as a balance
+// crosses each of its two alert levels, five dollars and
+// three dollars. It is fully self contained. No person and
+// no other service sits in the loop.
 //
 // A provider is checkable only when its own API documents a
 // balance read (the methods below are the ones verified in
@@ -32,27 +32,33 @@
 // insufficient credit error (the ledger estimate is zero
 // from that moment, whatever it said before).
 //
-// Alert state lives in D1, one row per provider. The
-// alerted flag is written only after an email sends, so a
-// failed send retries on the next run instead of being
-// lost. A balance sitting low does not email again. When
-// the balance rises back above its level (a top up) the
-// flag clears, so the next drop emails again.
+// Alert state lives in D1, one row per provider, with one
+// flag per alert level. A flag is written only after an
+// email sends, so a failed send retries on the next run
+// instead of being lost. A balance sitting low does not
+// email again at a level it already alerted. Each level
+// re-arms on its own: when the balance rises back above
+// that level (a top up) the level's flag clears, so the
+// next drop past it emails again.
 //
-// Alert levels follow the standing rule of thumb, ten
-// dollars of headroom, with credit balances converted at
-// each provider's published rate (Kie one credit is half a
-// cent, Wiro one credit is one cent).
+// Alert levels (Jack's rule, 2026-12-30): a first alert
+// when a balance drops to five dollars or below, and a
+// second when it drops to three dollars or below. A
+// balance that falls past both levels between runs alerts
+// once, at the three dollar level. Credit balances are
+// converted at each provider's published rate before the
+// comparison (Kie one credit is half a cent, so its levels
+// are 1,000 and 600 credits; Wiro one credit is one cent,
+// so 500 and 300 credits; HotAPI a thousand credits is one
+// dollar, so 5,000 and 3,000 credits).
 
 const ALERT_TO = "help@moonfactory.app";
 const ALERT_FROM = { email: "noreply@moonfactory.app", name: "Moonfactory" };
-const THRESHOLD_USD = 10.0;
+const TIER_HIGH_USD = 5.0;
+const TIER_LOW_USD = 3.0;
 const KIE_USD_PER_CREDIT = 0.005;
 const WIRO_USD_PER_CREDIT = 0.01;
 const HOTAPI_USD_PER_CREDIT = 0.001;
-// The Replicate ledger is an estimate, so its alert level
-// sits higher than the fleet default to absorb drift.
-const REPLICATE_THRESHOLD_USD = 15.0;
 
 async function getJson(url, options) {
   try {
@@ -277,11 +283,11 @@ const PROVIDERS = [
 // (its API documents none). The estimate is the anchor
 // recorded in D1 plus top ups recorded since, minus the
 // registry priced spend the app writes as events. It takes
-// part in the same alert machinery with its own higher
-// level, and stays silent until the first anchor is set.
+// part in the same alert machinery at the same five and
+// three dollar levels, and stays silent until the first
+// anchor is set.
 const REPLICATE_CFG = {
   id: "replicate", name: "Replicate",
-  thresholdUsd: REPLICATE_THRESHOLD_USD,
   topup: "Top up at replicate.com under Billing, then record the new balance as a fresh anchor so the ledger restarts from it.",
 };
 
@@ -316,17 +322,24 @@ function buildEmail(crossings) {
     "",
   ];
   for (const c of crossings) {
-    lines.push(
-      `${c.name} is down to ${money(c.balanceUsd)}. `
-      + `The alert level is ${money(c.thresholdUsd ?? THRESHOLD_USD)}, so there is `
-      + "still time to top up before it runs out.");
+    if (c.tierUsd === TIER_LOW_USD) {
+      lines.push(
+        `${c.name} is down to ${money(c.balanceUsd)}. `
+        + "That is under the $3 alert level, so it needs a top up soon.");
+    } else {
+      lines.push(
+        `${c.name} is down to ${money(c.balanceUsd)}. `
+        + "That is under the $5 alert level, so there is still "
+        + "time to top up before it runs out.");
+    }
     lines.push(c.topup);
     lines.push("");
   }
   lines.push(
-    "Moonfactory checks these balances every thirty minutes. This "
-    + "message sends once each time a balance drops to its alert "
-    + "level, and it comes again only after a top up and a new drop.");
+    "Moonfactory checks these balances every thirty minutes. Each "
+    + "alert level sends once when a balance drops to it, and it "
+    + "sends at that level again only after a top up lifts the "
+    + "balance back above that level and it drops once more.");
   lines.push("");
   lines.push("Moonfactory");
   return { subject, text: lines.join("\n") };
@@ -337,8 +350,25 @@ async function ensureTable(env) {
     "CREATE TABLE IF NOT EXISTS provider_state ("
     + "provider TEXT PRIMARY KEY, "
     + "alerted INTEGER NOT NULL DEFAULT 0, "
+    + "alerted5 INTEGER NOT NULL DEFAULT 0, "
+    + "alerted3 INTEGER NOT NULL DEFAULT 0, "
     + "last_balance_usd REAL, "
     + "updated_at INTEGER NOT NULL DEFAULT 0)").run();
+  // The two tier flags replaced the single alerted flag on
+  // 2026-12-30. Tables created under the old shape gain the
+  // new columns here; both start at zero, so the tiers
+  // judge every balance fresh on the first run under the
+  // new rule. The old alerted column is left in place and
+  // no longer read.
+  for (const col of ["alerted5", "alerted3"]) {
+    try {
+      await env.DB.prepare(
+        `ALTER TABLE provider_state ADD COLUMN ${col} `
+        + "INTEGER NOT NULL DEFAULT 0").run();
+    } catch (e) {
+      // Column already present.
+    }
+  }
   // App side signals and ledger movements. The Moonfactory
   // app writes rows here (HotAPI 402 refusals, Replicate
   // spend and top ups, Replicate insufficient credit); the
@@ -440,19 +470,37 @@ async function runCheck(env, dryRun) {
   readings.push({ ...REPLICATE_CFG, balanceUsd: ledger.estimate });
 
   const rows = await env.DB.prepare(
-    "SELECT provider, alerted FROM provider_state").all();
-  const alerted = {};
+    "SELECT provider, alerted5, alerted3 FROM provider_state").all();
+  const state = {};
   for (const row of rows.results || []) {
-    alerted[row.provider] = row.alerted ? 1 : 0;
+    state[row.provider] = {
+      a5: row.alerted5 ? 1 : 0,
+      a3: row.alerted3 ? 1 : 0,
+    };
   }
 
+  // Judge each reading against the two levels. A level
+  // re-arms the moment the balance is back above it. A
+  // crossing is the deeper level the balance has newly
+  // reached: a balance that fell past both levels since
+  // the last run crosses at the three dollar level only,
+  // and alerting there also spends the five dollar level
+  // for this episode, so the climb back through five does
+  // not email a second time.
   const crossings = [];
-  const rearms = [];
+  const nextFlags = {};
   for (const r of readings) {
     if (r.balanceUsd === null) continue;
-    const isLow = r.balanceUsd <= (r.thresholdUsd ?? THRESHOLD_USD);
-    if (isLow && !alerted[r.id]) crossings.push(r);
-    if (!isLow && alerted[r.id]) rearms.push(r);
+    const st = state[r.id] || { a5: 0, a3: 0 };
+    const next = { a5: st.a5, a3: st.a3 };
+    if (r.balanceUsd > TIER_LOW_USD) next.a3 = 0;
+    if (r.balanceUsd > TIER_HIGH_USD) next.a5 = 0;
+    if (r.balanceUsd <= TIER_LOW_USD && !st.a3) {
+      crossings.push({ ...r, tierUsd: TIER_LOW_USD });
+    } else if (r.balanceUsd <= TIER_HIGH_USD && !st.a5 && !st.a3) {
+      crossings.push({ ...r, tierUsd: TIER_HIGH_USD });
+    }
+    nextFlags[r.id] = next;
   }
 
   const summary = {
@@ -460,6 +508,8 @@ async function runCheck(env, dryRun) {
     readings: Object.fromEntries(
       readings.map((r) => [r.id, r.balanceUsd])),
     crossings: crossings.map((c) => c.id),
+    crossing_tiers: Object.fromEntries(
+      crossings.map((c) => [c.id, c.tierUsd])),
     emailed: false,
     replicate_ledger_anchored: ledger.anchored,
     zero_events_seen: zeroEvents.map((e) => e.provider),
@@ -494,18 +544,27 @@ async function runCheck(env, dryRun) {
     const stmts = [];
     for (const r of readings) {
       if (r.balanceUsd === null) continue;
-      let flag = alerted[r.id] || 0;
-      if (sent && crossings.some((c) => c.id === r.id)) flag = 1;
-      if (rearms.some((c) => c.id === r.id)) flag = 0;
+      const next = nextFlags[r.id];
+      if (sent) {
+        const c = crossings.find((x) => x.id === r.id);
+        if (c) {
+          next.a5 = 1;
+          if (c.tierUsd === TIER_LOW_USD) next.a3 = 1;
+        }
+      }
       stmts.push(env.DB.prepare(
         "INSERT INTO provider_state "
-        + "(provider, alerted, last_balance_usd, updated_at) "
-        + "VALUES (?, ?, ?, ?) "
+        + "(provider, alerted, alerted5, alerted3, "
+        + "last_balance_usd, updated_at) "
+        + "VALUES (?, ?, ?, ?, ?, ?) "
         + "ON CONFLICT(provider) DO UPDATE SET "
         + "alerted = excluded.alerted, "
+        + "alerted5 = excluded.alerted5, "
+        + "alerted3 = excluded.alerted3, "
         + "last_balance_usd = excluded.last_balance_usd, "
         + "updated_at = excluded.updated_at")
-        .bind(r.id, flag, r.balanceUsd, now));
+        .bind(r.id, (next.a5 || next.a3) ? 1 : 0,
+          next.a5, next.a3, r.balanceUsd, now));
     }
     if (stmts.length) await env.DB.batch(stmts);
     // Zero signals are spent once a run has acted on them,
