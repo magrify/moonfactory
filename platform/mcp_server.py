@@ -2881,14 +2881,15 @@ TOOLS = [
           ["script"], read_only=True),
     _tool("make_post_drafts", "Make post drafts for a finished job",
           "The Post flow as a tool: per-platform drafts for "
-          "one of the account's finished video or image jobs, "
-          "adapted per platform (format fit, caption and title "
-          "limits), refused plainly where the format cannot "
-          "fit. Drafts only: nothing posts, and publishing "
-          "needs an approved draft plus a connected posting "
-          "route. Charges nothing.",
+          "one of the account's finished jobs, anything they "
+          "made (video, image, or any other output), for the "
+          "social platforms only, each shown by its plain "
+          "name. Caption and title limits are named on the "
+          "draft when exceeded. Drafts only: nothing posts, "
+          "and publishing needs an approved draft plus a "
+          "connected posting route. Charges nothing.",
           {"job_id": {"type": "string", "maxLength": 64},
-           "platforms": {"type": "array", "maxItems": 6,
+           "platforms": {"type": "array", "maxItems": 7,
                          "items": {"type": "string"}},
            "caption": {"type": "string", "maxLength": 4000},
            "title": {"type": "string", "maxLength": 300}},

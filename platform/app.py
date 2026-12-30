@@ -42353,7 +42353,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                          state["corpus"])
         state["searches"].append({
             "query": str(body.get("query") or "")[:300],
-            "provider": str(body.get("provider") or "pasted")[:40],
+            "provider": factory.clean_provider_id(
+                body.get("provider")),
             "candidates": len(ranked),
             "outliers": sum(1 for c in ranked if c["outlier"]),
             "at": time.time(),
@@ -42490,7 +42491,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
             "providers": factory.providers_status(_factory_env),
             "routes": factory.routes_status(_factory_env),
             "platforms": {
-                key: {"label": spec["label"], "note": spec["note"],
+                key: {"label": spec["label"], "logo": spec["logo"],
+                      "note": spec["note"],
                       "caption_max": spec["caption_max"],
                       "title_max": spec["title_max"]}
                 for key, spec in factory.POST_PLATFORMS.items()},
@@ -42584,11 +42586,12 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     _factory_save(user, state)
                     raise HTTPException(status_code=422,
                                         detail=blocker)
-                # A configured VideoNest route lands here; the
-                # live upload/publish call is deliberately not
-                # run in this build (no live posts without
-                # Jack's go on the connected account), so the
-                # draft is marked ready and the step is named.
+                # A configured direct route lands here; the
+                # live publish call is deliberately not run
+                # until the per-user account connection is
+                # built and Jack gives the go for the account,
+                # so the draft is marked ready and the step is
+                # named.
                 draft["status"] = "ready"
                 draft["blocker"] = ("route connected; live "
                                     "posting runs only on "

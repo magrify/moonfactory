@@ -28,17 +28,17 @@ Rules held here:
   numbers the user or their agent read off the post), and
   candidates the user's own agent found with the free search
   tools it already has (Agent Reach, social and web search)
-  and handed in through the same door. One plug-in lights up
-  when the platform's own key lands in the
-  moonfactory-providers secret: Monid's free social reads
-  (MOONFACTORY_MONID_API_KEY; the free TikTok / YouTube /
-  Reddit search tools, $0 inside their free limits). Paid
-  discovery SaaS is out by Jack's rule (2026-12-30: "no paid
-  tools except monid"): the article author's Klint is NOT
-  wired, not required, and not a connect step anywhere in
-  this build. No provider is ever called from this module;
-  app.py performs any live call and this module only scores
-  what comes back.
+  and handed in through the same door. One plug-in is the
+  platform's own social discovery search: the free TikTok /
+  YouTube / Reddit search tools, $0 inside their free
+  limits, live when the platform's own key is in the
+  moonfactory-providers secret (that key is present, so the
+  route reads ready). Paid discovery SaaS is out by Jack's
+  rule (2026-12-30: no paid tools for the factory): the
+  article author's Klint is NOT wired, not required, and
+  not a connect step anywhere in this build. No provider
+  is ever called from this module; app.py performs any live
+  call and this module only scores what comes back.
 - Outlier means measured, not vibes: views divided by the
   creator's normal (baseline) views, at or over
   OUTLIER_RATIO_MIN, with a floor of absolute views so a tiny
@@ -71,20 +71,28 @@ Rules held here:
   the shared quote core before anything can be created; this
   module never creates a job and never charges anything.
 - Distribution is drafts and a queue, approval before any
-  publish, per Jack's Post flow: a Post action on a finished
-  video or image opens a platform picker, one caption for all
-  or per platform, then a confirm click. Drafts are adapted
-  per platform here (aspect and format fit, caption and title
-  limits) and a platform whose format cannot fit the media is
-  refused plainly at draft time, never at post time. Publish
-  routes, in order: (1) Monid's VideoNest posting API
-  (MOONFACTORY_MONID_API_KEY; uploads and publishes a hosted
-  video to 110+ platforms, first 3 videos free then per-GB on
-  VideoNest's own pricing, verified on Monid's catalog
-  2026-12-30) and (2) the user's own connected social
-  accounts, for which Moonfactory has no in-app connector
-  today. With no route configured, a publish attempt answers
-  with the exact blocked step instead of pretending.
+  publish, per Jack's Post flow: a Post action on anything a
+  user finished making opens a platform picker, one caption
+  for all or per platform, then a confirm click. Moonfactory
+  is not only for videos (Jack, 2026-12-30): anything made
+  here, video, image, or any other finished output, can be
+  drafted to every social platform in the picker; the only
+  per-platform adaptation is the caption and title limits,
+  named on the draft when they are exceeded. The picker is
+  social platforms only (Jack, 2026-12-30): no TV, streaming,
+  or syndication destinations are offered or implied. Rows
+  show the platform's real logo and its plain name only,
+  never a format label. Publish routes, honestly: the $0
+  hosting route (upload, host with a shareable link, edit
+  title, description, tags, and thumbnail, view counts,
+  delete; first 3 videos up to 2 GB free, then storage at
+  $0.02 per GB per month) is ready, and it is hosting only:
+  the 110+ platform distribution sometimes bundled with it
+  is a separate paid plan, not included, not bought, parked
+  by Jack's call. Posting to a user's own social accounts
+  needs the per-user account connection, which is not built
+  into Moonfactory yet; a publish attempt answers with that
+  exact blocked step instead of pretending.
 """
 
 import json
@@ -130,16 +138,14 @@ PROVIDERS = (
                  "the swipe file and judge it there."),
     },
     {
-        "id": "monid_free_social",
-        "label": "Monid free social search (TikTok, YouTube, Reddit)",
+        "id": "social_search",
+        "label": "Social discovery search (TikTok, YouTube, Reddit)",
         "needs": "MOONFACTORY_MONID_API_KEY",
-        "note": ("Monid's free social tools search TikTok, "
+        "note": ("Free social search tools search TikTok, "
                  "YouTube, and Reddit at $0 inside the free "
                  "limits (50 calls an hour, 200 a day, shared). "
-                 "Lights up when Moonfactory's own Monid key is "
-                 "in the platform secret. The Monid account "
-                 "CartelBot uses is a different key; Moonfactory "
-                 "needs its own."),
+                 "Ready when the platform's own key is in the "
+                 "platform secret, and it is."),
     },
     {
         "id": "agent_search",
@@ -155,6 +161,19 @@ PROVIDERS = (
                  "they are scored the same way."),
     },
 )
+
+
+# Provider ids carried by search logs saved before the
+# 2026-12-30 rename, mapped to the ids used now, so old
+# records and old callers keep working.
+PROVIDER_ALIASES = {"monid_free_social": "social_search"}
+
+
+def clean_provider_id(provider) -> str:
+    """A discovery provider id, with pre-rename ids mapped to
+    their current names."""
+    pid = str(provider or "pasted").strip()[:40]
+    return PROVIDER_ALIASES.get(pid, pid)
 
 
 def platform_for_url(url: str) -> str:
@@ -564,46 +583,57 @@ def plan_production(script: dict, catalog: dict,
 
 # -- distribution -----------------------------------------------------------
 
-# Per-platform posting specs. ``media`` fit is judged from the
-# job's own facts (kind, aspect, width/height when known).
+# Per-platform posting specs: social platforms only, each
+# with its real logo file (platform/cinematic/logos) and its
+# plain name, never a format label (Jack, 2026-12-30).
+# Anything made in Moonfactory can be drafted to every one
+# of them; the only limits carried here are each platform's
+# own caption and title lengths.
 POST_PLATFORMS = {
     "tiktok": {
-        "label": "TikTok", "kinds": ("video",),
-        "aspects": ("9:16",), "caption_max": 2200, "title_max": 0,
-        "route": "videonest",
-        "note": "Vertical video. Caption carries the hashtags.",
+        "label": "TikTok", "logo": "tiktok",
+        "caption_max": 2200, "title_max": 0,
+        "route": "direct",
+        "note": "Video and images both post here. The caption "
+                "carries the hashtags.",
     },
     "instagram": {
-        "label": "Instagram Reels", "kinds": ("video", "image"),
-        "aspects": ("9:16", "4:5", "1:1"), "caption_max": 2200,
-        "title_max": 0, "route": "videonest",
-        "note": "Reels take vertical video; feed images 4:5 or 1:1.",
+        "label": "Instagram", "logo": "instagram",
+        "caption_max": 2200, "title_max": 0,
+        "route": "direct",
+        "note": "Video and images both post here.",
     },
     "youtube": {
-        "label": "YouTube Shorts", "kinds": ("video",),
-        "aspects": ("9:16",), "caption_max": 5000, "title_max": 100,
-        "route": "videonest",
-        "note": "Shorts take vertical video under 3 minutes; "
-                "the title is its own field.",
+        "label": "YouTube", "logo": "youtube",
+        "caption_max": 5000, "title_max": 100,
+        "route": "direct",
+        "note": "Video and images both post here; the title "
+                "is its own field.",
     },
     "x": {
-        "label": "X", "kinds": ("video", "image"),
-        "aspects": None, "caption_max": 280, "title_max": 0,
-        "route": "videonest",
+        "label": "X", "logo": "x",
+        "caption_max": 280, "title_max": 0,
+        "route": "direct",
         "note": "One post, 280 characters; longer text needs a "
                 "thread, which a draft here will not fake.",
     },
     "facebook": {
-        "label": "Facebook", "kinds": ("video", "image"),
-        "aspects": None, "caption_max": 63206, "title_max": 0,
-        "route": "videonest",
-        "note": "Reels and feed posts both take the file as made.",
+        "label": "Facebook", "logo": "facebook",
+        "caption_max": 63206, "title_max": 0,
+        "route": "direct",
+        "note": "Video and images both post here, as made.",
     },
     "linkedin": {
-        "label": "LinkedIn", "kinds": ("video", "image"),
-        "aspects": None, "caption_max": 3000, "title_max": 0,
-        "route": "videonest",
-        "note": "Native video or image post.",
+        "label": "LinkedIn", "logo": "linkedin",
+        "caption_max": 3000, "title_max": 0,
+        "route": "direct",
+        "note": "Video and images both post here.",
+    },
+    "threads": {
+        "label": "Threads", "logo": "threads",
+        "caption_max": 500, "title_max": 0,
+        "route": "direct",
+        "note": "Video and images both post here.",
     },
 }
 
@@ -627,48 +657,20 @@ def media_facts(job: dict) -> dict:
             "job_id": job.get("id")}
 
 
-def fit_problem(spec: dict, media: dict):
-    """Why this media cannot go to this platform, in plain
-    words, or None when it fits. A format that cannot fit is
-    refused at draft time, never discovered at post time."""
-    if media.get("kind") not in spec["kinds"]:
-        return (f"{spec['label']} takes "
-                + " and ".join(spec["kinds"])
-                + f" posts; this item is a {media.get('kind')}.")
-    aspects = spec.get("aspects")
-    if aspects and media.get("aspect") not in aspects:
-        return (f"{spec['label']} wants "
-                + " or ".join(aspects)
-                + f"; this item is {media.get('aspect')}. "
-                  "Remake it at the right shape in Create, "
-                  "Clip, or Clone first.")
-    if spec is POST_PLATFORMS["youtube"] and \
-            media.get("kind") == "video":
-        try:
-            seconds = float(media.get("duration_seconds"))
-        except (TypeError, ValueError):
-            seconds = None
-        if seconds is not None and seconds > 180:
-            return ("YouTube Shorts takes video under 3 "
-                    "minutes; this item runs "
-                    f"{int(seconds)} seconds. Post it as a "
-                    "regular YouTube video instead, which this "
-                    "queue does not do yet.")
-    return None
-
-
 def build_post_drafts(media: dict, platforms: list,
                       caption: str = "", title: str = "",
                       overrides: dict = None, when: float = 0) -> dict:
     """The Post picker turned into per-platform drafts.
 
     One caption for all platforms, per-platform overrides where
-    given. A draft whose caption or title runs over the
-    platform's own limit is created as ``needs_edit`` with the
-    exact overage named; a platform the media cannot fit is
-    refused outright in ``refused``. Nothing here posts
-    anything: drafts wait for the queue's approve step and a
-    publish route."""
+    given. Anything made in Moonfactory can be drafted to
+    every social platform here, whatever its kind or shape:
+    there is no format gating at draft time (Jack, 2026-12-30).
+    A draft whose caption or title runs over the platform's
+    own limit is created as ``needs_edit`` with the exact
+    overage named; an unknown platform is refused plainly in
+    ``refused``. Nothing here posts anything: drafts wait for
+    the queue's approve step and a publish route."""
     overrides = overrides or {}
     caption = str(caption or "")[:TEXT_MAX]
     title = str(title or "")[:TITLE_MAX]
@@ -677,13 +679,9 @@ def build_post_drafts(media: dict, platforms: list,
         spec = POST_PLATFORMS.get(platform)
         if not spec:
             refused.append({"platform": platform,
-                            "reason": f"no posting route is "
-                                      f"built for {platform}"})
-            continue
-        problem = fit_problem(spec, media)
-        if problem:
-            refused.append({"platform": platform,
-                            "reason": problem})
+                            "reason": f"{platform} is not one of "
+                                      f"the social platforms in "
+                                      f"the picker"})
             continue
         own = overrides.get(platform) or {}
         own_caption = str(own.get("caption") or caption)[:TEXT_MAX]
@@ -715,25 +713,27 @@ def build_post_drafts(media: dict, platforms: list,
 def publish_blocker(draft: dict, routes: dict) -> str:
     """Why a publish cannot run for this draft right now, or
     "" when a real route is configured. Routes is the status
-    map app.py builds from the platform secret: videonest
-    (Monid key present) and direct (a connected social account
-    route, none in-app today)."""
+    map app.py builds from the platform secret: hosting (the
+    $0 hosted share link route, ready when the platform key
+    is present) and direct (posting to the user's own social
+    accounts, which needs the per-user account connection,
+    not built in-app today)."""
     if draft.get("status") not in ("approved", "ready"):
         return ("this draft is not approved yet; publishing "
                 "needs the approve step first")
     if draft.get("problems"):
         return "fix the named problems before publishing"
-    if routes.get("videonest"):
+    if routes.get("direct"):
         return ""
-    return ("no posting route is connected for Moonfactory "
-            "yet. The built route is Monid's VideoNest posting "
-            "API: it needs Moonfactory's own Monid API key in "
-            "the platform secret (MOONFACTORY_MONID_API_KEY). "
-            "The Monid key CartelBot uses belongs to that "
-            "product's account and is not reused here. Posting "
-            "through your own connected social accounts is not "
-            "built into Moonfactory yet; that is the second "
-            "route, and it is named here instead of faked.")
+    spec = POST_PLATFORMS.get(draft.get("platform") or {}) or {}
+    label = spec.get("label") or draft.get("platform") or "it"
+    return (f"no posting route is connected for {label} yet: "
+            f"posting to your own {label} account needs the "
+            "per-user account connection, which is not built "
+            "into Moonfactory yet. That step is named here "
+            "instead of faked. The hosting route is ready, so "
+            "the file itself can be hosted with a shareable "
+            "link today.")
 
 
 def providers_status(env) -> list:
@@ -751,9 +751,11 @@ def providers_status(env) -> list:
 
 
 def routes_status(env) -> dict:
-    """Distribution route status from an env lookup."""
+    """Distribution route status from an env lookup: hosting
+    is ready when the platform's own key is present; direct
+    posting to a user's own accounts is not built yet."""
     return {
-        "videonest": bool(env("MOONFACTORY_MONID_API_KEY")),
+        "hosting": bool(env("MOONFACTORY_MONID_API_KEY")),
         "direct": False,
     }
 
@@ -869,7 +871,7 @@ in your voice, make it with Moonfactory's own models, then post it everywhere.
 
 <h2>6. Post everywhere</h2>
 <div class="card" id="post-card">
-  <p class="muted">Pick a finished video or image, choose the platforms,
+  <p class="muted">Pick anything you finished making, choose the platforms,
   write one caption for all (or per platform), and confirm. Confirming
   makes per-platform drafts in the queue below. Nothing posts until a
   draft is approved and a posting route is connected.</p>
@@ -880,7 +882,7 @@ in your voice, make it with Moonfactory's own models, then post it everywhere.
     <div class="row"><button id="picker-all" class="secondary">Select all</button></div>
     <label>Caption for all platforms</label>
     <textarea id="picker-caption" rows="3"></textarea>
-    <label>Title (YouTube Shorts uses it)</label>
+    <label>Title (where the platform uses one)</label>
     <input id="picker-title-input">
     <div id="picker-overrides"></div>
     <button id="picker-confirm">Confirm: make the drafts</button>
@@ -933,7 +935,7 @@ async function load() {
 }
 function renderQueue() {
   $('queue-list').innerHTML = STATE.queue.length ? STATE.queue.slice().reverse().map(d =>
-    '<div class="card"><b>' + esc(d.platform_label) + '</b> <span class="badge">' + esc(d.status) + '</span>' +
+    '<div class="card"><img src="/cinematic/logos/' + esc((STATE.platforms[d.platform]||{}).logo || '') + '.svg" width="16" height="16" alt=""> <b>' + esc(d.platform_label) + '</b> <span class="badge">' + esc(d.status) + '</span>' +
     (d.title ? '<br>' + esc(d.title) : '') + '<br>' + esc(d.caption) +
     ((d.problems||[]).length ? '<br><span class="err">' + esc(d.problems.join('; ')) + '</span>' : '') +
     (d.blocker ? '<br><span class="err">' + esc(d.blocker) + '</span>' : '') +
@@ -964,6 +966,7 @@ window.openPicker = jobId => {
   $('picker-title').textContent = 'Post ' + jobId;
   $('picker-platforms').innerHTML = Object.keys(STATE.platforms).map(k =>
     '<label class="plat"><input type="checkbox" class="plat-check" value="' + k + '"> ' +
+    '<img src="/cinematic/logos/' + esc(STATE.platforms[k].logo) + '.svg" width="18" height="18" alt=""> ' +
     esc(STATE.platforms[k].label) + '</label>').join('');
   $('picker-overrides').innerHTML = '';
   $('picker').scrollIntoView({behavior:'smooth'});

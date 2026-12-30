@@ -1124,7 +1124,7 @@ def build_parser():
     post.add_argument("--job-id", required=True)
     post.add_argument("--platforms", default=None,
                       help="comma separated: tiktok,instagram,"
-                           "youtube,x,facebook,linkedin")
+                           "youtube,x,facebook,linkedin,threads")
     post.add_argument("--caption", default=None)
     post.add_argument("--title", default=None)
     factories.add_parser(

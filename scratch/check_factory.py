@@ -158,31 +158,59 @@ check(any(r["platform"] == "myspace" for r in built["refused"]),
       "unknown platform refused plainly")
 wide = factory.build_post_drafts(
     {"kind": "video", "aspect": "16:9", "job_id": "j2"}, ["tiktok"])
-check(wide["refused"] and "9:16" in wide["refused"][0]["reason"],
-      "wide video refused for TikTok with the fix named")
+check(wide["drafts"] and not wide["refused"],
+      "any shape of video drafts to TikTok (no format gating)")
 img = factory.build_post_drafts(
-    {"kind": "image", "aspect": "1:1", "job_id": "j3"}, ["tiktok"])
-check(img["refused"], "an image cannot go to TikTok")
+    {"kind": "image", "aspect": "1:1", "job_id": "j3"},
+    ["tiktok", "threads"])
+check(len(img["drafts"]) == 2 and not img["refused"],
+      "an image drafts to every social platform too")
+labels = {k: s["label"] for k, s in factory.POST_PLATFORMS.items()}
+check(labels == {"tiktok": "TikTok", "instagram": "Instagram",
+                 "youtube": "YouTube", "x": "X",
+                 "facebook": "Facebook", "linkedin": "LinkedIn",
+                 "threads": "Threads"},
+      "picker shows plain platform names only, social only")
+check(all((ROOT / "platform" / "cinematic" / "logos"
+           / (s["logo"] + ".svg")).exists()
+          for s in factory.POST_PLATFORMS.values()),
+      "every picker platform has its real logo file")
+check(not any(s["route"] == "videonest"
+              for s in factory.POST_PLATFORMS.values()),
+      "no draft rides the parked distribution route")
 
 draft = dict(by_platform["tiktok"])
-check(factory.publish_blocker(draft, {"videonest": True}),
+check(factory.publish_blocker(draft, {"direct": True}),
       "unapproved draft cannot publish")
 draft["status"] = "approved"
-check(factory.publish_blocker(draft, {"videonest": True}) == "",
-      "approved draft with the Monid route has no blocker")
-blocker = factory.publish_blocker(draft, {"videonest": False})
-check("MOONFACTORY_MONID_API_KEY" in blocker,
-      "missing route names the exact key step")
+check(factory.publish_blocker(draft, {"direct": True}) == "",
+      "approved draft with a direct route has no blocker")
+blocker = factory.publish_blocker(
+    draft, {"hosting": True, "direct": False})
+check("per-user account connection" in blocker
+      and "TikTok" in blocker,
+      "unbuilt direct route names the exact blocked step")
+check("MOONFACTORY_MONID_API_KEY" not in blocker
+      and "Monid" not in blocker and "VideoNest" not in blocker,
+      "the blocker never names a vendor or a key")
 
 status = factory.providers_status(lambda name: None)
 check(all(p["configured"] for p in status
           if p["id"] in ("pasted", "agent_search")),
       "the free providers are ready with no key")
 check(not any(p["id"] == "klint" for p in status),
-      "no paid discovery tool is wired (Jack's Monid-only rule)")
+      "no paid discovery tool is wired (Jack's no-paid rule)")
+check(any(p["id"] == "social_search" for p in status),
+      "the discovery search provider carries its generic id")
+check(factory.clean_provider_id("monid_free_social")
+      == "social_search",
+      "pre-rename provider ids still resolve for stored logs")
 check(factory.routes_status(lambda name: None)
-      == {"videonest": False, "direct": False},
+      == {"hosting": False, "direct": False},
       "routes dark without the key")
+check(factory.routes_status(lambda name: "k")
+      == {"hosting": True, "direct": False},
+      "hosting reads ready with the platform key present")
 
 # -- MCP factory tools over stub cores ---------------------------------------
 
@@ -268,8 +296,15 @@ check("KLINT" not in SRC, "no Klint anywhere in app.py")
 PAGE = factory.FACTORY_PAGE
 for marker in ("Find content", "corpus.jsonl", "Post everywhere",
                "Select all", "Confirm: make the drafts",
-               "Seedance 2.5", "Nano Banana Pro"):
+               "Seedance 2.5", "Nano Banana Pro",
+               "/cinematic/logos/"):
     check(marker in PAGE, f"factory page carries: {marker}")
+for banned in ("Monid", "VideoNest", "Instagram Reels",
+               "YouTube Shorts"):
+    check(banned not in PAGE, f"factory page never says: {banned}")
+DOCS = (ROOT / "docs" / "video-factory.md").read_text()
+for banned in ("Monid", "VideoNest", "MOONFACTORY_MONID_API_KEY"):
+    check(banned not in DOCS, f"factory docs never say: {banned}")
 
 if failures:
     print(f"FAIL {len(failures)}")

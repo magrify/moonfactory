@@ -2,7 +2,7 @@
 
 Built 2026-12-30 from David Roberts' @recap_david video factory
 article (Dec 28, 2026), on Jack's rules: Moonfactory's own
-models are the engine, no paid tools except Monid, no spend
+models are the engine, no paid tools, no spend
 without approval, drafts and approval before any publish.
 
 MODAL SPEND: NONE AUTHORIZED for the build. Everything below
@@ -16,9 +16,9 @@ and quote shapes only).
 | 1. Discovery | Missing: no outlier search, no corpus, no swipe file | Built: `platform/factory.py` + `/api/factory` endpoints + MCP tools + CLI |
 | 2. Scripting | Partial: `plan_scenes`, the drama draft, the shorts topic writer, prompt help — no voice profile, nothing corpus-fed | Built: voice/business profile (business.md), corpus-fed deterministic script builder on the same endpoints/tools |
 | 3. Production | Have: Create/Clip/Clone/3D, Shorts, Drama, templates (HyperFrames lane is Moonfactory's own), the full generation catalog, Characters/Soul, MCP/CLI workflows | Wired in: `factory_plan` turns a script's beats into per-scene job bodies on the live catalog and quotes each through the shared quote core |
-| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, publish gated on the Monid VideoNest route |
+| 4. Distribution | Missing: gallery + download only | Built: the Post flow (below) — per-platform drafts, a queue, approve step, publish gated on the per-user account connection (not built yet); the $0 hosting route is ready |
 
-## Layer 1: Discovery (cost $0, plus Monid free tier)
+## Layer 1: Discovery (cost $0)
 
 Providers, in the order the factory page lists them:
 
@@ -30,12 +30,10 @@ Providers, in the order the factory page lists them:
   posts on TikTok, Instagram, YouTube, X, and Reddit, reads the
   numbers, and hands candidates to `find_content` (MCP), the
   CLI (`factory find`), or the paste box.
-- **Monid free social search** (Monid, $0 inside free limits):
-  Monid's free TikTok / YouTube / Reddit search tools, 50
-  calls/hour and 200/day shared. Lights up when Moonfactory's
-  own Monid key (`MOONFACTORY_MONID_API_KEY`) is in the
-  platform secret. The Monid key CartelBot uses belongs to
-  that product and is not reused.
+- **Social discovery search** ($0 inside free limits): the
+  free TikTok / YouTube / Reddit search tools, 50 calls/hour
+  and 200/day shared. Ready: Moonfactory's own platform key
+  is in the platform secret.
 
 Scoring is measured, not vibes: a candidate is an **outlier**
 at 3x or more of the creator's normal views with at least
@@ -54,10 +52,10 @@ it is the asset.
 
 **Not wired, on purpose:** Klint (the article author's paid
 product), Neon, and Hyperframes-the-service are not
-dependencies anywhere. Jack's rule: no paid tools except
-Monid; free alternatives above cover discovery, and
-Moonfactory's own template lane covers the editing the
-article buys from Hyperframes.
+dependencies anywhere. Jack's rule: no paid tools; free
+alternatives above cover discovery, and Moonfactory's own
+template lane covers the editing the article buys from
+Hyperframes.
 
 ## Layer 2: Scripting (cost $0)
 
@@ -109,51 +107,56 @@ production. Discovery data and social posting are the two
 steps with no in-house lane; both are covered above/below
 without a paid dependency.
 
-## Layer 4: Distribution — the Post flow (Monid only)
+## Layer 4: Distribution — the Post flow (social only)
 
 Jack's shape, verbatim: "after video / image generated they
-can click to post everywhere they want."
+can click to post everywhere they want." And his scope,
+2026-12-30: social media platforms only, and Moonfactory is
+not only for videos — anything made here can be posted to
+any of them.
 
-- Every finished video and image carries a **Post** button
-  beside Save (the shared save control renders it in the
-  studio output and in the Library, which is sliced from the
-  same page). The factory page lists finished jobs with the
-  same Post button, and a factory-produced Reel lands in the
-  same output view with the same button.
+- Every finished item carries a **Post** button beside Save
+  (the shared save control renders it in the studio output
+  and in the Library, which is sliced from the same page).
+  The factory page lists finished jobs with the same Post
+  button, and a factory-produced item lands in the same
+  output view with the same button.
 - Post opens the picker on `/factory?post=<job_id>`: choose
-  one, several, or all platforms (TikTok, Instagram Reels,
-  YouTube Shorts, X, Facebook, LinkedIn), one caption for all
-  or per-platform text, a title where the platform uses one,
-  then **Confirm**. Nothing posts without that confirm click,
-  and confirming only makes drafts.
-- Adaptation is Moonfactory's job: vertical fit for TikTok /
-  Reels / Shorts, image shapes for Instagram, caption and
-  title limits per platform. A format that cannot fit is
-  **refused plainly at draft time** with the fix named; an
-  over-limit caption makes a `needs_edit` draft with the
-  exact overage, which cannot be approved until fixed.
+  one, several, or all platforms (TikTok, Instagram, YouTube,
+  X, Facebook, LinkedIn, Threads), each shown as its real
+  color logo plus its plain name, never a format label. One
+  caption for all or per-platform text, a title where the
+  platform uses one, then **Confirm**. Nothing posts without
+  that confirm click, and confirming only makes drafts.
+- Anything made in Moonfactory can be drafted to every
+  platform: video, image, or any other finished output, with
+  no format gating at draft time. The only per-platform
+  adaptation is the caption and title limits; an over-limit
+  caption makes a `needs_edit` draft with the exact overage,
+  which cannot be approved until fixed.
 - Queue: drafts wait at `draft` → `approved` → publish.
   Publish runs only through a real route:
-  1. **Monid VideoNest** (the one paid exception): uploads a
-     video, hosts it, edits title/description/tags/thumbnail,
-     distributes to 110+ platforms. Verified on Monid's own
-     catalog 2026-12-30: `videonest` provider, `/uploads/create`
-     and `/uploads/complete` at $0 per call, first 3 videos
-     free then per-GB on VideoNest's pricing (storage billed
-     $0.02/GB/month until deleted, per the catalog hints).
-     **Blocked step for Jack:** Moonfactory needs its own
-     Monid API key in the platform secret as
-     `MOONFACTORY_MONID_API_KEY`. Until it lands, an approved
-     draft's publish answers with exactly that step.
-  2. **The user's own connected social accounts**: no in-app
-     connector exists in Moonfactory today, so this route is
-     named as not built rather than faked. (The Muse
-     environment has Instagram/Facebook/Threads connectors,
-     but those are the agent environment's, not the product's.)
+  1. **Hosting** (ready, $0): upload a video, host it with a
+     shareable link, edit title, description, tags, and
+     thumbnail, check views, delete. First 3 videos up to
+     2 GB each free, then storage at $0.02/GB/month until
+     deleted. Moonfactory's own platform key is in the
+     platform secret, so this route reads ready. Hosting is
+     not distribution: the 110+ platform distribution
+     sometimes bundled with this route is a separate paid
+     plan — not included, not bought, parked by Jack's call.
+     No TV, streaming, or syndication destination is offered
+     in the picker or implied to work.
+  2. **The user's own social accounts** (not built): posting
+     to a user's own TikTok, Instagram, YouTube, X, Facebook,
+     LinkedIn, or Threads account needs the per-user account
+     connection, which does not exist in Moonfactory yet. An
+     approved draft's publish answers with exactly that
+     blocked step, named per platform, instead of pretending.
 
-No live post was made in this build, and the live
-upload/publish call itself is deliberately not run until
-Jack connects the key and gives the go for the account.
+No live post was made in this build, and no live publish
+call runs until the per-user account connection is built
+and Jack gives the go for the account.
 
 ## Surfaces
 
@@ -176,14 +179,15 @@ Jack connects the key and gives the go for the account.
 | Step | Tool | Cost |
 |---|---|---|
 | Discovery search | Pasted candidates / agent's Agent Reach + social search | $0 |
-| Discovery search (optional) | Monid free social tools | $0 inside free limits (Monid) |
+| Discovery search (optional) | Free social search tools | $0 inside free limits |
 | Outlier scoring, corpus, ranking | `platform/factory.py`, in-house | $0 |
 | Scripting | In-house builder + existing free draft chain | $0 |
 | Production planning/quotes | Shared quote cores | $0 |
 | Production generation | Moonfactory lanes (Seedance 2.5, Nano Banana Pro, Kokoro, house bed, Clip/Clone) | Normal lane prices, only on approved creates — none run in this build |
 | Post drafts + queue | In-house | $0 |
-| Posting | Monid VideoNest | Monid pricing: upload calls $0, first 3 videos free, then per-GB — gated on Jack's key step |
+| Hosting (shareable link, metadata edits, views) | Platform hosting route | $0: first 3 videos up to 2 GB free, then $0.02/GB/month storage |
+| Posting to a user's own social accounts | Per-user account connection | Not built yet; publish names the blocked step |
 
 No other paid dependency exists in the factory. Any layer
-that only worked through a non-Monid paid tool would count
-as not completed; none does.
+that only worked through a paid tool would count as not
+completed; none does.

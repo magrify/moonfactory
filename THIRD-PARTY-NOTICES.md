@@ -90,3 +90,18 @@ Caption fonts bundled with the port (Poppins ExtraBold, Anton,
 Archivo Black) are licensed under the SIL Open Font License 1.1;
 the license texts ship alongside the fonts in the upstream repo
 (studio/fonts/OFL-*.txt).
+
+## Social platform logos (Post picker)
+
+The Post picker's platform marks in
+platform/cinematic/logos (tiktok.svg, instagram.svg,
+youtube.svg, x.svg, facebook.svg, threads.svg) are from
+Simple Icons (https://simpleicons.org), released under
+CC0 1.0, each filled with the platform's own brand color
+(white for the marks whose brand color is black, matching
+the dark interface). linkedin.svg is the LinkedIn "in" mark
+from Font Awesome Free 6.7.2 (https://fontawesome.com),
+Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License,
+filled with LinkedIn's brand color. The marks are the
+trademarks of their owners and name the destinations a user
+can post to; no endorsement is implied.
