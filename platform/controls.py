@@ -1008,6 +1008,26 @@ IMAGE_CONTROLS = {
     "qwen_image30": {"controls": (), "inputs": {}, "prompt_max": 20000},
     "qwen_image30_pro": {"controls": (), "inputs": {},
                          "prompt_max": 20000},
+    # Qwen Image 3.5 on fal (2026-12-30): fal's schema for
+    # both endpoints takes a seed, an output format (jpeg,
+    # png, webp), prompt expansion and a background switch
+    # (auto / transparent, the model's native RGBA output);
+    # it publishes no negative prompt field, so none is
+    # sold. Up to 10 reference pictures ride the edit
+    # endpoint. The prompt cap is fal's documented 5,000
+    # characters.
+    "qwen_image35": {"controls": (
+        _seed("fal"),
+        _format("fal", ("jpeg", "png", "webp")),
+        _enhance("fal", "enable_prompt_expansion"),
+        {"id": "background", "type": "select",
+         "label": "Background", "optional": True,
+         "help": "Leave it empty for the model choice.",
+         "options": (("auto", "Automatic"),
+                     ("transparent", "Transparent")),
+         "billing": {"kind": "included"},
+         "submit": {"builder": "fal", "field": "background"}}),
+        "inputs": {"references": 10}, "prompt_max": 5000},
     "wan27_image": {"controls": (_seed("vidlab"),),
                     "inputs": {"references": 9}, "prompt_max": 5000},
     "wan27_image_pro": {"controls": (_seed("vidlab"),),

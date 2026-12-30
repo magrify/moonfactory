@@ -99,7 +99,7 @@ check(set(models) == strict | hard | house
 check(len(app.PER_SECOND_MODELS) == 131
       and set(app.PER_SECOND_MODELS) == strict | hard,
       "per second lanes")
-check(len(pricing.IMAGE_LANES) == 90
+check(len(pricing.IMAGE_LANES) == 91
       and set(controls.IMAGE_CONTROLS)
       == set(pricing.IMAGE_LANES) | {"house"}, "image coverage")
 check(controls.validate_schema() is True, "schema and plain copy")
@@ -180,7 +180,7 @@ for name in ("_refuse_unknown_fields",
     exec(fn(name), ns)
 
 config = ns["config"]()
-check(len(config["models"]) == 135 and len(config["image_models"]) == 91,
+check(len(config["models"]) == 135 and len(config["image_models"]) == 92,
       "config counts")
 served = {m["id"]: m for m in config["models"]}
 check(all(served[m]["ref_caps"] == {"images": 0, "videos": 0, "audios": 0}

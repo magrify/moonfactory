@@ -6562,6 +6562,7 @@ MODEL_TAGLINES = {
     "qwen_image20_pro": "Qwen Image 2.0 Pro for finer detail.",
     "qwen_image30": "Qwen Image 3.0, the newest Qwen stills.",
     "qwen_image30_pro": "Qwen Image 3.0 Pro. Top Qwen detail.",
+    "qwen_image35": "Qwen Image 3.5. Newest Qwen stills and edits, with transparent backgrounds.",
     "wan27_image": "Wan 2.7 Image for stills in the Wan family.",
     "wan27_image_pro": "Wan 2.7 Image Pro for richer stills.",
     "mai_image26": "MAI Image 2.6. Microsoft stills.",
@@ -19357,11 +19358,15 @@ document.getElementById('go').onclick = async () => {{
         size = job.get("image_size") or ""
         if reference_images and provider not in (
                 "vidlab", "beatapi", "unifically") \
-                and job["image_model"] != "minimax_h3_edit":
+                and job["image_model"] != "minimax_h3_edit" \
+                and not lane.get("fal_edit_endpoint"):
             # Only routes whose branch sends reference pictures
             # may carry them (VidLab, UnificAlly lanes that
-            # declare references, and the WaveSpeed MiniMax
-            # H3 Edit lane whose branch below sends them); a
+            # declare references, the WaveSpeed MiniMax
+            # H3 Edit lane whose branch below sends them, and
+            # a fal lane carrying its own edit endpoint —
+            # Qwen Image 3.5, 2026-12-30 — whose branch below
+            # posts the pictures to that endpoint); a
             # lane on another route that somehow carries them
             # fails clean here (the caller refunds) instead of
             # silently dropping the pictures.
@@ -19401,6 +19406,29 @@ document.getElementById('go').onclick = async () => {{
                 # aspect_ratio and no size at all, and the
                 # size key IS the ratio the customer picked.
                 payload["aspect_ratio"] = size
+            elif lane.get("fal_image_size"):
+                # Explicit-dimension lanes (Qwen Image 3.5,
+                # 2026-12-30): fal's schema takes image_size
+                # as {width, height} with total pixels between
+                # 512x512 and 2048x2048 and any ratio from
+                # 1:8 to 8:1. The tier sets the long side
+                # (1024 at 1K, 2048 at 2K) and the picked
+                # ratio the short side, rounded to a multiple
+                # of 8; a bare tier key is the square.
+                tier, _, aspect = size.partition("-")
+                side = {"1K": 1024, "2K": 2048}[tier]
+                width = height = side
+                if aspect:
+                    aw, ah = (int(part) for part
+                              in aspect.split(":", 1))
+                    if aw >= ah:
+                        height = int(round(
+                            side * ah / aw / 8)) * 8
+                    else:
+                        width = int(round(
+                            side * aw / ah / 8)) * 8
+                payload["image_size"] = {"width": width,
+                                         "height": height}
             # Pixel-keyed sizes (GPT Image) go out as the explicit
             # dimensions fal's schema accepts; without this the
             # request silently took fal's landscape default instead
@@ -19432,6 +19460,43 @@ document.getElementById('go').onclick = async () => {{
                 payload["loras"] = [{
                     "path": job["character_lora_url"],
                     "scale": 1.0}]
+            if reference_images and lane.get("fal_edit_endpoint"):
+                # Edit mode on a dual-endpoint fal lane
+                # (Qwen Image 3.5, 2026-12-30): the reference
+                # pictures ride the lane's edit endpoint as
+                # hosted image_urls, in order. Uploads and
+                # data URIs go up through fal storage first,
+                # the initiate/PUT flow the lip sync stage
+                # uses; an upload failure fails the job clean
+                # (the caller refunds) instead of posting an
+                # edit with pictures missing.
+                image_urls = []
+                for ref in reference_images:
+                    if ref.startswith("https://"):
+                        image_urls.append(ref)
+                        continue
+                    if ref.startswith("data:"):
+                        header, _, b64 = ref.partition(",")
+                        mime = header[5:].split(";")[0] \
+                            or "image/png"
+                        raw = base64.b64decode(b64)
+                    else:
+                        # Character pictures arrive as raw
+                        # base64 PNG, like the other branches'
+                        # reference inputs.
+                        mime = "image/png"
+                        raw = base64.b64decode(ref)
+                    ext = {"image/png": "png",
+                           "image/jpeg": "jpg",
+                           "image/webp": "webp"}.get(mime, "bin")
+                    hosted = _fal_upload_bytes(
+                        raw, mime, f"edit-source.{ext}")
+                    if not hosted:
+                        raise RuntimeError(
+                            "reference picture upload failed")
+                    image_urls.append(hosted)
+                payload["image_urls"] = image_urls
+                endpoint = lane["fal_edit_endpoint"]
             resp = requests.post(
                 f"https://queue.fal.run/{endpoint}",
                 headers=_fal_headers(),

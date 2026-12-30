@@ -64,8 +64,10 @@ check(controls.validate_schema() and len(LANES)==37
 # Pin updated Dec 29, 2026 (MAGI-2.5): the BeatAPI lane
 # grew VIDEO_CONTROLS (128 -> 129); the image shelf is
 # unchanged.
+# Pin updated Dec 30, 2026 (Qwen Image 3.5): the fal lane
+# grew IMAGE_CONTROLS (91 -> 92).
 check(len(controls.VIDEO_CONTROLS)==129
-      and len(controls.IMAGE_CONTROLS)==91,"prior lanes preserved")
+      and len(controls.IMAGE_CONTROLS)==92,"prior lanes preserved")
 check(set(pricing.IMAGE_LANES)<=set(controls.IMAGE_CONTROLS),"every shelf strict")
 for lane in LANES:
     flat=repr(controls.public_image(lane))

@@ -170,8 +170,9 @@ check(len(app.MODELS) == 135,
       "resolution)")
 
 # --- image shelf (item 1) ------------------------------------------
-check(len(pricing.IMAGE_LANES) == 90,
-      "image shelf has 90 lanes (sixteen fal image lanes "
+check(len(pricing.IMAGE_LANES) == 91,
+      "image shelf has 91 lanes (Qwen Image 3.5 added "
+      "2026-12-30 on fal; sixteen fal image lanes "
       "added 2026-12-22 in catalog expansion wave 2; MiniMax H3 Image and H3 "
       "Edit added 2026-12-18 in the YouArt gap fill; Soul ID added 2026-12-18 as "
       "the character consumption lane on WaveSpeed; FLUX LoRA added "

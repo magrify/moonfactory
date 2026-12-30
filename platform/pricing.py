@@ -4348,6 +4348,46 @@ IMAGE_LANES = {
         "endpoint": "qwen-image-3.0-pro",
         "raw_cents": {"1K": 4.0, "2K": 8.0},
     },
+    "qwen_image35": {
+        # Qwen Image 3.5 (frontier auto-wire, 2026-12-30):
+        # Alibaba released Qwen Image 3.5 on 2026-12-30, a
+        # single model for text to image, image to image and
+        # multi-turn editing: up to 10 reference images,
+        # native RGBA transparent backgrounds, output up to
+        # 4.2 megapixels with aspect ratios from 1:8 to 8:1.
+        # fal carries it day one and is the route wired
+        # here (Moonfactory already holds the fal key; the
+        # maker's own QwenCloud route would need a new
+        # Alibaba account and key). fal splits the model
+        # into two endpoints with identical output pricing:
+        # alibaba/qwen-image-3.5/text-to-image and
+        # alibaba/qwen-image-3.5/edit. fal's own API docs
+        # for both endpoints (read 2026-12-30) price output
+        # at $0.012 per image at 1K and $0.024 at 2K; the
+        # edit endpoint adds $0.008 per input image, which
+        # rides IMAGE_REFERENCE_SURCHARGE_CENTS below at
+        # 0.8c per picture. One lane sells both: a plain
+        # job posts to the text endpoint, a job carrying
+        # reference pictures posts to the edit endpoint
+        # with the pictures as image_urls (the fal branch
+        # switches on the lane's fal_edit_endpoint). fal's
+        # schema takes the size as explicit dimensions, so
+        # the fal branch sends the tier's pixel dimensions
+        # under the fal_image_size flag: the tier's long
+        # side (1024 at 1K, 2048 at 2K) with the picked
+        # ratio's short side, inside the schema's
+        # 512x512 to 2048x2048 total-pixel bounds. The
+        # prompt cap is fal's documented 5,000 characters.
+        # PAYLOAD-UNVERIFIED like every fal image lane
+        # until a funded job proves the submit; no proof
+        # job ran (MODAL SPEND: NONE AUTHORIZED).
+        "label": "Qwen Image 3.5 · $", "provider": "fal",
+        "endpoint": "alibaba/qwen-image-3.5/text-to-image",
+        "fal_edit_endpoint": "alibaba/qwen-image-3.5/edit",
+        "fal_image_size": True,
+        "references": True,
+        "raw_cents": {"1K": 1.2, "2K": 2.4},
+    },
     "wan27_image": {
         "label": "Wan 2.7 Image · $$", "provider": "vidlab",
         "endpoint": "wan-2.7-image",
@@ -4966,6 +5006,7 @@ IMAGE_SIZE_LABELS = {
     "qwen_image20_pro": {"square": "Square"},
     "qwen_image30": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
     "qwen_image30_pro": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
+    "qwen_image35": {"1K": "1024 x 1024", "2K": "2048 x 2048"},
     "wan27_image": {"square": "Square"},
     "wan27_image_pro": {"square": "Square"},
     "hunyuan_image35": {"1K": "1024 x 1024", "2K": "2048 x 2048",
@@ -5135,6 +5176,12 @@ IMAGE_ASPECTS = {
     "qwen_image20_pro": ("16:9", "9:16", "4:3", "3:4"),
     "qwen_image30": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "qwen_image30_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
+    # Qwen Image 3.5 on fal (2026-12-30): fal's schema
+    # takes explicit dimensions at any ratio from 1:8 to
+    # 8:1; the lane sells the Qwen family's standard six
+    # shaped ratios per tier at the tier price, the fal
+    # branch converting each to the tier's dimensions.
+    "qwen_image35": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3"),
     "wan27_image": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
     "wan27_image_pro": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
     "hunyuan_image35": ("16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "follow"),
@@ -5301,7 +5348,13 @@ def image_size_label(lane_id: str, size: str) -> str:
 # tier when any picture rides. Lanes absent here include
 # their sold pictures in the one image price.
 IMAGE_REFERENCE_SURCHARGE_CENTS = {"seedream55": 0.57,
-                                   "kling4_image": 0.252}
+                                   "kling4_image": 0.252,
+                                   # Qwen Image 3.5's fal edit
+                                   # endpoint bills $0.008 per
+                                   # input image on top of the
+                                   # output price (fal's API
+                                   # docs, read 2026-12-30).
+                                   "qwen_image35": 0.8}
 IMAGE_REFERENCE_RAW_CENTS = {
     "flux3_klein": {"0.6MP": 0.80, "1MP": 1.07, "2MP": 1.07,
                     "4MP": 1.61},
