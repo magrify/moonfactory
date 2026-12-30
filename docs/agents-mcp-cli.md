@@ -59,6 +59,13 @@ annotations.
 | `breakdown_reference` | Shot words you supply become a breakdown and an original remake plan | No |
 | `explainer_spec` | A scene spec for a real studio template, cleaned by its own field rules | No |
 | `reverse_prompt` | A description becomes a prompt and shot list | No |
+| `find_content` | Video factory discovery: score candidates by outlier ratio and corpus pull | No |
+| `judge_content` | Judge a post yes/no plus why into the corpus | No |
+| `list_corpus` | The corpus, searches, swipe file, and saved scripts | No |
+| `factory_script` | An idea becomes a script in the account's voice | No |
+| `factory_plan` | Plan and quote a factory script on Moonfactory's own lanes | No |
+| `make_post_drafts` | Per-platform post drafts for a finished job; posts nothing | No |
+| `list_post_queue` | The post queue with statuses and blockers | No |
 
 ## Planning tools, and what they cannot do
 
@@ -264,6 +271,10 @@ python3 cli/moonfactory.py plan scenes --brief "A bottle fills at a spring. A hi
 python3 cli/moonfactory.py plan reference --input-file shots.json
 python3 cli/moonfactory.py plan explainer --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"]}'
 python3 cli/moonfactory.py plan reverse-prompt --description "A red boat at dawn" --quote
+python3 cli/moonfactory.py factory find --input '{"candidates":[{"url":"https://www.tiktok.com/@c/video/1","views":2400000,"creator_baseline_views":120000}]}'
+python3 cli/moonfactory.py factory judge --verdict yes --why "the tour format hooks fast" --input '{"candidate":{"url":"https://www.tiktok.com/@c/video/1"}}'
+python3 cli/moonfactory.py factory script --input '{"idea":{"title":"Tiny home tour","hook":"Cheaper than a car","points":["Sleeps four"]}}'
+python3 cli/moonfactory.py factory post --job-id JOB_ID --platforms tiktok,youtube --caption "New tour is up"
 python3 cli/moonfactory.py template quote --template explainer --fields '{"headline":"Why it works","points":["Fast","Simple"],"aspect_ratio":"16:9","sfx":"subtle"}'
 python3 cli/moonfactory.py template render --template explainer --fields-file fields.json
 python3 cli/moonfactory.py template render --template captions --file clip.mp4 --fields '{"caption":"Watch this"}'
@@ -298,3 +309,10 @@ only for the same request. `MOONFACTORY_BASE_URL` sets the base.
 A character, Clip, or template quote that uploads first can take
 `--idempotency-key`. Reuse it only with the same files in the same
 order. The same key may ride the create that follows.
+
+The video factory (discovery, corpus, scripting, production
+plans on Moonfactory's own lanes, and post drafts) is
+documented in `docs/video-factory.md`. Its tools charge
+nothing; generation still runs one approved job at a time
+through the tools above, and post drafts publish nothing
+until a posting route is connected and a draft is approved.

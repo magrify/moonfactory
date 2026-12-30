@@ -2183,7 +2183,38 @@ class MoonfactoryMCP:
             return self._explainer_spec(user, args)
         if name == "reverse_prompt":
             return self._reverse_prompt(user, args)
+        if name in ("find_content", "judge_content", "list_corpus",
+                    "factory_script", "factory_plan",
+                    "make_post_drafts", "list_post_queue"):
+            return self._factory_tool(user, name, args)
         raise InvalidParams(f"unknown tool: {name}")
+
+    def _factory_tool(self, user, name, args):
+        """Video factory tools (2026-12-30): discovery, the
+        corpus, scripting, production planning, and post
+        drafts, all over the web app's own factory cores.
+        None of them charges anything: find_content scores
+        candidates the caller supplies (or a configured
+        provider returned), factory_plan quotes scenes through
+        the shared quote cores, and make_post_drafts makes
+        queue drafts that publish nothing."""
+        key = {
+            "find_content": "factory_discover",
+            "judge_content": "factory_judge",
+            "list_corpus": "factory_corpus",
+            "factory_script": "factory_script",
+            "factory_plan": "factory_plan",
+            "make_post_drafts": "factory_post",
+            "list_post_queue": "factory_queue",
+        }[name]
+        core = self.service.get(key)
+        if not core:
+            raise ToolError("the video factory is unavailable "
+                            "on this surface right now",
+                            status=503)
+        if name in ("list_corpus", "list_post_queue"):
+            return _core_call(core, user)
+        return _core_call(core, user, args or {})
 
     # -- JSON-RPC --
 
@@ -2802,6 +2833,70 @@ TOOLS = [
                      "description": "False by default."},
            "request": _PLAN_REQUEST},
           ["description"], read_only=True),
+    _tool("find_content", "Find content (discovery)",
+          "Score and rank candidate posts for the video "
+          "factory's discovery layer: outlier ratio (views "
+          "over the creator's normal views) plus the account's "
+          "own corpus pull. Candidates are supplied by the "
+          "caller (pasted links and numbers, or a configured "
+          "provider's results); nothing is fetched and nothing "
+          "is charged.",
+          {"query": {"type": "string", "maxLength": 300},
+           "provider": {"type": "string", "maxLength": 40},
+           "candidates": {"type": "array", "maxItems": 100,
+                          "items": {"type": "object"}}},
+          [], read_only=True),
+    _tool("judge_content", "Judge a post into the corpus",
+          "Record a yes or no verdict plus one sentence why "
+          "for one candidate post. The entry joins the "
+          "account's corpus and tunes every later find_content "
+          "ranking and factory_script. Charges nothing.",
+          {"candidate": {"type": "object"},
+           "verdict": {"type": "string", "enum": ["yes", "no"]},
+           "why": {"type": "string", "maxLength": 500}},
+          ["candidate", "verdict"], read_only=True),
+    _tool("list_corpus", "List the corpus",
+          "The account's judged corpus, search log, swipe "
+          "file, saved scripts, and post queue, with provider "
+          "and posting route status. Charges nothing.",
+          {}, [], read_only=True),
+    _tool("factory_script", "Write a script in the user's voice",
+          "Turn an idea (title, hook, points) into a script "
+          "from the account's voice profile and corpus yeses: "
+          "spoken lines, beats for plan_scenes, and a video "
+          "prompt. Saved on the account. Charges nothing.",
+          {"idea": {"type": "object"}}, ["idea"],
+          read_only=True),
+    _tool("factory_plan", "Plan production on Moonfactory lanes",
+          "Plan a factory script's production on Moonfactory's "
+          "own catalog: one video lane per scene (Seedance 2.5 "
+          "flagship by default, or the cheapest capable lane), "
+          "a Nano Banana Pro cover by default, house voiceover "
+          "and music stages named, and an exact quote per scene "
+          "through the shared quote core. Quotes only: creates "
+          "nothing, charges nothing.",
+          {"script": {"type": "object"},
+           "strategy": {"type": "string",
+                        "enum": ["flagship", "cheapest"]}},
+          ["script"], read_only=True),
+    _tool("make_post_drafts", "Make post drafts for a finished job",
+          "The Post flow as a tool: per-platform drafts for "
+          "one of the account's finished video or image jobs, "
+          "adapted per platform (format fit, caption and title "
+          "limits), refused plainly where the format cannot "
+          "fit. Drafts only: nothing posts, and publishing "
+          "needs an approved draft plus a connected posting "
+          "route. Charges nothing.",
+          {"job_id": {"type": "string", "maxLength": 64},
+           "platforms": {"type": "array", "maxItems": 6,
+                         "items": {"type": "string"}},
+           "caption": {"type": "string", "maxLength": 4000},
+           "title": {"type": "string", "maxLength": 300}},
+          ["job_id", "platforms"], read_only=True),
+    _tool("list_post_queue", "List the post queue",
+          "The account's post drafts with their statuses and "
+          "any named blockers. Charges nothing.",
+          {}, [], read_only=True),
 ]
 
 TOOL_NAMES = frozenset(tool["name"] for tool in TOOLS)

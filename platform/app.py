@@ -67,6 +67,7 @@ import shorts  # noqa: E402
 import drama  # noqa: E402
 import mcp_server  # noqa: E402
 import mcp_oauth  # noqa: E402
+import factory  # noqa: E402
 
 app = modal.App("moonfactory")
 
@@ -85,6 +86,7 @@ refusals = modal.Dict.from_name("moonfactory-refusals", create_if_missing=True)
 user_jobs = modal.Dict.from_name("moonfactory-user-jobs", create_if_missing=True)
 acceptances = modal.Dict.from_name("moonfactory-acceptances", create_if_missing=True)
 api_keys = modal.Dict.from_name("moonfactory-api-keys", create_if_missing=True)
+factory_store = modal.Dict.from_name("moonfactory-factory", create_if_missing=True)
 
 # -- customer API keys (2026-11-27) --------------------------------------
 # A signed-in user mints API keys from their account area and
@@ -1046,6 +1048,7 @@ image = (
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
+    .add_local_file(str(Path(__file__).parent / "factory.py"), "/platform/factory.py")
     .add_local_file(
         str(
             Path(__file__).parent.parent
@@ -1144,6 +1147,7 @@ clip_image = (
     .add_local_file(str(Path(__file__).parent / "drama.py"), "/platform/drama.py")
     .add_local_file(str(Path(__file__).parent / "mcp_server.py"), "/platform/mcp_server.py")
     .add_local_file(str(Path(__file__).parent / "mcp_oauth.py"), "/platform/mcp_oauth.py")
+    .add_local_file(str(Path(__file__).parent / "factory.py"), "/platform/factory.py")
     .add_local_dir(str(Path(__file__).parent / "clip_fonts"), "/platform/clip_fonts")
 )
 
@@ -29870,6 +29874,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
             # website's one create_template_core, never a copy.
             "template_catalog": lambda: HF_TEMPLATES,
             "template_clean": hf_clean_fields,
+            # Video factory cores (2026-12-30): the same cores
+            # the /api/factory endpoints run, so an agent's
+            # discovery, corpus, script, plan, and post drafts
+            # are the website's own records.
+            "factory_discover": factory_discover_core,
+            "factory_judge": factory_judge_core,
+            "factory_corpus": lambda user: {
+                "corpus": _factory_load(user)["corpus"],
+                "searches": _factory_load(user)["searches"],
+                "swipe": _factory_load(user)["swipe"],
+                "scripts": _factory_load(user)["scripts"],
+                "providers": factory.providers_status(
+                    _factory_env)},
+            "factory_script": factory_script_core,
+            "factory_plan": factory_plan_core,
+            "factory_post": factory_post_core,
+            "factory_queue": lambda user: {
+                "queue": _factory_load(user)["queue"],
+                "routes": factory.routes_status(_factory_env)},
         }, secret=_session_secret, store=meta, base_url=base,
             auth_kind=auth_kind)
 
@@ -42290,6 +42313,295 @@ document.getElementById('login').addEventListener('submit', async event => {{
             if visible:
                 out.append(it)
         return out
+
+    # -- video factory (2026-12-30) -----------------------------------
+    # Discovery, corpus, scripting, production planning, and
+    # distribution drafts over platform/factory.py, the pure
+    # core. One per-user record in the moonfactory-factory
+    # Dict holds the profile (business.md), the corpus, the
+    # search log, the swipe file, saved scripts, and the post
+    # queue. These cores are shared by the web endpoints below,
+    # the /factory page, and the MCP factory tools, the same
+    # one-core rule as every other surface. Nothing here
+    # charges anything: production plans quote through the
+    # shared quote cores only, and distribution stops at
+    # approved drafts until a posting route is connected.
+
+    def _factory_load(user: dict) -> dict:
+        state = factory_store.get(f"user:{user['id']}") or {}
+        state.setdefault("profile", factory.clean_profile({}))
+        state.setdefault("corpus", [])
+        state.setdefault("searches", [])
+        state.setdefault("swipe", [])
+        state.setdefault("scripts", [])
+        state.setdefault("queue", [])
+        return state
+
+    def _factory_save(user: dict, state: dict):
+        factory_store[f"user:{user['id']}"] = state
+
+    def _factory_env(name: str):
+        return os.environ.get(name)
+
+    def factory_discover_core(user: dict, body: dict) -> dict:
+        state = _factory_load(user)
+        candidates = body.get("candidates") or []
+        if not isinstance(candidates, list):
+            raise HTTPException(status_code=422,
+                                detail="candidates must be a list")
+        ranked = factory.rank_candidates(candidates,
+                                         state["corpus"])
+        state["searches"].append({
+            "query": str(body.get("query") or "")[:300],
+            "provider": str(body.get("provider") or "pasted")[:40],
+            "candidates": len(ranked),
+            "outliers": sum(1 for c in ranked if c["outlier"]),
+            "at": time.time(),
+        })
+        state["searches"] = state["searches"][-factory.SEARCHES_MAX:]
+        _factory_save(user, state)
+        return {
+            "candidates": ranked,
+            "providers": factory.providers_status(_factory_env),
+            "corpus_size": len(state["corpus"]),
+            "method": ("outlier ratio (views over the creator's "
+                       "normal views) plus deterministic corpus "
+                       "keyword overlap; no model read the posts"),
+        }
+
+    def factory_judge_core(user: dict, body: dict) -> dict:
+        state = _factory_load(user)
+        entry = factory.corpus_entry(
+            body.get("candidate") or {},
+            str(body.get("verdict") or ""),
+            str(body.get("why") or ""), time.time())
+        state["corpus"].append(entry)
+        state["corpus"] = state["corpus"][-factory.CORPUS_MAX_ENTRIES:]
+        _factory_save(user, state)
+        return {"entry": entry, "corpus_size": len(state["corpus"])}
+
+    def factory_script_core(user: dict, body: dict) -> dict:
+        state = _factory_load(user)
+        idea = body.get("idea") or {}
+        if not isinstance(idea, dict) or not (
+                idea.get("title") or idea.get("hook")):
+            raise HTTPException(
+                status_code=422,
+                detail="idea needs a title or a hook")
+        script = factory.build_script(idea, state["profile"],
+                                      state["corpus"])
+        script["id"] = uuid.uuid4().hex[:12]
+        script["created_at"] = time.time()
+        state["scripts"].append(script)
+        state["scripts"] = state["scripts"][-factory.SCRIPTS_MAX:]
+        _factory_save(user, state)
+        return {"script": script}
+
+    def factory_plan_core(user: dict, body: dict) -> dict:
+        script = body.get("script") or {}
+        if not isinstance(script, dict) or not script.get("beats"):
+            raise HTTPException(status_code=422,
+                                detail="script needs beats; "
+                                       "run factory_script first")
+        strategy = str(body.get("strategy") or "flagship")
+        table = rate_table()
+        plan = factory.plan_production(
+            script, _api_catalog(), strategy=strategy,
+            rate_of=lambda mid: model_lowest_sell_rate(mid, table))
+        quotes = []
+        total = 0
+        all_quoted = True
+        for scene in plan["scenes"]:
+            try:
+                quote = quote_job_core(user, dict(scene["body"]))
+                cents = quote.get("balance_cents",
+                                  quote.get("total_cents"))
+                quotes.append({"beat": scene["beat"],
+                               "model": scene["model"],
+                               "quote": quote})
+                if cents is None:
+                    all_quoted = False
+                else:
+                    total += cents
+            except HTTPException as exc:
+                all_quoted = False
+                quotes.append({"beat": scene["beat"],
+                               "model": scene["model"],
+                               "refused": exc.detail})
+        cover_quote = None
+        if plan.get("cover"):
+            try:
+                cover_quote = quote_image_core(
+                    user, dict(plan["cover"]["body"]))
+            except HTTPException as exc:
+                cover_quote = {"refused": exc.detail}
+                all_quoted = False
+        plan["scene_quotes"] = quotes
+        plan["cover_quote"] = cover_quote
+        plan["total_balance_cents"] = total if all_quoted else None
+        plan["note"] = ("quotes only: nothing was created and "
+                        "nothing was charged. Create each scene "
+                        "as its own approved job, exactly like "
+                        "plan_scenes.")
+        return {"plan": plan}
+
+    def _factory_job(user: dict, job_id: str) -> dict:
+        job = jobs.get(job_id)
+        if not job or job.get("user_id") != user["id"]:
+            raise HTTPException(status_code=404,
+                                detail="job not found")
+        return job
+
+    def factory_post_core(user: dict, body: dict) -> dict:
+        state = _factory_load(user)
+        job = _factory_job(user, str(body.get("job_id") or ""))
+        if job.get("status") not in ("done", "complete",
+                                     "finished", "ready"):
+            raise HTTPException(
+                status_code=422,
+                detail="only a finished job can be posted")
+        media = factory.media_facts(job)
+        built = factory.build_post_drafts(
+            media, body.get("platforms") or [],
+            caption=str(body.get("caption") or ""),
+            title=str(body.get("title") or ""),
+            overrides=body.get("overrides") or {},
+            when=time.time())
+        for draft in built["drafts"]:
+            draft["id"] = uuid.uuid4().hex[:12]
+            state["queue"].append(draft)
+        state["queue"] = state["queue"][-factory.QUEUE_MAX:]
+        _factory_save(user, state)
+        return {**built, "queue_size": len(state["queue"])}
+
+    @web.get("/api/factory")
+    def factory_state(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        state = _factory_load(user)
+        return {
+            "profile": state["profile"],
+            "profile_markdown": factory.profile_markdown(
+                state["profile"]),
+            "corpus": state["corpus"],
+            "searches": state["searches"],
+            "swipe": state["swipe"],
+            "scripts": state["scripts"],
+            "queue": state["queue"],
+            "providers": factory.providers_status(_factory_env),
+            "routes": factory.routes_status(_factory_env),
+            "platforms": {
+                key: {"label": spec["label"], "note": spec["note"],
+                      "caption_max": spec["caption_max"],
+                      "title_max": spec["title_max"]}
+                for key, spec in factory.POST_PLATFORMS.items()},
+        }
+
+    @web.put("/api/factory/profile")
+    async def factory_profile(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        body = await request.json()
+        state = _factory_load(user)
+        state["profile"] = factory.clean_profile(body or {})
+        _factory_save(user, state)
+        return {"profile": state["profile"],
+                "profile_markdown": factory.profile_markdown(
+                    state["profile"])}
+
+    @web.post("/api/factory/discover")
+    async def factory_discover(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return factory_discover_core(user, await request.json())
+
+    @web.post("/api/factory/judge")
+    async def factory_judge(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return factory_judge_core(user, await request.json())
+
+    @web.get("/api/factory/corpus.jsonl")
+    def factory_corpus_export(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        state = _factory_load(user)
+        return PlainTextResponse(
+            factory.corpus_jsonl(state["corpus"]),
+            media_type="application/x-ndjson")
+
+    @web.post("/api/factory/swipe")
+    async def factory_swipe(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        body = await request.json()
+        state = _factory_load(user)
+        cand = factory.clean_candidate(body.get("candidate") or body)
+        cand["saved_at"] = time.time()
+        state["swipe"].append(cand)
+        state["swipe"] = state["swipe"][-factory.SWIPE_MAX:]
+        _factory_save(user, state)
+        return {"saved": cand, "swipe_size": len(state["swipe"])}
+
+    @web.post("/api/factory/script")
+    async def factory_script(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return factory_script_core(user, await request.json())
+
+    @web.post("/api/factory/plan")
+    async def factory_plan(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return factory_plan_core(user, await request.json())
+
+    @web.post("/api/factory/post")
+    async def factory_post(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        return factory_post_core(user, await request.json())
+
+    @web.post("/api/factory/queue/{draft_id}/approve")
+    def factory_queue_approve(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        state = _factory_load(user)
+        for draft in state["queue"]:
+            if draft.get("id") == draft_id:
+                if draft.get("status") == "needs_edit":
+                    raise HTTPException(
+                        status_code=422,
+                        detail="fix the named problems before "
+                               "approving: "
+                               + "; ".join(draft.get("problems")
+                                           or []))
+                draft["status"] = "approved"
+                _factory_save(user, state)
+                return {"draft": draft}
+        raise HTTPException(status_code=404, detail="draft not found")
+
+    @web.post("/api/factory/queue/{draft_id}/publish")
+    def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        state = _factory_load(user)
+        routes = factory.routes_status(_factory_env)
+        for draft in state["queue"]:
+            if draft.get("id") == draft_id:
+                blocker = factory.publish_blocker(draft, routes)
+                if blocker:
+                    draft["status"] = "blocked"
+                    draft["blocker"] = blocker
+                    _factory_save(user, state)
+                    raise HTTPException(status_code=422,
+                                        detail=blocker)
+                # A configured VideoNest route lands here; the
+                # live upload/publish call is deliberately not
+                # run in this build (no live posts without
+                # Jack's go on the connected account), so the
+                # draft is marked ready and the step is named.
+                draft["status"] = "ready"
+                draft["blocker"] = ("route connected; live "
+                                    "posting runs only on "
+                                    "Jack's explicit go for "
+                                    "this account")
+                _factory_save(user, state)
+                return {"draft": draft}
+        raise HTTPException(status_code=404, detail="draft not found")
+
+    @web.get("/factory")
+    def factory_page(request: Request, mf_session: str = Cookie(default="")):
+        return HTMLResponse(factory.FACTORY_PAGE)
+
 
     @web.get("/api/gallery")
     def gallery_list():
@@ -55323,7 +55635,18 @@ function thumbImgFail(img) {
   }
 }
 function saveControlHtml(jobId, kind) {
-  return '<span class="save-wrap"><button type="button" class="btn secondary save-btn" data-save="' + jobId + '" data-kind="' + kind + '" aria-haspopup="true" aria-expanded="false">' + SAVE_ICON + 'Save</button>' +
+  // Post control (Jack, 2026-12-30: "after video / image
+  // generated they can click to post everywhere they want"):
+  // a separate social Post action beside Save, on every
+  // finished video and image this control renders for (the
+  // studio output and the library, which is sliced from the
+  // same page). It opens the factory's Post picker: choose
+  // platforms, edit the caption, confirm. Nothing posts
+  // without that confirm click on the factory page.
+  const post = (kind === 'video' || kind === 'image')
+    ? '<a class="btn secondary post-btn" href="/factory?post=' + jobId + '">Post</a>'
+    : '';
+  return post + '<span class="save-wrap"><button type="button" class="btn secondary save-btn" data-save="' + jobId + '" data-kind="' + kind + '" aria-haspopup="true" aria-expanded="false">' + SAVE_ICON + 'Save</button>' +
     '<span class="menu save-menu" style="display:none">' +
     '<button type="button" data-save-photos="' + jobId + '" data-kind="' + kind + '">Save to Photos</button>' +
     '<button type="button" data-save-files="' + jobId + '" data-kind="' + kind + '">Save to Files</button>' +

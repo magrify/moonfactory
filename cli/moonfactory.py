@@ -743,6 +743,37 @@ def run(args, client, ask=input, interactive=None):
                 body, description=args.description,
                 medium=args.medium, aspect_ratio=args.aspect_ratio,
                 quote=True if args.quote else None))
+    if args.command == "factory":
+        if args.factory_command == "find":
+            body = _input_body(args)
+            candidates = body.get("candidates")
+            if candidates is None and body.get("candidate"):
+                candidates = [body["candidate"]]
+            return client.call("find_content", _overlay(
+                {}, query=args.query, provider=args.provider,
+                candidates=candidates))
+        if args.factory_command == "judge":
+            body = _input_body(args)
+            return client.call("judge_content", _overlay(
+                body, verdict=args.verdict, why=args.why))
+        if args.factory_command == "corpus":
+            return client.call("list_corpus")
+        if args.factory_command == "script":
+            body = _input_body(args)
+            idea = body.get("idea") or body
+            return client.call("factory_script", {"idea": idea})
+        if args.factory_command == "plan":
+            body = _input_body(args)
+            return client.call("factory_plan", _overlay(
+                body, strategy=args.strategy))
+        if args.factory_command == "post":
+            return client.call("make_post_drafts", _overlay(
+                {}, job_id=args.job_id,
+                platforms=(args.platforms.split(",")
+                           if args.platforms else None),
+                caption=args.caption, title=args.title))
+        if args.factory_command == "queue":
+            return client.call("list_post_queue")
     raise CliError("unknown command")
 
 
@@ -1047,6 +1078,58 @@ def build_parser():
                          default=None)
     reverse.add_argument("--quote", action="store_true",
                          help="also quote each shot exactly")
+
+    factory_cmd = sub.add_parser(
+        "factory", help="the video factory: discovery, corpus, "
+                        "scripting, production plans, post drafts")
+    factories = factory_cmd.add_subparsers(
+        dest="factory_command", required=True)
+    find = factories.add_parser(
+        "find", help="score candidates against outliers and "
+                     "the corpus, charges nothing")
+    find.add_argument("--query", default=None)
+    find.add_argument("--provider", default=None)
+    find.add_argument("--input", default=None,
+                      help="JSON object with a candidates list")
+    find.add_argument("--input-file", default=None)
+    judge = factories.add_parser(
+        "judge", help="judge one candidate into the corpus")
+    judge.add_argument("--verdict", choices=("yes", "no"),
+                       required=True)
+    judge.add_argument("--why", default=None,
+                       help="one sentence why")
+    judge.add_argument("--input", default=None,
+                       help="JSON object with the candidate")
+    judge.add_argument("--input-file", default=None)
+    factories.add_parser(
+        "corpus", help="the corpus, searches, swipe file, and "
+                       "saved scripts")
+    script = factories.add_parser(
+        "script", help="an idea becomes a script in your voice")
+    script.add_argument("--input", default=None,
+                        help="JSON object holding the idea")
+    script.add_argument("--input-file", default=None)
+    plan = factories.add_parser(
+        "plan", help="plan and quote production on Moonfactory "
+                     "lanes, charges nothing")
+    plan.add_argument("--strategy",
+                      choices=("flagship", "cheapest"),
+                      default=None)
+    plan.add_argument("--input", default=None,
+                      help="JSON object holding the script")
+    plan.add_argument("--input-file", default=None)
+    post = factories.add_parser(
+        "post", help="make per-platform post drafts for a "
+                     "finished job, posts nothing")
+    post.add_argument("--job-id", required=True)
+    post.add_argument("--platforms", default=None,
+                      help="comma separated: tiktok,instagram,"
+                           "youtube,x,facebook,linkedin")
+    post.add_argument("--caption", default=None)
+    post.add_argument("--title", default=None)
+    factories.add_parser(
+        "queue", help="the post queue with statuses and "
+                      "blockers")
     return parser
 
 

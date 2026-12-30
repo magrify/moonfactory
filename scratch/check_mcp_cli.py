@@ -181,7 +181,10 @@ check({t["name"] for t in tools} == {
     "create_clip", "quote_clone", "create_clone", "get_job",
     "list_jobs", "list_workflows", "plan_workflow",
     "execute_workflow", "plan_scenes", "breakdown_reference",
-    "explainer_spec", "reverse_prompt"}, "the tool list moved")
+    "explainer_spec", "reverse_prompt",
+    "find_content", "judge_content", "list_corpus", "factory_script",
+    "factory_plan", "make_post_drafts", "list_post_queue"},
+    "the tool list moved")
 for tool in tools:
     check(tool["inputSchema"]["type"] == "object"
           and "annotations" in tool and tool["description"],
