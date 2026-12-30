@@ -42360,7 +42360,10 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # LinkedIn is gated on its own app credentials in the
     # platform secret, the same honest-gate pattern as the
     # other sign-ins: unconfigured, the start route 404s and
-    # the picker names the console step.
+    # the picker names the console step. Wave 2 (2026-12-30)
+    # adds X below: its own posting connect on the platform's
+    # X app (write scopes, PKCE, sealed per-user tokens),
+    # separate from the read-only X sign-in at /api/auth/x.
 
     def _factory_routes(state: dict) -> dict:
         return factory.routes_status(_factory_env,
@@ -42764,6 +42767,95 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return RedirectResponse(url="/factory?connected=linkedin",
                                 status_code=303)
 
+    @web.get("/api/factory/connect/x/start")
+    def factory_connect_x_start(request: Request, mf_session: str = Cookie(default="")):
+        import base64
+
+        user = require_user(request, mf_session)
+        if not _x_oauth_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "x")
+        # PKCE, as the X sign-in flow does: the verifier
+        # stays server side in the connect record; only its
+        # SHA256 challenge rides the authorize request. This
+        # connect is SEPARATE from sign-in: it asks for the
+        # write scopes (and offline.access for refresh) on
+        # Moonfactory's own X app, and its tokens are sealed
+        # per user in the factory record. Sign-in's read-only
+        # grant and routes are untouched.
+        verifier = pysecrets.token_urlsafe(48)
+        record = dict(meta[f"factory-connect:{state}"])
+        record["verifier"] = verifier
+        meta[f"factory-connect:{state}"] = record
+        challenge = base64.urlsafe_b64encode(
+            hashlib.sha256(verifier.encode()).digest()
+        ).decode().rstrip("=")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["X_CLIENT_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/x/callback",
+            "response_type": "code",
+            "scope": ("tweet.read tweet.write media.write "
+                      "users.read offline.access"),
+            "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        })
+        resp = RedirectResponse(
+            url=f"https://x.com/i/oauth2/authorize?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/x/callback")
+    def factory_connect_x_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _x_oauth_configured() or error \
+                or not code or not state:
+            return fail()
+        record = meta.get(f"factory-connect:{state}") or {}
+        verifier = record.get("verifier") or ""
+        if not verifier:
+            return fail()
+        if not _connect_take(request, state, "x", user):
+            return fail()
+        import requests
+
+        try:
+            tokens = social_post.exchange_x_code(
+                requests, os.environ["X_CLIENT_ID"],
+                os.environ["X_CLIENT_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/x/callback",
+                verifier)
+            access = tokens.get("access_token")
+            if not access:
+                return fail()
+            info = social_post.x_user(requests, access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        username = str(info.get("username") or "")
+        if not info.get("id"):
+            return fail()
+        label = f"@{username}" if username \
+            else str(info.get("name") or "")
+        fstate = _factory_load(user)
+        _factory_store_token(fstate, "x", {
+            "access_token": access,
+            "refresh_token": tokens.get("refresh_token") or "",
+            "expires_at": time.time()
+            + float(tokens.get("expires_in") or 7200),
+            "user_id": str(info.get("id") or ""),
+            "username": username,
+        }, label)
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=x",
+                                status_code=303)
+
     @web.post("/api/factory/connections/{platform}/disconnect")
     def factory_connection_disconnect(platform: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -42852,6 +42944,54 @@ document.getElementById('login').addEventListener('submit', async event => {{
             requests, token["access_token"], urn, register,
             plan, data)
 
+    def _publish_x(user: dict, state: dict, draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "x")
+        if not token:
+            raise social_post.PublishError(
+                "the stored X connection could not be "
+                "opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            if not token.get("refresh_token"):
+                raise social_post.PublishError(
+                    "the X connection expired and holds no "
+                    "refresh token; connect the account again")
+            fresh = social_post.refresh_x_token(
+                requests, os.environ["X_CLIENT_ID"],
+                os.environ["X_CLIENT_SECRET"],
+                token["refresh_token"])
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            # X rotates refresh tokens: keep the new one.
+            if fresh.get("refresh_token"):
+                token["refresh_token"] = fresh["refresh_token"]
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 7200)
+            record = (state.get("connections") or {}).get(
+                "x") or {}
+            _factory_store_token(state, "x", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        # The draft's finished file rides the chunked media
+        # upload (images and video, one path); a text-only
+        # draft posts with no media block. The per-post cost
+        # lands on the draft so the queue shows what X billed
+        # Moonfactory's developer account for the post.
+        media_ids = []
+        job_id = str(draft.get("job_id") or "")
+        if job_id:
+            kind, data, content_type = _factory_media_bytes(
+                draft)
+            media_ids = [social_post.x_media_upload(
+                requests, token["access_token"], data,
+                content_type, kind)]
+        plan = factory.x_tweet_plan(draft, media_ids)
+        draft["cost_note"] = factory.x_post_cost(draft)["note"]
+        return social_post.x_create_tweet(
+            requests, token["access_token"], plan,
+            str(token.get("username") or ""))
+
     @web.post("/api/factory/queue/{draft_id}/publish")
     def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -42881,6 +43021,8 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     elif platform == "linkedin":
                         result = _publish_linkedin(user, state,
                                                    draft)
+                    elif platform == "x":
+                        result = _publish_x(user, state, draft)
                     else:
                         raise social_post.PublishError(
                             "no live publish call is built "

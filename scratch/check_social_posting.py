@@ -1,15 +1,19 @@
-"""Checks for direct social posting, Wave 1 (2026-12-30):
-YouTube and LinkedIn connect + publish, all against stubbed
-platform HTTP. Covers the sealed per-user token storage
-(never plaintext), the token refresh, the publish blocker
-matrix, the YouTube insert payload (privacy default
-unlisted), the LinkedIn image and video payloads and upload
-flow, and the draft-time shape: an image draft to YouTube
-is refused plainly (video only, by the platform's nature)
-while the same image drafts fine to LinkedIn.
+"""Checks for direct social posting, Wave 1 (2026-12-30:
+YouTube and LinkedIn) and Wave 2 (X connect + posting with
+chunked media upload), all against stubbed platform HTTP.
+Covers the sealed per-user token storage (never
+plaintext), the token refresh, the publish blocker matrix,
+the YouTube insert payload (privacy default unlisted), the
+LinkedIn image and video payloads and upload flow, the
+draft-time shape (an image draft to YouTube is refused
+plainly while the same image drafts fine to LinkedIn), and
+for X: the tweet payload with media ids, the chunked
+INIT/APPEND/FINALIZE/STATUS flow for image and video, the
+pay-per-use cost note ($0.015, $0.20 with a link), and the
+blocker text naming the Read-and-write console step.
 
 Zero spend, zero network: every HTTP call lands on the
-recording stub below. Run:
+recording stub below, and no real X call is ever made. Run:
 python3 scratch/check_social_posting.py
 """
 import json
@@ -72,6 +76,7 @@ def env_of(**values):
 FULL_ENV = env_of(
     GOOGLE_OAUTH_CLIENT_ID="gid", GOOGLE_OAUTH_CLIENT_SECRET="gsec",
     LINKEDIN_CLIENT_ID="lid", LINKEDIN_CLIENT_SECRET="lsec",
+    X_CLIENT_ID="xid", X_CLIENT_SECRET="xsec",
     MOONFACTORY_MONID_API_KEY="hostkey")
 
 # -- sealed token storage: never plaintext -----------------------------------
@@ -316,6 +321,210 @@ built = factory.build_post_drafts(
 check(len(built["drafts"]) == 1 and not built["refused"],
       "a video drafts fine to YouTube")
 
+# -- X blocker matrix (Wave 2) ----------------------------------------------------
+
+check("X developer console" in factory.publish_blocker(
+    draft("x"), no_env),
+    "x unconfigured names the console step")
+x_blocker = factory.publish_blocker(draft("x"), configured)
+check("connect your X account first" in x_blocker
+      and "Read and write" in x_blocker,
+      "x configured, not connected: connect first, and the "
+      "blocker names the Read and write permission step")
+check(configured["platforms"]["x"]["status"] == "not_connected",
+      "x connection view reads not_connected when configured")
+check("$0.015" in configured["platforms"]["x"]["note"]
+      and "$0.20" in configured["platforms"]["x"]["note"],
+      "x platform note carries the pay-per-use prices")
+x_connected = factory.routes_status(FULL_ENV, {
+    "x": {"sealed": sealed, "account": "@maker"}})
+check(factory.publish_blocker(draft("x"), x_connected) == "",
+      "x connected: no blocker")
+check(x_connected["platforms"]["x"]["account"] == "@maker",
+      "x connection view carries the account label")
+
+# -- X cost note --------------------------------------------------------------------
+
+plain = factory.x_post_cost({"caption": "look at this"})
+check(plain["dollars"] == 0.015 and plain["with_url"] is False
+      and "$0.015" in plain["note"],
+      "a plain X post costs $0.015 and the note says so")
+linked = factory.x_post_cost({"caption": "see https://example.com/x"})
+check(linked["dollars"] == 0.20 and linked["with_url"] is True
+      and "$0.20" in linked["note"]
+      and "contains a link" in linked["note"],
+      "an X post with a link costs $0.20 and the note says why")
+built = factory.build_post_drafts(
+    media_video, ["x"], caption="plain caption", when=2)
+check(built["drafts"][0].get("cost_note", "").startswith(
+    "X charges Moonfactory"),
+    "an X draft carries its cost note from draft time")
+
+# -- X tweet payload ------------------------------------------------------------------
+
+plan = factory.x_tweet_plan({"caption": "hello world"}, [])
+check(plan == {"text": "hello world"},
+      "a text-only tweet plan carries no media block")
+plan = factory.x_tweet_plan({"caption": "with pic"}, ["111", "222"])
+check(plan["media"] == {"media_ids": ["111", "222"]},
+      "the tweet plan attaches the uploaded media ids")
+plan = factory.x_tweet_plan({"caption": "y" * 300}, [])
+check(len(plan["text"]) == 280, "tweet text caps at 280")
+
+# -- X token exchange and refresh over stub HTTP --------------------------------------
+
+def x_token_handler(method, url, kw):
+    check(url == social_post.X_TOKEN_URL, "x token url")
+    check(kw.get("auth") == ("xid", "xsec"),
+          "x token call carries the app credentials as Basic auth")
+    if kw["data"]["grant_type"] == "authorization_code":
+        check(kw["data"]["code_verifier"] == "verifier-1",
+              "the code exchange sends the PKCE verifier")
+        return Resp(200, {"access_token": "x-access",
+                          "refresh_token": "x-refresh",
+                          "expires_in": 7200})
+    check(kw["data"]["grant_type"] == "refresh_token"
+          and kw["data"]["refresh_token"] == "x-refresh",
+          "the refresh posts the refresh grant")
+    return Resp(200, {"access_token": "x-fresh",
+                      "refresh_token": "x-refresh-2",
+                      "expires_in": 7200})
+
+
+out = social_post.exchange_x_code(
+    FakeHTTP(x_token_handler), "xid", "xsec", "code-1",
+    "https://moonfactory.app/api/factory/connect/x/callback",
+    "verifier-1")
+check(out["access_token"] == "x-access"
+      and out["refresh_token"] == "x-refresh",
+      "the code exchange returns access and refresh tokens")
+out = social_post.refresh_x_token(
+    FakeHTTP(x_token_handler), "xid", "xsec", "x-refresh")
+check(out["refresh_token"] == "x-refresh-2",
+      "the refresh returns the rotated refresh token")
+
+
+def x_me_handler(method, url, kw):
+    return Resp(200, {"data": {"id": "42", "username": "maker",
+                               "name": "Maker One"}})
+
+
+me = social_post.x_user(FakeHTTP(x_me_handler), "tok")
+check(me["username"] == "maker", "x account read returns the user")
+
+# -- X chunked media upload: image and video through one path -------------------------
+
+social_post.X_MEDIA_CHUNK_BYTES = 5
+
+
+def x_upload_handler(state):
+    def handler(method, url, kw):
+        check(url == social_post.X_MEDIA_UPLOAD_URL,
+              "media calls hit the upload url")
+        if method == "GET":
+            check(kw["params"]["command"] == "STATUS",
+                  "processing polls STATUS")
+            return Resp(200, {"media_id_string": "m-1",
+                              "processing_info":
+                                  {"state": "succeeded"}})
+        command = kw["data"]["command"]
+        if command == "INIT":
+            state["category"] = kw["data"]["media_category"]
+            state["type"] = kw["data"]["media_type"]
+            state["total"] = kw["data"]["total_bytes"]
+            return Resp(202, {"media_id_string": "m-1"})
+        if command == "APPEND":
+            state.setdefault("segments", []).append(
+                (kw["data"]["segment_index"], kw["files"]["media"]))
+            return Resp(204, {})
+        if command == "FINALIZE":
+            if state.get("kind") == "video":
+                return Resp(200, {"media_id_string": "m-1",
+                                  "processing_info":
+                                      {"state": "in_progress"}})
+            return Resp(200, {"media_id_string": "m-1"})
+        raise AssertionError(f"unexpected command {command}")
+    return handler
+
+
+for kind, ctype, blob in (
+        ("image", "image/png", b"\\x89PNG-image-bytes"),
+        ("video", "video/mp4", b"\\x00\\x01video-bytes-here")):
+    state = {"kind": kind}
+    http = FakeHTTP(x_upload_handler(state))
+    media_id = social_post.x_media_upload(
+        http, "tok", blob, ctype, kind, poll_delay=0)
+    check(media_id == "m-1", f"x {kind} upload returns the media id")
+    check(state["category"] == ("tweet_video" if kind == "video"
+                                else "tweet_image"),
+          f"x {kind} INIT uses its media category")
+    check(state["type"] == ctype
+          and state["total"] == str(len(blob)),
+          f"x {kind} INIT declares type and total bytes")
+    joined = b"".join(seg for _i, seg in
+                      sorted(state["segments"],
+                             key=lambda s: int(s[0])))
+    check(joined == blob, f"x {kind} APPEND segments rebuild the file")
+    check(len(state["segments"]) > 1,
+          f"x {kind} upload really chunks")
+    if kind == "video":
+        check(any(c[0] == "GET" for c in http.calls),
+              "x video upload polls STATUS until processed")
+    else:
+        check(not any(c[0] == "GET" for c in http.calls),
+              "x image upload needs no processing poll")
+
+social_post.X_MEDIA_CHUNK_BYTES = 2_000_000
+
+
+def x_fail_handler(method, url, kw):
+    if kw.get("data", {}).get("command") == "INIT":
+        return Resp(202, {"media_id_string": "m-9"})
+    if kw.get("data", {}).get("command") == "FINALIZE":
+        return Resp(200, {"media_id_string": "m-9",
+                          "processing_info": {
+                              "state": "failed",
+                              "error": {"message": "bad media"}}})
+    return Resp(204, {})
+
+
+try:
+    social_post.x_media_upload(
+        FakeHTTP(x_fail_handler), "tok", b"zz", "video/mp4",
+        "video", poll_delay=0)
+    check(False, "failed media processing must raise")
+except social_post.PublishError as exc:
+    check("bad media" in str(exc),
+          "failed media processing names X's answer")
+
+# -- X tweet create over stub HTTP ------------------------------------------------------
+
+def x_tweet_handler(method, url, kw):
+    check(url == social_post.X_TWEETS_URL, "tweet create url")
+    check(kw["json"]["media"] == {"media_ids": ["m-1"]},
+          "the tweet carries the media ids")
+    return Resp(201, {"data": {"id": "t-555", "text": "hi"}})
+
+
+out = social_post.x_create_tweet(
+    FakeHTTP(x_tweet_handler), "tok",
+    factory.x_tweet_plan({"caption": "hi"}, ["m-1"]), "maker")
+check(out == {"id": "t-555",
+              "url": "https://x.com/maker/status/t-555"},
+      "tweet create returns the id and the post url")
+
+
+def x_refuse_handler(method, url, kw):
+    return Resp(403, {"detail": "app is read only"})
+
+
+try:
+    social_post.x_create_tweet(
+        FakeHTTP(x_refuse_handler), "tok", {"text": "hi"})
+    check(False, "a refused tweet create must raise")
+except social_post.PublishError as exc:
+    check("403" in str(exc), "a refused tweet names the answer")
+
 # -- app.py wiring pins -------------------------------------------------------------
 
 SRC = (ROOT / "platform" / "app.py").read_text()
@@ -330,11 +539,27 @@ for marker in (
         "social_post.refresh_google_token",
         '"/api/factory/connect/youtube/start"',
         '"/api/factory/connect/linkedin/start"',
-        '"connections": factory.connections_view'):
+        '"connections": factory.connections_view',
+        '"tweet.read tweet.write media.write "',
+        '"users.read offline.access"',
+        "social_post.exchange_x_code", "social_post.x_user",
+        "social_post.refresh_x_token",
+        "social_post.x_media_upload", "social_post.x_create_tweet",
+        "_publish_x", "factory.x_tweet_plan",
+        '"/api/factory/connect/x/start"',
+        '"/api/factory/connect/x/callback"',
+        '"https://x.com/i/oauth2/authorize'):
     check(marker in SRC, f"app.py carries: {marker}")
+# The X sign-in flow stays read-only and untouched.
+signin = SRC.split('"/api/auth/x/start"')[1].split(
+    '"/api/auth/x/callback"')[0]
+check('"scope": "tweet.read users.read"' in signin
+      and "tweet.write" not in signin,
+      "the X sign-in flow keeps its read-only scope")
 PAGE = factory.FACTORY_PAGE
 for marker in ("Your accounts", "renderConnections",
-               "disconnectPlatform", "Connect", "post_url"):
+               "disconnectPlatform", "Connect", "post_url",
+               "['youtube', 'linkedin', 'x']", "cost_note"):
     check(marker in PAGE, f"factory page carries: {marker}")
 for banned in ("Monid", "VideoNest", "Instagram Reels",
                "YouTube Shorts"):

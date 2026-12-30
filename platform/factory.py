@@ -94,7 +94,14 @@ Rules held here:
   2026-12-30): YouTube (the platform's own Google app, the
   youtube.upload scope on a separate connect flow from
   sign-in) and LinkedIn (member posting, gated on a LinkedIn
-  app's credentials in the platform secret). Each user
+  app's credentials in the platform secret). Wave 2 adds X:
+  a separate posting connect on Moonfactory's own X app
+  (tweet.write, media.write, offline.access; sign-in's
+  read-only flow untouched), chunked media upload so images
+  and video post through the same path, and X's pay-per-use
+  price ($0.015 a post, $0.20 with a link, billed to
+  Moonfactory's X developer account) named in the platform
+  note and on each draft. Each user
   connects their own account; tokens are stored encrypted
   per user in the factory record, never in plaintext. A
   publish attempt on a platform whose connection step is
@@ -630,9 +637,21 @@ POST_PLATFORMS = {
         "label": "X", "logo": "x",
         "caption_max": 280, "title_max": 0,
         "route": "direct", "media_kinds": ("video", "image"),
-        "connect": None,
+        "connect": "x",
         "note": "One post, 280 characters; longer text needs a "
-                "thread, which a draft here will not fake.",
+                "thread, which a draft here will not fake. "
+                "Video and images both post here. X itself "
+                "bills Moonfactory's X developer account for "
+                "each post: $0.015 per post, and $0.20 when "
+                "the post contains a link. That is X's own "
+                "pay-per-use charge, named here instead of "
+                "hidden.",
+        "connect_blocker": "connect your X account first. "
+                "X only accepts the connection once "
+                "Moonfactory's X app is set to Read and write "
+                "in the X developer console; until that "
+                "console step lands, X refuses the connect "
+                "at its own side.",
     },
     "facebook": {
         "label": "Facebook", "logo": "facebook",
@@ -749,6 +768,12 @@ def build_post_drafts(media: dict, platforms: list,
             "route": spec["route"],
             "created_at": when,
         })
+        if platform == "x":
+            # X bills per post (pay-per-use): the draft
+            # carries its own cost note from the start, so
+            # the price is visible before anyone publishes.
+            drafts[-1]["cost_note"] = x_post_cost(
+                drafts[-1])["note"]
     return {"drafts": drafts, "refused": refused}
 
 
@@ -768,7 +793,10 @@ def providers_status(env) -> list:
 
 # -- direct posting: connections, tokens, publish plans ---------------------
 #
-# Wave 1 (2026-12-30): YouTube and LinkedIn. A platform is
+# Wave 1 (2026-12-30): YouTube and LinkedIn. Wave 2 adds X
+# on Moonfactory's own X app credentials (the same app the
+# read-only sign-in uses; the posting connect is separate
+# and asks for the write scopes). A platform is
 # "configured" when Moonfactory's own developer app for it
 # exists (YouTube rides the platform's Google app, LinkedIn
 # needs its own app's credentials in the platform secret),
@@ -786,6 +814,7 @@ PLATFORM_ENV = {
     "youtube": ("GOOGLE_OAUTH_CLIENT_ID",
                 "GOOGLE_OAUTH_CLIENT_SECRET"),
     "linkedin": ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
+    "x": ("X_CLIENT_ID", "X_CLIENT_SECRET"),
 }
 
 # The console step a not-configured platform names instead
@@ -803,6 +832,12 @@ PLATFORM_SETUP_STEPS = {
                  "to Moonfactory's platform secret. That is a "
                  "Moonfactory console step, named here instead "
                  "of faked."),
+    "x": ("X posting is not switched on yet: Moonfactory's "
+          "X app credentials are missing from the platform "
+          "secret, and the app itself still needs to be set "
+          "to Read and write in the X developer console. "
+          "Those are Moonfactory console steps, named here "
+          "instead of faked."),
 }
 
 TOKEN_PURPOSE = "factory-social-tokens"
@@ -852,7 +887,8 @@ def connection_view(platform: str, env, record) -> dict:
         view["blocker"] = PLATFORM_SETUP_STEPS[platform]
     else:
         view["status"] = "not_connected"
-        view["blocker"] = f"connect your {label} account first"
+        view["blocker"] = spec.get("connect_blocker") or (
+            f"connect your {label} account first")
     return view
 
 
@@ -916,6 +952,10 @@ def publish_blocker(draft: dict, routes: dict) -> str:
     if view["status"] == "not_configured":
         return PLATFORM_SETUP_STEPS[platform]
     if view["status"] == "not_connected":
+        if spec.get("connect_blocker"):
+            return (spec["connect_blocker"] + ": use the "
+                    f"Connect button by {label} in Your "
+                    f"accounts on this page, then publish")
         return (f"connect your {label} account first: use "
                 f"the Connect button by {label} in Your "
                 f"accounts on this page, then publish")
@@ -1055,6 +1095,54 @@ def linkedin_post_plan(draft: dict, media: dict, author_urn: str,
             "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC",
         },
     }
+
+
+# -- X publish payload and cost ---------------------------------------------
+#
+# X's API is pay-per-use (since February 2026): X bills
+# Moonfactory's X developer account per post created, more
+# when the post carries a link. The figures live here so
+# the picker note, the draft cost note, and the checks all
+# read the same numbers.
+
+X_POST_COST = 0.015
+X_POST_COST_WITH_URL = 0.20
+
+
+def x_caption_has_url(caption: str) -> bool:
+    return bool(re.search(r"https?://|www\.", str(caption or "")))
+
+
+def x_post_cost(draft: dict) -> dict:
+    """What one X post of this draft costs Moonfactory's X
+    developer account, in dollars, with the plain note the
+    user sees. A link in the caption puts the post on X's
+    higher per-post price."""
+    linked = x_caption_has_url((draft or {}).get("caption")
+                                or "")
+    dollars = X_POST_COST_WITH_URL if linked else X_POST_COST
+    shown = "0.20" if linked else "0.015"
+    return {
+        "dollars": dollars,
+        "with_url": linked,
+        "note": (f"X charges Moonfactory's developer account "
+                 f"${shown} for this post"
+                 + (" because it contains a link." if linked
+                    else ".")),
+    }
+
+
+def x_tweet_plan(draft: dict, media_ids: list = None) -> dict:
+    """The create-tweet body for one approved draft: the
+    caption as the text (280 characters, the platform's own
+    limit, enforced at draft time) and the uploaded media
+    ids attached when the draft carries a file. Images and
+    video ride the same media block."""
+    plan = {"text": str((draft or {}).get("caption") or "")[:280]}
+    ids = [str(m) for m in (media_ids or []) if m]
+    if ids:
+        plan["media"] = {"media_ids": ids}
+    return plan
 
 
 # -- the /factory page -------------------------------------------------------
@@ -1235,7 +1323,7 @@ async function load() {
 }
 function renderConnections() {
   const conns = STATE.connections || {};
-  $('connections').innerHTML = ['youtube', 'linkedin'].map(k => {
+  $('connections').innerHTML = ['youtube', 'linkedin', 'x'].map(k => {
     const c = conns[k] || {};
     const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
     if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +
@@ -1258,6 +1346,7 @@ function renderQueue() {
     (d.title ? '<br>' + esc(d.title) : '') + '<br>' + esc(d.caption) +
     ((d.problems||[]).length ? '<br><span class="err">' + esc(d.problems.join('; ')) + '</span>' : '') +
     (d.blocker ? '<br><span class="err">' + esc(d.blocker) + '</span>' : '') +
+    (d.cost_note ? '<br><span class="muted">' + esc(d.cost_note) + '</span>' : '') +
     (d.post_url ? '<br><a href="' + esc(d.post_url) + '" target="_blank" rel="noopener" style="color:#b7aaff">Posted: ' + esc(d.post_url) + '</a>' : '') +
     '<br><button class="secondary" onclick="approveDraft(\\'' + d.id + '\\')">Approve</button> ' +
     '<button onclick="publishDraft(\\'' + d.id + '\\')">Publish</button></div>').join('')
