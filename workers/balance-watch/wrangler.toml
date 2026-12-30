@@ -1,0 +1,24 @@
+# Moonfactory provider balance watch.
+# Polls the checkable provider balances every thirty
+# minutes and emails help@moonfactory.app once each time a
+# balance drops to its alert level. See src/index.js and
+# README.md. Deployed to the Magrify Cloudflare account;
+# provider keys live only as Worker secrets, never here.
+
+name = "moonfactory-balance-watch"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/30 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "moonfactory-balance-watch"
+database_id = "abb5249c-c344-49f8-a0da-f2bca945d30b"
+
+[[send_email]]
+name = "EMAIL"
+allowed_destination_addresses = ["help@moonfactory.app"]
+allowed_sender_addresses = ["noreply@moonfactory.app"]
