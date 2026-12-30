@@ -95,7 +95,8 @@ the license texts ship alongside the fonts in the upstream repo
 
 The Post picker's platform marks in
 platform/cinematic/logos (tiktok.svg, instagram.svg,
-youtube.svg, x.svg, facebook.svg, threads.svg) are from
+youtube.svg, x.svg, facebook.svg, threads.svg,
+pinterest.svg) are from
 Simple Icons (https://simpleicons.org), released under
 CC0 1.0, each filled with the platform's own brand color
 (white for the marks whose brand color is black, matching

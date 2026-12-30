@@ -42367,7 +42367,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
     # Wave 3 adds the Meta bundle further down: Instagram
     # and Facebook on one Meta app's credentials, Threads
     # on the Threads app credentials inside that app, all
-    # gated the same honest way.
+    # gated the same honest way. Wave 4 adds Pinterest
+    # below that on Moonfactory's own Pinterest app
+    # credentials (API v5), gated the same way.
 
     def _factory_routes(state: dict) -> dict:
         return factory.routes_status(_factory_env,
@@ -42438,6 +42440,17 @@ document.getElementById('login').addEventListener('submit', async event => {{
         # gates on those.
         return bool(os.environ.get("THREADS_APP_ID")
                     and os.environ.get("THREADS_APP_SECRET"))
+
+    def _pinterest_configured() -> bool:
+        # Wave 4: the Pinterest flow gates on Moonfactory's
+        # own Pinterest app id and secret (API v5), the
+        # same honest-gate pattern as LinkedIn: unconfigured,
+        # the start route 404s and the picker names the
+        # steps (create the Pinterest app, Trial access
+        # first, Standard access review before real users
+        # can post at volume).
+        return bool(os.environ.get("PINTEREST_APP_ID")
+                    and os.environ.get("PINTEREST_APP_SECRET"))
 
     def factory_discover_core(user: dict, body: dict) -> dict:
         state = _factory_load(user)
@@ -43140,6 +43153,107 @@ document.getElementById('login').addEventListener('submit', async event => {{
         return RedirectResponse(url="/factory?connected=threads",
                                 status_code=303)
 
+    # -- Pinterest connect flow (Wave 4, 2026-12-30) -------
+    # Its own flow on Moonfactory's Pinterest app (API v5),
+    # SEPARATE from sign-in: the token endpoint takes the
+    # app id and secret as HTTP Basic, and a Pin needs a
+    # board, so the callback also reads the user's boards
+    # and keeps the first one (plus the list) inside the
+    # sealed record. An account with no board gets the
+    # plain refusal record instead of a token, the same
+    # pattern as Facebook's no-Page refusal. Unconfigured,
+    # the start route 404s and the picker names the
+    # Moonfactory steps (create the Pinterest app, Trial
+    # access first, Standard access review).
+
+    @web.get("/api/factory/connect/pinterest/start")
+    def factory_connect_pinterest_start(request: Request, mf_session: str = Cookie(default="")):
+        user = require_user(request, mf_session)
+        if not _pinterest_configured():
+            raise HTTPException(status_code=404, detail="not found")
+        state, bind = _connect_begin(user, "pinterest")
+        query = urllib.parse.urlencode({
+            "client_id": os.environ["PINTEREST_APP_ID"],
+            "redirect_uri": f"{base_url(request)}/api/factory/connect/pinterest/callback",
+            "response_type": "code",
+            "scope": factory.PINTEREST_SCOPES,
+            "state": state,
+        })
+        resp = RedirectResponse(
+            url=f"https://www.pinterest.com/oauth/?{query}",
+            status_code=303)
+        resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
+                        httponly=True, samesite="lax", secure=True,
+                        path="/api/factory/connect")
+        return resp
+
+    @web.get("/api/factory/connect/pinterest/callback")
+    def factory_connect_pinterest_callback(request: Request, code: str = "", state: str = "", error: str = "", mf_session: str = Cookie(default="")):
+        def fail():
+            return RedirectResponse(url="/factory?connect=error",
+                                    status_code=303)
+
+        user = current_user(request, mf_session)
+        if not user or not _pinterest_configured() or error \
+                or not code or not state:
+            return fail()
+        if not _connect_take(request, state, "pinterest", user):
+            return fail()
+        import requests
+
+        try:
+            tokens = social_post.exchange_pinterest_code(
+                requests, os.environ["PINTEREST_APP_ID"],
+                os.environ["PINTEREST_APP_SECRET"], code,
+                f"{base_url(request)}/api/factory/connect/pinterest/callback")
+            access = tokens.get("access_token")
+            if not access:
+                return fail()
+            profile = social_post.pinterest_user(requests,
+                                                 access)
+            boards = social_post.pinterest_boards(requests,
+                                                  access)
+        except Exception:  # noqa: BLE001
+            return fail()
+        username = str(profile.get("username") or "")
+        fstate = _factory_load(user)
+        if not boards:
+            # A Pin needs a board; an account with none has
+            # nowhere for a Pin to land, and the record says
+            # so plainly instead of storing a connection
+            # that can never publish.
+            fstate.setdefault("connections", {})["pinterest"] = {
+                "account": username,
+                "connected_at": time.time(),
+                "problem": ("the connected Pinterest account "
+                            "has no board. A Pin needs a "
+                            "board to land on, so create a "
+                            "board in Pinterest first, then "
+                            "connect again."),
+            }
+            _factory_save(user, fstate)
+            return RedirectResponse(
+                url="/factory?connect=pinterest-noboard",
+                status_code=303)
+        keep = [{"id": str(b.get("id") or ""),
+                 "name": str(b.get("name") or "")}
+                for b in boards if b.get("id")]
+        if not keep:
+            return fail()
+        _factory_store_token(fstate, "pinterest", {
+            "access_token": access,
+            "refresh_token": tokens.get("refresh_token") or "",
+            "expires_at": time.time()
+            + float(tokens.get("expires_in") or 2592000),
+            "username": username,
+            "board_id": keep[0]["id"],
+            "board_name": keep[0]["name"],
+            "boards": keep,
+        }, username)
+        _factory_save(user, fstate)
+        return RedirectResponse(url="/factory?connected=pinterest",
+                                status_code=303)
+
     @web.post("/api/factory/connections/{platform}/disconnect")
     def factory_connection_disconnect(platform: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -43406,6 +43520,107 @@ document.getElementById('login').addEventListener('submit', async event => {{
             requests, token["access_token"],
             str(token["user_id"]), plan)
 
+    def _factory_cover_url(draft: dict) -> str:
+        """A public link for a video draft's cover image:
+        a video Pin needs one, and Moonfactory saves a
+        finished item's cover as the item's PNG beside the
+        video file. The link is a signed URL on the R2
+        media store, good for six hours, the same shape as
+        _factory_media_url. No saved cover (or no store
+        mirror) is a plain refusal, never a fake post."""
+        job_id = str(draft.get("job_id") or "")
+        path = FILES_DIR / f"{job_id}.png"
+        if not job_id or not path.is_file():
+            raise social_post.PublishError(
+                "a video Pin needs a cover image, and this "
+                "item has no cover image saved in "
+                "Moonfactory, so there is nothing to use "
+                "as its cover yet")
+        key = _r2_mirror(path)
+        url = _r2_presign_get(
+            key, 6 * 3600,
+            content_type="image/png") if key else None
+        if not url:
+            raise social_post.PublishError(
+                "this item's cover image has no public "
+                "link yet: Pinterest fetches the cover by "
+                "link, and the cover is not in the public "
+                "media store")
+        return url
+
+    def _publish_pinterest(user: dict, state: dict,
+                           draft: dict) -> dict:
+        import requests
+
+        token = _factory_token(state, "pinterest")
+        if not token:
+            raise social_post.PublishError(
+                "the stored Pinterest connection could not "
+                "be opened; connect the account again")
+        if token.get("expires_at", 0) < time.time():
+            if not token.get("refresh_token"):
+                raise social_post.PublishError(
+                    "the Pinterest connection expired and "
+                    "holds no refresh token; connect the "
+                    "account again")
+            fresh = social_post.refresh_pinterest_token(
+                requests, os.environ["PINTEREST_APP_ID"],
+                os.environ["PINTEREST_APP_SECRET"],
+                token["refresh_token"])
+            token["access_token"] = fresh.get("access_token") \
+                or token.get("access_token")
+            if fresh.get("refresh_token"):
+                token["refresh_token"] = fresh["refresh_token"]
+            token["expires_at"] = time.time() + float(
+                fresh.get("expires_in") or 2592000)
+            record = (state.get("connections") or {}).get(
+                "pinterest") or {}
+            _factory_store_token(state, "pinterest", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+        board_id = str(token.get("board_id") or "")
+        if not board_id:
+            # The record holds no board (an older connect,
+            # or the stored first board went away): read
+            # the boards again at publish time, and name
+            # the missing board plainly when there is none.
+            boards = social_post.pinterest_boards(
+                requests, token["access_token"])
+            keep = [{"id": str(b.get("id") or ""),
+                     "name": str(b.get("name") or "")}
+                    for b in boards if b.get("id")]
+            if not keep:
+                raise social_post.PublishError(
+                    "the connected Pinterest account has "
+                    "no board; a Pin needs a board to land "
+                    "on. Create a board in Pinterest, then "
+                    "publish again")
+            token["board_id"] = keep[0]["id"]
+            token["board_name"] = keep[0]["name"]
+            token["boards"] = keep
+            record = (state.get("connections") or {}).get(
+                "pinterest") or {}
+            _factory_store_token(state, "pinterest", token,
+                                 record.get("account") or "")
+            _factory_save(user, state)
+            board_id = keep[0]["id"]
+        media = draft.get("media") or {}
+        kind = str(media.get("kind") or "video")
+        if kind == "image":
+            url = _factory_media_url(draft)
+            plan = factory.pinterest_pin_plan(
+                draft, media, board_id,
+                factory.pinterest_image_source(url))
+            return social_post.pinterest_create_pin(
+                requests, token["access_token"], plan)
+        _kind, data, _ctype = _factory_media_bytes(draft)
+        cover_url = _factory_cover_url(draft)
+        plan = factory.pinterest_pin_plan(draft, media,
+                                          board_id)
+        return social_post.pinterest_publish_video(
+            requests, token["access_token"], plan, data,
+            cover_url)
+
     @web.post("/api/factory/queue/{draft_id}/publish")
     def factory_queue_publish(draft_id: str, request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
@@ -43423,7 +43638,7 @@ document.getElementById('login').addEventListener('submit', async event => {{
                 # Connected: the real platform call runs now
                 # (every platform whose connect flow exists:
                 # YouTube, LinkedIn, X, Instagram, Facebook,
-                # Threads). The
+                # Threads, Pinterest). The
                 # platform's post id and URL land on the
                 # draft; a refusal names the platform's own
                 # answer on the draft instead of pretending.
@@ -43446,6 +43661,9 @@ document.getElementById('login').addEventListener('submit', async event => {{
                             user, state, draft)
                     elif platform == "threads":
                         result = _publish_threads(
+                            user, state, draft)
+                    elif platform == "pinterest":
+                        result = _publish_pinterest(
                             user, state, draft)
                     else:
                         raise social_post.PublishError(

@@ -1,8 +1,9 @@
 """Direct social posting clients (Wave 1, 2026-12-30:
 YouTube uploads and LinkedIn member posts; Wave 2 adds X
 posts with chunked media upload; Wave 3 adds the Meta
-bundle: Instagram, Facebook Pages, and Threads), the
-live HTTP half of the video factory's distribution.
+bundle: Instagram, Facebook Pages, and Threads; Wave 4
+adds Pinterest Pins on the Pinterest API v5), the live
+HTTP half of the video factory's distribution.
 
 factory.py shapes the status, the blockers, and the exact
 payloads; this module performs the calls. It takes an
@@ -741,3 +742,156 @@ def x_create_tweet(http, access_token: str, plan: dict,
     else:
         url = f"https://x.com/i/web/status/{tweet_id}"
     return {"id": tweet_id, "url": url}
+
+
+# -- Pinterest (Wave 4) -------------------------------------------------------
+#
+# The Pinterest API v5 on Moonfactory's own Pinterest app
+# (app id + secret, HTTP Basic on the token endpoint).
+# A Pin needs a board: the connect flow reads the user's
+# boards and the publish flow posts to the first one. An
+# image Pin names the file's public link and Pinterest
+# fetches it. A video Pin rides the media flow instead:
+# register the upload, POST the bytes to the returned
+# upload URL with its upload parameters, poll the media
+# until it reads succeeded, then create the Pin naming
+# the media id and a cover image link (Pinterest requires
+# a cover for every video Pin). The app starts on Trial
+# access, where posting works only for the app owner's
+# own linked account; Standard access is Pinterest's
+# review, an outside step. Every call here is free.
+
+PINTEREST_TOKEN_URL = ("https://api.pinterest.com/v5/"
+                       "oauth/token")
+PINTEREST_API = "https://api.pinterest.com/v5"
+
+
+def exchange_pinterest_code(http, app_id: str,
+                            app_secret: str, code: str,
+                            redirect_uri: str) -> dict:
+    """The Pinterest connect flow's code exchange (HTTP
+    Basic on the app id and secret)."""
+    resp = http.post(PINTEREST_TOKEN_URL, data={
+        "grant_type": "authorization_code",
+        "code": code,
+        "redirect_uri": redirect_uri,
+    }, auth=(app_id, app_secret), timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Pinterest token exchange", resp)
+    return resp.json()
+
+
+def refresh_pinterest_token(http, app_id: str,
+                            app_secret: str,
+                            refresh_token: str) -> dict:
+    """Trade a stored Pinterest refresh token for a fresh
+    access token (the response carries the new refresh
+    token as well)."""
+    resp = http.post(PINTEREST_TOKEN_URL, data={
+        "grant_type": "refresh_token",
+        "refresh_token": refresh_token,
+    }, auth=(app_id, app_secret), timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Pinterest token refresh", resp)
+    return resp.json()
+
+
+def pinterest_user(http, access_token: str) -> dict:
+    """The connected Pinterest account (username and
+    account type), for the sealed record and the account
+    label."""
+    resp = http.get(f"{PINTEREST_API}/user_account", headers={
+        "Authorization": f"Bearer {access_token}"}, timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Pinterest account read", resp)
+    return resp.json()
+
+
+def pinterest_boards(http, access_token: str) -> list:
+    """The connected account's boards (id and name each):
+    a Pin needs a board, so connect and publish both read
+    this list."""
+    resp = http.get(f"{PINTEREST_API}/boards", params={
+        "page_size": 50,
+    }, headers={"Authorization": f"Bearer {access_token}"},
+        timeout=30)
+    if resp.status_code != 200:
+        raise _fail("Pinterest board list", resp)
+    return (resp.json() or {}).get("items") or []
+
+
+def pinterest_create_pin(http, access_token: str,
+                         plan: dict) -> dict:
+    """Create one Pin from factory.pinterest_pin_plan.
+    Returns {"id", "url"} for the stored draft."""
+    resp = http.post(f"{PINTEREST_API}/pins", headers={
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json",
+    }, json=plan, timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Pinterest Pin create", resp)
+    pin_id = str((resp.json() or {}).get("id") or "")
+    if not pin_id:
+        raise PublishError("Pinterest Pin create answered "
+                           "without a Pin id")
+    return {"id": pin_id,
+            "url": f"https://www.pinterest.com/pin/{pin_id}/"}
+
+
+def pinterest_publish_video(http, access_token: str,
+                            plan: dict, media_bytes: bytes,
+                            cover_url: str,
+                            poll_delay: float = 2.0,
+                            max_polls: int = 30) -> dict:
+    """Publish one video Pin: register the media upload,
+    POST the bytes to the upload URL with its parameters,
+    poll the media until Pinterest reads it succeeded,
+    then create the Pin with the video media source (the
+    media id plus the cover image link Pinterest
+    requires). ``plan`` is factory.pinterest_pin_plan
+    without a media source; it is filled in here. Returns
+    {"id", "url"}."""
+    import factory as _factory
+
+    headers = {"Authorization": f"Bearer {access_token}",
+               "Content-Type": "application/json"}
+    resp = http.post(f"{PINTEREST_API}/media",
+                     headers=headers,
+                     json={"media_type": "video"}, timeout=60)
+    if resp.status_code not in (200, 201):
+        raise _fail("Pinterest media register", resp)
+    body = resp.json() or {}
+    media_id = str(body.get("media_id") or "")
+    upload_url = str(body.get("upload_url") or "")
+    upload_params = body.get("upload_parameters") or {}
+    if not media_id or not upload_url:
+        raise PublishError("Pinterest media register "
+                           "answered without a media id or "
+                           "upload URL")
+    up = http.post(upload_url, data=dict(upload_params),
+                   files={"file": media_bytes}, timeout=900)
+    if up.status_code not in (200, 201, 204):
+        raise _fail("Pinterest media upload", up)
+    polls = 0
+    while True:
+        got = http.get(f"{PINTEREST_API}/media/{media_id}",
+                       headers=headers, timeout=30)
+        if got.status_code != 200:
+            raise _fail("Pinterest media status", got)
+        status = str((got.json() or {}).get("status") or "")
+        if status == "succeeded":
+            break
+        if status == "failed":
+            raise PublishError(
+                "Pinterest media processing failed: "
+                + json.dumps(got.json())[:300])
+        polls += 1
+        if polls > max_polls:
+            raise PublishError(
+                "Pinterest media did not finish in time")
+        if poll_delay:
+            time.sleep(poll_delay)
+    plan = dict(plan)
+    plan["media_source"] = _factory.pinterest_video_source(
+        media_id, cover_url)
+    return pinterest_create_pin(http, access_token, plan)

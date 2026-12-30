@@ -1,9 +1,13 @@
 """Checks for direct social posting, Wave 1 (2026-12-30:
 YouTube and LinkedIn), Wave 2 (X connect + posting with
-chunked media upload), and Wave 3 (the Meta bundle:
+chunked media upload), Wave 3 (the Meta bundle:
 Instagram via Instagram Login, Facebook Pages via
-Facebook Login, Threads on its own app credentials), all
-against stubbed platform HTTP.
+Facebook Login, Threads on its own app credentials), and
+Wave 4 (Pinterest Pins on the API v5: OAuth connect with
+Basic-auth token exchange, boards read at connect, image
+Pins by public link, video Pins through the media upload
+flow with a required cover image), all against stubbed
+platform HTTP.
 Covers the sealed per-user token storage (never
 plaintext), the token refresh, the publish blocker matrix,
 the YouTube insert payload (privacy default unlisted), the
@@ -82,6 +86,7 @@ FULL_ENV = env_of(
     X_CLIENT_ID="xid", X_CLIENT_SECRET="xsec",
     META_APP_ID="maid", META_APP_SECRET="masec",
     THREADS_APP_ID="thid", THREADS_APP_SECRET="thsec",
+    PINTEREST_APP_ID="paid", PINTEREST_APP_SECRET="pasec",
     MOONFACTORY_MONID_API_KEY="hostkey")
 
 # -- sealed token storage: never plaintext -----------------------------------
@@ -906,6 +911,232 @@ except social_post.PublishError as exc:
           "an expired threads token names the platform answer, "
           "so the caller can prompt the reconnect")
 
+# -- Pinterest blocker matrix (Wave 4) ----------------------------------------------
+
+check("Pinterest app" in factory.publish_blocker(
+    draft("pinterest"), no_env),
+    "pinterest unconfigured names the Pinterest app step")
+check("Trial" in factory.publish_blocker(
+    draft("pinterest"), no_env),
+    "pinterest unconfigured names Trial then Standard access")
+check("connect your Pinterest account first" in
+      factory.publish_blocker(draft("pinterest"), configured),
+      "pinterest configured, not connected: connect first")
+check(configured["platforms"]["pinterest"]["status"]
+      == "not_connected",
+      "pinterest view reads not_connected when configured")
+
+pin_payload = {"access_token": "pin-secret-access",
+               "refresh_token": "pin-secret-refresh",
+               "expires_at": 9999999999.0,
+               "username": "maker",
+               "board_id": "bd-1", "board_name": "Made things",
+               "boards": [{"id": "bd-1",
+                           "name": "Made things"}]}
+pin_sealed = factory.seal_token("session-secret-1",
+                                pin_payload)
+check("pin-secret-access" not in pin_sealed
+      and "pin-secret-refresh" not in pin_sealed,
+      "sealed Pinterest record carries no plaintext token")
+check(factory.open_token("session-secret-1", pin_sealed)
+      == pin_payload, "sealed Pinterest record opens whole")
+pin_connected = factory.routes_status(FULL_ENV, {
+    "pinterest": {"sealed": pin_sealed, "account": "maker"}})
+check(factory.publish_blocker(draft("pinterest"),
+                              pin_connected) == "",
+      "pinterest connected: no blocker")
+
+# An account with no board is refused at connect time: the
+# record carries the reason, not a token, and the note
+# names the board rule and the Trial access reality.
+pin_noboard = factory.routes_status(FULL_ENV, {
+    "pinterest": {"account": "maker", "problem":
+                  "the connected Pinterest account has no "
+                  "board. A Pin needs a board to land on"}})
+check(pin_noboard["platforms"]["pinterest"]["status"]
+      == "refused"
+      and pin_noboard["platforms"]["pinterest"]["connected"]
+      is False,
+      "a Pinterest account with no board reads refused, "
+      "not connected")
+check("no board" in factory.publish_blocker(
+    draft("pinterest"), pin_noboard),
+    "a Pinterest account with no board names that at publish")
+check("board" in configured["platforms"]["pinterest"]["note"]
+      and "Trial" in configured["platforms"]["pinterest"]
+      ["note"],
+      "pinterest note names the board rule and Trial access")
+check(factory.PINTEREST_SCOPES
+      == "user_accounts:read,boards:read,boards:write,"
+         "pins:read,pins:write",
+      "pinterest scopes are the v5 profile, boards, and "
+      "pins set")
+
+# -- Pinterest payload plans -----------------------------------------------------------
+
+img_plan = factory.pinterest_pin_plan(
+    {"caption": "look at this", "title": "Look"},
+    {"kind": "image"}, "bd-1",
+    factory.pinterest_image_source(
+        "https://cdn.example/i.png"))
+check(img_plan == {"board_id": "bd-1",
+                   "description": "look at this",
+                   "title": "Look",
+                   "media_source": {
+                       "source_type": "image_url",
+                       "url": "https://cdn.example/i.png"}},
+      "pinterest image Pin plan shape")
+vid_plan = factory.pinterest_pin_plan(
+    {"caption": "watch this"}, {"kind": "video"}, "bd-1")
+check(vid_plan == {"board_id": "bd-1",
+                   "description": "watch this",
+                   "title": "watch this"},
+      "pinterest video Pin plan starts without a media "
+      "source and takes its title from the caption")
+check(factory.pinterest_video_source(
+    "med-1", "https://cdn.example/cover.png")
+    == {"source_type": "video_id", "media_id": "med-1",
+        "cover_image_url": "https://cdn.example/cover.png"},
+    "pinterest video source carries the media id and the "
+    "required cover image")
+
+# -- Pinterest token exchange and reads over stub HTTP --------------------------------
+
+def pin_token_handler(method, url, kw):
+    if url == social_post.PINTEREST_TOKEN_URL:
+        check(kw["auth"] == ("paid", "pasec"),
+              "pinterest token exchange uses HTTP Basic on "
+              "the app id and secret")
+        if kw["data"].get("grant_type") == "refresh_token":
+            check(kw["data"]["refresh_token"]
+                  == "pin-secret-refresh",
+                  "pinterest refresh sends the refresh token")
+            return Resp(200, {"access_token": "pin-fresh",
+                              "refresh_token": "pin-fresh-r",
+                              "expires_in": 2592000})
+        check(kw["data"]["grant_type"]
+              == "authorization_code"
+              and kw["data"]["code"] == "code-9",
+              "pinterest code exchange posts the code")
+        return Resp(200, {"access_token": "pin-access",
+                          "refresh_token": "pin-refresh",
+                          "expires_in": 2592000})
+    if url == f"{social_post.PINTEREST_API}/user_account":
+        check(kw["headers"]["Authorization"]
+              == "Bearer pin-access",
+              "pinterest account read carries the token")
+        return Resp(200, {"username": "maker",
+                          "account_type": "business"})
+    if url == f"{social_post.PINTEREST_API}/boards":
+        return Resp(200, {"items": [
+            {"id": "bd-1", "name": "Made things"},
+            {"id": "bd-2", "name": "Ideas"}]})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+http = FakeHTTP(pin_token_handler)
+tokens = social_post.exchange_pinterest_code(
+    http, "paid", "pasec", "code-9",
+    "https://moonfactory.app/api/factory/connect/pinterest/callback")
+prof = social_post.pinterest_user(http,
+                                  tokens["access_token"])
+boards = social_post.pinterest_boards(http,
+                                     tokens["access_token"])
+check(prof["username"] == "maker"
+      and boards[0]["id"] == "bd-1"
+      and len(boards) == 2,
+      "pinterest connect exchanges, reads the account, and "
+      "reads the boards")
+fresh = social_post.refresh_pinterest_token(
+    http, "paid", "pasec", "pin-secret-refresh")
+check(fresh["access_token"] == "pin-fresh",
+      "pinterest refresh returns the fresh token")
+
+# -- Pinterest publish flows over stub HTTP ----------------------------------------------
+
+def pin_img_handler(method, url, kw):
+    if url == f"{social_post.PINTEREST_API}/pins":
+        check(kw["json"]["media_source"]
+              == {"source_type": "image_url",
+                  "url": "https://cdn.example/i.png"},
+              "image Pin carries the image_url media source")
+        check(kw["json"]["board_id"] == "bd-1",
+              "image Pin carries the board")
+        return Resp(201, {"id": "pin-1"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+out = social_post.pinterest_create_pin(
+    FakeHTTP(pin_img_handler), "tok", img_plan)
+check(out == {"id": "pin-1",
+              "url": "https://www.pinterest.com/pin/pin-1/"},
+      "image Pin create returns the id and the Pin url")
+
+
+def pin_vid_handler(method, url, kw):
+    if url == f"{social_post.PINTEREST_API}/media":
+        check(kw["json"] == {"media_type": "video"},
+              "video Pin registers a video media upload")
+        return Resp(201, {"media_id": "med-1",
+                          "upload_url":
+                              "https://uploads.example/med-1",
+                          "upload_parameters": {
+                              "key": "videos/med-1.mp4",
+                              "x-amz-signature": "sig"}})
+    if url == "https://uploads.example/med-1":
+        check(kw["files"]["file"] == b"vid-bytes",
+              "video media upload sends the bytes as the "
+              "file field")
+        check(kw["data"]["key"] == "videos/med-1.mp4",
+              "video media upload carries the register "
+              "parameters")
+        return Resp(204, {})
+    if url == f"{social_post.PINTEREST_API}/media/med-1":
+        return Resp(200, {"status": "succeeded"})
+    if url == f"{social_post.PINTEREST_API}/pins":
+        src = kw["json"]["media_source"]
+        check(src == {"source_type": "video_id",
+                      "media_id": "med-1",
+                      "cover_image_url":
+                          "https://cdn.example/cover.png"},
+              "video Pin names the media id and the cover "
+              "image")
+        return Resp(201, {"id": "pin-2"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+out = social_post.pinterest_publish_video(
+    FakeHTTP(pin_vid_handler), "tok", vid_plan, b"vid-bytes",
+    "https://cdn.example/cover.png", poll_delay=0)
+check(out == {"id": "pin-2",
+              "url": "https://www.pinterest.com/pin/pin-2/"},
+      "video Pin publishes through the media flow")
+
+
+def pin_vid_fail_handler(method, url, kw):
+    if url == f"{social_post.PINTEREST_API}/media":
+        return Resp(201, {"media_id": "med-9",
+                          "upload_url":
+                              "https://uploads.example/med-9",
+                          "upload_parameters": {}})
+    if url == "https://uploads.example/med-9":
+        return Resp(204, {})
+    if url == f"{social_post.PINTEREST_API}/media/med-9":
+        return Resp(200, {"status": "failed"})
+    raise AssertionError(f"unexpected call {method} {url}")
+
+
+try:
+    social_post.pinterest_publish_video(
+        FakeHTTP(pin_vid_fail_handler), "tok", vid_plan,
+        b"vid-bytes", "https://cdn.example/cover.png",
+        poll_delay=0)
+    check(False, "failed media processing must raise")
+except social_post.PublishError as exc:
+    check("processing failed" in str(exc),
+          "failed Pinterest media processing names the "
+          "platform answer")
+
 # -- app.py wiring pins -------------------------------------------------------------
 
 SRC = (ROOT / "platform" / "app.py").read_text()
@@ -961,8 +1192,27 @@ for marker in (
         '"/api/factory/connect/threads/callback"',
         '"https://www.instagram.com/oauth/authorize',
         '"https://www.facebook.com/dialog/oauth',
-        '"https://www.threads.net/oauth/authorize'):
+        '"https://www.threads.net/oauth/authorize',
+        "PINTEREST_APP_ID", "PINTEREST_APP_SECRET",
+        "factory.PINTEREST_SCOPES",
+        "social_post.exchange_pinterest_code",
+        "social_post.refresh_pinterest_token",
+        "social_post.pinterest_user",
+        "social_post.pinterest_boards",
+        "social_post.pinterest_create_pin",
+        "social_post.pinterest_publish_video",
+        "_publish_pinterest", "_factory_cover_url",
+        "factory.pinterest_pin_plan",
+        "factory.pinterest_image_source",
+        '"/api/factory/connect/pinterest/start"',
+        '"/api/factory/connect/pinterest/callback"',
+        '"https://www.pinterest.com/oauth/'):
     check(marker in SRC, f"app.py carries: {marker}")
+SP_SRC = (ROOT / "platform" / "social_post.py").read_text()
+check("pinterest_video_source" in SP_SRC
+      and "cover_url" in SP_SRC,
+      "social_post builds the video Pin source with its "
+      "cover image")
 # The X sign-in flow stays read-only and untouched.
 signin = SRC.split('"/api/auth/x/start"')[1].split(
     '"/api/auth/x/callback"')[0]
@@ -973,7 +1223,8 @@ PAGE = factory.FACTORY_PAGE
 for marker in ("Your accounts", "renderConnections",
                "disconnectPlatform", "Connect", "post_url",
                "['youtube', 'linkedin', 'x', 'instagram', "
-               "'facebook', 'threads']", "cost_note"):
+               "'facebook', 'threads', 'pinterest']",
+               "cost_note"):
     check(marker in PAGE, f"factory page carries: {marker}")
 for banned in ("Monid", "VideoNest", "Instagram Reels",
                "YouTube Shorts"):

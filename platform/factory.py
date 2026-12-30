@@ -691,6 +691,23 @@ POST_PLATFORMS = {
                 "long-lived grant expires; when that "
                 "happens, connecting again takes one click.",
     },
+    "pinterest": {
+        "label": "Pinterest", "logo": "pinterest",
+        "caption_max": 500, "title_max": 100,
+        "route": "direct", "media_kinds": ("video", "image"),
+        "connect": "pinterest",
+        "note": "Images and video both post here, as Pins "
+                "on one of your own boards: a Pin needs a "
+                "board, so the connection reads your boards "
+                "and posts to the first one, and a video Pin "
+                "also needs a cover image. Until Pinterest "
+                "approves Moonfactory's app for Standard "
+                "access, posting works only for the app "
+                "owner's own linked Pinterest account (that "
+                "is Pinterest's Trial access rule); every "
+                "other account connects once Standard "
+                "access lands.",
+    },
 }
 
 POST_STATUSES = ("draft", "queued", "approved", "ready",
@@ -813,7 +830,11 @@ def providers_status(env) -> list:
 # and asks for the write scopes). Wave 3 adds the Meta
 # bundle: Instagram and Facebook on one Meta app's
 # credentials, Threads on the Threads app credentials
-# Meta issues inside that same app. A platform is
+# Meta issues inside that same app. Wave 4 adds Pinterest
+# on Moonfactory's own Pinterest app credentials (API v5;
+# the app starts on Trial access and needs Pinterest's
+# Standard access review before real users can post at
+# volume). A platform is
 # "configured" when Moonfactory's own developer app for it
 # exists (YouTube rides the platform's Google app, LinkedIn
 # needs its own app's credentials in the platform secret),
@@ -841,6 +862,7 @@ PLATFORM_ENV = {
     "instagram": ("META_APP_ID", "META_APP_SECRET"),
     "facebook": ("META_APP_ID", "META_APP_SECRET"),
     "threads": ("THREADS_APP_ID", "THREADS_APP_SECRET"),
+    "pinterest": ("PINTEREST_APP_ID", "PINTEREST_APP_SECRET"),
 }
 
 # The console step a not-configured platform names instead
@@ -890,6 +912,16 @@ PLATFORM_SETUP_STEPS = {
                 "Moonfactory's platform secret. Those are "
                 "Moonfactory steps, named here instead of "
                 "faked."),
+    "pinterest": ("Pinterest posting is not switched on "
+                  "yet: Moonfactory still needs its own "
+                  "Pinterest app, created under Trial "
+                  "access and then approved by Pinterest "
+                  "for Standard access before real users "
+                  "can post at volume, with the Pinterest "
+                  "app id and secret added to "
+                  "Moonfactory's platform secret. Those "
+                  "are Moonfactory steps, named here "
+                  "instead of faked."),
 }
 
 # The exact permission sets the Meta connect flows ask
@@ -912,6 +944,18 @@ META_FACEBOOK_SCOPES = (
     "public_profile,pages_show_list,pages_read_engagement,"
     "pages_manage_posts")
 THREADS_SCOPES = "threads_basic,threads_content_publish"
+
+# The exact permission set the Pinterest connect flow
+# asks for, per Pinterest's API v5 docs (checked
+# 2026-12-30 against developers.pinterest.com and the
+# v5 OpenAPI scope list): user_accounts:read reads the
+# connected profile, boards:read lists the user's boards
+# (a Pin needs one), boards:write is required by the
+# Create Pin endpoint itself, and pins:read / pins:write
+# read and create Pins (pins:write also registers video
+# media uploads).
+PINTEREST_SCOPES = ("user_accounts:read,boards:read,"
+                    "boards:write,pins:read,pins:write")
 
 TOKEN_PURPOSE = "factory-social-tokens"
 
@@ -1241,6 +1285,59 @@ def threads_container_plan(draft: dict, media: dict,
     return {"media_type": "TEXT", "text": text}
 
 
+# -- Pinterest publish payloads (Wave 4) ------------------------------------
+#
+# A Pin is built from a board id, the draft's title and
+# description (Pinterest's own limits: 100 and 500
+# characters, enforced at draft time), and a media source.
+# An image Pin points Pinterest at the file's public link
+# (image_url, like the Meta URL flows). A video Pin rides
+# Pinterest's media upload flow instead: the file is
+# registered and uploaded first, and the Pin then names
+# the finished media id plus a cover image link, which
+# Pinterest requires for every video Pin. The plans below
+# are pure shapes; platform/social_post.py performs the
+# calls, and a draft whose board or cover is missing is
+# refused plainly at publish time, never faked.
+
+def pinterest_image_source(media_url: str) -> dict:
+    """The media source of an image Pin: Pinterest fetches
+    the image from its public link."""
+    return {"source_type": "image_url", "url": media_url}
+
+
+def pinterest_video_source(media_id: str,
+                           cover_url: str) -> dict:
+    """The media source of a video Pin: the uploaded media
+    id plus the cover image link Pinterest requires."""
+    return {"source_type": "video_id",
+            "media_id": str(media_id),
+            "cover_image_url": cover_url}
+
+
+def pinterest_pin_plan(draft: dict, media: dict,
+                       board_id: str,
+                       media_source: dict = None) -> dict:
+    """The create-Pin body for one approved draft: the
+    board it lands on, the title (the draft's title, else
+    the caption's first line), the caption as the
+    description, and the media source when the caller has
+    one ready (a video Pin's source is only known after
+    the upload finishes, so its plan starts without it)."""
+    caption = str((draft or {}).get("caption") or "")
+    title = str((draft or {}).get("title") or "").strip()
+    if not title:
+        title = (caption.strip().split("\n")[0]
+                 if caption.strip() else "")
+    plan = {"board_id": str(board_id),
+            "description": caption[:500]}
+    if title:
+        plan["title"] = title[:100]
+    if media_source:
+        plan["media_source"] = media_source
+    return plan
+
+
 # -- X publish payload and cost ---------------------------------------------
 #
 # X's API is pay-per-use (since February 2026): X bills
@@ -1467,7 +1564,7 @@ async function load() {
 }
 function renderConnections() {
   const conns = STATE.connections || {};
-  $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads'].map(k => {
+  $('connections').innerHTML = ['youtube', 'linkedin', 'x', 'instagram', 'facebook', 'threads', 'pinterest'].map(k => {
     const c = conns[k] || {};
     const head = '<img src="/cinematic/logos/' + esc(c.logo || k) + '.svg" width="18" height="18" alt=""> <b>' + esc(c.label || k) + '</b> ';
     if (c.connected) return '<p>' + head + '<span class="badge">connected</span> ' +

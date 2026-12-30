@@ -169,7 +169,7 @@ labels = {k: s["label"] for k, s in factory.POST_PLATFORMS.items()}
 check(labels == {"tiktok": "TikTok", "instagram": "Instagram",
                  "youtube": "YouTube", "x": "X",
                  "facebook": "Facebook", "linkedin": "LinkedIn",
-                 "threads": "Threads"},
+                 "threads": "Threads", "pinterest": "Pinterest"},
       "picker shows plain platform names only, social only")
 check(all((ROOT / "platform" / "cinematic" / "logos"
            / (s["logo"] + ".svg")).exists()
