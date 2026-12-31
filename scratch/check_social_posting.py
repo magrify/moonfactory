@@ -1560,6 +1560,8 @@ for marker in (
         "_instagram_configured", "_instagram_app",
         "factory.META_INSTAGRAM_SCOPES",
         "factory.META_FACEBOOK_SCOPES",
+        "META_FACEBOOK_CONFIG_ID",
+        "override_default_response_type",
         "factory.THREADS_SCOPES",
         "social_post.instagram_pages",
         "social_post.instagram_publish",

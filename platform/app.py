@@ -43204,13 +43204,25 @@ document.getElementById('login').addEventListener('submit', async event => {{
         if not _meta_configured():
             raise HTTPException(status_code=404, detail="not found")
         state, bind = _connect_begin(user, "facebook")
-        query = urllib.parse.urlencode({
+        params = {
             "client_id": os.environ["META_APP_ID"],
             "redirect_uri": f"{base_url(request)}/api/factory/connect/facebook/callback",
             "response_type": "code",
-            "scope": factory.META_FACEBOOK_SCOPES,
-            "state": state,
-        })
+        }
+        config_id = os.environ.get("META_FACEBOOK_CONFIG_ID") or ""
+        if config_id:
+            # Facebook Login for Business: the app's
+            # configuration carries the permission set, and
+            # Meta's rule is that config_id replaces scope
+            # (scope must not be sent alongside it). The
+            # configuration is a User access token one, so
+            # the callback's code exchange is unchanged.
+            params["config_id"] = config_id
+            params["override_default_response_type"] = "true"
+        else:
+            params["scope"] = factory.META_FACEBOOK_SCOPES
+        params["state"] = state
+        query = urllib.parse.urlencode(params)
         resp = RedirectResponse(
             url=f"https://www.facebook.com/dialog/oauth?{query}",
             status_code=303)
