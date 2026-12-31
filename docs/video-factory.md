@@ -177,14 +177,17 @@ any of them.
        Moonfactory's developer account per post ($0.015,
        $0.20 with a link), named on the platform note and
        on each draft.
-     - **Instagram** (Wave 3): the Instagram API with
-       Instagram Login — the user signs in with Instagram
-       itself, no Facebook Page is forced into the flow.
-       Photos, carousels, and Reels video publish through
-       the container flow. Only professional accounts
-       (Business or Creator) can publish; a personal
-       account is refused at connect time with the reason
-       named, and no token is stored.
+     - **Instagram** (Wave 3): the Instagram Graph API
+       through Facebook Login on Moonfactory's own
+       Instagram app — the user signs in with Facebook,
+       and the flow resolves their Pages to the linked
+       Instagram professional account. Photos, carousels,
+       and Reels video publish through the container flow
+       with the Page token. Only professional accounts
+       (Business or Creator) can publish; an account with
+       no professional account linked to a Page is refused
+       at connect time with the reason named, and no
+       token is stored.
      - **Facebook** (Wave 3): Facebook Login, publishing
        to the user's Pages with Page tokens derived from
        the user token (photos and video, bytes uploaded
@@ -193,7 +196,7 @@ any of them.
        an account that manages no Page is refused at
        connect time with the reason named.
      - **Threads** (Wave 3): its own login on the Threads
-       app credentials Meta issues inside the same Meta
+       app credentials Meta issues inside its own Meta
        app. Text, image, and video posts publish through
        the container flow. The long-lived grant expires;
        a token inside its refresh window refreshes in

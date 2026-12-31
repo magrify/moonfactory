@@ -91,6 +91,7 @@ FULL_ENV = env_of(
     LINKEDIN_CLIENT_ID="lid", LINKEDIN_CLIENT_SECRET="lsec",
     X_CLIENT_ID="xid", X_CLIENT_SECRET="xsec",
     META_APP_ID="maid", META_APP_SECRET="masec",
+    INSTAGRAM_APP_ID="igid", INSTAGRAM_APP_SECRET="igsec",
     THREADS_APP_ID="thid", THREADS_APP_SECRET="thsec",
     PINTEREST_APP_ID="paid", PINTEREST_APP_SECRET="pasec",
     TIKTOK_CLIENT_KEY="tkkey", TIKTOK_CLIENT_SECRET="tksec",
@@ -617,9 +618,25 @@ check("professional accounts" in configured["platforms"]
       ["instagram"]["note"],
       "instagram note names the professional-account rule")
 check(factory.META_INSTAGRAM_SCOPES
-      == "instagram_business_basic,"
-         "instagram_business_content_publish",
-      "instagram scopes are the Instagram Login publish set")
+      == "instagram_basic,instagram_content_publishing,"
+         "pages_read_engagement,pages_show_list,"
+         "business_management",
+      "instagram scopes are the Facebook-Login Graph set "
+      "the Instagram app carries")
+
+# Instagram's configured gate: its own app pair is
+# primary, the Meta pair is the fallback, a half pair is
+# neither.
+meta_only = factory.routes_status(env_of(
+    META_APP_ID="maid", META_APP_SECRET="masec"))
+check(meta_only["platforms"]["instagram"]["status"]
+      == "not_connected",
+      "instagram configured on the Meta pair fallback")
+ig_half = factory.routes_status(env_of(
+    INSTAGRAM_APP_ID="igid"))
+check(ig_half["platforms"]["instagram"]["status"]
+      == "not_configured",
+      "instagram not configured on a half Instagram pair")
 check("pages_manage_posts" in factory.META_FACEBOOK_SCOPES
       and "pages_show_list" in factory.META_FACEBOOK_SCOPES
       and "pages_read_engagement"
@@ -678,36 +695,51 @@ check(th_txt == {"media_type": "TEXT", "text": "words"},
 # -- Meta token exchanges over stub HTTP ----------------------------------------------
 
 def ig_token_handler(method, url, kw):
-    if url == social_post.IG_TOKEN_URL:
-        check(kw["data"]["grant_type"]
-              == "authorization_code"
-              and kw["data"]["client_id"] == "maid",
-              "instagram code exchange posts the app id")
-        return Resp(200, {"access_token": "ig-short",
-                          "user_id": 4242})
-    if url == f"{social_post.IG_API}/access_token":
-        check(kw["params"]["grant_type"] == "ig_exchange_token",
-              "instagram long exchange uses ig_exchange_token")
-        return Resp(200, {"access_token": "ig-long",
-                          "expires_in": 5184000})
-    if url == f"{social_post.IG_API}/me":
-        return Resp(200, {"user_id": "4242",
-                          "username": "maker",
-                          "account_type": "CREATOR"})
+    # The Instagram flow rides the Facebook Login exchange
+    # on the Instagram app's own credentials, then resolves
+    # Pages to their linked Instagram accounts.
+    if url == f"{social_post.FB_API}/oauth/access_token":
+        if kw["params"].get("grant_type") == "fb_exchange_token":
+            check(kw["params"]["client_id"] == "igid",
+                  "instagram long exchange uses the "
+                  "Instagram app id")
+            return Resp(200, {"access_token": "ig-long",
+                              "expires_in": 5184000})
+        check(kw["params"]["client_id"] == "igid"
+              and kw["params"]["code"] == "code-1",
+              "instagram code exchange sends the Instagram "
+              "app id and the code")
+        return Resp(200, {"access_token": "ig-short"})
+    if url == f"{social_post.FB_API}/me/accounts":
+        check("instagram_business_account"
+              in kw["params"]["fields"],
+              "instagram page read asks for the linked "
+              "Instagram account")
+        return Resp(200, {"data": [
+            {"id": "pg-0", "name": "No IG Page",
+             "access_token": "page-tok-0"},
+            {"id": "pg-1", "name": "Maker Page",
+             "access_token": "page-tok",
+             "instagram_business_account":
+                 {"id": "4242", "username": "maker"}}]})
     raise AssertionError(f"unexpected call {method} {url}")
 
 
 http = FakeHTTP(ig_token_handler)
-short = social_post.exchange_instagram_code(
-    http, "maid", "masec", "code-1",
+short = social_post.exchange_facebook_code(
+    http, "igid", "igsec", "code-1",
     "https://moonfactory.app/api/factory/connect/instagram/callback")
-long = social_post.exchange_instagram_long(
-    http, "masec", short["access_token"])
-prof = social_post.instagram_profile(http,
-                                     long["access_token"])
+long = social_post.exchange_facebook_long(
+    http, "igid", "igsec", short["access_token"])
+links = social_post.instagram_pages(http,
+                                    long["access_token"])
 check(long["access_token"] == "ig-long"
-      and prof["account_type"] == "CREATOR",
-      "instagram connect reads back a professional account")
+      and len(links) == 1
+      and links[0]["ig_id"] == "4242"
+      and links[0]["username"] == "maker"
+      and links[0]["page_access_token"] == "page-tok",
+      "instagram connect resolves the Page's linked "
+      "professional account, skipping Pages without one")
 
 
 def fb_token_handler(method, url, kw):
@@ -767,11 +799,11 @@ check(long["access_token"] == "th-long"
 # -- Instagram publish flow over stub HTTP ----------------------------------------------
 
 def ig_pub_handler(method, url, kw):
-    if url == f"{social_post.IG_API}/ig-1/media":
+    if url == f"{social_post.FB_API}/ig-1/media":
         return Resp(200, {"id": "cont-1"})
-    if url == f"{social_post.IG_API}/cont-1":
+    if url == f"{social_post.FB_API}/cont-1":
         return Resp(200, {"status_code": "FINISHED"})
-    if url == f"{social_post.IG_API}/ig-1/media_publish":
+    if url == f"{social_post.FB_API}/ig-1/media_publish":
         check(kw["data"]["creation_id"] == "cont-1",
               "instagram publish sends the container id")
         return Resp(200, {"id": "media-9"})
@@ -808,7 +840,7 @@ check(out["id"] == "media-9", "instagram Reel publishes")
 
 
 def ig_car_handler(method, url, kw):
-    if url == f"{social_post.IG_API}/ig-1/media":
+    if url == f"{social_post.FB_API}/ig-1/media":
         data = kw["data"]
         if data.get("media_type") == "CAROUSEL":
             check(data["children"] == "kid-1,kid-2",
@@ -1523,13 +1555,13 @@ for marker in (
         '"/api/factory/connect/x/callback"',
         '"https://x.com/i/oauth2/authorize',
         "META_APP_ID", "META_APP_SECRET",
+        "INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET",
         "THREADS_APP_ID", "THREADS_APP_SECRET",
+        "_instagram_configured", "_instagram_app",
         "factory.META_INSTAGRAM_SCOPES",
         "factory.META_FACEBOOK_SCOPES",
         "factory.THREADS_SCOPES",
-        "social_post.exchange_instagram_code",
-        "social_post.exchange_instagram_long",
-        "social_post.instagram_profile",
+        "social_post.instagram_pages",
         "social_post.instagram_publish",
         "social_post.exchange_facebook_code",
         "social_post.exchange_facebook_long",
@@ -1551,7 +1583,6 @@ for marker in (
         '"/api/factory/connect/facebook/callback"',
         '"/api/factory/connect/threads/start"',
         '"/api/factory/connect/threads/callback"',
-        '"https://www.instagram.com/oauth/authorize',
         '"https://www.facebook.com/dialog/oauth',
         '"https://www.threads.net/oauth/authorize',
         "PINTEREST_APP_ID", "PINTEREST_APP_SECRET",

@@ -365,24 +365,30 @@ def x_media_upload(http, access_token: str, media_bytes: bytes,
 
 # -- Meta bundle (Wave 3) -----------------------------------------------------
 #
-# One Meta app carries three connect flows. Instagram
-# rides the Instagram API with Instagram Login
-# (graph.instagram.com): the user signs in with Instagram
-# itself, no Facebook Page is forced into the flow, and
-# only professional accounts (Business or Creator) can
-# publish. Facebook rides Facebook Login (graph.facebook
-# .com) and publishes to the user's Pages with Page
-# tokens derived from the user token; personal-profile
+# Three connect flows on three Meta apps (created
+# 2026-12-30). Instagram rides the Instagram Graph API
+# through Facebook Login (graph.facebook.com): the app
+# carries the "Manage messaging & content on Instagram"
+# use case, so the user signs in with Facebook, the
+# flow resolves their Pages to the linked Instagram
+# professional account (only professional accounts can
+# be linked to a Page this way), and publishing runs
+# through the IG media endpoints with the Page token.
+# Its code exchange is the Facebook Login exchange
+# itself (exchange_facebook_code / exchange_facebook_
+# long below) on the Instagram app's own credentials.
+# Facebook rides Facebook Login (graph.facebook.com)
+# and publishes to the user's Pages with Page tokens
+# derived from the user token; personal-profile
 # publishing is not something the API offers. Threads
-# rides its own login (graph.threads.net) on the Threads
-# app credentials Meta issues inside the same Meta app.
-# Instagram and Threads fetch media by public URL;
-# Facebook takes the bytes. Long-lived grants: Instagram
-# and Threads tokens refresh in place; a Facebook user
-# token that runs out needs a fresh connect.
+# rides its own login (graph.threads.net) on the
+# Threads app credentials Meta issues inside its Meta
+# app. Instagram and Threads fetch media by public URL;
+# Facebook takes the bytes. Long-lived grants: Threads
+# tokens refresh in place; Facebook and Instagram user
+# tokens that run out need a fresh connect (their Page
+# tokens live as long as the user token behind them).
 
-IG_TOKEN_URL = "https://api.instagram.com/oauth/access_token"
-IG_API = "https://graph.instagram.com"
 FB_API = "https://graph.facebook.com"
 THREADS_API = "https://graph.threads.net/v1.0"
 THREADS_TOKEN_URL = "https://graph.threads.net/oauth/access_token"
@@ -391,58 +397,33 @@ THREADS_REFRESH_URL = ("https://graph.threads.net/"
                        "refresh_access_token")
 
 
-def exchange_instagram_code(http, app_id: str,
-                            app_secret: str, code: str,
-                            redirect_uri: str) -> dict:
-    """The Instagram Login flow's code exchange (short
-    lived token plus the Instagram user id)."""
-    resp = http.post(IG_TOKEN_URL, data={
-        "client_id": app_id,
-        "client_secret": app_secret,
-        "grant_type": "authorization_code",
-        "redirect_uri": redirect_uri,
-        "code": code,
-    }, timeout=30)
-    if resp.status_code != 200:
-        raise _fail("Instagram token exchange", resp)
-    return resp.json()
-
-
-def exchange_instagram_long(http, app_secret: str,
-                            short_token: str) -> dict:
-    """Trade the short Instagram token for the long-lived
-    one (about 60 days, refreshable)."""
-    resp = http.get(f"{IG_API}/access_token", params={
-        "grant_type": "ig_exchange_token",
-        "client_secret": app_secret,
-        "access_token": short_token,
-    }, timeout=30)
-    if resp.status_code != 200:
-        raise _fail("Instagram long token exchange", resp)
-    return resp.json()
-
-
-def refresh_instagram_token(http, access_token: str) -> dict:
-    """Refresh a long-lived Instagram token in place."""
-    resp = http.get(f"{IG_API}/refresh_access_token", params={
-        "grant_type": "ig_refresh_token",
+def instagram_pages(http, access_token: str) -> list:
+    """The Instagram professional accounts this Facebook
+    user token can publish to, resolved through the
+    Pages it manages: each Page's linked Instagram
+    business account, with the Page's own access token
+    (derived from the user token at read time). Pages
+    with no linked Instagram account are skipped."""
+    resp = http.get(f"{FB_API}/me/accounts", params={
+        "fields": "name,id,access_token,"
+                  "instagram_business_account{id,username}",
         "access_token": access_token,
     }, timeout=30)
     if resp.status_code != 200:
-        raise _fail("Instagram token refresh", resp)
-    return resp.json()
-
-
-def instagram_profile(http, access_token: str) -> dict:
-    """The connected Instagram account: user_id, username,
-    and account_type (PERSONAL, BUSINESS, or CREATOR)."""
-    resp = http.get(f"{IG_API}/me", params={
-        "fields": "user_id,username,account_type",
-        "access_token": access_token,
-    }, timeout=30)
-    if resp.status_code != 200:
-        raise _fail("Instagram account read", resp)
-    return resp.json()
+        raise _fail("Instagram Page list", resp)
+    out = []
+    for page in (resp.json() or {}).get("data") or []:
+        ig = page.get("instagram_business_account") or {}
+        if not ig.get("id") or not page.get("access_token"):
+            continue
+        out.append({
+            "page_id": str(page.get("id") or ""),
+            "page_name": str(page.get("name") or ""),
+            "page_access_token": str(page["access_token"]),
+            "ig_id": str(ig["id"]),
+            "username": str(ig.get("username") or ""),
+        })
+    return out
 
 
 def _meta_container_ready(http, base: str, container_id: str,
@@ -487,7 +468,10 @@ def instagram_publish(http, access_token: str, ig_id: str,
     one plan is a photo or a Reel through its own
     container; several plans become child containers
     under a CAROUSEL parent. Every container is polled
-    to FINISHED before publish. Returns {"id", "url"}."""
+    to FINISHED before publish. Runs on the Instagram
+    Graph API through Facebook Login (graph.facebook
+    .com) with the linked Page's access token. Returns
+    {"id", "url"}."""
     import factory as _factory
 
     if len(plans) > 1:
@@ -495,7 +479,7 @@ def instagram_publish(http, access_token: str, ig_id: str,
         for item_plan in plans:
             plan = {**item_plan, "is_carousel_item": True}
             plan.pop("caption", None)
-            resp = http.post(f"{IG_API}/{ig_id}/media",
+            resp = http.post(f"{FB_API}/{ig_id}/media",
                              data={**plan,
                                    "access_token": access_token},
                              timeout=60)
@@ -506,7 +490,7 @@ def instagram_publish(http, access_token: str, ig_id: str,
                 raise PublishError(
                     "Instagram carousel child answered "
                     "without a container id")
-            _meta_container_ready(http, IG_API, child_id,
+            _meta_container_ready(http, FB_API, child_id,
                                   access_token, "Instagram",
                                   poll_delay, max_polls)
             child_ids.append(child_id)
@@ -514,7 +498,7 @@ def instagram_publish(http, access_token: str, ig_id: str,
             {"caption": caption}, child_ids)
     else:
         plan = plans[0]
-    resp = http.post(f"{IG_API}/{ig_id}/media",
+    resp = http.post(f"{FB_API}/{ig_id}/media",
                      data={**plan,
                            "access_token": access_token},
                      timeout=60)
@@ -524,10 +508,10 @@ def instagram_publish(http, access_token: str, ig_id: str,
     if not container_id:
         raise PublishError("Instagram container create "
                            "answered without a container id")
-    _meta_container_ready(http, IG_API, container_id,
+    _meta_container_ready(http, FB_API, container_id,
                           access_token, "Instagram",
                           poll_delay, max_polls)
-    resp = http.post(f"{IG_API}/{ig_id}/media_publish",
+    resp = http.post(f"{FB_API}/{ig_id}/media_publish",
                      data={"creation_id": container_id,
                            "access_token": access_token},
                      timeout=60)

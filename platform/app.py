@@ -42577,21 +42577,46 @@ document.getElementById('login').addEventListener('submit', async event => {{
                     and os.environ.get("LINKEDIN_CLIENT_SECRET"))
 
     def _meta_configured() -> bool:
-        # Wave 3: one Meta app carries the Instagram and
-        # Facebook use cases; both flows gate on its id
-        # and secret, the same honest-gate pattern as
-        # LinkedIn: unconfigured, the start routes 404 and
-        # the picker names the step (create the Meta app,
-        # App Review for the publish permissions, Business
-        # Verification).
+        # The Facebook flow's gate: the Meta (Facebook)
+        # app's id and secret, the same honest-gate
+        # pattern as LinkedIn: unconfigured, the start
+        # route 404s and the picker names the step (create
+        # the Meta app, App Review for the publish
+        # permissions, Business Verification).
         return bool(os.environ.get("META_APP_ID")
                     and os.environ.get("META_APP_SECRET"))
 
+    def _instagram_app() -> tuple:
+        # Instagram is its own Meta app (created
+        # 2026-12-30): its id and secret are the primary
+        # pair, and the shared Meta pair is the fallback
+        # when the Instagram pair is not fully set,
+        # matching factory.PLATFORM_ENV_FALLBACK. A pair
+        # is only ever returned whole, never mixed.
+        ig = (os.environ.get("INSTAGRAM_APP_ID") or "",
+              os.environ.get("INSTAGRAM_APP_SECRET") or "")
+        if ig[0] and ig[1]:
+            return ig
+        meta = (os.environ.get("META_APP_ID") or "",
+                os.environ.get("META_APP_SECRET") or "")
+        if meta[0] and meta[1]:
+            return meta
+        return "", ""
+
+    def _instagram_configured() -> bool:
+        # The Instagram flow's gate: a complete app pair
+        # (Instagram's own, or the Meta fallback).
+        app_id, secret = _instagram_app()
+        return bool(app_id and secret)
+
     def _threads_configured() -> bool:
-        # Threads is a use case inside the same Meta app,
+        # Threads is a use case inside its own Meta app,
         # but Meta issues it its own app id and secret in
         # the app's Threads settings; the Threads flow
-        # gates on those.
+        # gates on those (the THREADS_APP pair, which the
+        # threads.net exchange uses — not the parent Meta
+        # app pair, THREADS_META_APP, which is stored for
+        # the record and used by no flow).
         return bool(os.environ.get("THREADS_APP_ID")
                     and os.environ.get("THREADS_APP_SECRET"))
 
@@ -43061,33 +43086,37 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                 status_code=303)
 
     # -- Meta bundle connect flows (Wave 3, 2026-12-30) ----
-    # Three flows on one Meta app, each SEPARATE from
+    # Three flows on three Meta apps, each SEPARATE from
     # sign-in and from each other: Instagram rides the
-    # Instagram API with Instagram Login (the user signs
-    # in with Instagram itself; only professional
-    # accounts can publish), Facebook rides Facebook
-    # Login and posts to the user's Pages, and Threads
-    # rides its own login on the Threads app credentials
-    # inside the Meta app. Unconfigured, each start route
-    # 404s and the picker names the Moonfactory step
-    # (create the Meta app, App Review, Business
-    # Verification), the same honest gate as LinkedIn.
+    # Instagram Graph API through Facebook Login on its
+    # own app (the user signs in with Facebook; the flow
+    # resolves their Pages to the linked Instagram
+    # professional account, the only kind that can
+    # publish), Facebook rides Facebook Login on the
+    # Meta (Facebook) app and posts to the user's Pages,
+    # and Threads rides its own login on the Threads app
+    # credentials inside its Meta app. Unconfigured, each
+    # start route 404s and the picker names the
+    # Moonfactory step (create the Meta app, App Review,
+    # Business Verification), the same honest gate as
+    # LinkedIn.
 
     @web.get("/api/factory/connect/instagram/start")
     def factory_connect_instagram_start(request: Request, mf_session: str = Cookie(default="")):
         user = require_user(request, mf_session)
-        if not _meta_configured():
+        if not _instagram_configured():
             raise HTTPException(status_code=404, detail="not found")
+        app_id, _secret = _instagram_app()
         state, bind = _connect_begin(user, "instagram")
         query = urllib.parse.urlencode({
-            "client_id": os.environ["META_APP_ID"],
+            "client_id": app_id,
             "redirect_uri": f"{base_url(request)}/api/factory/connect/instagram/callback",
             "response_type": "code",
             "scope": factory.META_INSTAGRAM_SCOPES,
             "state": state,
         })
         resp = RedirectResponse(
-            url=f"https://www.instagram.com/oauth/authorize?{query}",
+            url=f"https://www.facebook.com/dialog/oauth?{query}",
             status_code=303)
         resp.set_cookie("mf_factory_bind", bind, max_age=10 * 60,
                         httponly=True, samesite="lax", secure=True,
@@ -43101,64 +43130,70 @@ document.getElementById('login').addEventListener('submit', async event => {{
                                     status_code=303)
 
         user = current_user(request, mf_session)
-        if not user or not _meta_configured() or error \
+        if not user or not _instagram_configured() or error \
                 or not code or not state:
             return fail()
         if not _connect_take(request, state, "instagram", user):
             return fail()
         import requests
 
+        app_id, app_secret = _instagram_app()
         try:
-            short = social_post.exchange_instagram_code(
-                requests, os.environ["META_APP_ID"],
-                os.environ["META_APP_SECRET"], code,
+            # The Instagram app serves the Facebook-Login
+            # Graph path, so the exchange is the Facebook
+            # Login exchange itself, on the Instagram
+            # app's credentials.
+            short = social_post.exchange_facebook_code(
+                requests, app_id, app_secret, code,
                 f"{base_url(request)}/api/factory/connect/instagram/callback")
             access = short.get("access_token")
             if not access:
                 return fail()
-            long = social_post.exchange_instagram_long(
-                requests, os.environ["META_APP_SECRET"], access)
-            profile = social_post.instagram_profile(
-                requests, long.get("access_token") or access)
+            long = social_post.exchange_facebook_long(
+                requests, app_id, app_secret, access)
+            access = long.get("access_token") or access
+            links = social_post.instagram_pages(
+                requests, access)
         except Exception:  # noqa: BLE001
             return fail()
-        access = long.get("access_token") or access
-        ig_id = str(profile.get("user_id") or "")
-        if not ig_id:
-            return fail()
-        username = str(profile.get("username") or "")
-        account_type = str(profile.get("account_type")
-                           or "").upper()
         fstate = _factory_load(user)
-        if account_type == "PERSONAL":
-            # Instagram's API cannot publish for a personal
-            # account at all: no token is stored, and the
-            # record carries the plain refusal so the
-            # picker and the publish blocker name it.
+        if not links:
+            # Publishing goes to an Instagram professional
+            # account linked to a Facebook Page; an account
+            # with none linked has nothing to post to, and
+            # the record says so plainly instead of storing
+            # a connection that can never publish. A
+            # personal Instagram account can never appear
+            # here: only professional accounts link to a
+            # Page, so this refusal covers that case too.
             fstate.setdefault("connections", {})["instagram"] = {
-                "account": f"@{username}" if username else "",
+                "account": "",
                 "connected_at": time.time(),
-                "problem": ("Instagram only lets professional "
-                            "accounts (Business or Creator) "
-                            "publish through its API; this "
-                            "account is a personal account, so "
-                            "it cannot post this way. Switch "
-                            "it to a professional account in "
-                            "Instagram's own settings, then "
-                            "connect again."),
+                "problem": ("the connected Facebook account "
+                            "has no Instagram professional "
+                            "account linked to one of its "
+                            "Pages. Instagram posting goes to "
+                            "a professional account (Business "
+                            "or Creator) linked to a Page, so "
+                            "link one in the Page's settings, "
+                            "then connect again."),
             }
             _factory_save(user, fstate)
             return RedirectResponse(
-                url="/factory?connect=instagram-personal",
+                url="/factory?connect=instagram-nolink",
                 status_code=303)
+        # Page tokens ride inside the sealed payload, so
+        # the factory Dict never holds one in plaintext.
+        link = links[0]
         _factory_store_token(fstate, "instagram", {
             "access_token": access,
             "expires_at": time.time()
             + float(long.get("expires_in") or 5184000),
-            "user_id": ig_id,
-            "username": username,
-            "account_type": account_type,
-        }, f"@{username}" if username else "")
+            "user_id": link["ig_id"],
+            "username": link["username"],
+            "page_id": link["page_id"],
+            "page_access_token": link["page_access_token"],
+        }, f"@{link['username']}" if link["username"] else "")
         _factory_save(user, fstate)
         return RedirectResponse(url="/factory?connected=instagram",
                                 status_code=303)
@@ -43680,28 +43715,26 @@ document.getElementById('login').addEventListener('submit', async event => {{
             raise social_post.PublishError(
                 "the stored Instagram connection could not "
                 "be opened; connect the account again")
-        if token.get("expires_at", 0) < time.time():
-            try:
-                fresh = social_post.refresh_instagram_token(
-                    requests, token["access_token"])
-            except social_post.PublishError:
-                raise social_post.PublishError(
-                    "the Instagram connection expired; "
-                    "connect the account again")
-            token["access_token"] = fresh.get("access_token") \
-                or token.get("access_token")
-            token["expires_at"] = time.time() + float(
-                fresh.get("expires_in") or 5184000)
-            record = (state.get("connections") or {}).get(
-                "instagram") or {}
-            _factory_store_token(state, "instagram", token,
-                                 record.get("account") or "")
-            _factory_save(user, state)
+        if token.get("expires_at", 0) \
+                and token["expires_at"] < time.time():
+            # The Facebook-Login path has no in-place
+            # refresh (same as Facebook itself): the Page
+            # token lives as long as the user token behind
+            # it, and a run-out grant needs a fresh
+            # connect, named plainly.
+            raise social_post.PublishError(
+                "the Instagram connection expired; connect "
+                "the account again")
+        page_token = str(token.get("page_access_token") or "")
+        if not page_token:
+            raise social_post.PublishError(
+                "the stored Instagram connection could not "
+                "be opened; connect the account again")
         url = _factory_media_url(draft)
         plan = factory.instagram_container_plan(
             draft, draft.get("media") or {}, url)
         return social_post.instagram_publish(
-            requests, token["access_token"],
+            requests, page_token,
             str(token["user_id"]), [plan],
             str(draft.get("caption") or ""))
 

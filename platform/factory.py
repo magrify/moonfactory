@@ -876,13 +876,17 @@ PLATFORM_ENV = {
                 "GOOGLE_OAUTH_CLIENT_SECRET"),
     "linkedin": ("LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
     "x": ("X_CLIENT_ID", "X_CLIENT_SECRET"),
-    # Wave 3 (Meta bundle): one Meta app carries the
-    # Instagram and Facebook use cases, so both gate on the
-    # app id and secret. Threads is a use case inside the
-    # same Meta app but Meta issues it its own app id and
-    # secret (in the app dashboard's Threads settings), so
-    # Threads gates on those names instead.
-    "instagram": ("META_APP_ID", "META_APP_SECRET"),
+    # Wave 3 (Meta bundle): Facebook gates on the Meta
+    # app id and secret. Instagram turned out to be its
+    # own separate Meta app (created 2026-12-30), so it
+    # gates on the Instagram app id and secret, falling
+    # back to the Meta pair when those names are unset
+    # (PLATFORM_ENV_FALLBACK below). Threads is a use
+    # case inside its own Meta app but Meta issues it
+    # its own app id and secret (in the app dashboard's
+    # Threads settings), so Threads gates on those
+    # names instead.
+    "instagram": ("INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"),
     "facebook": ("META_APP_ID", "META_APP_SECRET"),
     "threads": ("THREADS_APP_ID", "THREADS_APP_SECRET"),
     "pinterest": ("PINTEREST_APP_ID", "PINTEREST_APP_SECRET"),
@@ -890,6 +894,16 @@ PLATFORM_ENV = {
     # key and the client secret; the gate follows TikTok's
     # own naming.
     "tiktok": ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"),
+}
+
+# Alternative credential pairs: a platform also counts
+# as configured when its fallback pair is fully present.
+# Instagram's own app pair is primary; the shared Meta
+# pair is the fallback (the wave-3 design's assumption,
+# kept working for any deployment that only ever stored
+# the Meta names).
+PLATFORM_ENV_FALLBACK = {
+    "instagram": ("META_APP_ID", "META_APP_SECRET"),
 }
 
 # The console step a not-configured platform names instead
@@ -918,10 +932,10 @@ PLATFORM_SETUP_STEPS = {
                   "Meta app with the Instagram use case, "
                   "App Review approval for the publish "
                   "permissions, and Business Verification, "
-                  "with the Meta app id and secret added "
-                  "to Moonfactory's platform secret. Those "
-                  "are Moonfactory steps, named here instead "
-                  "of faked."),
+                  "with the Instagram app id and secret "
+                  "added to Moonfactory's platform secret. "
+                  "Those are Moonfactory steps, named here "
+                  "instead of faked."),
     "facebook": ("Facebook posting is not switched on yet: "
                  "Moonfactory still needs its own Meta app "
                  "with the Facebook use case, App Review "
@@ -963,20 +977,30 @@ PLATFORM_SETUP_STEPS = {
 
 # The exact permission sets the Meta connect flows ask
 # for, per Meta's current docs (checked 2026-12-30).
-# Instagram rides the Instagram API with Instagram Login
-# (graph.instagram.com): the user signs in with Instagram
-# itself, no Facebook Page is forced into the flow, and
-# the publish permission is instagram_business_content_
-# publish on top of instagram_business_basic. Facebook
-# rides Facebook Login for Pages: pages_show_list finds
-# the Pages, pages_read_engagement is the dependency the
-# publish permission stands on, and pages_manage_posts is
-# the publish permission itself. Threads rides its own
-# login on the Threads app credentials inside the Meta
-# app: threads_basic plus threads_content_publish.
+# Instagram rides the Instagram Graph API through
+# Facebook Login (graph.facebook.com): the app Moonfactory
+# actually got is a Facebook app with the "Manage
+# messaging & content on Instagram" use case, which
+# serves the Facebook-Login path, not Instagram Login.
+# The user signs in with Facebook, the flow resolves
+# their Pages to the linked Instagram professional
+# account, and publishing runs through the IG media
+# endpoints on that account: instagram_basic reads the
+# account, instagram_content_publishing is the publish
+# permission, pages_show_list and pages_read_engagement
+# are the Page reads it stands on, and business_
+# management is the fifth permission the use case
+# carries. Facebook rides Facebook Login for Pages:
+# pages_show_list finds the Pages, pages_read_engagement
+# is the dependency the publish permission stands on,
+# and pages_manage_posts is the publish permission
+# itself. Threads rides its own login on the Threads
+# app credentials inside its Meta app: threads_basic
+# plus threads_content_publish.
 META_INSTAGRAM_SCOPES = (
-    "instagram_business_basic,"
-    "instagram_business_content_publish")
+    "instagram_basic,instagram_content_publishing,"
+    "pages_read_engagement,pages_show_list,"
+    "business_management")
 META_FACEBOOK_SCOPES = (
     "public_profile,pages_show_list,pages_read_engagement,"
     "pages_manage_posts")
@@ -1021,11 +1045,18 @@ TOKEN_PURPOSE = "factory-social-tokens"
 
 def platform_configured(platform: str, env) -> bool:
     """Whether Moonfactory's own app for a connectable
-    platform exists, from an env lookup callable."""
+    platform exists, from an env lookup callable: the
+    primary credential pair fully present, or the
+    platform's fallback pair (PLATFORM_ENV_FALLBACK)
+    fully present."""
     needs = PLATFORM_ENV.get(platform)
     if needs is None:
         return False
-    return all(env(name) for name in needs)
+    if all(env(name) for name in needs):
+        return True
+    fallback = PLATFORM_ENV_FALLBACK.get(platform)
+    return bool(fallback) and all(
+        env(name) for name in fallback)
 
 
 def connection_view(platform: str, env, record) -> dict:
